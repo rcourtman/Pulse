@@ -236,4 +236,39 @@ describe('ThresholdsTableSMARTDefaultsCard', () => {
       'border-border',
     );
   });
+
+  it('shows a disabled badge and paused status notice when all machine alerts are disabled', () => {
+    const [disableAllAgents, setDisableAllAgents] = createSignal(true);
+    const [agentDefaults, setAgentDefaults] = createSignal<Record<string, number | undefined>>({
+      smartHealthFailure: 1,
+      smartPending: 2,
+    });
+
+    const { container } = render(() => (
+      <ThresholdsTableSMARTDefaultsCard
+        state={{} as never}
+        tableProps={
+          {
+            disableAllAgents,
+            get agentDefaults() {
+              return agentDefaults();
+            },
+            setAgentDefaults,
+            setHasUnsavedChanges: vi.fn(),
+          } as never
+        }
+      />
+    ));
+
+    expect(screen.getByText('Disabled')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'SMART alert rules are paused while all machine alerts are disabled.',
+    );
+    expect(container.querySelector('section')?.className).toContain('opacity-75');
+
+    setDisableAllAgents(false);
+    expect(screen.queryByText('Disabled')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(container.querySelector('section')?.className).not.toContain('opacity-75');
+  });
 });

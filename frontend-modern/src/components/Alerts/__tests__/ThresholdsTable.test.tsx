@@ -38,6 +38,7 @@ vi.mock('../ResourceTable', () => ({
     onSetOfflineState?: (id: string, state: 'off' | 'warning' | 'critical') => void;
     onSetGlobalOfflineState?: (state: 'off' | 'warning' | 'critical') => void;
     onBulkEdit?: (ids: string[]) => void;
+    globalDisableFlag?: () => boolean;
   }) => {
     const offlineStates = ['off', 'warning', 'critical'] as const;
     const resources =
@@ -87,7 +88,10 @@ vi.mock('../ResourceTable', () => ({
       </div>
     );
     return (
-      <div data-testid={`resource-table-${title}`}>
+      <div
+        data-testid={`resource-table-${title}`}
+        data-global-disable={String(Boolean(props.globalDisableFlag?.()))}
+      >
         <div data-testid={`resource-count-${title}`}>{resources.length}</div>
         {props.onBulkEdit ? (
           <button
@@ -2150,5 +2154,72 @@ describe('AlertResourceMetricEditor range entry', () => {
     } finally {
       temperatureStore.setUnit('celsius');
     }
+  });
+
+  it('propagates globalDisableFlag to Machine Disks, Machine Sensors, and Guest Filesystems tables', () => {
+    setPathname('/alerts/thresholds/systems');
+    const agentProps = {
+      ...baseProps(),
+      disableAllAgents: () => true,
+      agents: [
+        {
+          id: 'agent-1',
+          name: 'app-host-01',
+          type: 'agent',
+          status: 'online',
+          agent: {
+            agentId: 'agent-1',
+            disks: [{ device: '/dev/sda1', mountpoint: '/var/data', total: 100, used: 40 }],
+            sensors: {
+              native: [
+                {
+                  id: 'coretemp-isa-0000/Package id 0',
+                  chip: 'coretemp-isa-0000',
+                  channel: 'temp1',
+                  label: 'Package id 0',
+                  kind: 'temperature',
+                  value: 62,
+                  unit: 'C',
+                  status: 'ok',
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(agentProps as any)} />);
+    expect(
+      within(screen.getByTestId('section-Machine Disks')).getByTestId('resource-table-'),
+    ).toHaveAttribute('data-global-disable', 'true');
+    expect(
+      within(screen.getByTestId('section-Machine Sensors')).getByTestId('resource-table-'),
+    ).toHaveAttribute('data-global-disable', 'true');
+    cleanup();
+
+    setPathname('/alerts/thresholds/proxmox');
+    const guestProps = {
+      ...baseProps(),
+      disableAllGuests: () => true,
+      allGuests: () => [
+        {
+          id: 'pve1:pve1:101',
+          name: 'web-prod-01',
+          type: 'vm',
+          status: 'running',
+          proxmox: {
+            instance: 'pve1',
+            node: 'pve1',
+            vmid: 101,
+            runtimeStatus: 'running',
+            disks: [{ device: '/dev/sda1', mountpoint: '/var', total: 100, used: 84, usage: 84 }],
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(guestProps as any)} />);
+    expect(
+      within(screen.getByTestId('section-Guest Filesystems')).getByTestId('resource-table-'),
+    ).toHaveAttribute('data-global-disable', 'true');
   });
 });

@@ -224,13 +224,18 @@ export function resolveProxmoxFilesystemDiskThresholds(
   return hostDiskResolved;
 }
 
-/** Mirrors `guestDiskUsageThresholdNoLock`: per-filesystem override (beating `pulse-relaxed`), else guest disk limit. */
+/** Mirrors `CheckGuest` + `guestDiskUsageThresholdNoLock`: guest disablement, else per-filesystem override (beating `pulse-relaxed`), else guest disk limit. */
 export function resolveGuestFilesystemDiskThresholds(
   config: AlertConfig | null,
   guest: Parameters<typeof guestOverrideIdCandidates>[0],
   disk: Pick<Disk, 'mountpoint' | 'device'>,
   guestTags?: readonly string[] | null,
 ): MetricDisplayThresholds | null {
+  const guestIds = guestOverrideIdCandidates(guest);
+  const guestOverride = findMetricOverride(config?.overrides, guestIds);
+  if (config?.disableAllGuests || config?.guestDefaults?.disabled || guestOverride?.disabled) {
+    return DISABLED_METRIC_THRESHOLDS;
+  }
   const explicit = resolveExplicitDiskOverride(
     config,
     guestDiskOverrideIdCandidates(guest, disk.mountpoint, disk.device),
@@ -238,11 +243,5 @@ export function resolveGuestFilesystemDiskThresholds(
     DISABLED_METRIC_THRESHOLDS,
   );
   if (explicit !== undefined) return explicit;
-  return resolveMetricDisplayThresholds(
-    config,
-    'guest',
-    'disk',
-    guestOverrideIdCandidates(guest),
-    guestTags,
-  );
+  return resolveMetricDisplayThresholds(config, 'guest', 'disk', guestIds, guestTags);
 }

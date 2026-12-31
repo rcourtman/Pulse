@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "b505c9620d9d0edb998792265ca9f420ad481c54",
+  "verified_at": "2026-12-31T19:40:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/utils/resourceThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx": "deleted",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx": "19afb65a3daa67876685fdeea36ecc0ad81101559e1105eef5d52698bd8a7f2f",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsTab.tsx": "d275576d73a92ee9401ed1af4cafce34c86915597da8f1be82920b373d8198ba",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDisksSection.tsx": "ed3ceee1437a7282807e999a316e56f2b9e879e36c5ccb0f6dec7b9980705058",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx": "deleted",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxTab.tsx": "5b6f543cc449cdc5c3a4eff2db8a3f1ea9a0f79b2d80ba966171ba582e27f1be",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "054537f365a0e99271332bc3feae207e88fbd23c5f5d4b46350c467493bb872a",
+    "frontend-modern/src/utils/resourceThresholds.ts": "669461d3e57e28164ed515d3d74c9a90b35d91ca39854b72475abe776e03c29c"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/proxmox",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 (Playwright 1.56.1) via pulse-worker-browser against rebuilt production frontend-modern dist compared to unmodified base b505c9620d9 dist at desktop (1440x900) and phone (390x844) in light theme, with 0 console errors, 0 page errors, and 0 horizontal overflow.",
+    "Alerts -> Thresholds -> Machines (/alerts/thresholds/systems): under disableAllAgents: true, expanded Machine Disks rows and Global Defaults dim (dimmedRows 0 -> 3) with mount Alerts switches switched off and disabled (Alerts disabled globally), expanded Machine Sensors rows dim (dimmedRows 0 -> 1), and SMART alert rules renders a Disabled badge, muted surface, and amber paused status notice.",
+    "Alerts -> Thresholds -> Proxmox (/alerts/thresholds/proxmox): under disableAllGuests: true, expanded Guest Filesystems rows and Global Defaults dim (dimmedRows 0 -> 3) with filesystem Alerts switches switched off and disabled (Alerts disabled globally).",
+    "Proxmox Workloads (/proxmox -> web-prod-01): under disableAllGuests: true, VM web-prod-01 /var filesystem at 84% (over its 70% mount override) changes from critical red rgba(239, 68, 68, 0.6) / bg-metric-critical-bg to normal green rgba(34, 197, 94, 0.6) / bg-metric-normal-bg across both the table row and guest drawer."
+  ],
+  "interactions": [
+    "Navigated to /alerts/thresholds/systems at desktop and phone viewports, expanded Machine Disks and Machine Sensors sections, inspected mount Alerts toggles and dimmed rows, and scrolled to SMART alert rules.",
+    "Navigated to /alerts/thresholds/proxmox at desktop and phone viewports, expanded Guest Filesystems, and inspected filesystem Alerts toggles and dimmed rows.",
+    "Navigated to /proxmox at desktop and phone viewports, inspected web-prod-01 disk bars in the Workloads table, clicked web-prod-01 to open the Guest Drawer, and verified per-filesystem / and /var progress bars."
+  ]
+}
