@@ -3528,6 +3528,11 @@ payload shape change when the portal presents compact client rows.
     fail-closed: invalid or ambiguous explicit references remain unresolved and
     do not fall back to address correlation. Address correlation applies only
     when no explicit link is present.
+    They also carry an optional `group`, the check's heading on a grouped
+    Availability page: trimmed, at most 64 characters, no control characters,
+    absent on checks saved without one, and cleared by an explicit empty
+    string. It is presentation only, so editing it keeps `configRevision`. The
+    `availability` facet repeats it beside the registry's `linkedTags`.
 20. `frontend-modern/src/components/Settings/NodeModalAuthenticationSection.tsx` shared with `agent-lifecycle`: the node setup authentication section is both an agent lifecycle control surface and a shared API-backed install/setup contract boundary.
 21. `frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx` shared with `agent-lifecycle`: the node setup basic-info section is both an agent lifecycle control surface and a shared API-backed install/setup contract boundary.
 22. `frontend-modern/src/components/Settings/nodeModalModel.ts` shared with `agent-lifecycle`: the pure node setup modal model is both an agent lifecycle control surface and a shared API-backed install/setup contract boundary.

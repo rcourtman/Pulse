@@ -1637,6 +1637,10 @@ export interface ResourceVMwareTag {
 export interface ResourceAvailabilityMeta {
   targetId?: string;
   linkedResourceId?: string;
+  /** The heading the check's owner gave it on the Availability page. */
+  group?: string;
+  /** Tags an operator put on the Proxmox or vSphere workload this check is attached to. */
+  linkedTags?: string[];
   name?: string;
   targetKind?: 'machine' | 'service' | 'device' | string;
   address?: string;

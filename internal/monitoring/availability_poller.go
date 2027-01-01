@@ -1103,6 +1103,7 @@ func availabilityResourceFromTarget(target config.AvailabilityTarget, status Ava
 		LinkedResourceID:       strings.TrimSpace(target.LinkedResourceID),
 		Name:                   target.DisplayName(),
 		TargetKind:             string(target.TargetKind),
+		Group:                  target.Group,
 		Address:                target.Address,
 		Protocol:               string(target.Protocol),
 		ProbeOutcome:           status.Outcome,

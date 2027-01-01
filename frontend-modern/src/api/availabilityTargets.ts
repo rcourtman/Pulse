@@ -136,6 +136,8 @@ export interface AvailabilityTarget {
   udpRequest?: string;
   udpExpectedResponse?: string;
   linkedResourceId?: string;
+  /** Optional heading on the Availability page. Send an empty string to clear it. */
+  group?: string;
   enabled: boolean;
   pollIntervalSeconds?: number;
   timeoutMillis?: number;

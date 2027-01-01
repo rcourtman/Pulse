@@ -1908,6 +1908,13 @@ type AvailabilityData struct {
 	CertificateMonitoring        bool                            `json:"certificateMonitoring,omitempty"`
 	CertificateExpiryWarningDays int                             `json:"certificateExpiryWarningDays,omitempty"`
 	Certificate                  *tlsutil.CertificateObservation `json:"certificate,omitempty"`
+
+	// Group is the heading the check's owner gave it on the Availability page.
+	Group string `json:"group,omitempty"`
+	// LinkedTags are the tags an operator put on the workload this check is
+	// attached to. Only the check's own resource carries them: the workload
+	// already has its tags.
+	LinkedTags []string `json:"linkedTags,omitempty"`
 }
 
 type AvailabilityObservationLocation struct {

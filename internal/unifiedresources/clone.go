@@ -420,6 +420,7 @@ func cloneAvailabilityData(in *AvailabilityData) *AvailabilityData {
 	out := *in
 	out.LastChecked = cloneTimePtr(in.LastChecked)
 	out.LastSuccess = cloneTimePtr(in.LastSuccess)
+	out.LinkedTags = cloneStringSlice(in.LinkedTags)
 	out.Certificate = in.Certificate.Clone()
 	if in.Evidence != nil {
 		evidence := in.Evidence.Clone()

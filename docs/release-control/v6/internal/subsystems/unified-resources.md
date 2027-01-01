@@ -6435,6 +6435,12 @@ last-seen value into the matched machine or service. Rehydration may seed
 `SourceAvailability` identity only from availability-owned endpoints, never
 from a host projection, and manual identity links must not erase a configured
 check row.
+The other direction is allowed for one fact: when a check is ingested, the
+registry puts the operator's own tags of the attached workload on the check's
+`availability.linkedTags` (`operatorWorkloadTags`: Proxmox guest tags, or the
+vCenter tag names of the VMware facet). Container labels and adapter keywords
+in `Resource.Tags` do not qualify, the check's own `Tags` are unchanged, the
+projected facet omits them, and they go when the attachment does.
 Frontend resource adapters must preserve that same availability identity on
 both REST and realtime paths, including plural `availabilityChecks` on matched
 resources: a thin `network-endpoint` update with

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "0a0068eb3b120a74a0e1d0da418533cd5f2de0d9",
+  "verified_at": "2027-01-01T20:28:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/availabilityTargets.ts",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/features/availability/AvailabilityPageSurface.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityGroupHeading.tsx",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts",
+    "frontend-modern/src/routing/resourceLinks.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/availabilityTargets.ts": "1d511c79a9b053983460914ddc85122aadc7d203251ca60bdbb2c542a90a30a7",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "e9e0b2d2b11266f834c928bf06bb5e6f13dc5b0be380f47e86af552095530aaf",
+    "frontend-modern/src/features/availability/AvailabilityPageSurface.tsx": "2f9ef203f77ac541a20235320952ca9f9de0cc17b9ca3dd00c1fff51db647b81",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "eeeb7b9ac9b114810c1b2db18c24381ab58df19b6fff7e17bbed7dd8720815c1",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "2f51e4d5e14e8f799db37875bef161ea4c5bb07f13f151cd9eb7d4d9fafa6d23",
+    "frontend-modern/src/features/standalone/AvailabilityGroupHeading.tsx": "7b7b4ce69fd02fe63e9b8ea9bd37ad1e3e01c1130c3c296bc5de9355582deed3",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "5d6cc0755e21afb3d56647d92dd9ca82394bd9f0217ef9e6a25963beb3495362",
+    "frontend-modern/src/routing/resourceLinks.ts": "4e415295ab453943daaeb4ff512cfd5b03a5f6b8bb5a608bb1b3f6ce169b4f3c",
+    "frontend-modern/src/types/resource.ts": "5d2c801c2dfe23ba0c8e8d537998254e1ec6a64c0006d74b47bb7b4f14d9be03"
+  },
+  "routes": [
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Demo estate, 11 checks: flat list by default with no headings. Grouped table and fleet show five headings, offline first, each check once.",
+    "Dark was inspected in the grouped fleet only. At 390px the grouped table and fleet stay inside the page width.",
+    "Inherited tags: the demo estate has no check on a tagged guest, so the /api/resources answer was rewritten in the browser to carry linkedTags ['media','prod'] with the live socket blocked. Three checks moved under one 'media' heading. No real Proxmox or vSphere was used.",
+    "Empty data folder, no demo data, run on the build before the last edit to the heading's width classes: no View menu until a check had a group."
+  ],
+  "interactions": [
+    "Chose Grouped from the View menu on desktop and from the phone filters, then reopened the page without the query value: still grouped.",
+    "Sorted by Check inside groups, filtered to Offline, searched, and followed a check link, which put that check's group first.",
+    "Opened and closed a table row's detail with Enter and Escape, and a grouped fleet tile's detail with Enter. Focus stayed on the tile through live updates.",
+    "In the run without demo data: added checks with and without a Group, reloaded, read the saved Group in the edit form, cleared it, reloaded, and saw the check under Ungrouped."
+  ]
+}

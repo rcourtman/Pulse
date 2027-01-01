@@ -50,6 +50,28 @@ func availabilityChecksProveOnline(checks []AvailabilityData, now time.Time) boo
 	return false
 }
 
+// operatorWorkloadTags returns the tags an operator chose for a workload, in
+// the order its platform reports them. Resource.Tags also holds container
+// labels and fixed adapter keywords on other platforms, which are not groups
+// anyone made, so only Proxmox guests and the vCenter tag facet qualify.
+func operatorWorkloadTags(resource *Resource) []string {
+	if resource == nil {
+		return nil
+	}
+	if resource.VMware != nil {
+		tags := make([]string, 0, len(resource.VMware.Tags))
+		for _, tag := range resource.VMware.Tags {
+			tags = append(tags, tag.Name)
+		}
+		return uniqueStrings(tags)
+	}
+	if resource.Proxmox != nil &&
+		(resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) {
+		return uniqueStrings(resource.Tags)
+	}
+	return nil
+}
+
 func normalizeResourceAvailability(resource *Resource) {
 	if resource == nil {
 		return
