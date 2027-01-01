@@ -18,6 +18,8 @@ func TestInferenceRouteForProviderEndpoint(t *testing.T) {
 		{name: "OpenAI local vLLM loopback", provider: "openai", baseURL: "http://127.0.0.1:8000/v1", want: "local_model_server"},
 		{name: "OpenAI local llama.cpp LAN", provider: "openai", baseURL: "http://192.168.1.42:8080/v1", want: "local_model_server"},
 		{name: "OpenAI local .lan host", provider: "openai", baseURL: "http://vllm.lan:8000/v1", want: "local_model_server"},
+		{name: "OpenAI local Tailscale address", provider: "openai", baseURL: "http://100.100.1.5:8000/v1", want: "local_model_server"},
+		{name: "OpenAI public address beside the Tailscale range", provider: "openai", baseURL: "http://100.128.0.1:8000/v1", want: "metered_api"},
 		{name: "OpenAI official cloud API", provider: "openai", baseURL: "https://api.openai.com/v1", want: "metered_api"},
 		{name: "OpenAI public custom gateway", provider: "openai", baseURL: "https://gateway.example.com/v1", want: "metered_api"},
 	}
