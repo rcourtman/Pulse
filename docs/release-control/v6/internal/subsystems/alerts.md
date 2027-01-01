@@ -533,6 +533,10 @@ without rewriting the recovery files or changing their retirement state. JSON
 recovery and event-log authority remain unchanged. Array-capacity evidence is not
 whole-process RSS or attribution of a reported installation's memory growth.
 
+Clearing the history waits for a save in progress before it removes the
+files, so that save cannot put the cleared rows back
+(`history_clear_save_test.go`).
+
 
 ### Webhook list changes share the editor's acknowledged writer
 
