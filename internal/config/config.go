@@ -493,6 +493,7 @@ func (d *DiscoveryConfig) UnmarshalJSON(data []byte) error {
 		EnvironmentOverride *string   `json:"environment_override"`
 		SubnetAllowlist     *[]string `json:"subnet_allowlist"`
 		SubnetBlocklist     *[]string `json:"subnet_blocklist"`
+		IPBlocklist         []string  `json:"ip_blocklist"`
 		MaxHostsPerScan     *int      `json:"max_hosts_per_scan"`
 		MaxConcurrent       *int      `json:"max_concurrent"`
 		EnableReverseDNS    *bool     `json:"enable_reverse_dns"`
@@ -523,6 +524,8 @@ func (d *DiscoveryConfig) UnmarshalJSON(data []byte) error {
 	case in.SubnetBlocklist != nil:
 		cfg.SubnetBlocklist = sanitizeCIDRList(*in.SubnetBlocklist)
 	}
+
+	cfg.IPBlocklist = in.IPBlocklist
 
 	if in.MaxHostsPerScan != nil {
 		cfg.MaxHostsPerScan = *in.MaxHostsPerScan
