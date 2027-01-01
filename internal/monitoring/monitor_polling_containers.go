@@ -62,7 +62,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 			nodeStart := time.Now()
 
 			// Fetch containers for this node
-			containers, err := client.GetContainers(ctx, n.Node)
+			containers, err := readPVENodeGuestList(ctx, n.Node, client.GetContainers)
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_containers", instanceName, err).WithNode(n.Node)
 				log.Error().Err(monErr).Str("node", n.Node).Msg("failed to get containers")

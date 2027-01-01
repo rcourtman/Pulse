@@ -70,6 +70,24 @@ func pveNodeSilent(ctx context.Context, node string) bool {
 	return silent
 }
 
+var errPVENodeSilent = stderrors.New("the node already left another request of this poll unanswered")
+
+// readPVENodeGuestList reads one node's own guest list. The VM lists of all
+// nodes are read before the container lists, so a node that hangs may neither
+// use up the poll nor be waited for twice.
+func readPVENodeGuestList[T any](ctx context.Context, node string, read func(context.Context, string) ([]T, error)) ([]T, error) {
+	if pveNodeSilent(ctx, node) {
+		return nil, errPVENodeSilent
+	}
+	listCtx, cancel := context.WithTimeout(ctx, pveNodeDetailTimeout)
+	defer cancel()
+	rows, err := read(listCtx, node)
+	if err != nil && pveNodeDidNotAnswer(err) {
+		markPVENodeSilent(ctx, node)
+	}
+	return rows, err
+}
+
 // pveGuestDetailContext is the context for reading one guest's detail. For a
 // guest on a silent node it has already expired, as it does for every guest
 // once the detail budget is used up: the cluster's own row is still published

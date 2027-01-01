@@ -185,3 +185,68 @@ func TestSilentPVENodeDoesNotHoldUpStorage(t *testing.T) {
 		t.Fatalf("waits = %v, want only the silent node cut short", client.waits)
 	}
 }
+
+// hungGuestListClient has no cluster-wide guest list, and pve1's own lists hang.
+type hungGuestListClient struct {
+	stubPVEClient
+	mu    sync.Mutex
+	waits map[string]time.Duration
+}
+
+func (c *hungGuestListClient) GetClusterResources(context.Context, string) ([]proxmox.ClusterResource, error) {
+	return nil, context.DeadlineExceeded
+}
+
+func (c *hungGuestListClient) list(ctx context.Context, kind, node string) error {
+	deadline, _ := ctx.Deadline()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waits[kind+" "+node] = time.Until(deadline)
+	if node == "pve1" {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func (c *hungGuestListClient) GetVMs(ctx context.Context, node string) ([]proxmox.VM, error) {
+	return nil, c.list(ctx, "vms", node)
+}
+
+func (c *hungGuestListClient) GetContainers(ctx context.Context, node string) ([]proxmox.Container, error) {
+	if err := c.list(ctx, "containers", node); err != nil {
+		return nil, err
+	}
+	return []proxmox.Container{{VMID: 201, Name: "web", Status: "stopped", Node: node}}, nil
+}
+
+// The container lists are read after the VM lists, so one hanging VM list used
+// to take the whole poll and no container on any node was updated.
+func TestOneHungGuestListLeavesTimeForTheContainers(t *testing.T) {
+	m := newTestPVEMonitor("lab")
+	t.Cleanup(m.alertManager.Stop)
+	t.Cleanup(m.notificationMgr.Stop)
+	m.config.PVEInstances = []config.PVEInstance{{Name: "lab", MonitorVMs: true, MonitorContainers: true}}
+	m.pollStatusMap = map[string]*pollStatus{}
+	client := &hungGuestListClient{waits: map[string]time.Duration{}}
+	client.nodes = []proxmox.Node{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "online"}}
+	m.replacePVEClient("lab", client)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	m.pollPVEInstance(ctx, "lab", client)
+
+	if wait := client.waits["vms pve1"]; wait > 30*time.Second {
+		t.Errorf("the hanging VM list may wait %s of the poll's two minutes", wait.Round(time.Second))
+	}
+	if _, asked := client.waits["containers pve1"]; asked {
+		t.Error("the node that hung was waited for a second time")
+	}
+	if containers := m.state.GetSnapshot().Containers; len(containers) != 1 || containers[0].Node != "pve2" {
+		t.Errorf("containers = %+v, want the one on the answering node", containers)
+	}
+	message := m.pollStatusMap[schedulerKey(InstanceTypePVE, "lab")].LastErrorMessage
+	for _, want := range []string{"pve_virtual_machines failed on lab/pve1", "pve_containers failed on lab/pve1"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("error %q does not say %q", message, want)
+		}
+	}
+}

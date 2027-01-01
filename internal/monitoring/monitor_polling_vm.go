@@ -55,7 +55,7 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 			defer wg.Done()
 
 			nodeStart := time.Now()
-			vms, err := client.GetVMs(ctx, n.Node)
+			vms, err := readPVENodeGuestList(ctx, n.Node, client.GetVMs)
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_vms", instanceName, err).WithNode(n.Node)
 				log.Error().Err(monErr).Str("node", n.Node).Msg("failed to get VMs; deferring node poll until next cycle")
