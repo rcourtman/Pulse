@@ -1298,7 +1298,7 @@ hostname. Other types return HTTP 400.
 Returns the last cached network discovery result from the background discovery service. It does not scan.
 
 `POST /api/discover` (admin, `settings:write`)
-Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`; `use_cache: true` returns the cached result instead of scanning.
+Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`; `use_cache: true` returns the cached result instead of scanning. A `subnet` that is not `auto` or a list of CIDR subnets returns `400`.
 
 ### Test Notification
 `POST /api/test-notification` (admin, `settings:write`)
@@ -2119,6 +2119,10 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 `POST /api/system/settings/update` (instance admin, `settings:write`)
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
 - An unknown setting name returns HTTP `400` (`validation_error`) and saves nothing. `envOverrides` and `autoUpdateCapability` from `GET /api/system/settings` are ignored.
+- `theme` is `light`, `dark`, or `system` (the same as empty) to follow the browser.
+- `discoverySubnet` is `auto` or a comma-separated list of CIDR subnets. An empty value means `auto`.
+- `discoveryConfig` takes the names `GET /api/system/settings` returns (`scan_gateways`) as well as `scanGateways`. `dialTimeoutMs` and `httpTimeoutMs` are at most 600000.
+- `logLevel`, `frontendPort`, `sshPort`, `dnsCacheTimeout`, and the `metricsRetention*` and `adaptivePolling*` settings cannot be changed here. Sending the current value is accepted, another one returns HTTP `400`. Use `POST /api/logs/level` for the log level and [the configuration file](CONFIGURATION.md) for the others.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.

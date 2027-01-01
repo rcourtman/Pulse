@@ -223,6 +223,28 @@ func NewService(wsHub *websocket.Hub, orgID string, interval time.Duration, subn
 	return service
 }
 
+// ValidateSubnet reports why a subnet setting or scan request cannot be used.
+// It takes "auto", an empty value (the same as auto) or a comma-separated list
+// of CIDR subnets. Unlike a stored value, where one bad entry is skipped so the
+// rest still works, every entry has to be valid.
+func ValidateSubnet(subnet string) error {
+	trimmed := strings.TrimSpace(subnet)
+	if trimmed == "" || strings.EqualFold(trimmed, "auto") {
+		return nil
+	}
+	for _, token := range strings.Split(trimmed, ",") {
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(token); err != nil {
+			return fmt.Errorf("invalid subnet %q: use auto or CIDR subnets such as 192.168.1.0/24", token)
+		}
+	}
+	_, err := normalizeDiscoverySubnet(trimmed)
+	return err
+}
+
 func normalizeDiscoverySubnet(subnet string) (string, error) {
 	trimmed := strings.TrimSpace(subnet)
 	if trimmed == "" || strings.EqualFold(trimmed, "auto") {

@@ -6756,6 +6756,19 @@ disabled. vCenter with all three collections off answers `400`, because a stored
 record like that means all on. Proof:
 `internal/api/platform_connection_validation_test.go`.
 
+### System settings that report what they did (1 January 2027)
+
+`POST /api/system/settings/update` takes back what the two settings reads return.
+`theme` `"system"` or empty clears the saved theme. `discoverySubnet` is `auto` or a
+list of CIDR subnets, and empty means `auto`. `discoveryConfig` takes both the
+camelCase names and the snake_case names that GET returns, with timeouts of at most
+600000 ms. Log level, ports, DNS cache, retention and adaptive polling are read at
+startup: an unchanged value is accepted and a changed one answers `400`. An old bad
+subnet does not block other settings. `POST /api/discover` answers `400` for a bad
+subnet, and with `use_cache` never scans. Proof:
+`internal/api/system_settings_update_fields_test.go` and
+`internal/api/configapi/config_handlers_discovery_test.go`.
+
 ### Node connection requests (1 January 2027)
 
 `/api/config/nodes` refuses what it could not save as sent. A numbered ID must be

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,5 +150,27 @@ func TestValidateNodeAPI(t *testing.T) {
 	if fingerprint != "" {
 		// Should be empty on connection failure
 		t.Error("expected empty fingerprint on failure")
+	}
+}
+
+func TestDiscoverRefusesUnusableSubnetAndHonoursUseCache(t *testing.T) {
+	t.Parallel()
+	handler := newTestConfigHandlers(t, &config.Config{DataPath: t.TempDir(), ConfigPath: t.TempDir()})
+	for _, subnet := range []string{"nonsense", "10.0.0.0/24,x", "10.0.0.1"} {
+		rec := httptest.NewRecorder()
+		handler.HandleDiscoverServers(rec, httptest.NewRequest(http.MethodPost, "/api/discover", strings.NewReader(`{"subnet":"`+subnet+`"}`)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("subnet %q = %d: %s", subnet, rec.Code, rec.Body)
+		}
+	}
+
+	// No background service runs, so there is no cache. A scan would report
+	// "scanning" and the environment it looked at.
+	rec := httptest.NewRecorder()
+	handler.HandleDiscoverServers(rec, httptest.NewRequest(http.MethodPost, "/api/discover", strings.NewReader(`{"subnet":"127.0.0.1/32","use_cache":true}`)))
+	get := httptest.NewRecorder()
+	handler.HandleDiscoverServers(get, httptest.NewRequest(http.MethodGet, "/api/discover", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != get.Body.String() {
+		t.Errorf("use_cache = %d: %s, want the same as GET: %s", rec.Code, rec.Body, get.Body)
 	}
 }

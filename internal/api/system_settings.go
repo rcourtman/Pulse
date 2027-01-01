@@ -358,6 +358,38 @@ func discoveryConfigMap(raw map[string]interface{}) (map[string]interface{}, boo
 	return nil, false
 }
 
+// maxDiscoveryTimeoutMs is ten minutes for one connection attempt. Much larger
+// values overflow into a timeout that has already passed.
+const maxDiscoveryTimeoutMs = 10 * 60 * 1000
+
+// discoveryConfigKeys maps the names GET returns for the discovery settings to
+// the names an update takes, so that what was read can be sent back.
+var discoveryConfigKeys = map[string]string{
+	"environment_override": "environmentOverride",
+	"subnet_allowlist":     "subnetAllowlist",
+	"subnet_blocklist":     "subnetBlocklist",
+	"max_hosts_per_scan":   "maxHostsPerScan",
+	"max_concurrent":       "maxConcurrent",
+	"enable_reverse_dns":   "enableReverseDns",
+	"scan_gateways":        "scanGateways",
+	"dial_timeout_ms":      "dialTimeoutMs",
+	"http_timeout_ms":      "httpTimeoutMs",
+}
+
+func canonicalizeDiscoveryConfigKeys(raw map[string]interface{}) {
+	cfgMap, _ := discoveryConfigMap(raw)
+	for from, to := range discoveryConfigKeys {
+		value, sent := cfgMap[from]
+		if !sent {
+			continue
+		}
+		if _, both := cfgMap[to]; !both {
+			cfgMap[to] = value
+		}
+		delete(cfgMap, from)
+	}
+}
+
 func parseDiscoveryStringArray(value interface{}, field string) ([]string, error) {
 	items, ok := value.([]interface{})
 	if !ok {
@@ -773,8 +805,8 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 			if !ok {
 				return fmt.Errorf("discoveryConfig.dialTimeoutMs must be a number")
 			}
-			if timeout <= 0 || timeout != float64(int(timeout)) {
-				return fmt.Errorf("discoveryConfig.dialTimeoutMs must be a whole number greater than zero")
+			if timeout <= 0 || timeout > maxDiscoveryTimeoutMs || timeout != float64(int(timeout)) {
+				return fmt.Errorf("discoveryConfig.dialTimeoutMs must be a whole number greater than zero and at most %d", maxDiscoveryTimeoutMs)
 			}
 		}
 
@@ -783,8 +815,8 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 			if !ok {
 				return fmt.Errorf("discoveryConfig.httpTimeoutMs must be a number")
 			}
-			if timeout <= 0 || timeout != float64(int(timeout)) {
-				return fmt.Errorf("discoveryConfig.httpTimeoutMs must be a whole number greater than zero")
+			if timeout <= 0 || timeout > maxDiscoveryTimeoutMs || timeout != float64(int(timeout)) {
+				return fmt.Errorf("discoveryConfig.httpTimeoutMs must be a whole number greater than zero and at most %d", maxDiscoveryTimeoutMs)
 			}
 		}
 	}
@@ -809,8 +841,8 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 	// Validate theme
 	if val, ok := rawRequest["theme"]; ok {
 		if theme, ok := val.(string); ok {
-			if theme != "" && theme != "light" && theme != "dark" {
-				return fmt.Errorf("theme must be 'light', 'dark', or empty")
+			if theme != "" && theme != "system" && theme != "light" && theme != "dark" {
+				return fmt.Errorf("theme must be 'light', 'dark', 'system', or empty")
 			}
 		} else {
 			return fmt.Errorf("theme must be a string")
@@ -829,6 +861,64 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 	}
 
 	return nil
+}
+
+// readOnlySystemSettings are returned by GET and read from system.json or the
+// environment at startup. An update never applies them.
+var readOnlySystemSettings = []string{
+	"adaptivePollingEnabled",
+	"adaptivePollingBaseInterval",
+	"adaptivePollingMinInterval",
+	"adaptivePollingMaxInterval",
+	"frontendPort",
+	"logLevel",
+	"dnsCacheTimeout",
+	"sshPort",
+	"metricsRetentionRawHours",
+	"metricsRetentionMinuteHours",
+	"metricsRetentionHourlyDays",
+	"metricsRetentionDailyDays",
+}
+
+// readOnlySystemSettingChange names a read-only setting the request tries to
+// change, so that it cannot report success without doing anything. A client
+// that reads the settings and sends them all back is not changing any: both
+// the saved value and the one in effect count as unchanged, because the two
+// endpoints that return settings differ in which of them they show.
+func (h *SystemSettingsHandler) readOnlySystemSettingChange(rawRequest map[string]interface{}, saved config.SystemSettings) string {
+	inEffect := saved
+	config.Mu.RLock()
+	cfg := h.currentConfig()
+	inEffect.FrontendPort = cfg.FrontendPort
+	inEffect.LogLevel = cfg.LogLevel
+	config.Mu.RUnlock()
+
+	savedFields, inEffectFields := systemSettingsFields(saved), systemSettingsFields(inEffect)
+	for _, key := range readOnlySystemSettings {
+		value, sent := rawRequest[key]
+		if !sent || value == nil {
+			continue
+		}
+		unchanged := func(current interface{}) bool {
+			if current == nil {
+				// Settings at their zero value are left out of a response.
+				return value == float64(0) || value == "" || value == false
+			}
+			return value == current
+		}
+		if !unchanged(savedFields[key]) && !unchanged(inEffectFields[key]) {
+			return key
+		}
+	}
+	return ""
+}
+
+func systemSettingsFields(settings config.SystemSettings) map[string]interface{} {
+	fields := map[string]interface{}{}
+	if raw, err := json.Marshal(settings); err == nil {
+		_ = json.Unmarshal(raw, &fields)
+	}
+	return fields
 }
 
 func validateReportBrandingSettings(settings map[string]interface{}) error {
@@ -1130,6 +1220,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// JSON tags so validation, persistence, and runtime updates agree with
 	// encoding/json for every case spelling (e.g. PBSPollingInterval).
 	rawRequest = canonicalizeSystemSettingsRawKeys(rawRequest)
+	canonicalizeDiscoveryConfigKeys(rawRequest)
 	if key := unknownSystemSettingsKey(rawRequest); key != "" {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", fmt.Sprintf("Unknown setting %q. Nothing was saved.", key), nil)
 		return
@@ -1148,6 +1239,26 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		return
 	}
 
+	// The web UI calls following the browser "system". It is stored as no theme.
+	_, themeUpdated := rawRequest["theme"]
+	if updates.Theme == "system" {
+		updates.Theme = ""
+	}
+
+	// The scanner skips what it cannot read, so an unusable subnet would be
+	// saved and then not be scanned. As below, check only a changed value.
+	discoverySubnetUpdated := rawRequest["discoverySubnet"] != nil
+	updates.DiscoverySubnet = strings.TrimSpace(updates.DiscoverySubnet)
+	if updates.DiscoverySubnet == "" {
+		updates.DiscoverySubnet = "auto"
+	}
+	if discoverySubnetUpdated && updates.DiscoverySubnet != strings.TrimSpace(existingSettings.DiscoverySubnet) {
+		if err := discovery.ValidateSubnet(updates.DiscoverySubnet); err != nil {
+			writeErrorResponse(w, http.StatusBadRequest, "validation_error", "discoverySubnet: "+err.Error(), nil)
+			return
+		}
+	}
+
 	// Install commands and alert links are built from this address, so one
 	// without http:// or https:// breaks them long after the save succeeded.
 	// Check only a changed value: the settings form resends every field, and an
@@ -1159,6 +1270,15 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 				"The Pulse URL must be a full address starting with http:// or https://, for example https://pulse.example.com", nil)
 			return
 		}
+	}
+
+	if key := h.readOnlySystemSettingChange(rawRequest, *existingSettings); key != "" {
+		message := fmt.Sprintf("%s cannot be changed here. Set it in system.json or the environment and restart Pulse. Nothing was saved.", key)
+		if key == "logLevel" {
+			message = "logLevel cannot be changed here. Use POST /api/logs/level. Nothing was saved."
+		}
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", message, nil)
+		return
 	}
 
 	// Use one case-insensitive field-presence decision across env-lock check,
@@ -1252,10 +1372,10 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if updates.UpdateChannel != "" {
 		settings.UpdateChannel = updates.UpdateChannel
 	}
-	if updates.Theme != "" {
+	if themeUpdated {
 		settings.Theme = updates.Theme
 	}
-	if updates.DiscoverySubnet != "" {
+	if discoverySubnetUpdated {
 		settings.DiscoverySubnet = updates.DiscoverySubnet
 	}
 	if cfgMap, ok := discoveryConfigMap(rawRequest); ok && cfgMap != nil {
@@ -1436,10 +1556,10 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 			if updates.UpdateChannel != "" {
 				latest.UpdateChannel = updates.UpdateChannel
 			}
-			if updates.Theme != "" {
+			if themeUpdated {
 				latest.Theme = updates.Theme
 			}
-			if updates.DiscoverySubnet != "" {
+			if discoverySubnetUpdated {
 				latest.DiscoverySubnet = updates.DiscoverySubnet
 			}
 			if hasDiscoveryCfgPatch && cfgMapForPatch != nil {
@@ -1596,7 +1716,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		if _, ok := rawRequest["discoveryEnabled"]; ok {
 			cfg.DiscoveryEnabled = settings.DiscoveryEnabled
 		}
-		if updates.DiscoverySubnet != "" {
+		if discoverySubnetUpdated {
 			cfg.DiscoverySubnet = settings.DiscoverySubnet
 		}
 		if discoveryConfigUpdated {
@@ -1658,7 +1778,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		} else if discoveryToggleRequested && !settings.DiscoveryEnabled && prevDiscoveryEnabled {
 			h.getMonitor(r.Context()).StopDiscoveryService()
 			log.Info().Msg("Discovery service stopped via settings update")
-		} else if updates.DiscoverySubnet != "" && settings.DiscoveryEnabled {
+		} else if discoverySubnetUpdated && settings.DiscoveryEnabled {
 			if svc := h.getMonitor(r.Context()).GetDiscoveryService(); svc != nil {
 				svc.SetSubnet(settings.DiscoverySubnet)
 			}

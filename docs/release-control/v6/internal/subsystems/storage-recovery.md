@@ -5499,6 +5499,11 @@ Saved TrueNAS and vCenter connections keep their form and load as before, also w
 an address or ID that `internal/api/vmware_handlers.go` or
 `internal/api/truenas_handlers.go` would refuse for a new one.
 
+### Saved system settings (1 January 2027)
+
+`system.json` keeps its form. An old `discoverySubnet` that is no subnet stays as
+saved until it is changed, so an existing backup restores as before.
+
 ### Configuration import size (1 January 2027)
 
 `POST /api/config/import` accepts a request of up to 32 MiB. It was 1 MiB, which an

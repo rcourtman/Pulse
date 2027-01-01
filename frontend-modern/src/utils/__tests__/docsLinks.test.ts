@@ -1354,4 +1354,12 @@ describe('docsLinks', () => {
   it('documents that a misnamed role list changes nothing', () => {
     expect(shippedGuide('API.md')).toContain('returns `400` (`missing_role_ids`)');
   });
+
+  it('documents which system settings an update changes', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain(
+      '- `discoverySubnet` is `auto` or a comma-separated list of CIDR subnets.',
+    );
+    expect(reference).toContain('Use `POST /api/logs/level` for the log level');
+  });
 });

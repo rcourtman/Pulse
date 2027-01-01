@@ -6485,6 +6485,12 @@ the parent.
 The address and ID checks in `internal/api/platform_connection_shared.go` apply to
 connections that Pulse polls itself. Agents do not use them.
 
+### Settings updates and discovery (1 January 2027)
+
+The stricter checks in `internal/api/system_settings.go` and
+`internal/api/configapi/config_discovery_handlers.go` do not touch agent settings,
+registration or reports.
+
 ### Node connection requests (1 January 2027)
 
 Node add and update checks in `internal/api/configapi/config_node_handlers.go` do

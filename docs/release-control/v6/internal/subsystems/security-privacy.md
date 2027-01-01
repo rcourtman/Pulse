@@ -3038,6 +3038,12 @@ undercuts the lifetime the operator asked for.
 `router.go` gives the forecast handler a resolver that reads the registry of the
 organization in the request. Routes, scopes and authentication are unchanged.
 
+### Settings updates (1 January 2027)
+
+`internal/api/system_settings.go` refuses a changed value for a setting that is read
+only at startup instead of reporting success. Who may change settings, the
+environment locks and the telemetry choice are unchanged.
+
 ### Setup keys (27 December 2026)
 
 `setup:assist` is the one scope of a setup key, an API token that lets a person's
