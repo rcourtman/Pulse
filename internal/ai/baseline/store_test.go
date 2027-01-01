@@ -866,3 +866,40 @@ func TestFloatToStr(t *testing.T) {
 		}
 	}
 }
+
+func TestStore_LooksUpBaselinesByAnyKnownID(t *testing.T) {
+	store := NewStore(StoreConfig{MinSamples: 10})
+	points := make([]MetricPoint, 50)
+	for i := range points {
+		points[i] = MetricPoint{Value: 13 + float64(i%3), Timestamp: time.Now().Add(-time.Duration(i) * time.Minute)}
+	}
+	if err := store.Learn("pve:node1:102", "container", "memory", points); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := store.GetBaseline("system-container-abc", "memory"); ok {
+		t.Fatal("found a baseline for an ID nothing links to the learned one")
+	}
+
+	store.SetIDAliases(func(id string) []string {
+		if id == "system-container-abc" {
+			return []string{"", "pve:node1:102"}
+		}
+		return nil
+	})
+	if got := store.LearnedID("system-container-abc"); got != "pve:node1:102" {
+		t.Fatalf("LearnedID = %q", got)
+	}
+	if _, ok := store.GetBaseline("system-container-abc", "memory"); !ok {
+		t.Fatal("GetBaseline missed the baseline learned under the source ID")
+	}
+	if _, ok := store.GetResourceBaseline("system-container-abc"); !ok {
+		t.Fatal("GetResourceBaseline missed the baseline learned under the source ID")
+	}
+	if severity, _, _ := store.CheckAnomaly("system-container-abc", "memory", 67); severity != AnomalyCritical {
+		t.Fatalf("severity = %q, want critical", severity)
+	}
+	if _, ok := store.GetBaseline("other", "memory"); ok {
+		t.Fatal("found a baseline for an unrelated ID")
+	}
+}

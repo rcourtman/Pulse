@@ -568,6 +568,9 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 			}
 			baselineStore := ai.NewBaselineStore(baselineCfg)
 			if baselineStore != nil {
+				baselineStore.SetIDAliases(func(resourceID string) []string {
+					return r.baselineIDAliases(orgID, resourceID)
+				})
 				aiService.SetBaselineStore(baselineStore)
 
 				// Start background baseline learning loop
@@ -1530,13 +1533,9 @@ func (w *baselineSourceWrapper) GetAllBaselines() map[string]map[string]tools.Ba
 	}
 
 	result := make(map[string]map[string]tools.BaselineData)
-	for key, flat := range allFlat {
-		// key format is "resourceID:metric"
-		parts := strings.SplitN(key, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		resourceID, metric := parts[0], parts[1]
+	for _, flat := range allFlat {
+		// The map key is not split: a Proxmox resource ID has colons of its own.
+		resourceID, metric := flat.ResourceID, flat.Metric
 
 		if result[resourceID] == nil {
 			result[resourceID] = make(map[string]tools.BaselineData)
@@ -1850,7 +1849,100 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 		Msg("Baseline learning complete")
 }
 
-const baselineAnomalyCheckInterval = 30 * time.Second
+// baselineIDAliases returns the other ID of a node, VM or container: the source
+// ID its metrics history and baselines are keyed by for a unified ID, and the
+// unified ID for a source ID.
+func (r *Router) baselineIDAliases(orgID, resourceID string) []string {
+	monitor := r.resolveMonitorForOrg(orgID)
+	if monitor == nil {
+		return nil
+	}
+	return readStateIDAliases(monitor.GetUnifiedReadState(), resourceID)
+}
+
+func readStateIDAliases(readState unifiedresources.ReadState, resourceID string) []string {
+	if readState == nil || resourceID == "" {
+		return nil
+	}
+	var aliases []string
+	add := func(canonicalID, sourceID string) {
+		switch resourceID {
+		case canonicalID:
+			if sourceID != "" {
+				aliases = append(aliases, sourceID)
+			}
+		case sourceID:
+			if canonicalID != "" {
+				aliases = append(aliases, canonicalID)
+			}
+		}
+	}
+	for _, vm := range readState.VMs() {
+		add(vm.ID(), vm.SourceID())
+	}
+	for _, ct := range readState.Containers() {
+		add(ct.ID(), ct.SourceID())
+	}
+	for _, node := range readState.Nodes() {
+		add(node.ID(), node.SourceID())
+	}
+	return aliases
+}
+
+const (
+	baselineAnomalyCheckInterval = 30 * time.Second
+
+	// A reading has to stay unusual this long before it wakes Patrol. Each run
+	// can cost the operator money, and a backup, an update or a container start
+	// pushes CPU far above normal for a minute or two without being a problem.
+	baselineAnomalySustainCPU   = 5 * time.Minute
+	baselineAnomalySustainOther = time.Minute
+
+	// An episode ends once readings have been normal this long. One that hovers
+	// around the limit therefore does not wake Patrol over and over, though
+	// getting worse still does.
+	baselineAnomalyEpisodeEnds = time.Hour
+)
+
+func baselineAnomalySustain(metric string) time.Duration {
+	if metric == "cpu" {
+		return baselineAnomalySustainCPU
+	}
+	return baselineAnomalySustainOther
+}
+
+// baselineAnomalyEpisode is what the monitor remembers about one metric of one
+// resource.
+type baselineAnomalyEpisode struct {
+	lastSeen time.Time                // latest unusual reading
+	since    time.Time                // start of the unbroken readings worse than notified, zero when there are none
+	notified baseline.AnomalySeverity // worst severity Patrol was woken for
+}
+
+// observe records one high or critical reading and reports whether it should
+// wake Patrol now.
+func (e *baselineAnomalyEpisode) observe(metric string, severity baseline.AnomalySeverity, now time.Time) bool {
+	e.lastSeen = now
+	if anomalySeverityRank(severity) <= anomalySeverityRank(e.notified) {
+		e.since = time.Time{}
+		return false
+	}
+	if e.since.IsZero() {
+		e.since = now
+	}
+	if now.Sub(e.since) < baselineAnomalySustain(metric) {
+		return false
+	}
+	e.notified, e.since = severity, time.Time{}
+	return true
+}
+
+// settle records a normal or missing reading and reports whether the episode
+// is over.
+func (e *baselineAnomalyEpisode) settle(now time.Time) bool {
+	e.since = time.Time{}
+	return e.notified == baseline.AnomalyNone || now.Sub(e.lastSeen) >= baselineAnomalyEpisodeEnds
+}
 
 func anomalySeverityRank(severity baseline.AnomalySeverity) int {
 	switch severity {
@@ -1878,29 +1970,29 @@ func (r *Router) startBaselineAnomalyMonitor(ctx context.Context, orgID string, 
 	ticker := time.NewTicker(baselineAnomalyCheckInterval)
 	defer ticker.Stop()
 
-	active := make(map[string]baseline.AnomalySeverity)
+	episodes := make(map[string]*baselineAnomalyEpisode)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			r.checkBaselineAnomalies(store, r.resolveMonitorForOrg(orgID), triggerManager, active)
+			r.checkBaselineAnomalies(store, r.resolveMonitorForOrg(orgID), triggerManager, episodes, time.Now())
 		}
 	}
 }
 
 // checkBaselineAnomalies evaluates live metrics against learned baselines and
-// fires the baseline store's anomaly callback on new or escalated high/critical
-// anomalies while suppressing repeat triggers for an unchanged ongoing anomaly.
-func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monitoring.Monitor, triggerManager *ai.TriggerManager, active map[string]baseline.AnomalySeverity) {
+// fires the baseline store's anomaly callback once a high or critical anomaly
+// has lasted, or has got worse. An unchanged or returning one stays quiet.
+func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monitoring.Monitor, triggerManager *ai.TriggerManager, episodes map[string]*baselineAnomalyEpisode, now time.Time) {
 	if store == nil || monitor == nil || triggerManager == nil || store.ResourceCount() == 0 {
 		return
 	}
 
 	status := triggerManager.GetStatus()
 	if !status.AnomalyTriggersEnabled || status.EventTriggersBlocked {
-		clear(active)
+		clear(episodes)
 		return
 	}
 
@@ -1909,7 +2001,7 @@ func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monito
 		return
 	}
 
-	seenActive := make(map[string]baseline.AnomalySeverity)
+	seen := make(map[string]bool)
 	evaluate := func(sourceID, canonicalID string, metrics map[string]float64) {
 		baselineID := store.ResolveResourceID(sourceID, canonicalID)
 		if baselineID == "" {
@@ -1922,8 +2014,13 @@ func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monito
 				continue
 			}
 			key := baselineID + "\x00" + anomaly.Metric
-			seenActive[key] = anomaly.Severity
-			if prev, ok := active[key]; !ok || anomalySeverityRank(anomaly.Severity) > anomalySeverityRank(prev) {
+			seen[key] = true
+			episode := episodes[key]
+			if episode == nil {
+				episode = &baselineAnomalyEpisode{}
+				episodes[key] = episode
+			}
+			if episode.observe(anomaly.Metric, anomaly.Severity, now) {
 				if toNotify == nil {
 					toNotify = make(map[string]float64)
 				}
@@ -1959,10 +2056,9 @@ func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monito
 		})
 	}
 
-	if active != nil {
-		clear(active)
-		for key, severity := range seenActive {
-			active[key] = severity
+	for key, episode := range episodes {
+		if !seen[key] && episode.settle(now) {
+			delete(episodes, key)
 		}
 	}
 }

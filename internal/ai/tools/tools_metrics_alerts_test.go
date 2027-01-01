@@ -686,3 +686,30 @@ func TestExecuteListFindings_SystemContainerFilterDoesNotMatchLegacyLXCLabel(t *
 		t.Fatalf("expected finding f1, got %+v", resp.Active[0])
 	}
 }
+
+func TestExecuteGetBaselines_SourceIDsAndDisk(t *testing.T) {
+	const sourceID = "pve-lab:node1:102"
+	executor := NewPulseToolExecutor(ExecutorConfig{
+		StateProvider: &mockStateProvider{state: models.StateSnapshot{
+			Containers: []models.Container{{ID: sourceID, Instance: "pve-lab", Node: "node1", VMID: 102, Name: "app-ct", Type: "lxc"}},
+		}},
+		BaselineProvider: &stubBaselineProvider{
+			baselines: map[string]map[string]*MetricBaseline{
+				sourceID: {"cpu": {Mean: 1}, "disk": {Mean: 40}},
+			},
+		},
+	})
+	for _, args := range []map[string]interface{}{
+		{"resource_type": "system-container"},
+		{"resource_id": sourceID},
+	} {
+		result, _ := executor.executeGetBaselines(context.Background(), args)
+		var got BaselinesResponse
+		if err := json.Unmarshal([]byte(result.Content[0].Text), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Baselines[sourceID]["cpu"] == nil || got.Baselines[sourceID]["disk"] == nil {
+			t.Errorf("baselines for %v = %+v, want cpu and disk", args, got.Baselines)
+		}
+	}
+}

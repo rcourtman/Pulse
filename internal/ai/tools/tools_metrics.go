@@ -301,17 +301,15 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 
 	if resourceID != "" {
 		response.ResourceID = resourceID
-		cpuBaseline := e.baselineProvider.GetBaseline(resourceID, "cpu")
-		memBaseline := e.baselineProvider.GetBaseline(resourceID, "memory")
-
-		if cpuBaseline != nil || memBaseline != nil {
-			response.Baselines[resourceID] = make(map[string]*MetricBaseline)
-			if cpuBaseline != nil {
-				response.Baselines[resourceID]["cpu"] = cpuBaseline
+		for _, metric := range []string{"cpu", "memory", "disk"} {
+			learned := e.baselineProvider.GetBaseline(resourceID, metric)
+			if learned == nil {
+				continue
 			}
-			if memBaseline != nil {
-				response.Baselines[resourceID]["memory"] = memBaseline
+			if response.Baselines[resourceID] == nil {
+				response.Baselines[resourceID] = make(map[string]*MetricBaseline)
 			}
+			response.Baselines[resourceID][metric] = learned
 		}
 		return NewJSONResult(response.NormalizeCollections()), nil
 	}
@@ -325,17 +323,20 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 		if err != nil {
 			return NewErrorResult(err), nil
 		}
+		// Baselines are keyed by source ID. Older stores used the bare VMID.
 		for _, vm := range rs.VMs() {
 			typeIndex[fmt.Sprintf("%d", vm.VMID())] = "vm"
+			typeIndex[vm.SourceID()] = "vm"
 		}
 		for _, ct := range rs.Containers() {
 			typeIndex[fmt.Sprintf("%d", ct.VMID())] = "system-container"
+			typeIndex[ct.SourceID()] = "system-container"
 		}
 		for _, node := range rs.Nodes() {
-			if node.ID() != "" {
-				typeIndex[node.ID()] = "node"
-			}
+			typeIndex[node.ID()] = "node"
+			typeIndex[node.SourceID()] = "node"
 		}
+		delete(typeIndex, "")
 	}
 
 	for id := range baselines {
