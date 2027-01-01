@@ -515,6 +515,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 		default:
 		}
 	})
+	router.TurnOffUpdatesForOldTimer()
 	router.StartProAutoUpdater(ctx)
 
 	// Start AI chat service

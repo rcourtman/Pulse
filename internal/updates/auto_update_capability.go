@@ -27,6 +27,9 @@ const (
 	AutoUpdateMechanismSystemdTimer       = "systemd_timer"
 	AutoUpdateMechanismInApp              = "in_app"
 	autoUpdatePreviewChannelsMarker       = `PULSE_AUTO_UPDATE_CHANNELS="stable rc"`
+	// Helpers without this function ignore PULSE_DISABLE_AUTO_UPDATE when it is
+	// set on the Pulse service.
+	autoUpdateEnvAwareMarker = "server_disables_auto_updates()"
 )
 
 // AutoUpdateCapability reports whether the running installation can actually
@@ -160,17 +163,7 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 		}
 	}
 
-	serviceName := strings.TrimSpace(p.getenv("PULSE_SERVICE_NAME"))
-	if serviceName == "" {
-		_, hasBackend := p.stat("/etc/systemd/system/pulse-backend.service")
-		_, hasPulse := p.stat("/etc/systemd/system/pulse.service")
-		if hasBackend == nil && hasPulse != nil {
-			serviceName = "pulse-backend"
-		} else {
-			serviceName = "pulse"
-		}
-	}
-
+	serviceName := p.serviceName()
 	timerUnit := strings.TrimSpace(p.getenv("PULSE_UPDATE_TIMER_UNIT"))
 	if timerUnit == "" {
 		timerUnit = serviceName + "-update.timer"
@@ -213,15 +206,7 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 		}
 	}
 
-	helperPath := strings.TrimSpace(p.getenv("PULSE_AUTO_UPDATE_DEST"))
-	if helperPath == "" {
-		if serviceName == "pulse" {
-			helperPath = "/usr/local/bin/pulse-auto-update.sh"
-		} else {
-			helperPath = filepath.Join("/usr/local/bin", serviceName+"-auto-update.sh")
-		}
-	}
-	helperBytes, err := p.readFile(helperPath)
+	helperBytes, err := p.readFile(p.helperPath())
 	if err != nil {
 		return AutoUpdateCapability{
 			Supported: false,
@@ -243,4 +228,49 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 		Mechanism:        AutoUpdateMechanismSystemdTimer,
 		PreviewReason:    AutoUpdatePreviewReasonHelperOutdated,
 	}
+}
+
+func (p autoUpdateProbe) serviceName() string {
+	serviceName := strings.TrimSpace(p.getenv("PULSE_SERVICE_NAME"))
+	if serviceName == "" {
+		_, hasBackend := p.stat("/etc/systemd/system/pulse-backend.service")
+		_, hasPulse := p.stat("/etc/systemd/system/pulse.service")
+		if hasBackend == nil && hasPulse != nil {
+			serviceName = "pulse-backend"
+		} else {
+			serviceName = "pulse"
+		}
+	}
+	return serviceName
+}
+
+// helperPath is where the installer puts the script that the timer runs.
+func (p autoUpdateProbe) helperPath() string {
+	helperPath := strings.TrimSpace(p.getenv("PULSE_AUTO_UPDATE_DEST"))
+	if helperPath == "" {
+		serviceName := p.serviceName()
+		if serviceName == "pulse" {
+			helperPath = "/usr/local/bin/pulse-auto-update.sh"
+		} else {
+			helperPath = filepath.Join("/usr/local/bin", serviceName+"-auto-update.sh")
+		}
+	}
+	return helperPath
+}
+
+// OldTimerIgnoresEnvVeto reports whether PULSE_DISABLE_AUTO_UPDATE is set but the
+// installed helper predates reading it from the Pulse service. Updating from
+// inside Pulse replaces the server and leaves that helper in place, so it would
+// go on installing updates overnight.
+func OldTimerIgnoresEnvVeto() bool {
+	return defaultAutoUpdateProbe(nil).oldTimerIgnoresEnvVeto()
+}
+
+func (p autoUpdateProbe) oldTimerIgnoresEnvVeto() bool {
+	// Pulse Pro updates itself, and the helper never touches a Pro server.
+	if !p.isEnvDisabled() || p.isPro() {
+		return false
+	}
+	helper, err := p.readFile(p.helperPath())
+	return err == nil && !strings.Contains(string(helper), autoUpdateEnvAwareMarker)
 }
