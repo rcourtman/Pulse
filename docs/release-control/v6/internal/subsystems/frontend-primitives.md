@@ -3769,8 +3769,10 @@ green, renders through `PlatformIssueReason`
 first reason on the row's single line in the tone's colour, a count for the
 rest, every reason in the title and screen-reader text, and an empty cell for
 a healthy row. TrueNAS storage and the vSphere Datastores and Networks tables
-consume it, and the column stays desktop-only on each of them; a platform
-table must not hand-roll its own reason cell. On vSphere Datastores and
+consume it, and the column stays desktop-only on each of them. Where phones
+hide the column, each table shows the first reason under the row's name through
+the component's `phoneOnly` form; TrueNAS storage leaves out a stale reason its
+badge already gives. A platform table must not hand-roll its own reason cell. On vSphere Datastores and
 Networks the Hosts list shows only from a 72rem container, where it reads
 instead of truncating, and the drawer keeps it at every width.
 vSphere tables that carry a vCenter column (hosts, health signals, activity)

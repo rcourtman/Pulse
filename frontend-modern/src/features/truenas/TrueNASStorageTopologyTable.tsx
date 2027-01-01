@@ -697,6 +697,13 @@ export const TrueNASStorageTopologyTable: Component<{
                   readStaleNow()(),
                 ),
               );
+              // A stale row's first reason repeats the badge already under its name.
+              const phoneIssue = () => {
+                const current = toPlatformIssue(issue());
+                if (!current || !staleNotice()) return current;
+                const reasons = current.reasons.slice(1);
+                return reasons.length > 0 ? { ...current, reasons } : null;
+              };
               const isExpanded = () => drawer.isExpanded(resource());
               return (
                 <>
@@ -729,6 +736,9 @@ export const TrueNASStorageTopologyTable: Component<{
                           <TrueNASStaleBadge notice={staleNotice()} attr="storage" />
                         </div>
                       </TrueNASRowLead>
+                      <div class={getTrueNASStorageTopologyIndentClass(row.depth)}>
+                        <PlatformIssueReason issue={phoneIssue()} phoneOnly />
+                      </div>
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} ${

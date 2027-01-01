@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "5a1cdef4e374c7bc725184799a68c1eda613adb3",
+  "verified_at": "2027-01-01T02:02:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "3928bf5c48329a6ea31eb93f30c752aab3fa774256f54d2468e68501a0191d8f"
+  },
+  "routes": [
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 640,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Demo data with a degraded pool that has two reasons, a disk with SMART test failures and healthy pools, datasets and disks. Light theme at every width and dark at 390px.",
+    "The degraded pool and a healthy dataset marked stale at 390px: the pool shows its stale badge and its DEGRADED reason, and the dataset shows only the badge."
+  ],
+  "interactions": [
+    "Compared the unmodified and changed builds in each state. Reasons appear under the affected names at 390px and 320px, and the 640px and 1366px layouts are unchanged.",
+    "At 390px, tapped the degraded pool to open its details and used Filters to show only disks. No page errors or horizontal overflow."
+  ]
+}

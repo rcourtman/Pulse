@@ -263,8 +263,8 @@ describe('TrueNASStorageTopologyTable', () => {
       (node) => node.textContent,
     );
 
-    // The reason sits in the Health cell on the row's single line. The name
-    // cell carries only the name, per the shared platform-table rhythm.
+    // The reason sits in the Health cell on the row's single line. Phones hide
+    // that cell, so the name cell carries a phone-only copy.
     expect(health?.closest('td')).toHaveClass('platform-table-phone-hidden');
     expect(visible).toEqual(['Pool archive is DEGRADED: one member of mirror-0 is faulted.', '+1']);
     expect(health?.querySelector('.sr-only')).toHaveTextContent(
@@ -274,7 +274,12 @@ describe('TrueNASStorageTopologyTable', () => {
       'title',
       'Pool archive is DEGRADED: one member of mirror-0 is faulted.\nDevice /dev/sdc has SMART test failures.',
     );
-    expect(poolRow?.querySelector('td')).not.toHaveTextContent('DEGRADED');
+    const phoneReason = poolRow?.querySelector('td .platform-table-phone-only-inline');
+    expect(phoneReason?.closest('td')).toBe(poolRow?.querySelector('td'));
+    expect(phoneReason).toHaveTextContent(
+      'Pool archive is DEGRADED: one member of mirror-0 is faulted.',
+    );
+    expect(healthyRow?.querySelector('.platform-table-phone-only-inline')).toBeNull();
     expect(healthyRow?.querySelector('[data-truenas-storage-health]')).toBeNull();
     expect(healthyRow).not.toHaveTextContent('Healthy');
   });
@@ -309,7 +314,7 @@ describe('TrueNASStorageTopologyTable', () => {
     );
     const warmRow = container.querySelector('[data-truenas-storage-resource="nvme0n1"]');
     expect(warmRow?.querySelector('[data-truenas-storage-health]')).toBeNull();
-    // Phones hide the Health cell, so the status dot carries the heat too.
+    // The status dot carries the heat too.
     expect(hotRow?.querySelector('[title="Warning"]')).not.toBeNull();
     expect(warmRow?.querySelector('[title="Online"]')).not.toBeNull();
     // The hot disk sorts ahead of its cooler sibling.
@@ -667,6 +672,12 @@ describe('TrueNASStorageTopologyTable', () => {
     expect(
       row('pool-offline-stale').querySelector('[data-truenas-storage-health="offline"]'),
     ).not.toBeNull();
+    // Under the name on phones, the badge stands for the stale reason and any
+    // other reason still shows.
+    const phoneReason = (id: string) =>
+      row(id).querySelector('.platform-table-phone-only-inline [aria-hidden="true"]');
+    expect(phoneReason('pool-stale')).toBeNull();
+    expect(phoneReason('pool-offline-stale')).toHaveTextContent('Pool state OFFLINE');
     expect(row('pool-recovered').querySelector('[data-truenas-storage-stale="true"]')).toBeNull();
     expect(row('pool-recovered').querySelector('[data-truenas-storage-health]')).toBeNull();
   });
