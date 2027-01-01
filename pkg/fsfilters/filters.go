@@ -82,6 +82,7 @@ var virtualFSTypes = map[string]bool{
 	"autofs":     true, // Systemd automount placeholders (issue #942)
 	"fdescfs":    true, // FreeBSD file descriptor filesystem
 	"devfs":      true, // FreeBSD device filesystem
+	"procfs":     true, // FreeBSD name for proc; jails mount it under their own root
 	"linprocfs":  true, // FreeBSD Linux proc compatibility layer
 	"linsysfs":   true, // FreeBSD Linux sys compatibility layer
 	"nullfs":     true, // FreeBSD loopback view of an existing directory tree
