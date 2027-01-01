@@ -43,7 +43,20 @@ func (c *Client) CanListBackups(ctx context.Context, storage string) (bool, erro
 // effectivePrivileges returns the privileges this login holds on one path. A
 // listed privilege is held; its value says whether it also reaches child paths.
 func (c *Client) effectivePrivileges(ctx context.Context, path string) (map[string]bool, error) {
-	resp, err := c.get(ctx, "/access/permissions?path="+url.QueryEscape(path))
+	permissions, err := c.permissions(ctx, "/access/permissions?path="+url.QueryEscape(path))
+	if err != nil {
+		return nil, err
+	}
+	granted := make(map[string]bool, len(permissions[path]))
+	for privilege, propagates := range permissions[path] {
+		granted[privilege] = strings.Trim(string(propagates), `"`) == "1"
+	}
+	return granted, nil
+}
+
+// permissions reads the privileges this login holds, by path.
+func (c *Client) permissions(ctx context.Context, endpoint string) (map[string]map[string]json.RawMessage, error) {
+	resp, err := c.get(ctx, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -58,11 +71,7 @@ func (c *Client) effectivePrivileges(ctx context.Context, path string) (map[stri
 	if err := json.Unmarshal(body, &result); err != nil || result.Data == nil {
 		return nil, errors.New("invalid Proxmox permissions response")
 	}
-	granted := make(map[string]bool, len(result.Data[path]))
-	for privilege, propagates := range result.Data[path] {
-		granted[privilege] = strings.Trim(string(propagates), `"`) == "1"
-	}
-	return granted, nil
+	return result.Data, nil
 }
 
 // CanListBackups answers for the cluster member that handles the request;
@@ -78,4 +87,35 @@ func (cc *ClusterClient) CanListBackups(ctx context.Context, storage string) (bo
 		return nil
 	})
 	return allowed, err
+}
+
+// CanListGuests reports whether this login may see any guest. Proxmox answers
+// a guest listing with HTTP 200 and leaves out guests the login has no
+// VM.Audit on, so an empty listing alone does not show that there are none.
+// The privilege can be granted on one guest or pool, so any path counts.
+//
+// As for backups, a server without the permissions endpoint is believed.
+func (c *Client) CanListGuests(ctx context.Context) (bool, error) {
+	permissions, err := c.permissions(ctx, "/access/permissions")
+	if err != nil {
+		if status, known := APIErrorStatus(err); known && (status == http.StatusBadRequest ||
+			status == http.StatusNotFound || status == http.StatusNotImplemented) {
+			return true, nil
+		}
+		return false, err
+	}
+	for _, granted := range permissions {
+		if _, ok := granted["VM.Audit"]; ok {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// CanListGuests answers for the cluster member that handles the request;
+// permissions are cluster-wide.
+func (cc *ClusterClient) CanListGuests(ctx context.Context) (bool, error) {
+	return readWithFailover(ctx, cc, func(client *Client) (bool, error) {
+		return client.CanListGuests(ctx)
+	})
 }

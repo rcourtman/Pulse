@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
@@ -49,4 +50,23 @@ func pveNodeDidNotAnswer(err error) bool {
 		return status == 596 || status == http.StatusGatewayTimeout
 	}
 	return isStorageQueryTimeoutError(err)
+}
+
+var errPVEGuestsHidden = stderrors.New("Proxmox leaves out every guest because this login does not hold the VM.Audit privilege")
+
+// pveGuestsHidden explains an empty guest listing that Proxmox answered
+// successfully after leaving out what this login may not see.
+func pveGuestsHidden(ctx context.Context, client PVEClientInterface) error {
+	checker, ok := client.(interface {
+		CanListGuests(context.Context) (bool, error)
+	})
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if allowed, err := checker.CanListGuests(ctx); err != nil || allowed {
+		return nil // No evidence that anything was left out.
+	}
+	return errPVEGuestsHidden
 }

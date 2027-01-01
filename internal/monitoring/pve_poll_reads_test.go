@@ -3,6 +3,8 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -59,5 +61,49 @@ func TestPVEPollReportsGuestListsItCouldNotRead(t *testing.T) {
 	m.pollPVEInstance(t.Context(), "lab", client)
 	if status := m.pollStatusMap[key]; status.LastErrorMessage != "" {
 		t.Fatalf("error %q is still shown after the guests were read", status.LastErrorMessage)
+	}
+}
+
+// Proxmox answers 200 with an empty list when the login may not see guests.
+// The guests then disappear, and the connection has to say why.
+func TestPVEPollSaysWhenTheLoginCannotSeeGuests(t *testing.T) {
+	for name, tc := range map[string]struct {
+		permissions string
+		hidden      bool
+	}{
+		"no guest access":         {`{"data":{"/":{"Sys.Audit":1}}}`, true},
+		"access to one pool only": {`{"data":{"/":{"Sys.Audit":1},"/pool/web":{"VM.Audit":1}}}`, false},
+		"unreadable permissions":  {`{"data":null}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api2/json/nodes":
+					_, _ = w.Write([]byte(`{"data":[{"node":"pve1","status":"online","cpu":0.1}]}`))
+				case "/api2/json/access/permissions":
+					_, _ = w.Write([]byte(tc.permissions))
+				case "/api2/json/nodes/pve1/status":
+					_, _ = w.Write([]byte(`{"data":{}}`))
+				default:
+					_, _ = w.Write([]byte(`{"data":[]}`))
+				}
+			}))
+			t.Cleanup(server.Close)
+			client, err := proxmox.NewClient(proxmox.ClientConfig{Host: server.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := newTestPVEMonitor("lab")
+			t.Cleanup(m.alertManager.Stop)
+			t.Cleanup(m.notificationMgr.Stop)
+			m.config.PVEInstances = []config.PVEInstance{{Name: "lab", Host: server.URL, MonitorVMs: true, MonitorContainers: true}}
+			m.pollStatusMap = map[string]*pollStatus{}
+			m.replacePVEClient("lab", client)
+			m.pollPVEInstance(t.Context(), "lab", client)
+			status := m.pollStatusMap[schedulerKey(InstanceTypePVE, "lab")]
+			if got := strings.Contains(status.LastErrorMessage, "VM.Audit"); got != tc.hidden {
+				t.Fatalf("error = %q, want it to name the missing privilege: %v", status.LastErrorMessage, tc.hidden)
+			}
+		})
 	}
 }
