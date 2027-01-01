@@ -179,6 +179,10 @@ type agentConn struct {
 	// action runner and for an agent that said nothing.
 	guestStart     atomic.Pointer[proxmoxGuestStartReport]
 	packageUpdates atomic.Pointer[HostPackageUpdateSupport]
+
+	// deployKeys names the deploy subscriptions whose command went out on this
+	// connection. Guarded by Server.mu.
+	deployKeys map[string]struct{}
 }
 
 type pendingHostOperation struct {
@@ -530,6 +534,7 @@ func (s *Server) connectionForOrganization(organizationID, agentID string) (*age
 	s.mu.Lock()
 	if current, exists := s.agents[key]; exists && current == ac {
 		delete(s.agents, key)
+		s.closeDeploySubsLocked(key)
 	}
 	s.mu.Unlock()
 	ac.signalDone()
@@ -621,6 +626,7 @@ func (tx *ActionRunnerSessionPromotion) Commit() bool {
 	s.agents[tx.key] = tx.pending
 	delete(s.actionRunnerPromotionFences, tx.key)
 	if displaced != nil && displaced != tx.pending {
+		s.closeCarriedDeploySubsLocked(displaced)
 		tx.cleanup = append(tx.cleanup, displaced)
 	}
 	return true
@@ -658,6 +664,7 @@ func (tx *ActionRunnerSessionPromotion) FailClosed() {
 	delete(s.actionRunnerPromotionFences, tx.key)
 	if active := s.agents[tx.key]; active != nil {
 		delete(s.agents, tx.key)
+		s.closeDeploySubsLocked(tx.key)
 		tx.cleanup = append(tx.cleanup, active)
 	}
 	if pending := s.pendingActionRunners[tx.key]; pending != nil {
@@ -745,6 +752,7 @@ func (s *Server) InvalidateActionRunnerSession(admission AgentAdmission) bool {
 	var current *agentConn
 	if active, ok := s.agents[key]; ok && active != nil && sameActionRunnerAdmission(active.admission, expected) {
 		delete(s.agents, key)
+		s.closeDeploySubsLocked(key)
 		current = active
 	} else if pending, ok := s.pendingActionRunners[key]; ok && pending != nil && sameActionRunnerAdmission(pending.admission, expected) {
 		delete(s.pendingActionRunners, key)
@@ -797,6 +805,7 @@ func (s *Server) InvalidateAgentSession(admission AgentAdmission) bool {
 		return false
 	}
 	delete(s.agents, key)
+	s.closeDeploySubsLocked(key)
 	s.mu.Unlock()
 	current.signalDone()
 	if current.conn != nil {
@@ -953,6 +962,35 @@ func (s *Server) CurrentActionStep(organizationID, actionID string) *ActionStep 
 		}
 	}
 	return nil
+}
+
+// closeCarriedDeploySubsLocked ends the deploy progress subscriptions whose
+// command went out on a connection that is being replaced. The agent reports a
+// deployment on the connection that carried its command, so the new session
+// cannot finish it and the waiting consumer has to hear that. A subscription
+// whose command has not been sent yet stays: it will go out on the new session.
+// Requires mu to be held for writing.
+func (s *Server) closeCarriedDeploySubsLocked(replaced *agentConn) {
+	for key := range replaced.deployKeys {
+		if ch, ok := s.deploySubs[key]; ok {
+			delete(s.deploySubs, key)
+			close(ch)
+		}
+	}
+	replaced.deployKeys = nil
+}
+
+// closeDeploySubsLocked ends every deploy progress subscription of a session
+// that is being removed with nothing in its place. Requires mu to be held for
+// writing.
+func (s *Server) closeDeploySubsLocked(sessionKey string) {
+	prefix := sessionKey + "\x00"
+	for key, ch := range s.deploySubs {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.deploySubs, key)
+			close(ch)
+		}
+	}
 }
 
 func deploySubKey(agentID, jobID string) string {
@@ -1648,6 +1686,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			replaced = existing
+			s.closeCarriedDeploySubsLocked(existing)
 		}
 		s.agents[ac.sessionKey] = ac
 	}
@@ -1700,6 +1739,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 		if existing, ok := s.agents[ac.sessionKey]; ok && existing == ac {
 			delete(s.agents, ac.sessionKey)
+			s.closeDeploySubsLocked(ac.sessionKey)
 		}
 		s.mu.Unlock()
 		ac.signalDone()
@@ -1726,33 +1766,14 @@ func (s *Server) readLoop(ac *agentConn) {
 		agentID := ac.agent.AgentID
 		sessionKey := connectionSessionKey(ac)
 		s.mu.Lock()
-		wasActive := false
-		ownsSession := false
 		if existing, exists := s.agents[sessionKey]; exists && existing == ac {
 			delete(s.agents, sessionKey)
-			wasActive = true
-			ownsSession = true
+			s.closeDeploySubsLocked(sessionKey)
 		}
 		if existing, exists := s.pendingActionRunners[sessionKey]; exists && existing == ac {
 			delete(s.pendingActionRunners, sessionKey)
-			ownsSession = true
-		}
-		// Close all deploy progress subscriptions for this agent so
-		// processPreflightProgress goroutines unblock and detect disconnect.
-		var closeChs []chan DeployProgressPayload
-		if ownsSession && wasActive {
-			prefix := sessionKey + "\x00"
-			for key, ch := range s.deploySubs {
-				if strings.HasPrefix(key, prefix) {
-					closeChs = append(closeChs, ch)
-					delete(s.deploySubs, key)
-				}
-			}
 		}
 		s.mu.Unlock()
-		for _, ch := range closeChs {
-			close(ch)
-		}
 		// Results are correlated to this exact session, so nothing can answer
 		// a request it carried once its reader is gone. Release in-flight
 		// dispatches now instead of leaving them to wait out their timeout.
@@ -3419,6 +3440,9 @@ func (s *Server) UnsubscribeDeployProgressForOrganization(organizationID, agentI
 	s.mu.Lock()
 	ch, exists := s.deploySubs[key]
 	delete(s.deploySubs, key)
+	if ac := s.agents[agentSessionKey(organizationID, agentID)]; ac != nil {
+		delete(ac.deployKeys, key)
+	}
 	s.mu.Unlock()
 	if exists {
 		close(ch)
@@ -3430,7 +3454,7 @@ func (s *Server) UnsubscribeDeployProgressForOrganization(organizationID, agentI
 // this method. Results stream back as DeployProgressPayload messages.
 func (s *Server) SendDeployPreflight(ctx context.Context, agentID string, payload DeployPreflightPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployPreflight, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployPreflight, payload.RequestID, payload.JobID, payload)
 }
 
 // SendDeployInstall sends an install command to the source agent.
@@ -3438,16 +3462,18 @@ func (s *Server) SendDeployPreflight(ctx context.Context, agentID string, payloa
 // this method. Results stream back as DeployProgressPayload messages.
 func (s *Server) SendDeployInstall(ctx context.Context, agentID string, payload DeployInstallPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployInstall, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployInstall, payload.RequestID, payload.JobID, payload)
 }
 
 // SendDeployCancel sends a cancel command to the source agent.
 func (s *Server) SendDeployCancel(ctx context.Context, agentID string, payload DeployCancelPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployCancelJob, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployCancelJob, payload.RequestID, "", payload)
 }
 
-func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType MessageType, requestID string, payload any) error {
+// sendDeployCommand sends one deploy command. reportsJobID names the job whose
+// progress will come back on the connection used, if the command starts one.
+func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType MessageType, requestID, reportsJobID string, payload any) error {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
 		return fmt.Errorf("agent id is required")
@@ -3472,6 +3498,20 @@ func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType 
 	msg, err := NewMessage(msgType, requestID, payload)
 	if err != nil {
 		return fmt.Errorf("failed to encode deploy command: %w", err)
+	}
+
+	if reportsJobID != "" {
+		sessionKey := connectionSessionKey(ac)
+		s.mu.Lock()
+		if s.agents[sessionKey] != ac {
+			s.mu.Unlock()
+			return fmt.Errorf("agent %s not connected", agentID)
+		}
+		if ac.deployKeys == nil {
+			ac.deployKeys = make(map[string]struct{})
+		}
+		ac.deployKeys[deploySubKey(sessionKey, reportsJobID)] = struct{}{}
+		s.mu.Unlock()
 	}
 
 	ac.writeMu.Lock()
