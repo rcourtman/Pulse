@@ -140,12 +140,14 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 
 	containerIndex := buildContainerIndex(containers)
 
+	managerAnswered := false
 	if info.Swarm.ControlAvailable && (includeServices || includeTasks) {
 		managerServices, managerTasks, err := a.collectSwarmDataFromManager(ctx, info, scope, containerIndex, includeServices, includeTasks)
 		if err != nil {
 			a.logger.Warn().Err(err).Msg("failed to collect swarm data from manager; falling back to local inference")
 			swarmInfo.ServicesUnavailable = includeServices
 		} else {
+			managerAnswered = true
 			if includeServices {
 				services = managerServices
 			}
@@ -155,14 +157,16 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 		}
 	}
 
-	if includeTasks && len(tasks) == 0 {
+	// A manager that answered with nothing means nothing runs here, as on a
+	// drained node. Only guess from containers when no manager answered.
+	if includeTasks && !managerAnswered {
 		tasks = deriveSwarmTasksFromContainers(containers, info)
 		if len(tasks) > 0 {
 			effectiveScope = swarmScopeNode
 		}
 	}
 
-	if includeServices && len(services) == 0 {
+	if includeServices && !managerAnswered {
 		services = deriveSwarmServicesFromData(tasks, containers)
 		if len(services) > 0 {
 			effectiveScope = swarmScopeNode
@@ -681,6 +685,12 @@ func deriveSwarmTasksFromContainers(containers []agentsdocker.Container, info sy
 		serviceID := container.Labels["com.docker.swarm.service.id"]
 		serviceName := container.Labels["com.docker.swarm.service.name"]
 		if serviceID == "" && serviceName == "" {
+			continue
+		}
+		// Swarm never restarts a task's container: it starts a new task, and
+		// keeps the stopped ones as history. They are not wanted any more.
+		switch strings.ToLower(strings.TrimSpace(container.State)) {
+		case "exited", "dead", "removing":
 			continue
 		}
 
