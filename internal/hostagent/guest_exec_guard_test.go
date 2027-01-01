@@ -17,6 +17,88 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 )
 
+func noGuestReplication(context.Context, string) ([]byte, error) { return nil, nil }
+
+// A replication run freezes the guest without a config lock, so the config
+// alone reads as clear while a guest command could break the thaw.
+func TestGuestExecWaitsForReplicationFreeze(t *testing.T) {
+	now := time.Now()
+	running := func(age time.Duration) string {
+		return fmt.Sprintf(`[{"id":"105-0","guest":105,"pid":4242,"last_try":%d}]`, now.Add(-age).Unix())
+	}
+	const idle = `[{"id":"105-0","guest":105,"last_try":1}]`
+	for _, tc := range []struct {
+		name, before, after string
+		wantCalls           int
+		wantReason          string
+	}{
+		{"idle job", idle, idle, 1, ""},
+		{"long transfer", running(2 * time.Hour), running(2 * time.Hour), 1, ""},
+		{"running before", running(time.Minute), idle, 0, agentexec.GuestExecVMReplicating},
+		{"started in flight", idle, running(0), 1, agentexec.GuestExecVMReplicating},
+		{"unreadable status", "error", idle, 0, agentexec.GuestExecLockUnverified},
+		{"malformed status", `{"data":[]}`, idle, 0, agentexec.GuestExecLockUnverified},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reads, calls atomic.Int32
+			g := newGuestExecGuard(func(context.Context, string) ([]byte, error) {
+				return []byte("name: vm\n"), nil
+			}, func(_ context.Context, vmid string) ([]byte, error) {
+				if vmid != "105" {
+					t.Errorf("replication read for %s", vmid)
+				}
+				body := tc.before
+				if reads.Add(1) > 1 {
+					body = tc.after
+				}
+				if body == "error" {
+					return nil, errors.New("private provider text")
+				}
+				return []byte(body), nil
+			})
+			c := &CommandClient{guestExecAdmission: g}
+			oldExec := execCommandContext
+			execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+				calls.Add(1)
+				return guestExecTestCommand(t, ctx, "original-result", "")
+			}
+			t.Cleanup(func() { execCommandContext = oldExec })
+			payload := testApprovedCommandPayload(t, c, executeCommandPayload{RequestID: "scan", Command: "echo original", TargetType: "vm", TargetID: "105", Trusted: true})
+			got := c.executeCommand(context.Background(), payload)
+			if int(calls.Load()) != tc.wantCalls || got.Success != (tc.wantReason == "") {
+				t.Fatalf("result=%#v calls=%d", got, calls.Load())
+			}
+			if tc.wantReason != "" && got.Error != agentexec.GuestExecDeferred(tc.wantReason).Error() {
+				t.Fatalf("error=%q", got.Error)
+			}
+		})
+	}
+}
+
+// The slow replication check comes first, so a backup lock taken meanwhile is
+// seen by the config read right before the command.
+func TestGuestExecSeesLockTakenDuringReplicationCheck(t *testing.T) {
+	config := "name: vm\n"
+	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) {
+		return []byte(config), nil
+	}, func(context.Context, string) ([]byte, error) {
+		config = "lock: backup\n"
+		return []byte("[]"), nil
+	})
+	if err := g.verifyUnlocked(context.Background(), "105"); err == nil || err.Error() != agentexec.GuestExecDeferred(agentexec.GuestExecVMLocked).Error() {
+		t.Fatalf("lock taken during the replication check: %v", err)
+	}
+}
+
+func TestGuestHasReplicationJob(t *testing.T) {
+	const config = "local: 105-0\n\ttarget pve2\n\tcomment 107-0\n\nlocal: 1060-1\n\ttarget pve2\n"
+	for vmid, want := range map[string]bool{"105": true, "1060": true, "106": false, "10": false, "107": false} {
+		if got := guestHasReplicationJob([]byte(config), vmid); got != want {
+			t.Errorf("job for %s = %v, want %v", vmid, got, want)
+		}
+	}
+}
+
 func TestGuestExecConfigLockDictionary(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -83,7 +165,7 @@ func TestGuestExecCommandPreflightAndPostflight(t *testing.T) {
 					return nil, errors.New("retry")
 				}
 				return []byte(tc.configs[i]), nil
-			})
+			}, noGuestReplication)
 			c := &CommandClient{guestExecAdmission: g}
 			oldExec := execCommandContext
 			execCommandContext = func(ctx context.Context, name string, args ...string) *exec.Cmd {
@@ -131,7 +213,7 @@ func TestGuestExecCommandPreflightAndPostflight(t *testing.T) {
 func TestGuestExecSerializationCancellationCapacityAndExplicitResumption(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { return []byte("name: vm\n"), nil })
+	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { return []byte("name: vm\n"), nil }, noGuestReplication)
 	g.now = func() time.Time { return now }
 	release, err := g.acquire(context.Background(), "105")
 	if err != nil {
@@ -223,7 +305,7 @@ func TestGuestExecCanceledBeforeAdmissionNeverDispatches(t *testing.T) {
 	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) {
 		reads.Add(1)
 		return []byte("name: vm\n"), nil
-	})
+	}, noGuestReplication)
 	c := &CommandClient{guestExecAdmission: g}
 	oldExec := execCommandContext
 	execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
@@ -255,7 +337,7 @@ func TestGuestExecCanceledBeforeAdmissionNeverDispatches(t *testing.T) {
 
 func TestGuestExecCanceledHandoffNeverRetriesAndRechecksOnExplicitResumption(t *testing.T) {
 	var reads, calls atomic.Int32
-	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { reads.Add(1); return []byte("name: vm\n"), nil })
+	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { reads.Add(1); return []byte("name: vm\n"), nil }, noGuestReplication)
 	now := time.Now()
 	g.now = func() time.Time { return now }
 	c := &CommandClient{guestExecAdmission: g}
@@ -337,7 +419,7 @@ func TestGuestExecCanceledLockCheckCannotPublishSuccessfulEvidence(t *testing.T)
 		reads.Add(1)
 		cancel() // config completion races the caller's cancellation
 		return []byte("name: vm\n"), nil
-	})
+	}, noGuestReplication)
 	if err := g.verifyUnlocked(ctx, "105"); err == nil || !agentexec.IsGuestExecDeferred(err.Error()) {
 		t.Fatalf("canceled read became unlocked evidence: %v", err)
 	}

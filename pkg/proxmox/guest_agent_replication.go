@@ -116,18 +116,26 @@ func (c *Client) readGuestReplicationStatus(ctx context.Context, node string, vm
 	return body, true, nil
 }
 
-// PVE includes pid only while the job's process is alive, and records last_try
-// before the freeze. An unusable last_try can't show the freeze has passed.
 func guestReplicationMayBeFreezing(body []byte, now time.Time) (bool, bool) {
-	if !utf8.Valid(body) {
-		return false, false
-	}
 	envelope, ok := guestAgentResponseFields(body, "data")
 	if !ok {
 		return false, false
 	}
+	return ReplicationJobsMayBeFreezing(envelope["data"], now)
+}
+
+// ReplicationJobsMayBeFreezing reads the job list PVE returns for one guest, as
+// the API's data field or pvesh prints it. The second result is false when the
+// list can't be trusted, which must not be taken as an idle guest.
+//
+// PVE includes pid only while the job's process is alive, and records last_try
+// before the freeze. An unusable last_try can't show the freeze has passed.
+func ReplicationJobsMayBeFreezing(jobs []byte, now time.Time) (bool, bool) {
+	if !utf8.Valid(jobs) {
+		return false, false
+	}
 	var entries *[]json.RawMessage
-	if json.Unmarshal(envelope["data"], &entries) != nil || entries == nil {
+	if json.Unmarshal(jobs, &entries) != nil || entries == nil {
 		return false, false
 	}
 	freezing := false

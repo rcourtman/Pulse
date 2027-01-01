@@ -20,7 +20,7 @@ func TestGuestExecZeroCLIExitDoesNotProveGuestCompletion(t *testing.T) {
 	} {
 		t.Run(response, func(t *testing.T) {
 			var calls atomic.Int32
-			g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { return []byte("name: vm\n"), nil })
+			g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { return []byte("name: vm\n"), nil }, noGuestReplication)
 			c := &CommandClient{guestExecAdmission: g}
 			oldExec := execCommandContext
 			execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
