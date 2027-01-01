@@ -4797,6 +4797,15 @@ restore. A shorter page can still be waiting for content when the user opens
 another tab. Its saved position must never move the new tab.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
 
+### Control plane changes to a workspace's organization (27 December 2026)
+
+Removing, lowering and syncing an account member changes the workspace's `org.json` through
+`internal/cloudcp/workspaceorg`. It uses only plain files and directories, notices a save by the
+running workspace, keeps fields that it doesn't know and leaves the file with the workspace's user.
+Anything else in the file's place makes the member change fail with an error for that workspace. A
+missing `org.json` still counts as nothing to change. Provisioning is unchanged. Proof:
+`workspaceorg_test.go` and `workspace_access_test.go`.
+
 ### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
 
 Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control

@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,11 +23,7 @@ func TestAccountMemberRemovalAndDemotionReachWorkspaces(t *testing.T) {
 	reg := newStripeTestRegistry(t)
 	tenantsDir := t.TempDir()
 	p := newTestProvisioner(t, reg, tenantsDir, nil, true)
-	var chowned []string
-	p.chownFile = func(path string, _, _ int) error {
-		chowned = append(chowned, path)
-		return nil
-	}
+	p.chownFile = func(string, int, int) error { return nil }
 
 	const accountID, otherAccountID = "a-access", "a-other"
 	for _, id := range []string{accountID, otherAccountID} {
@@ -93,7 +91,14 @@ func TestAccountMemberRemovalAndDemotionReachWorkspaces(t *testing.T) {
 	if got := loadOrg(adminOwned.ID).OwnerUserID; got != "u_admin" {
 		t.Fatalf("seeded owner = %q, want u_admin", got)
 	}
-	chowned = nil
+	if os.Geteuid() == 0 {
+		// The workspace's user owns its directory, and has to keep its file.
+		for _, tenantID := range []string{adminOwned.ID, shared.ID} {
+			if err := os.Chown(filepath.Join(tenantsDir, tenantID, "orgs", tenantID), hostedTenantRuntimeUID, hostedTenantRuntimeGID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("PATCH /api/accounts/{account_id}/members/{user_id}", account.HandleUpdateMemberRole(reg, p))
@@ -119,8 +124,16 @@ func TestAccountMemberRemovalAndDemotionReachWorkspaces(t *testing.T) {
 	if org.OwnerUserID != "u_owner" || org.OwnerEmail != "owner@msp.example" || org.GetMemberRoleByUserID("u_owner") != models.OrgRoleOwner {
 		t.Fatalf("workspace owned by the demoted member passed to %q (%q), owner role %q", org.OwnerUserID, org.OwnerEmail, org.GetMemberRoleByUserID("u_owner"))
 	}
-	if len(chowned) != 2 {
-		t.Fatalf("rewritten org.json files given runtime ownership = %v, want both workspaces", chowned)
+	if os.Geteuid() == 0 {
+		for _, tenantID := range []string{adminOwned.ID, shared.ID} {
+			info, err := os.Stat(filepath.Join(tenantsDir, tenantID, "orgs", tenantID, "org.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if uid := info.Sys().(*syscall.Stat_t).Uid; uid != hostedTenantRuntimeUID {
+				t.Fatalf("rewritten org.json of %s belongs to %d, want the workspace's user", tenantID, uid)
+			}
+		}
 	}
 
 	// Raising an account role restores the corresponding workspace role floor
