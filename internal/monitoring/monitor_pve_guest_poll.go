@@ -482,6 +482,12 @@ func (m *Monitor) handleClusterVMResource(
 	if !ok {
 		return models.VM{}, false
 	}
+	// A failed read is not a changed setting. Without this, a guest that is off
+	// on purpose would raise a powered-off alert. Pulse reads the setting of a
+	// VM only while it is off.
+	if vm.OnBoot == nil && vm.Status != "running" {
+		vm.OnBoot = m.state.GuestOnBoot(guestID)
+	}
 
 	// Staged effects only need these coordinates from the source row.
 	node, vmid := res.Node, res.VMID
@@ -515,6 +521,9 @@ func (m *Monitor) handleClusterContainerResource(
 	container, guestRaw, memorySource, sampleTime, ok := m.buildContainerFromClusterResource(ctx, instanceName, res, client, prevContainerIsOCI, vmIDToHostAgent)
 	if !ok {
 		return models.Container{}, false
+	}
+	if container.OnBoot == nil {
+		container.OnBoot = m.state.GuestOnBoot(guestID) // As for a VM.
 	}
 
 	node, vmid := res.Node, res.VMID

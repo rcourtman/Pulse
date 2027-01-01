@@ -19,6 +19,7 @@ import (
 // is forwarded to it, while the cluster's own lists stay current.
 type silentMemberServer struct {
 	silent atomic.Bool
+	status string // of every guest; running when empty
 	mu     sync.Mutex
 	asked  []string
 }
@@ -37,8 +38,14 @@ func (s *silentMemberServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	guest := `{"id":"%s/%d","type":"%s","node":"%s","vmid":%d,"name":"g%d","status":"running","cpu":%v,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"disk":1,"maxdisk":10,"uptime":500}`
-	row := func(kind, node string, id int) string { return fmt.Sprintf(guest, kind, id, kind, node, id, id, cpu) }
+	status := s.status
+	if status == "" {
+		status = "running"
+	}
+	guest := `{"id":"%s/%d","type":"%s","node":"%s","vmid":%d,"name":"g%d","status":"%s","cpu":%v,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"disk":1,"maxdisk":10,"uptime":500}`
+	row := func(kind, node string, id int) string {
+		return fmt.Sprintf(guest, kind, id, kind, node, id, id, status, cpu)
+	}
 	data := `[]`
 	switch {
 	case path == "/nodes":
@@ -46,9 +53,9 @@ func (s *silentMemberServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/cluster/resources":
 		data = "[" + row("qemu", "pve1", 100) + "," + row("lxc", "pve1", 101) + "," + row("qemu", "pve2", 102) + "," + row("lxc", "pve2", 103) + "]"
 	case strings.HasSuffix(path, "/status/current"):
-		data = `{"status":"running","cpu":0.1,"maxmem":2147483648,"mem":1073741824}`
+		data = `{"status":"` + status + `","cpu":0.1,"maxmem":2147483648,"mem":1073741824}`
 	case strings.HasSuffix(path, "/config"):
-		data = `{"ostype":"debian","onboot":1,"net0":"name=eth0,bridge=vmbr0,hwaddr=AA:BB:CC:00:00:01,ip=192.168.1.9/24"}`
+		data = `{"ostype":"debian","onboot":0,"net0":"name=eth0,bridge=vmbr0,hwaddr=AA:BB:CC:00:00:01,ip=192.168.1.9/24"}`
 	case strings.HasSuffix(path, "/status"):
 		data = `{"uptime":5}`
 	}
@@ -70,10 +77,10 @@ func (s *silentMemberServer) take() (guestReads map[string]int) {
 	return guestReads
 }
 
-// A node that left its status read unanswered will not answer for its guests
-// either. Waiting for each of them kept the whole cluster's readings old.
-func TestPVEPollDoesNotAskASilentNodeAboutEachGuest(t *testing.T) {
-	server := &silentMemberServer{}
+// newSilentMemberMonitor polls a silentMemberServer.
+func newSilentMemberMonitor(t *testing.T, server *silentMemberServer) (*Monitor, *proxmox.Client) {
+	t.Helper()
+	t.Setenv("PULSE_DATA_DIR", t.TempDir()) // no alerts saved by other tests
 	web := httptest.NewServer(server)
 	t.Cleanup(web.Close)
 	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: web.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
@@ -86,6 +93,39 @@ func TestPVEPollDoesNotAskASilentNodeAboutEachGuest(t *testing.T) {
 	m.config.PVEInstances = []config.PVEInstance{{Name: "lab", Host: web.URL, MonitorVMs: true, MonitorContainers: true}}
 	m.pollStatusMap = map[string]*pollStatus{}
 	m.replacePVEClient("lab", client)
+	return m, client
+}
+
+// A guest that does not start at boot is off on purpose and raises no alert.
+// Losing that setting with one failed read made it look like an outage.
+func TestStoppedGuestKeepsItsStartAtBootSettingWhenTheNodeIsSilent(t *testing.T) {
+	server := &silentMemberServer{status: "stopped"}
+	m, client := newSilentMemberMonitor(t, server)
+	for _, silent := range []bool{false, true, true, true} {
+		server.silent.Store(silent)
+		m.pollPVEInstance(t.Context(), "lab", client)
+		state := m.state.GetSnapshot()
+		for _, vm := range state.VMs {
+			if vm.OnBoot == nil || *vm.OnBoot {
+				t.Errorf("silent = %v: VM %d onboot = %v, want the setting last read", silent, vm.VMID, vm.OnBoot)
+			}
+		}
+		for _, ct := range state.Containers {
+			if ct.OnBoot == nil || *ct.OnBoot {
+				t.Errorf("silent = %v: container %d onboot = %v, want the setting last read", silent, ct.VMID, ct.OnBoot)
+			}
+		}
+	}
+	for _, alert := range m.alertManager.GetActiveAlerts() {
+		t.Errorf("alert raised for a guest that is off on purpose: %s %s", alert.Type, alert.ResourceName)
+	}
+}
+
+// A node that left its status read unanswered will not answer for its guests
+// either. Waiting for each of them kept the whole cluster's readings old.
+func TestPVEPollDoesNotAskASilentNodeAboutEachGuest(t *testing.T) {
+	server := &silentMemberServer{}
+	m, client := newSilentMemberMonitor(t, server)
 
 	m.pollPVEInstance(t.Context(), "lab", client)
 	if reads := server.take(); reads["pve1"] == 0 || reads["pve2"] == 0 {

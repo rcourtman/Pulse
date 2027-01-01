@@ -30,3 +30,24 @@ func (s *State) GuestObservationsForNodes(instance string, nodes map[string]stru
 	}
 	return vms, containers
 }
+
+// GuestOnBoot returns the start-at-boot setting last read for one guest, nil
+// when it is unknown.
+func (s *State) GuestOnBoot(guestID string) *bool {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := range s.VMs {
+		if s.VMs[i].ID == guestID {
+			return cloneBoolPtr(s.VMs[i].OnBoot)
+		}
+	}
+	for i := range s.Containers {
+		if s.Containers[i].ID == guestID {
+			return cloneBoolPtr(s.Containers[i].OnBoot)
+		}
+	}
+	return nil
+}
