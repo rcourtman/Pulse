@@ -2055,6 +2055,10 @@ or transport failures retain the last signed grant and surface non-secret
 synchronization health through `/api/license/status`. The global operator feed
 remains Relay-only. Real external Stripe-to-runtime proof remains release-gated.
 
+The first grant refresh after a start is timed from `last_refreshed_at`, not from
+process start, and runs within seconds when it is overdue. Proof:
+`TestGrantRefreshAfterRestartHonoursLastRefresh`.
+
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,
 scheme-relative, backslash-authority, encoded-separator, and control-character
