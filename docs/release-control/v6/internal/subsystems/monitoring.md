@@ -4198,6 +4198,28 @@ previously observed-but-failing runtime states. A synthetic successful login
 with a required pool-method failure is not attribution of the native #2382
 regression; the failing appliance/session method remains field evidence.
 
+### TrueNAS ended sessions and sign-in limits — issue #2382
+
+TrueNAS can end a sign-in and leave its WebSocket open. It then refuses every
+call with `ENOTAUTHENTICATED`. Such a session is unusable: discard it with the
+close reason `signed_out`, sign in again and repeat a read once. An action is
+not repeated; its error says it did not run, because TrueNAS checks the sign-in
+before it runs a method.
+
+TrueNAS allows 20 sign-ins a minute per method and source address and answers
+the rest with `EBUSY`, whatever the credentials are. That answer, and an
+internal error (`-32603`) during sign-in, are never classified as `auth`.
+One client starts at most 18 sign-ins in any minute. After an `EBUSY` answer it
+holds further sign-ins for a minute, and after a refused key or password for 30
+seconds, so the many reads of one poll do not each offer it again. A held
+sign-in returns the original reason without opening a socket.
+A changed saved connection makes a new client, so its first attempt is not held.
+
+`internal/truenas/session_recovery_test.go` covers ended sessions for reads,
+streams and actions, a revoked key, the TrueNAS limit and a connection that
+keeps dropping. `TestClassifyTrueNASError` covers the poll category. The wire
+shapes follow the public TrueNAS middleware source, not a reporter capture.
+
 ### TrueNAS app CPU JSON numbers preserve readings and sessions — issue #2400
 
 `app.stats` CPU usage is a percentage-valued JSON number, not an integer

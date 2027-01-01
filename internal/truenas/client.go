@@ -102,6 +102,7 @@ type Client struct {
 	rpc       *trueNASRPCClient
 	mode      TransportMode
 	reconnect int
+	signIns   rpcSignInGate
 	// Guarded by rpcMu.
 	diskTemperatureGraphs diskTemperatureGraphs
 

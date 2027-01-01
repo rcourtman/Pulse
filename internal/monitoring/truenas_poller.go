@@ -1664,8 +1664,11 @@ func classifyTrueNASError(err error, connectionID string) *internalerrors.Monito
 			errType = internalerrors.ErrorTypeAuth
 			retryable = false
 		}
+		// A held-back sign-in or a TrueNAS internal fault during sign-in does not
+		// mean the saved key or password is wrong.
+		var heldErr *truenas.RPCSignInHeldError
 		var rpcErr *truenas.RPCError
-		if errors.As(err, &rpcErr) {
+		if errors.As(err, &rpcErr) && !errors.As(err, &heldErr) && rpcErr.Code != -32603 {
 			message := strings.ToLower(rpcErr.Message + " " + rpcErr.Reason)
 			if strings.HasPrefix(rpcErr.Method, "auth.") ||
 				strings.EqualFold(rpcErr.Errname, "EACCES") ||

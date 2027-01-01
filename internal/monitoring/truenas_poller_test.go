@@ -1869,6 +1869,20 @@ func TestClassifyTrueNASError(t *testing.T) {
 			expectedRetry: false,
 		},
 		{
+			name: "limited sign-in is not a credential refusal",
+			err: &truenas.RPCSignInHeldError{Err: &truenas.RPCError{
+				Code: -32001, Method: "auth.login_ex", Reason: "[EBUSY] Rate Limit Exceeded", Errname: "EBUSY",
+			}},
+			expectedType:  "api",
+			expectedRetry: true,
+		},
+		{
+			name:          "internal fault during sign-in is not a credential refusal",
+			err:           &truenas.RPCError{Code: -32603, Method: "auth.login_ex", Message: "Internal error"},
+			expectedType:  "api",
+			expectedRetry: true,
+		},
+		{
 			name:          "context.DeadlineExceeded classifies as timeout",
 			err:           context.DeadlineExceeded,
 			expectedType:  "timeout",

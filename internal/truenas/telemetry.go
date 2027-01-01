@@ -30,6 +30,7 @@ func systemTelemetryFailure(err error) *SystemTelemetryAvailability {
 	var apiErr *APIError
 	var authErr *RPCAuthError
 	var rpcErr *RPCError
+	var heldErr *RPCSignInHeldError
 	var syntaxErr *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
 	switch {
@@ -55,6 +56,8 @@ func systemTelemetryFailure(err error) *SystemTelemetryAvailability {
 		}
 	case errors.As(err, &authErr):
 		availability.ErrorCategory = "authentication"
+	case errors.As(err, &heldErr):
+		availability.ErrorCategory = "rate_limited"
 	case errors.As(err, &rpcErr):
 		availability.ErrorCategory = "method_error"
 	case errors.As(err, &syntaxErr), errors.As(err, &typeErr), errors.Is(err, io.ErrUnexpectedEOF):
