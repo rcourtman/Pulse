@@ -17,6 +17,11 @@
       "reason": "Evaluate the rehearsal backend package-timeout runtime change together with the follow-up commit that records its deployment-installability contract section as one completion unit. The completion tree passes the canonical completion guard for the combined changed files."
     },
     {
+      "incomplete_commit": "ba1bb2fda306afde7deec26a4e530ad7eb3cc418",
+      "completion_commit": "26dc5aae5e60bbd8b46dced0e5c98a14d21ed98b",
+      "reason": "Evaluate the per-destination audit webhook queues together with the follow-up commit that records them in the security-privacy contract, as one completion unit. No contract or proof gate is waived."
+    },
+    {
       "incomplete_commit": "248ada3cc662bf0529bbf9586bdfaee6aee2467c",
       "completion_commit": "f08b96b968444be221204e6bb062fecb7a9b3cc4",
       "reason": "Evaluate the Anthropic stable-system-prefix prompt-cache repair together with the follow-up commit that records its transport contract in docs/release-control/v6/internal/subsystems/ai-runtime.md, as one reviewed completion unit."
