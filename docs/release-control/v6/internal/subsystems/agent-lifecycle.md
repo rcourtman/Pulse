@@ -6463,6 +6463,11 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### TrueNAS and vCenter connections (1 January 2027)
+
+The address and ID checks in `internal/api/platform_connection_shared.go` apply to
+connections that Pulse polls itself. Agents do not use them.
+
 ### Node connection requests (1 January 2027)
 
 Node add and update checks in `internal/api/configapi/config_node_handlers.go` do

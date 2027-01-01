@@ -1305,4 +1305,12 @@ describe('docsLinks', () => {
     expect(reference).toContain('`physicalDiskPollingMinutes` is 0 to 10080');
     expect(reference).toContain('HTTP 413 means the request is larger than 32 MiB.');
   });
+
+  it('documents which TrueNAS and vCenter connections are refused', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('or an `id` containing `/` or `%`');
+    expect(reference).toContain(
+      'when `monitorVms`, `monitorHosts` and `monitorDatastores` are all `false`',
+    );
+  });
 });

@@ -6718,6 +6718,16 @@ auto-register mutation boundary.
 
 ## Current State
 
+### TrueNAS and vCenter connections that cannot work (1 January 2027)
+
+`POST /api/truenas/connections` and `POST /api/vmware/connections` answer `400`
+`validation_error` for a masked secret, an address the platform client refuses, and
+an `id` with `/` or `%`, which no item route could name. Updates refuse such an
+address only when it is new, so an old broken connection can still be renamed or
+disabled. vCenter with all three collections off answers `400`, because a stored
+record like that means all on. Proof:
+`internal/api/platform_connection_validation_test.go`.
+
 ### Node connection requests (1 January 2027)
 
 `/api/config/nodes` refuses what it could not save as sent. A numbered ID must be

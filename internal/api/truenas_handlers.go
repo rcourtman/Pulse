@@ -69,6 +69,12 @@ func (h *TrueNASHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 		return
 	}
+	_, addressErr := trueNASConnectionAddress(instance)
+	maskedSecret := config.IsTrueNASSensitiveMask(instance.APIKey) || config.IsTrueNASSensitiveMask(instance.Password)
+	if err := validateNewPlatformConnection(instance.ID, maskedSecret, addressErr); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+		return
+	}
 	if refuseTenantOutboundDestination(w, r, instance.Host) {
 		return
 	}
@@ -241,6 +247,7 @@ func (h *TrueNASHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		preserve:     preserveTrueNASSecrets,
 		validate:     func(inst config.TrueNASInstance) error { return inst.Validate() },
 		destination:  func(inst config.TrueNASInstance) string { return inst.Host },
+		address:      trueNASConnectionAddress,
 		redacted:     func(inst config.TrueNASInstance) any { return inst.Redacted() },
 		save:         persistence.SaveTrueNASConfig,
 	})
@@ -528,6 +535,10 @@ func preserveTrueNASSecrets(updated *config.TrueNASInstance, stored config.TrueN
 		return nil
 	}
 	return errTrueNASAddressNeedsSecret
+}
+
+func trueNASConnectionAddress(instance config.TrueNASInstance) (string, error) {
+	return dialablePlatformAddress(truenas.EndpointIdentity(instance.Host, instance.UseHTTPS, instance.Port))
 }
 
 func normalizeTrueNASInstance(instance *config.TrueNASInstance) {
