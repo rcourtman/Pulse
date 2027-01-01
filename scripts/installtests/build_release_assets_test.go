@@ -5511,8 +5511,8 @@ func TestReleaseRollbackGuidanceUsesServerUpdateHelper(t *testing.T) {
 		}
 	}
 
-	// The current migration guide's own wording is checked by
-	// scripts/tests/test_update_recovery_docs.py, which guide-only changes run.
+	// The migration guide's own wording is checked by the guide test suites,
+	// which also run when only guides change. Go tests do not.
 
 	renderer, err := os.ReadFile(repoFile("scripts", "release_control", "render_release_body.py"))
 	if err != nil {
