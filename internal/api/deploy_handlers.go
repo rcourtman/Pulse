@@ -1807,17 +1807,12 @@ func (h *DeployHandlers) processInstallProgress(organizationID, jobID, agentID s
 	}
 
 	// Channel closed without final — agent disconnected.
-	_ = h.store.UpdateJobStatus(ctx, jobID, deploy.JobFailed)
-
-	finalEvt := &deploy.Event{
-		ID:        generateID("evt"),
-		JobID:     jobID,
-		Type:      deploy.EventError,
-		Message:   "Source agent disconnected during install",
-		CreatedAt: time.Now().UTC(),
+	finalEvt, err := h.store.FailInterruptedJob(ctx, jobID, "Source agent disconnected during install")
+	if err != nil {
+		log.Error().Err(err).Str("job_id", jobID).Msg("Failed to close deploy job after its source agent disconnected")
+	} else {
+		h.broadcastSSE(jobID, finalEvt)
 	}
-	_ = h.store.AppendEvent(ctx, finalEvt)
-	h.broadcastSSE(jobID, finalEvt)
 	h.closeSSESub(jobID)
 }
 

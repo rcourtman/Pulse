@@ -227,19 +227,20 @@ func (s *Store) FailUnfinishedJobs(ctx context.Context, reason string) (int, err
 	rows.Close()
 
 	for i, id := range ids {
-		if err := s.failInterruptedJob(ctx, id, reason); err != nil {
+		if _, err := s.FailInterruptedJob(ctx, id, reason); err != nil {
 			return i, fmt.Errorf("close deploy job %q: %w", id, err)
 		}
 	}
 	return len(ids), nil
 }
 
-// failInterruptedJob marks a job failed together with the targets that had not
-// got as far as an installed agent, so that a retry picks those up.
-func (s *Store) failInterruptedJob(ctx context.Context, id, reason string) error {
+// FailInterruptedJob marks a job failed together with the targets that had not
+// got as far as an installed agent, so that a retry picks those up. It returns
+// the event that records the reason.
+func (s *Store) FailInterruptedJob(ctx context.Context, id, reason string) (*Event, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -251,19 +252,26 @@ func (s *Store) failInterruptedJob(ctx context.Context, id, reason string) error
 		 WHERE job_id = ? AND status IN (?, ?, ?)`,
 		string(TargetFailedRetryable), now, string(TargetInstalling), interruptedInstallMessage, notStartedMessage,
 		id, string(TargetPending), string(TargetPreflighting), string(TargetInstalling)); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE deploy_jobs SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?`,
 		string(JobFailed), now, now, id); err != nil {
-		return err
+		return nil, err
+	}
+	event := &Event{
+		ID:        fmt.Sprintf("evt_%d_%s", at.UnixNano(), id),
+		JobID:     id,
+		Type:      EventError,
+		Message:   reason,
+		CreatedAt: at,
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO deploy_events (id, job_id, type, message, created_at) VALUES (?, ?, ?, ?, ?)`,
-		fmt.Sprintf("evt_%d_%s", at.UnixNano(), id), id, string(EventError), reason, now); err != nil {
-		return err
+		event.ID, event.JobID, string(event.Type), event.Message, now); err != nil {
+		return nil, err
 	}
-	return tx.Commit()
+	return event, tx.Commit()
 }
 
 // ListJobs returns the most recent jobs for an org, ordered by creation time descending.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/deploy"
 )
@@ -202,5 +203,24 @@ func TestAgentInstalledDuringARestartCanStillEnroll(t *testing.T) {
 	h.HandleEnroll(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("enrollment answered %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
+func TestInstallCutOffByADisconnectCanBeRetried(t *testing.T) {
+	h := newTestDeployHandlers(t, nil, nil)
+	t.Cleanup(h.execServer.TestRegisterAgent("agent-1", "agent-1"))
+	seedDeployJob(t, h, "dep_a", deploy.JobRunning, "waiting", "installing", "installed")
+	setDeployTargetStatus(t, h.store, "waiting", deploy.TargetPending)
+	setDeployTargetStatus(t, h.store, "installing", deploy.TargetInstalling)
+	setDeployTargetStatus(t, h.store, "installed", deploy.TargetEnrolling)
+
+	disconnected := make(chan agentexec.DeployProgressPayload)
+	close(disconnected)
+	h.processInstallProgress("default", "dep_a", "agent-1", 3, disconnected)
+
+	rec := httptest.NewRecorder()
+	h.HandleRetryJob(rec, httptest.NewRequest(http.MethodPost, "/api/agent-deploy/jobs/dep_a/retry", nil))
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"retryTargets":2`) {
+		t.Fatalf("retry answered %d %s, want 202 for the two unfinished nodes", rec.Code, rec.Body)
 	}
 }

@@ -11537,6 +11537,16 @@ whose install was cut off can still enroll once with its bootstrap token. Proof:
 `TestAgentInstalledDuringARestartCanStillEnroll` and
 `TestFailUnfinishedJobsKeepsFinishedWork`.
 
+### Agent deployments whose source agent reconnects (1 January 2027)
+
+A deployment's progress belongs to the connection that carried its command.
+When that connection ends, also because the same agent replaced it or its token
+was withdrawn, the deployment ends as failed and its unfinished targets become
+`failed_retryable`. A progress subscription with no command sent yet stays open
+for the new connection. Proof:
+`TestReconnectEndsDeploymentsSentOnTheOldConnection` and
+`TestInstallCutOffByADisconnectCanBeRetried`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis

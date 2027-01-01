@@ -1703,6 +1703,65 @@ func TestHandleWebSocket_ReconnectSameAgentIDClosesOldConnection(t *testing.T) {
 	}
 }
 
+// An agent reports a deployment only on the connection that carried the command,
+// so nothing would ever end the subscription once that connection is replaced.
+func TestReconnectEndsDeploymentsSentOnTheOldConnection(t *testing.T) {
+	t.Parallel()
+
+	s := NewServer(allowAllTestTokens)
+	ts := newWSServer(t, s)
+	defer ts.Close()
+
+	connect := func() *websocket.Conn {
+		t.Helper()
+		conn, _, err := dialAgentExecWebSocket(t, ts.URL)
+		if err != nil {
+			t.Fatalf("Dial: %v", err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		wsWriteMessage(t, conn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
+			AgentID: "a1", Hostname: "host1", Version: "1.2.3", Platform: "linux", Token: "any",
+		}))
+		_ = wsReadRegisteredPayload(t, conn)
+		return conn
+	}
+	install := func(conn *websocket.Conn, jobID string) chan DeployProgressPayload {
+		t.Helper()
+		progress := s.SubscribeDeployProgress("a1", jobID, 1)
+		t.Cleanup(func() { s.UnsubscribeDeployProgress("a1", jobID) })
+		if err := s.SendDeployInstall(context.Background(), "a1", DeployInstallPayload{RequestID: "req-" + jobID, JobID: jobID}); err != nil {
+			t.Fatalf("SendDeployInstall: %v", err)
+		}
+		if msg := wsReadRawMessage(t, conn); msg.Type != MsgTypeDeployInstall {
+			t.Fatalf("agent received %q, want %q", msg.Type, MsgTypeDeployInstall)
+		}
+		return progress
+	}
+
+	before := install(connect(), "job-before")
+	second := connect()
+	after := install(second, "job-after")
+
+	select {
+	case _, ok := <-before:
+		if ok {
+			t.Fatal("received progress nobody sent")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the deployment of the replaced connection never ended")
+	}
+
+	wsWriteMessage(t, second, mustNewMessage(t, MsgTypeDeployProgress, "", DeployProgressPayload{JobID: "job-after", Final: true}))
+	select {
+	case progress, ok := <-after:
+		if !ok || !progress.Final {
+			t.Fatalf("deployment on the new connection got %+v (open %v), want its final report", progress, ok)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the deployment on the new connection got no report")
+	}
+}
+
 func TestCommandSessionsAreTenantScopedAndDuplicateIdentityFailsClosed(t *testing.T) {
 	t.Parallel()
 

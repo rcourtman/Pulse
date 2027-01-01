@@ -104,7 +104,7 @@ type Server struct {
 	pendingProxmoxAPIProxies           map[string]chan ProxmoxAPIProxyResultPayload
 	pendingHostOperations              map[string]pendingHostOperation // scoped request key -> exact typed APT operation/query identity
 	pendingOperationQueries            map[string]pendingOperationQuery
-	deploySubs                         map[string]chan DeployProgressPayload // deploySubKey(agentID, jobID) -> progress subscriber
+	deploySubs                         map[string]deploySub // deploySubKey(agentID, jobID) -> progress subscriber
 	admitToken                         AgentRegistrationValidator
 	validateSession                    AgentSessionValidator
 	admitProxmoxProxyToken             AgentRegistrationValidator
@@ -179,6 +179,13 @@ type agentConn struct {
 	// action runner and for an agent that said nothing.
 	guestStart     atomic.Pointer[proxmoxGuestStartReport]
 	packageUpdates atomic.Pointer[HostPackageUpdateSupport]
+}
+
+// deploySub receives one deployment's progress. conn is the connection that
+// carried its command, and nil until a command was sent.
+type deploySub struct {
+	ch   chan DeployProgressPayload
+	conn *agentConn
 }
 
 type pendingHostOperation struct {
@@ -272,7 +279,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		pendingActionPreflights:            make(map[string]chan ActionPreflightResultPayload),
 		pendingHostOperations:              make(map[string]pendingHostOperation),
 		pendingOperationQueries:            make(map[string]pendingOperationQuery),
-		deploySubs:                         make(map[string]chan DeployProgressPayload),
+		deploySubs:                         make(map[string]deploySub),
 		admitToken:                         admit,
 		validateSession:                    validateSession,
 		commandPolicy:                      DefaultPolicy(),
@@ -1739,14 +1746,14 @@ func (s *Server) readLoop(ac *agentConn) {
 		}
 		// Close all deploy progress subscriptions for this agent so
 		// processPreflightProgress goroutines unblock and detect disconnect.
+		// The agent reports a deployment only on the connection that carried its
+		// command, so a replaced connection ends those it carried as well.
 		var closeChs []chan DeployProgressPayload
-		if ownsSession && wasActive {
-			prefix := sessionKey + "\x00"
-			for key, ch := range s.deploySubs {
-				if strings.HasPrefix(key, prefix) {
-					closeChs = append(closeChs, ch)
-					delete(s.deploySubs, key)
-				}
+		prefix := sessionKey + "\x00"
+		for key, sub := range s.deploySubs {
+			if sub.conn == ac || (ownsSession && wasActive && strings.HasPrefix(key, prefix)) {
+				closeChs = append(closeChs, sub.ch)
+				delete(s.deploySubs, key)
 			}
 		}
 		s.mu.Unlock()
@@ -2088,11 +2095,11 @@ func (s *Server) readLoop(ac *agentConn) {
 			// lookup and send (it needs the write lock to delete + close).
 			sent := false
 			s.mu.RLock()
-			ch, ok := s.deploySubs[subKey]
+			sub, ok := s.deploySubs[subKey]
 			active := s.activeConnectionLocked(ac)
 			if active && ok {
 				select {
-				case ch <- progress:
+				case sub.ch <- progress:
 					sent = true
 				default:
 				}
@@ -2115,22 +2122,22 @@ func (s *Server) readLoop(ac *agentConn) {
 						// Force-close the subscription so the consumer goroutine
 						// unblocks on channel close and can finalize the job.
 						s.mu.Lock()
-						if closeCh, exists := s.deploySubs[subKey]; s.activeConnectionLocked(ac) && exists {
+						if sub, exists := s.deploySubs[subKey]; s.activeConnectionLocked(ac) && exists {
 							delete(s.deploySubs, subKey)
-							close(closeCh)
+							close(sub.ch)
 						}
 						s.mu.Unlock()
 						break retryLoop
 					case <-ticker.C:
 						s.mu.RLock()
-						ch, ok = s.deploySubs[subKey]
+						sub, ok = s.deploySubs[subKey]
 						active := s.activeConnectionLocked(ac)
 						if !ok || !active {
 							s.mu.RUnlock()
 							break retryLoop // channel was closed/unsubscribed
 						}
 						select {
-						case ch <- progress:
+						case sub.ch <- progress:
 							sent = true
 							s.mu.RUnlock()
 							break retryLoop
@@ -3403,7 +3410,7 @@ func (s *Server) SubscribeDeployProgressForOrganization(organizationID, agentID,
 	}
 	ch := make(chan DeployProgressPayload, bufSize)
 	s.mu.Lock()
-	s.deploySubs[deploySubKey(agentSessionKey(organizationID, agentID), jobID)] = ch
+	s.deploySubs[deploySubKey(agentSessionKey(organizationID, agentID), jobID)] = deploySub{ch: ch}
 	s.mu.Unlock()
 	return ch
 }
@@ -3417,11 +3424,11 @@ func (s *Server) UnsubscribeDeployProgress(agentID, jobID string) {
 func (s *Server) UnsubscribeDeployProgressForOrganization(organizationID, agentID, jobID string) {
 	key := deploySubKey(agentSessionKey(organizationID, agentID), jobID)
 	s.mu.Lock()
-	ch, exists := s.deploySubs[key]
+	sub, exists := s.deploySubs[key]
 	delete(s.deploySubs, key)
 	s.mu.Unlock()
 	if exists {
-		close(ch)
+		close(sub.ch)
 	}
 }
 
@@ -3430,7 +3437,7 @@ func (s *Server) UnsubscribeDeployProgressForOrganization(organizationID, agentI
 // this method. Results stream back as DeployProgressPayload messages.
 func (s *Server) SendDeployPreflight(ctx context.Context, agentID string, payload DeployPreflightPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployPreflight, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployPreflight, payload.RequestID, payload.JobID, payload)
 }
 
 // SendDeployInstall sends an install command to the source agent.
@@ -3438,16 +3445,36 @@ func (s *Server) SendDeployPreflight(ctx context.Context, agentID string, payloa
 // this method. Results stream back as DeployProgressPayload messages.
 func (s *Server) SendDeployInstall(ctx context.Context, agentID string, payload DeployInstallPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployInstall, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployInstall, payload.RequestID, payload.JobID, payload)
+}
+
+// bindDeploySub ties a job's progress subscription, if it has one, to the
+// connection that is about to carry its command. It reports false when that
+// connection has been replaced or has ended.
+func (s *Server) bindDeploySub(ac *agentConn, jobID string) bool {
+	sessionKey := connectionSessionKey(ac)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.agents[sessionKey] != ac {
+		return false
+	}
+	key := deploySubKey(sessionKey, jobID)
+	if sub, ok := s.deploySubs[key]; ok {
+		sub.conn = ac
+		s.deploySubs[key] = sub
+	}
+	return true
 }
 
 // SendDeployCancel sends a cancel command to the source agent.
 func (s *Server) SendDeployCancel(ctx context.Context, agentID string, payload DeployCancelPayload) error {
 	payload.RequestID = strings.TrimSpace(payload.RequestID)
-	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployCancelJob, payload.RequestID, payload)
+	return s.sendDeployCommand(ctx, agentID, MsgTypeDeployCancelJob, payload.RequestID, "", payload)
 }
 
-func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType MessageType, requestID string, payload any) error {
+// sendDeployCommand sends one deploy message. startsJobID names the job the
+// message starts, and is empty for a message about a job already under way.
+func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType MessageType, requestID, startsJobID string, payload any) error {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
 		return fmt.Errorf("agent id is required")
@@ -3472,6 +3499,10 @@ func (s *Server) sendDeployCommand(ctx context.Context, agentID string, msgType 
 	msg, err := NewMessage(msgType, requestID, payload)
 	if err != nil {
 		return fmt.Errorf("failed to encode deploy command: %w", err)
+	}
+
+	if startsJobID != "" && !s.bindDeploySub(ac, startsJobID) {
+		return fmt.Errorf("agent %s disconnected before the deploy command was sent", agentID)
 	}
 
 	ac.writeMu.Lock()
