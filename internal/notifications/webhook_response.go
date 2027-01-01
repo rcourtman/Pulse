@@ -20,6 +20,16 @@ import (
 // defer an alert indefinitely.
 const maxNotificationRetryAfter = 15 * time.Minute
 
+// Pushover requires at least five seconds between attempts for the same
+// message after a connection failure, a lost reply or a server error.
+// https://pushover.net/api#response
+func webhookRetryMinimum(service string) time.Duration {
+	if service == "pushover" {
+		return 5 * time.Second
+	}
+	return 0
+}
+
 func parseNotificationRetryAfterSeconds(raw string) (time.Duration, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

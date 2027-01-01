@@ -1284,6 +1284,15 @@ negative overflow cases alongside ordinary seconds, dates, whitespace and
 invalid inputs. This is pure parser proof: it does not establish elapsed HTTP
 retry timing, queue persistence, provider acceptance or recipient receipt.
 
+Pushover's Messages API requires at least five seconds between attempts
+for the same message after a lost reply, failed connection or server error.
+Keep this minimum on the queue row when claiming an attempt so an abrupt
+restart cannot cause an immediate repeat. The direct transport observes
+the same minimum. Longer backoffs and retry hints still apply. New alerts
+do not inherit a previous message's delay. The rate limit for the whole
+destination remains separate. See the Pushover interval cases in
+`rate_limit_pacing_test.go` and the receiver's recorded request times.
+
 For HTTP 429 and 503 transport retries, a valid `Retry-After` overrides only the wait
 following that response. It must not replace the independent exponential
 backoff schedule. In particular, a zero-delay response cannot cause later

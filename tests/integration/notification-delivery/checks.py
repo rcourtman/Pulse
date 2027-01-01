@@ -63,6 +63,14 @@ def check_batch_visibility(records, channels, targets):
         )
 
 
+def check_pushover_interval(records, marker):
+    firing = f"agent:{marker}::metric-threshold:cpu:alert"
+    attempts = [r["at"] for r in records if r["channel"] == "pushover" and r["eventId"] == firing]
+    require(len(attempts) == 2, f"expected two Pushover attempts for {marker}, got {len(attempts)}")
+    gap = round(attempts[1] - attempts[0], 3)
+    require(gap >= 5, f"Pushover retried {marker} after {gap:.3f} seconds")
+
+
 def observed(p, marker="", n=1, timeout=22, channels=None):
     chans = channels or p.channels
     try:

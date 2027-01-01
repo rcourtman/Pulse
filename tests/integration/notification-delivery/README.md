@@ -115,5 +115,9 @@ their own IDs. Mailboxes can recognise a retransmission and ntfy clients
 can update the existing notification. Matching IDs alone do not prove
 that only one copy arrived.
 
+Check Pushover requests for the same message at least five seconds
+apart after server failures, missing replies and abrupt restarts.
+An unrelated message can still go out during that interval.
+
 These checks cannot prove inbox receipt, the behavior of a hosted provider,
 or exactly-once delivery across two independent systems.
