@@ -1986,8 +1986,9 @@ func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, clie
 			}
 		}()
 	}
+	ctx, reads := withPVEPollReads(ctx)
 	defer func() {
-		m.recordTaskResult(InstanceTypePVE, instanceName, pollErr)
+		m.recordTaskOutcome(InstanceTypePVE, instanceName, pollErr, reads.failure())
 	}()
 
 	// Check if context is cancelled

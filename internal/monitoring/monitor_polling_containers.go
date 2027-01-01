@@ -66,6 +66,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_containers", instanceName, err).WithNode(n.Node)
 				log.Error().Err(monErr).Str("node", n.Node).Msg("failed to get containers")
+				notePVEReadFailure(ctx, "pve_containers", instanceName, n.Node, err)
 				resultChan <- nodeResult{node: n.Node, err: err}
 				return
 			}

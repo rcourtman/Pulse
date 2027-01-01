@@ -221,6 +221,9 @@ func (m *Monitor) pollPVENode(
 		cancelStatus()
 		if nodeErr != nil {
 			nodeFallbackReason = "node-status-unavailable"
+			if pveNodeDidNotAnswer(nodeErr) {
+				notePVEReadFailure(ctx, "pve_node_status", instanceName, node.Node, nodeErr)
+			}
 			// If we can't get node status, log but continue with data from /nodes endpoint
 			if nodeReadPermissionDenied(nodeErr) {
 				event := log.Debug()
