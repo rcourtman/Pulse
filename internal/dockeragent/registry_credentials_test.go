@@ -643,7 +643,7 @@ func TestExecCredentialHelperReturnsWhenWrapperChildKeepsRunning(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	if _, err := (&dockerConfigCredentials{}).execCredentialHelper(ctx, "slowwrap", "https://gcr.io"); err == nil {
+	if _, err := newDockerConfigCredentials(zerolog.Nop()).execCredentialHelper(ctx, "slowwrap", "https://gcr.io"); err == nil {
 		t.Fatal("expected a timed-out helper to fail")
 	}
 	if elapsed := time.Since(started); elapsed > 6*time.Second {
