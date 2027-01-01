@@ -1243,7 +1243,13 @@ func (m *SQLiteManager) GetUserPermissionsWithError(username string) ([]Permissi
 			return nil, err
 		}
 		for _, perm := range perms {
-			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect()
+			// Rules that differ only in their conditions are separate rules.
+			// JSON writes map keys in order, so equal conditions match.
+			conditions, err := json.Marshal(perm.Conditions)
+			if err != nil {
+				return nil, err
+			}
+			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect() + ":" + string(conditions)
 			permMap[key] = perm
 		}
 	}
