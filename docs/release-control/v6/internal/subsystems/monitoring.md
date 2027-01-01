@@ -1351,6 +1351,12 @@ scan. A longer interval does not request a catch-up.
 `TestBackupPollCompletionRespectsSavedCadence` covers both providers with an
 active scan during the save, a tick before it finishes, and ticks afterwards.
 
+Times read from Proxmox VE, PBS, PMG and TrueNAS that JSON cannot carry (past year 9999, such as a damaged
+file date or milliseconds where seconds belong) count as missing. The record keeps its other fields, so one bad
+time cannot fail a backup list or remove its guest from the resource list. Proof:
+`TestProviderTimesPastYear9999KeepBackupsAndResourcesEncodable` and
+`TestTimesPastYear9999KeepSnapshotAndHistoryEncodable`.
+
 Client replacement (including fallback), runtime replacement and connection
 retirement cancel/invalidate that owner. Each local acceptance boundary checks
 the owner and registered client under the same publication fence used by those

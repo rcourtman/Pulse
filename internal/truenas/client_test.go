@@ -2901,3 +2901,28 @@ func TestSCALE27RealtimeAggregateDiskRates(t *testing.T) {
 		})
 	}
 }
+
+func TestTimesPastYear9999KeepSnapshotAndHistoryEncodable(t *testing.T) {
+	t.Parallel()
+	responses := defaultAPIResponses()
+	responses["/api/v2.0/alert/list"] = apiResponse{
+		body: `[{"id":"a1","level":"WARNING","formatted":"Disk temp high","source":"DiskService","dismissed":false,"datetime":{"$date":1707400000000000}}]`,
+	}
+	server := newMockServer(t, responses, nil)
+	t.Cleanup(server.Close)
+	snapshot, err := mustClientForServer(t, server.URL, ClientConfig{APIKey: "api-key"}).FetchSnapshot(context.Background())
+	if err != nil {
+		t.Fatalf("FetchSnapshot() error = %v", err)
+	}
+	if len(snapshot.Alerts) != 1 || snapshot.Alerts[0].Message != "Disk temp high" {
+		t.Fatalf("alerts = %+v, want the alert kept", snapshot.Alerts)
+	}
+	if _, err := json.Marshal(snapshot); err != nil {
+		t.Errorf("encode snapshot: %v", err)
+	}
+
+	response := trueNASReportingGetDataResponse{Legend: []string{"time", "usage"}, Data: []any{[]any{json.Number("1707400000000000"), json.Number("5")}}}
+	if at, _, ok := reportingRow(response, 0); ok {
+		t.Errorf("row at %s accepted", at)
+	}
+}

@@ -1627,6 +1627,12 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 			return nil, fmt.Errorf("parse alert %q datetime: %w", id, err)
 		}
 
+		// A time that JSON cannot carry would fail the whole resource list.
+		var datetime time.Time
+		if at := encodableTimePtr(time.UnixMilli(ms)); at != nil {
+			datetime = *at
+		}
+
 		// Legacy alert args may be any JSON value. Only objects provide typed
 		// disk identity or SMART evidence; formatted text remains the message.
 		args, _ := item.Args.(map[string]any)
@@ -1644,7 +1650,7 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 			SMARTAvailableSpare:         availableSpare,
 			SMARTAvailableSpareReported: availableReported,
 			Dismissed:                   item.Dismissed,
-			Datetime:                    time.UnixMilli(ms).UTC(),
+			Datetime:                    datetime,
 		})
 	}
 
@@ -3892,6 +3898,14 @@ func firstNonNilMapValue(record map[string]any, keys ...string) any {
 }
 
 func parseReportingTimestampAny(raw any) (time.Time, bool) {
+	timestamp, ok := decodeReportingTimestampAny(raw)
+	if !ok || encodableTimePtr(timestamp) == nil {
+		return time.Time{}, false
+	}
+	return timestamp, true
+}
+
+func decodeReportingTimestampAny(raw any) (time.Time, bool) {
 	switch typed := raw.(type) {
 	case time.Time:
 		if typed.IsZero() {
