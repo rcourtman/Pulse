@@ -921,6 +921,7 @@ func TestHandleListProtectionPosturesRespectsCoverageExclusions(t *testing.T) {
 		return alerts.AlertConfig{
 			Overrides: map[string]alerts.ThresholdConfig{
 				backedExcluded:        {Backup: &alerts.BackupAlertConfig{Enabled: true, ExcludeFromCoverage: true}},
+				"guest:cluster-b:100": {Backup: &alerts.BackupAlertConfig{Enabled: true, FreshHours: 192, StaleHours: 216}},
 				"guest:cluster-a:100": {Backup: &alerts.BackupAlertConfig{Enabled: false, ExcludeFromCoverage: true}},
 			},
 		}, true
@@ -951,6 +952,9 @@ func TestHandleListProtectionPosturesRespectsCoverageExclusions(t *testing.T) {
 	}
 	if p := byID[clusterAVM]; p.State != recovery.ProtectionStateExcluded || p.Reason != recovery.ProtectionReasonExcluded {
 		t.Fatalf("cluster-a VM 100 posture = %+v, want excluded", p)
+	}
+	if p := byID[clusterBVM]; p.FreshnessWindowSeconds != 216*3600 || byID[clusterAVM].FreshnessWindowSeconds != 0 {
+		t.Fatalf("backup age limits = %d and %d, want only cluster-b's own", p.FreshnessWindowSeconds, byID[clusterAVM].FreshnessWindowSeconds)
 	}
 	if p := byID[clusterBVM]; p.State != recovery.ProtectionStateUnknown {
 		t.Fatalf("cluster-b VM 100 posture = %+v, want unknown (no cross-cluster VMID collision)", p)

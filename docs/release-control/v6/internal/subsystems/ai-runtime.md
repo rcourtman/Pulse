@@ -29,6 +29,10 @@ that same result. Successful reads retain their content and execution provenance
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
 
+### Patrol follows backup exclusions and per-guest limits (25 December 2026)
+
+A Patrol run reads the same backup postures as its rounds. Triage skips a guest excluded from Recovery Coverage, and the run context says it was left out on purpose. A guest with its own backup age limit is judged by that limit in triage, in the `backup-stale` verifier and in the rounds; the others keep 48 hours in a run and 30 days in a round. Without the postures a run uses the defaults. Covered by `TestPatrolRunHonoursBackupExclusionsAndGuestLimits` and `TestPatrolRoundNoticesAFailedBackup`.
+
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.

@@ -140,6 +140,10 @@ Enrollment still requires a private write before releasing credentials.
 
 `cmd/pulse-agent/main.go` records the version as failed whenever the rollback deadline passes, also when it was ready and reporting but the helper could not commit it. The retry then waits an hour, doubling to a day, instead of downloading the same version every two minutes.
 
+### Per-guest backup age limits leave agent lifecycle unchanged (25 December 2026)
+
+`internal/api/{recovery_handlers.go,attention_handlers.go}` also pass each guest's own backup age limit into protection posture reads (`#5915`), and `internal/api/reporting_backup_health.go` marks workloads excluded from Recovery Coverage. Agent registration, enrollment, command execution and token scopes do not change.
+
 ### Recovery posture coverage exclusions leave agent lifecycle unchanged (21 December 2026)
 
 `internal/api/{recovery_handlers.go,attention_handlers.go,router.go}` wire tenant-scoped `AlertConfig` Recovery Coverage exclusions into protection posture reads (`#4909`) without altering agent registration, enrollment, command execution, or token scopes.

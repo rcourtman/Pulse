@@ -295,9 +295,12 @@ func (h *AttentionHandlers) loadProtectionPostures(
 	}
 
 	var excludedIDs map[string]struct{}
+	var freshnessWindows map[string]time.Duration
 	if h.getMonitor != nil {
 		if mon := h.getMonitor(ctx); mon != nil && mon.GetAlertManager() != nil {
-			excludedIDs = alerts.CoverageExcludedResourceIDs(mon.GetAlertManager().GetConfig())
+			cfg := mon.GetAlertManager().GetConfig()
+			excludedIDs = alerts.CoverageExcludedResourceIDs(cfg)
+			freshnessWindows = alerts.CoverageFreshnessWindows(cfg)
 		}
 	}
 
@@ -311,6 +314,7 @@ func (h *AttentionHandlers) loadProtectionPostures(
 		postures, _, listErr := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
 			SubjectResourceIDs:  batch,
 			ExcludedResourceIDs: excludedIDs,
+			FreshnessWindows:    freshnessWindows,
 			Page:                1,
 			Limit:               len(batch),
 		})

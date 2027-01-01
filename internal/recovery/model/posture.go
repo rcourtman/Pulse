@@ -337,6 +337,9 @@ type ProtectionPosture struct {
 	LatestFailureAt *time.Time `json:"-"`
 	// LastDamagedAt dates the backup itself, not the verification job.
 	LastDamagedAt *time.Time `json:"-"`
+	// FreshnessWindowSeconds is the workload's own backup age limit. It is
+	// absent when the response policy applied.
+	FreshnessWindowSeconds int64 `json:"freshnessWindowSeconds,omitempty"`
 }
 
 // LatestBackupDamaged distinguishes a failed verification from a missing one.
@@ -527,6 +530,30 @@ type ProtectionPosturePolicy struct {
 	FreshnessWindow     time.Duration `json:"-"`
 	VerificationWindow  time.Duration `json:"-"`
 	RequireVerification bool          `json:"requireVerification"`
+	subjectWindow       bool
+}
+
+// WithSubjectFreshnessWindow applies a workload's own backup age limit. A zero
+// window keeps the policy. The verification window ages the backup that was
+// verified, so it must reach as far back as that backup may be: a verified
+// weekly backup that is still in time cannot also be overdue for verification.
+func (policy ProtectionPosturePolicy) WithSubjectFreshnessWindow(window time.Duration) ProtectionPosturePolicy {
+	if window <= 0 {
+		return policy
+	}
+	policy.FreshnessWindow = window
+	policy.VerificationWindow = max(policy.VerificationWindow, window)
+	policy.subjectWindow = true
+	return policy
+}
+
+// SubjectFreshnessWindowSeconds is the workload's own limit, or zero when the
+// default policy applies.
+func (policy ProtectionPosturePolicy) SubjectFreshnessWindowSeconds() int64 {
+	if !policy.subjectWindow {
+		return 0
+	}
+	return int64(policy.FreshnessWindow / time.Second)
 }
 
 func (policy ProtectionPosturePolicy) Validate() error {
@@ -556,9 +583,12 @@ func (policy ProtectionPosturePolicy) Payload() ProtectionPosturePolicyPayload {
 type ProtectionPostureQuery struct {
 	SubjectResourceIDs  []string
 	ExcludedResourceIDs map[string]struct{}
-	State               ProtectionState
-	Page                int
-	Limit               int
+	// FreshnessWindows holds the backup age limit of workloads that have their
+	// own, by resource ID. The rest use the default policy.
+	FreshnessWindows map[string]time.Duration
+	State            ProtectionState
+	Page             int
+	Limit            int
 }
 
 type ProtectionProviderSummary struct {

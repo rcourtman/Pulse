@@ -2439,7 +2439,7 @@ func (p *PatrolService) verifyFixDeterministically(
 	}
 	switch key {
 	case "backup-stale":
-		ok, err := verifyBackupFreshState(fullState, resourceID)
+		ok, err := verifyBackupFreshState(p.withBackupPostures(fullState), resourceID)
 		if err != nil {
 			return false, err
 		}
@@ -2729,12 +2729,19 @@ func verifyBackupFreshState(snap patrolRuntimeState, guestID string) (bool, erro
 
 	now := time.Now()
 	details, ok := patrolLookupGuestRuntimeDetails(snap, vmID)
+	if ok && details.backupExcluded {
+		return true, nil
+	}
 	if !ok || details.lastBackup.IsZero() {
 		// If the guest cannot be found, verification can't be concluded deterministically.
 		return false, fmt.Errorf("%w: guest not found for backup verification (%s)", aicontracts.ErrVerificationUnknown, vmID)
 	}
 
-	if now.Sub(details.lastBackup) <= 48*time.Hour {
+	maxAge := details.backupMaxAge
+	if maxAge <= 0 {
+		maxAge = patrolBackupMaxAge
+	}
+	if now.Sub(details.lastBackup) <= maxAge {
 		return true, nil
 	}
 	return false, nil
@@ -2863,12 +2870,14 @@ func (p *PatrolService) verifyGuestReachabilityState(ctx context.Context, snap p
 }
 
 type patrolGuestRuntimeDetails struct {
-	lastBackup time.Time
-	id         string
-	instance   string
-	node       string
-	ip         string
-	vmid       int
+	lastBackup     time.Time
+	backupExcluded bool
+	backupMaxAge   time.Duration
+	id             string
+	instance       string
+	node           string
+	ip             string
+	vmid           int
 }
 
 type patrolGuestRuntimeDetailsVisitor func(identifiers []string, details patrolGuestRuntimeDetails) bool
@@ -2999,12 +3008,14 @@ func patrolVisitGuestRuntimeDetails(snap patrolRuntimeState, visit patrolGuestRu
 			identifiers = append(identifiers, fmt.Sprintf("%d", guest.vmid))
 		}
 		if !visit(identifiers, patrolGuestRuntimeDetails{
-			lastBackup: guest.lastBackup,
-			id:         guest.id,
-			instance:   guest.instance,
-			node:       guest.node,
-			ip:         guest.ip,
-			vmid:       guest.vmid,
+			lastBackup:     guest.lastBackup,
+			backupExcluded: guest.backupsExcluded,
+			backupMaxAge:   guest.backupMaxAge,
+			id:             guest.id,
+			instance:       guest.instance,
+			node:           guest.node,
+			ip:             guest.ip,
+			vmid:           guest.vmid,
 		}) {
 			return true
 		}

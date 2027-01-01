@@ -444,6 +444,8 @@ func DeriveProtectionPostureAt(
 		Reason:                ProtectionReasonNoHistory,
 		Explanation:           "Pulse has no readable backup history for this resource, so it cannot say whether it is protected.",
 		EvaluatedAt:           now,
+
+		FreshnessWindowSeconds: policy.SubjectFreshnessWindowSeconds(),
 	}
 
 	hasUnknownBlock := false

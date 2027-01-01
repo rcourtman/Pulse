@@ -43,6 +43,9 @@ type BackupHistoryCoverage struct {
 type BackupHealthWorkload struct {
 	ID, Name, Instance, Node, Type string
 	VMID                           int
+	// Excluded marks a workload left out of Recovery Coverage on purpose. It is
+	// not missing when no backup attempt was recorded.
+	Excluded bool
 }
 
 type BackupOutcomeCounts struct {

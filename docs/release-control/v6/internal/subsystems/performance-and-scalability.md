@@ -1663,7 +1663,9 @@ the group for each container. Release builds keep the existing inventory.
     cannot contradict the guest's backup alerts. The wording names "this
     guest's Fresh Hours override" (or Stale Hours) only for a limit the
     override set. Resolution reads the already-loaded alert config; it adds no
-    request, poll or per-row subscription. `metricThresholds.test.ts`,
+    request, poll or per-row subscription. The same lookup says whether the
+    guest was excluded from Recovery Coverage; the row and drawer then use the
+    muted tone, also without a request. `metricThresholds.test.ts`,
     `workloadGuestPresentation.test.ts` and `GuestRow.test.tsx` pin the
     precedence, wording and row wiring.
 11. Extend workload drawer derivations and runtime wiring through `frontend-modern/src/components/Workloads/guestDrawerModel.ts` and `frontend-modern/src/components/Workloads/useGuestDrawerState.ts`, and extend drawer overview rendering through `frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx`, rather than rebuilding canonical guest identity, discovery routing, or drawer-local normalization inside `frontend-modern/src/components/Workloads/GuestDrawer.tsx`

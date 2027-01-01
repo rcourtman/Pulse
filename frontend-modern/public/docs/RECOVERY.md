@@ -377,6 +377,10 @@ Open **Proxmox → Backups → Coverage**, expand the workload and choose
 towards the protection rating. Any backups Pulse already knows about stay
 visible. Choose **Include in coverage** to undo it.
 
+In a coming release, the workload's backup mark under **Workloads** turns grey
+instead of amber, Patrol runs stop raising its missing or old backups, and
+backup health reports stop counting it among workloads with no attempts.
+
 The button needs permission to change alert settings. Excluding a workload
 doesn't change its Proxmox backup jobs, and its backup-age alerts stay on or off
 as they are now. If you later turn backup alerts on or off for all workloads,
@@ -492,9 +496,11 @@ shared **Fresh Hours** and **Stale Hours** windows. For guests on a different
 cycle, use **Per-guest backup freshness**, choose the guest, click **Add
 guest**, and enter **Fresh Hours** and/or **Stale Hours** before clicking
 **Save Changes**. Leave a field blank to inherit **Global Defaults**, or click
-**Reset** to return the guest to Global Defaults. Adjusting freshness hours
-changes display colours only and never turns missing or unknown backup evidence
-into a healthy reading. For full examples and `alerts.json` syntax, see
+**Reset** to return the guest to Global Defaults. In a coming release, a guest's
+own **Stale Hours** also decides when Coverage, Summary and Patrol call its
+backup old. The global hours change display colours only. Neither turns missing
+or unknown backup evidence into a healthy reading, and neither changes
+backup-age alerts. For full examples and `alerts.json` syntax, see
 [Backup age colours for a longer backup cycle](PBS.md#backup-age-colours-for-a-longer-backup-cycle)
 and [Different backup cycles for different guests](PBS.md#different-backup-cycles-for-different-guests).
 

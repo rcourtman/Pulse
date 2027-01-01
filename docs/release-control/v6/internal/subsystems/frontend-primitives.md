@@ -38,6 +38,10 @@ own keeps that colour, and a reading laid over a coloured bar (`absolute`) keeps
 full weight and contrast. Proof:
 `PageHeader.test.tsx` and `83-product-trust-accessibility.spec.ts`.
 
+### Backup marks follow exclusions and per-guest limits (25 December 2026)
+
+The Workloads backup mark and the guest drawer show a guest excluded from Recovery Coverage in the muted tone, with the age if there is one. A fresh backup stays green and a running one blue. On Backups and Summary, the overdue group names an age limit only when every guest in it shares that limit; otherwise it reads "Backup overdue". Covered by `GuestRow.test.tsx`, `guestDrawerModel.branchcov2.test.ts` and `proxmoxBackupVerdict.test.ts`.
+
 ### Summary says when alert delivery is off (25 December 2026)
 
 The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the

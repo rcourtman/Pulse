@@ -864,6 +864,17 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 	if entries := h.patrol.Log(); len(entries) != 3 {
 		t.Fatalf("log: %+v", entries)
 	}
+	// A guest's own backup age limit replaces the 30 days, either way.
+	last24h := h.resources[0].Proxmox.LastBackup
+	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {FreshnessWindowSeconds: 12 * 3600}}
+	if check := look(); check.State != PatrolRoundAttention {
+		t.Fatalf("past its own limit: %+v", check)
+	}
+	h.resources[0].Proxmox.LastBackup = last24h.Add(-32 * 24 * time.Hour)
+	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {FreshnessWindowSeconds: 40 * 24 * 3600}}
+	if check := look(); check.State != PatrolRoundOK {
+		t.Fatalf("a monthly guest within its own limit: %+v", check)
+	}
 	h.resources[0].Proxmox.LastBackup = time.Time{}
 	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
 	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {

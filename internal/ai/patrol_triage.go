@@ -519,7 +519,7 @@ func triageBackupChecks(guests []patrolGuestInventoryRow) []TriageFlag {
 		if guest.gType == "VM" {
 			resourceType = "vm"
 		}
-		flags = append(flags, triageBackupFlag(guest.id, guest.name, resourceType, guest.lastBackup, now)...)
+		flags = append(flags, triageBackupFlag(guest.id, guest.name, resourceType, guest.lastBackup, guest.backupMaxAge, now)...)
 	}
 
 	return flags
@@ -939,7 +939,11 @@ func triageBuildSummaryState(snap patrolRuntimeState, flaggedIDs map[string]bool
 	return summary
 }
 
-func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup, now time.Time) []TriageFlag {
+// patrolBackupMaxAge is how old a guest's backup may be in a Patrol run when the
+// guest has no backup age limit of its own.
+const patrolBackupMaxAge = 48 * time.Hour
+
+func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup time.Time, maxAge time.Duration, now time.Time) []TriageFlag {
 	if lastBackup.IsZero() {
 		return []TriageFlag{{
 			ResourceID:   resourceID,
@@ -951,8 +955,11 @@ func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup,
 		}}
 	}
 
+	if maxAge <= 0 {
+		maxAge = patrolBackupMaxAge
+	}
 	age := now.Sub(lastBackup)
-	if age <= 48*time.Hour {
+	if age <= maxAge {
 		return nil
 	}
 
@@ -963,9 +970,9 @@ func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup,
 		ResourceType: resourceType,
 		Category:     "backup",
 		Severity:     "warning",
-		Reason:       fmt.Sprintf("Last backup %dh ago (threshold: 48h)", hours),
+		Reason:       fmt.Sprintf("Last backup %dh ago (threshold: %dh)", hours, int(maxAge.Hours())),
 		Value:        age.Hours(),
-		Threshold:    48,
+		Threshold:    maxAge.Hours(),
 	}}
 }
 

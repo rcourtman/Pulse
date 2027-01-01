@@ -459,6 +459,11 @@ and Stale Hours is never treated as lower than Fresh Hours. When the guest's own
 value applied, the hover text and the dialog say "this guest's Fresh Hours
 override" (or Stale Hours). Backup-age alerts still use the day values.
 
+In a coming release, **Proxmox → Backups → Coverage**, Summary and Patrol use the
+guest's own Stale Hours too. Coverage and Summary then call its backup overdue
+after that time instead of after seven days. A guest with no hours of its own,
+or whose Stale Hours equals Global Defaults, keeps the seven days.
+
 To set per-guest freshness hours in Pulse:
 
 1. Open **Alerts → Thresholds → Proxmox**, then expand **Recovery**.
@@ -571,8 +576,10 @@ the pause. Monitoring and alerts are unavailable while Pulse is stopped.
 
 **Not verified recently, but backups are arriving:** Coverage expects a
 verified backup point no more than seven days old from a direct PBS connection,
-even if the datastore has no verify job. The verification window is not
-configurable. **Fresh Hours** and backup-age alert settings don't change it.
+even if the datastore has no verify job. The verification window has no setting
+of its own. The global hours and backup-age alert settings don't change it. In a
+coming release, a guest whose own **Stale Hours** is longer than seven days gets
+that long for its verified backup too.
 If you choose not to run verify jobs, for example on an S3-backed datastore,
 `v6.12.0` and later let you turn this check off. Open
 **Settings → Infrastructure**, edit the PBS connection and untick

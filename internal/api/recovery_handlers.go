@@ -38,7 +38,7 @@ func NewRecoveryHandlers(manager *recoverymanager.Manager) *RecoveryHandlers {
 }
 
 // SetAlertConfigProvider wires tenant-scoped alert configuration lookup so
-// protection posture reads apply per-workload Recovery Coverage exclusions.
+// protection posture reads apply per-workload Coverage exclusions and age limits.
 func (h *RecoveryHandlers) SetAlertConfigProvider(
 	fn func(context.Context) (alerts.AlertConfig, bool),
 ) {
@@ -48,15 +48,17 @@ func (h *RecoveryHandlers) SetAlertConfigProvider(
 	h.alertConfigForContext = fn
 }
 
-func (h *RecoveryHandlers) excludedResourceIDs(ctx context.Context) map[string]struct{} {
+// coverageOverrides returns the workloads left out of Recovery Coverage and the
+// backup age limits of workloads that have their own.
+func (h *RecoveryHandlers) coverageOverrides(ctx context.Context) (map[string]struct{}, map[string]time.Duration) {
 	if h == nil || h.alertConfigForContext == nil {
-		return nil
+		return nil, nil
 	}
 	cfg, ok := h.alertConfigForContext(ctx)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	return alerts.CoverageExcludedResourceIDs(cfg)
+	return alerts.CoverageExcludedResourceIDs(cfg), alerts.CoverageFreshnessWindows(cfg)
 }
 
 // Compose recovery reads once so HTTP and investigation consumers see the same
@@ -661,9 +663,11 @@ func (h *RecoveryHandlers) HandleListProtectionPostures(
 		limit = maxProtectionPostureResourceIDs
 	}
 
+	excludedIDs, freshnessWindows := h.coverageOverrides(r.Context())
 	query := recovery.ProtectionPostureQuery{
 		SubjectResourceIDs:  resourceIDs,
-		ExcludedResourceIDs: h.excludedResourceIDs(r.Context()),
+		ExcludedResourceIDs: excludedIDs,
+		FreshnessWindows:    freshnessWindows,
 		State:               state,
 		Page:                page,
 		Limit:               limit,
@@ -769,7 +773,7 @@ func mockProtectionPostures(
 			resourceID,
 			pointsByResource[resourceID],
 			observations,
-			recovery.DefaultProtectionPosturePolicy,
+			recovery.DefaultProtectionPosturePolicy.WithSubjectFreshnessWindow(query.FreshnessWindows[resourceID]),
 			now,
 		)
 		if _, excluded := query.ExcludedResourceIDs[resourceID]; excluded {

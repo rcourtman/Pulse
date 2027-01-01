@@ -548,6 +548,8 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 	guestIntel := p.gatherGuestIntelligenceForScope(intelCtx, snap, scope)
 	intelCancel()
 
+	snap = p.withBackupPostures(snap)
+
 	// Phase 1: Deterministic triage
 	triageResult := p.runDeterministicTriageState(ctx, snap, scope, guestIntel)
 	log.Info().
@@ -1848,7 +1850,9 @@ type patrolGuestInventoryRow struct {
 	backupsUnseen bool
 	// backupsExcluded says that somebody left it out of the backup checks.
 	backupsExcluded bool
-	reachable       string
+	// backupMaxAge is the guest's own limit, zero without one.
+	backupMaxAge time.Duration
+	reachable    string
 	// fullest is how full the fullest filesystem is, and fullestWhere names it.
 	// disk is of all of them together, and can hide a full one.
 	fullest      float64
@@ -2001,6 +2005,12 @@ func patrolNodeInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool)
 	return scopedNodes
 }
 
+// applyBackupPosture takes over what somebody set for this guest's backups.
+func (g *patrolGuestInventoryRow) applyBackupPosture(posture recoverymodel.ProtectionPosture) {
+	g.backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+	g.backupMaxAge = time.Duration(posture.FreshnessWindowSeconds) * time.Second
+}
+
 // withBackupHistory adds what the recovery history knows to these guests: a
 // good backup that Pulse can't list right now, as after a restart while the
 // backup server is away, and that somebody left a guest out of the checks.
@@ -2011,13 +2021,13 @@ func (p *PatrolService) withBackupHistory(guests []patrolGuestInventoryRow) []pa
 			ids = append(ids, guest.id)
 		}
 	}
-	postures, _ := p.readBackupPostures(ids)
+	postures, _ := p.guestBackupPostures(ids)
 	for i := range guests {
 		posture, found := postures[guests[i].id]
 		if !found {
 			continue
 		}
-		guests[i].backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+		guests[i].applyBackupPosture(posture)
 		if good := posture.LastSuccessfulPointAt; good != nil && good.After(guests[i].lastBackup) {
 			guests[i].lastBackup = *good
 		}
@@ -2036,6 +2046,16 @@ func patrolFullestGuestFilesystem(disks []unifiedresources.DiskInfo) (percent fl
 }
 
 func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
+	rows := patrolGuestInventoryRowsWithoutBackupPolicy(snap, scopedSet, guestIntel)
+	for i := range rows {
+		if posture, ok := snap.backupPostures[rows[i].id]; ok {
+			rows[i].applyBackupPosture(posture)
+		}
+	}
+	return rows
+}
+
+func patrolGuestInventoryRowsWithoutBackupPolicy(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
 	rs := snap.readState
 	if rs != nil {
 		guests := make([]patrolGuestInventoryRow, 0, len(rs.VMs())+len(rs.Containers()))
@@ -2991,6 +3011,9 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					backup = "dated in the future"
 				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
+				}
+				if g.backupMaxAge > 0 && !g.backupsExcluded && !g.backupsUnseen {
+					backup += " (its own limit: " + formatPatrolWatchAge(g.backupMaxAge) + ")"
 				}
 				sb.WriteString(seedf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
 					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g), g.status, g.reachable, backup))
