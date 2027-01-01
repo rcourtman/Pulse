@@ -274,6 +274,12 @@ Scoped checks and capped run-history retention cannot move an existing deadline.
 Older stores without a cursor resume from the last successful full run and the
 current interval. Disabled preparation never checkpoints a check that did not run.
 
+A full check that comes due while another run is active waits for that run to
+end and then starts within about a minute. The deadline does not move, and the
+waiting check is dropped when a full run succeeded in the meantime. Waiting never
+starts a second run beside a slow one. The wait is not persisted, so a restart
+during it leaves the check to the next deadline.
+
 `patrol_schedule_test.go` exercises the real timer loop with Go simulated time,
 including repeated restarts, due/overdue execution, interval changes and first
 startup. History adapter and configuration tests verify file reconstruction,

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -188,4 +189,87 @@ func TestInitialPatrolScheduleLegacyHistoryAndChangedInterval(t *testing.T) {
 	if !next.Equal(now.Add(2*time.Minute)) || trigger != TriggerReasonScheduled {
 		t.Fatalf("changed interval/retained full run schedule = %v %s", next, trigger)
 	}
+}
+
+func fullRunTimes(p *PatrolService) []time.Time {
+	var times []time.Time
+	for _, run := range p.runHistoryStore.GetAll() {
+		if isFullPatrolRun(run) {
+			times = append(times, run.StartedAt)
+		}
+	}
+	return times
+}
+
+func TestPatrolLoopRunsDueCheckAfterBusyAlertRun(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		t.Run(fmt.Sprintf("first_install=%t", first), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const interval = 6 * time.Hour
+				due := time.Now().Add(initialPatrolStartDelay)
+				persistence := &mockPatrolHistoryPersistence{}
+				if !first {
+					due = time.Now().Add(5 * time.Minute)
+					persistence.nextScheduledAt, persistence.scheduleInterval = due, interval
+				}
+				p := newScheduleTestPatrol(t, persistence, interval)
+				p.config.RuntimeBlockedReason = ""
+				p.stateProvider = &mockStateProvider{}
+				alertRun, ok := p.beginRun("scoped")
+				if !ok {
+					t.Fatal("alert run did not start")
+				}
+				stop := startScheduleTestLoop(p)
+				defer stop()
+				// Longer than beginRun waits before it takes a run for stuck: a
+				// slow run must not be joined by a second one.
+				time.Sleep(time.Until(due) + 45*time.Minute + time.Second)
+				synctest.Wait()
+				if runs := fullRunTimes(p); len(runs) != 0 {
+					t.Fatalf("full check overlapped the alert run: %v", runs)
+				}
+				requireNextPatrol(t, p, due.Add(interval))
+				p.endRun(alertRun.id)
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				if runs := fullRunTimes(p); len(runs) != 1 {
+					t.Fatalf("full checks shortly after the alert run = %v, want one", runs)
+				}
+				requireNextPatrol(t, p, due.Add(interval))
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				if runs := fullRunTimes(p); len(runs) != 1 {
+					t.Fatalf("the postponed check repeated: %v", runs)
+				}
+			})
+		})
+	}
+}
+
+func TestPatrolLoopSkipsPostponedCheckWhenFullRunCoveredIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		due := time.Now().Add(5 * time.Minute)
+		persistence := &mockPatrolHistoryPersistence{nextScheduledAt: due, scheduleInterval: 6 * time.Hour}
+		p := newScheduleTestPatrol(t, persistence, 6*time.Hour)
+		p.config.RuntimeBlockedReason = ""
+		p.stateProvider = &mockStateProvider{}
+		time.Sleep(4 * time.Minute)
+		manualRun, ok := p.beginRun("full")
+		if !ok {
+			t.Fatal("manual run did not start")
+		}
+		stop := startScheduleTestLoop(p)
+		defer stop()
+		time.Sleep(90 * time.Second)
+		p.runHistoryStore.Add(PatrolRunRecord{
+			ID: "manual", Type: "patrol", TriggerReason: "manual",
+			StartedAt: due.Add(-time.Minute), CompletedAt: time.Now(), ResourcesChecked: 1, Status: "healthy",
+		})
+		p.endRun(manualRun.id)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if runs := fullRunTimes(p); len(runs) != 1 {
+			t.Fatalf("full checks = %v, want only the manual one", runs)
+		}
+	})
 }

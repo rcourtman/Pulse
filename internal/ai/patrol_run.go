@@ -25,6 +25,7 @@ import (
 
 // Patrol run lifecycle constants.
 const (
+	busyPatrolRetryDelay      = time.Minute      // Wait before retrying a full patrol that came due during another run
 	initialPatrolStartDelay   = 30 * time.Second // Delay before first patrol after startup
 	findingCleanupAge         = 24 * time.Hour   // Resolved findings older than this are purged
 	scopedPatrolRetryBackoff1 = 5 * time.Second  // First retry backoff for dropped scoped patrols
@@ -188,11 +189,40 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 	timer := time.NewTimer(time.Until(next))
 	defer timer.Stop()
 
+	// A full check that comes due while another run is active is retried
+	// shortly, without moving the cadence. Alert runs do not replace it.
+	var busyRetry <-chan time.Time
+	var busyTrigger TriggerReason
+	var busySince time.Time
+	runDue := func(trigger TriggerReason) {
+		busyRetry = nil
+		if !p.runPatrolWithTriggerStart(ctx, trigger, nil, nil) {
+			busyRetry, busyTrigger = time.After(busyPatrolRetryDelay), trigger
+		}
+	}
+
 	for {
 		select {
+		case <-busyRetry:
+			p.mu.RLock()
+			busy := p.runInProgress
+			p.mu.RUnlock()
+			switch {
+			case busy:
+				// Only look. Starting here would replace a slow run that has
+				// passed the stuck limit, and pay for two runs at once.
+				busyRetry = time.After(busyPatrolRetryDelay)
+			case p.LastSuccessfulFullPatrolAt().After(busySince):
+				// The run that was in the way was a full one.
+				busyRetry = nil
+			default:
+				runDue(busyTrigger)
+			}
+
 		case <-timer.C:
+			busySince = time.Now()
 			if trigger == TriggerReasonStartup {
-				p.runPatrolWithTrigger(ctx, trigger, nil)
+				runDue(trigger)
 				// Keep the first-install cadence anchored after its startup check.
 				next = time.Now().Add(interval)
 			} else {
@@ -200,7 +230,7 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 				// intervals into one due check rather than replaying a backlog.
 				next = nextPatrolDeadline(next, time.Now(), interval)
 				p.setNextPatrolSchedule(next, interval)
-				p.runPatrolWithTrigger(ctx, trigger, nil)
+				runDue(trigger)
 			}
 			trigger = TriggerReasonScheduled
 			p.setNextPatrolSchedule(next, interval)
@@ -419,7 +449,8 @@ func (p *PatrolService) runPatrolWithTrigger(ctx context.Context, trigger Trigge
 // reservation that was accepted synchronously by the manual-run API. Keeping
 // acceptance and execution on the same reservation removes the interval where
 // the API has returned success but status still reports no active run.
-func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger TriggerReason, scope *PatrolScope, acceptedStart *patrolRunStart) {
+// It returns false only when another run was in progress, so nothing was done.
+func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger TriggerReason, scope *PatrolScope, acceptedStart *patrolRunStart) bool {
 	p.mu.RLock()
 	cfg := p.config
 	breaker := p.circuitBreaker
@@ -434,7 +465,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 				"Patrol demo state unavailable",
 				"Pulse accepted the run, but demo infrastructure state was not available.")
 		}
-		return
+		return true
 	}
 
 	if !cfg.Enabled {
@@ -444,7 +475,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 				"Pulse accepted the run, but Patrol was disabled before execution began.")
 			p.endRun(acceptedStart.id)
 		}
-		return
+		return true
 	}
 	if reason := strings.TrimSpace(cfg.RuntimeBlockedReason); reason != "" {
 		if acceptedStart != nil {
@@ -456,7 +487,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		p.raiseBlockedRunFinding(reason, cfg.RuntimeBlockedCause)
 		log.Info().Str("reason", reason).Str("cause", string(cfg.RuntimeBlockedCause)).Msg("AI Patrol: Skipping run - runtime readiness blocked")
-		return
+		return true
 	}
 
 	runStart := acceptedStart
@@ -464,7 +495,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		var accepted bool
 		runStart, accepted = p.beginRun("full")
 		if !accepted {
-			return
+			return false
 		}
 	}
 	defer p.endRun(runStart.id)
@@ -513,7 +544,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 				"Patrol runtime state unavailable",
 				"Pulse accepted the run, but no infrastructure state was available for analysis.")
 		}
-		return
+		return true
 	}
 
 	p.refreshReadStateForRun()
@@ -925,6 +956,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		Msg("AI Patrol: Completed patrol run")
 
 	p.dispatchPatrolInvestigations(runStats.aiAnalysis)
+	return true
 }
 
 func patrolFindingSummaryForRun(findings []*Finding, findingIDs []string) FindingsSummary {
