@@ -1,6 +1,9 @@
 package fsfilters
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 var readOnlyFilesystemPatterns = []struct {
 	reason     string
@@ -375,6 +378,20 @@ func IsNonPhysicalDiskIODevice(name string) bool {
 		}
 	}
 	return false
+}
+
+var nvmeMultipathPathRE = regexp.MustCompile(`^(nvme\d+)c\d+(n\d+)$`)
+
+// NVMeMultipathDisk returns the disk that a native NVMe multipath path belongs
+// to: nvme0n1 for nvme0c0n1. The kernel lists such a path in /sys/block and
+// /proc/diskstats for every drive that supports multiple controllers, even
+// with only one, but it has no /dev node and is not a second disk.
+func NVMeMultipathDisk(name string) (string, bool) {
+	match := nvmeMultipathPathRE.FindStringSubmatch(name)
+	if match == nil {
+		return "", false
+	}
+	return match[1] + match[2], true
 }
 
 // IsVirtualBlockDevice reports whether a block-device name (with or without

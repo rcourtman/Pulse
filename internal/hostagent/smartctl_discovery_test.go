@@ -10,6 +10,8 @@ package hostagent
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -436,5 +438,47 @@ func TestLinuxNVMeFabricsTransportReadsNamespaceDevice(t *testing.T) {
 		if got := linuxNVMeFabricsTransport(device); got != want {
 			t.Errorf("linuxNVMeFabricsTransport(%q) = %q, want %q", device, got, want)
 		}
+	}
+}
+
+// With native NVMe multipath the kernel lists the path to a namespace
+// (nvme0c0n1, no /dev node) next to the disk itself, which it calls virtual.
+func TestCollectSMARTLocalReportsMultipathNVMeOnce(t *testing.T) {
+	for name, scan := range map[string]string{
+		"listed by smartctl":     "/dev/nvme0 -d nvme # /dev/nvme0, NVMe device\n",
+		"not listed by smartctl": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			stubLinuxSysfs(t, []string{"nvme0c0n1", "nvme0n1"}, map[string]string{
+				"/sys/block/nvme0c0n1/size": "3907029168\n",
+				"/sys/block/nvme0n1/size":   "3907029168\n",
+			})
+			smartctlEvalSymlinks = func(path string) (string, error) {
+				switch filepath.ToSlash(path) {
+				case "/sys/block/nvme0c0n1":
+					return "/sys/devices/pci0000:00/0000:00:06.0/0000:01:00.0/nvme/nvme0/nvme0c0n1", nil
+				case "/sys/block/nvme0n1":
+					return "/sys/devices/virtual/nvme-subsystem/nvme-subsys0/nvme0n1", nil
+				}
+				return "", os.ErrNotExist
+			}
+			stubSmartctl(t, func(args []string) ([]byte, error) {
+				switch args[len(args)-1] {
+				case "--scan":
+					return []byte(scan), nil
+				case "/dev/nvme0", "/dev/nvme0n1":
+					return []byte(smartctlNVMeProbeJSON), nil
+				}
+				return nil, errors.New("no such device")
+			})
+
+			disks, err := CollectSMARTLocal(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(disks) != 1 || disks[0].Device != "nvme0n1" || disks[0].Health != "PASSED" {
+				t.Fatalf("disks = %+v, want the one healthy nvme0n1", disks)
+			}
+		})
 	}
 }
