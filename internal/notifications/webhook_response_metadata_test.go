@@ -106,6 +106,53 @@ func TestWebhookShortResponseNeedsACompleteServiceReceipt(t *testing.T) {
 	}
 }
 
+// A saved message can be far larger than a short acknowledgement. The
+// response length can be wrong even when the full JSON object arrived.
+func TestWebhookLongMessageReceipt(t *testing.T) {
+	t.Parallel()
+	text := webhookResponsePrivateText + strings.Repeat("温", 1800)
+	for _, tc := range []struct {
+		service, receipt string
+	}{
+		{"discord", fmt.Sprintf(`{"id":"321","channel_id":"654","webhook_id":"987","author":{"id":"987"},"embeds":[{"description":%q}]}`, text)},
+		{"telegram", fmt.Sprintf(`{"ok":true,"result":{"message_id":1,"text":%q}}`, text)},
+		{"gotify", fmt.Sprintf(`{"id":78,"message":%q}`, text)},
+		// JSON escaping can expand even a small ntfy message past 4 KiB.
+		{"ntfy", `{"event":"message","id":"notice","message":"` + strings.Repeat(`\u003c`, 900) + `"}`},
+	} {
+		t.Run(tc.service, func(t *testing.T) {
+			if len(tc.receipt) <= webhookVerdictBytes {
+				t.Fatal("expected a long message receipt")
+			}
+			for _, variant := range []struct {
+				name, body string
+				confirmed  bool
+			}{
+				{"complete", tc.receipt, true},
+				{"missing closing brace", strings.TrimSuffix(tc.receipt, "}"), false},
+				{"late error", strings.TrimSuffix(tc.receipt, "}") + `,"error":"refused"}`, false},
+				{"second reply", tc.receipt + tc.receipt, false},
+				{"too large", tc.receipt + strings.Repeat(" ", 64<<10), false},
+			} {
+				t.Run(variant.name, func(t *testing.T) {
+					body := &trackedWebhookResponse{reader: strings.NewReader(variant.body), cause: io.ErrUnexpectedEOF}
+					n := int64(len(variant.body))
+					result, err := readWebhookResponse(&http.Response{
+						StatusCode: http.StatusOK, ContentLength: n + 8, Body: body,
+					}, tc.service)
+					if (err == nil) != variant.confirmed || !result.responseIncomplete || result.responseBytes != n ||
+						!variant.confirmed && !errors.Is(err, io.ErrUnexpectedEOF) {
+						t.Fatalf("unexpected verdict: result=%+v err=%v", result, err)
+					}
+					if strings.Contains(result.responseSummary(), webhookResponsePrivateText) {
+						t.Fatal("receipt text leaked into response summary")
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestWebhookReceiptKeepsStatusAndReadMetadata(t *testing.T) {
 	t.Parallel()
 	private := fmt.Sprintf(`{"status":1,"request":%q}`, webhookResponsePrivateText)

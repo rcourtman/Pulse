@@ -2272,8 +2272,14 @@ that failure for firing, recovery and Test.
 
 An HTTP 200 can contain a complete application receipt even when the
 connection ends before Content-Length. Accept only an unexpected EOF
-on an uncompressed response when all bytes read fit in the 4 KiB verdict
-buffer. Require the configured service's success reply. Slack returns
+on an uncompressed response when all bytes read fit in the verdict
+buffer. Discord, Telegram, ntfy and Gotify can return the posted message.
+Allow up to 64 KiB for those receipts, including JSON escapes. Keep the
+4 KiB bound for short acknowledgements and Telegram rate limit replies.
+Never infer success from a prefix. `TestWebhookLongMessageReceipt` checks
+both intact and incomplete objects beyond the original limit.
+
+Require the configured service's success reply. Slack returns
 `ok`. Pushover returns status 1. Telegram requires `ok` and a positive
 message ID in the result. ntfy returns a message event and ID. Gotify
 returns a positive ID. [Discord](https://docs.discord.com/developers/resources/webhook#execute-webhook)
