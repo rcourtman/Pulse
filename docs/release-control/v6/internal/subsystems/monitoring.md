@@ -10531,7 +10531,9 @@ resolves hostname endpoints through the process-global cached resolver that
 because the resolver caches lookup failures as well as answers, repeat poll
 cycles cost a cache hit rather than a query — roughly one query per endpoint
 host per DNS cache refresh, whose interval operators set through
-`DNS_CACHE_TIMEOUT`. There is deliberately no second, policy-level verdict
+`DNS_CACHE_TIMEOUT`. While DNS cannot answer, that refresh keeps a host's last
+address (`dns_last_answer.go`); an answer that the name does not exist still
+removes it. There is deliberately no second, policy-level verdict
 cache: it would buy nothing on top of the resolver cache, would make the
 verdict trail the configuration, and would freeze a fail-open
 resolution-failed verdict in place for the length of its window. The effective

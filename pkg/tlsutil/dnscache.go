@@ -34,7 +34,7 @@ func initDNSResolver(ttl time.Duration) {
 		Dur("ttl", ttl).
 		Msg("Initializing DNS resolver cache to reduce DNS query load")
 
-	globalResolver = &dnscache.Resolver{}
+	globalResolver = &dnscache.Resolver{Resolver: newLastAnswerResolver(systemResolver{})}
 
 	// Start a goroutine to periodically refresh the DNS cache
 	// This prevents stale DNS entries while still providing caching benefits
