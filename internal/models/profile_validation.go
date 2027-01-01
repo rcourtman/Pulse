@@ -124,6 +124,10 @@ var ValidConfigKeys = []ConfigKeyDefinition{
 	},
 }
 
+// minProfileDuration stops a slip such as 5ms for 5m from making every agent
+// on the profile report hundreds of times a second.
+const minProfileDuration = time.Second
+
 // ValidationError represents a validation error for a config key.
 type ValidationError struct {
 	Key     string
@@ -287,6 +291,9 @@ func (v *ProfileValidator) validateValue(def ConfigKeyDefinition, value interfac
 		}
 		if dur <= 0 {
 			return fmt.Errorf("duration must be greater than 0")
+		}
+		if dur < minProfileDuration {
+			return fmt.Errorf("duration must be at least %s", minProfileDuration)
 		}
 
 	case ConfigTypeEnum:
