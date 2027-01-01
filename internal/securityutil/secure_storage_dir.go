@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 var (
@@ -15,6 +16,7 @@ var (
 	secureStorageFileLstatFn   = os.Lstat
 	secureStorageFileReadFn    = os.ReadFile
 	secureStorageFileTempFn    = os.CreateTemp
+	secureStorageFileSyncFn    = (*os.File).Sync
 	secureStorageFileRenameFn  = os.Rename
 	secureStorageFileRemoveFn  = os.Remove
 	secureStorageFileChmodFn   = os.Chmod
@@ -115,9 +117,23 @@ func RenameSecureStorageFile(sourcePath, destinationPath string) error {
 	return secureStorageFileRenameFn(sourcePath, destinationPath)
 }
 
+// SetAsideUnreadableStorageFile renames a file its owner could not read back to
+// <path>.corrupt-<timestamp>, so a store that carries on empty cannot replace
+// what the file still holds. A missing file counts as set aside.
+func SetAsideUnreadableStorageFile(path string) error {
+	aside := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
+	if err := os.Rename(path, aside); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("set aside unreadable file %q: %w", path, err)
+	}
+	return nil
+}
+
 // WriteSecureStorageFile writes a file via a temp file + rename inside an
 // already validated storage directory so file creation stays owner-only and
-// does not follow pre-existing symlinks at the destination path.
+// does not follow pre-existing symlinks at the destination path. The contents
+// reach the disk before the rename: the encryption key is written here, and a
+// power cut that left its name on an empty file would make every saved
+// credential unreadable.
 func WriteSecureStorageFile(path string, data []byte, dirPerm, filePerm os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := EnsureSecureStorageDir(dir, dirPerm); err != nil {
@@ -141,6 +157,10 @@ func WriteSecureStorageFile(path string, data []byte, dirPerm, filePerm os.FileM
 		return err
 	}
 	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := secureStorageFileSyncFn(tmpFile); err != nil {
 		_ = tmpFile.Close()
 		return err
 	}

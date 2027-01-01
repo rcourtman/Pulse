@@ -356,3 +356,37 @@ func TestSaveNoteReplacesTheFileWhole(t *testing.T) {
 		t.Fatalf("saving a note rewrote the existing file in place (err=%v)", err)
 	}
 }
+
+// Notes sealed with another key, or cut short, cannot be read, but adding a
+// note for the same guest must not destroy them.
+func TestSaveNoteKeepsNotesItCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := store.guestFilePath("vm-100")
+	unreadable := []byte("notes sealed with the previous key")
+	if err := os.WriteFile(path, unreadable, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.SaveNote("vm-100", "web", "vm", "service", "Port", "8080"); err != nil {
+		t.Fatal(err)
+	}
+
+	kept, err := filepath.Glob(path + ".corrupt-*")
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("unreadable notes kept as %v (%v), want one copy", kept, err)
+	}
+	if got, err := os.ReadFile(kept[0]); err != nil || !bytes.Equal(got, unreadable) {
+		t.Fatalf("kept copy = %q, %v", got, err)
+	}
+	reopened, err := NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := reopened.GetKnowledge("vm-100"); err != nil || len(got.Notes) != 1 {
+		t.Fatalf("new note not saved: %+v, %v", got, err)
+	}
+}

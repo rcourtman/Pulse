@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -348,6 +349,11 @@ func NewIncidentStore(cfg IncidentStoreConfig) *IncidentStore {
 		store.filePath = filePath
 		if err := store.loadFromDisk(); err != nil {
 			log.Warn().Err(err).Msg("failed to load incident history from disk")
+			// The first new incident saves the whole store over this file.
+			if asideErr := securityutil.SetAsideUnreadableStorageFile(filePath); asideErr != nil {
+				log.Error().Err(asideErr).Msg("keeping new incidents in memory only, so the saved incident history is not replaced")
+				store.filePath = ""
+			}
 		} else if len(store.incidents) > 0 {
 			log.Info().Int("count", len(store.incidents)).Msg("loaded incident history from disk")
 		}
