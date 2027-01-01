@@ -1408,12 +1408,14 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
 - `PUT /api/notifications/email` (admin, `settings:write`)
   - Accepts up to 32 KiB. Sending an empty `password` keeps the saved password
     only when the SMTP host, effective port, and encrypted transport stay the
-    same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS`
+    same. Changing `server`, `port`, or turning off `tls`/`startTLS`
     encryption on an encrypted destination requires entering `password` again
     (`400`). Manual SMTP on port `587` uses STARTTLS (`tls: false`,
     `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).
-    Omitted `rateLimit`, `tagFilter`, `tagFilterMode`, `minimumSeverity`,
-    `subjectPrefix`, `brandName`, and `footerNote` fields are preserved.
+    Omitted fields are preserved, so `{"enabled": false}` only turns email off.
+    An empty value or `null` clears a field. An invalid `port`, a negative
+    `rateLimit`, or an unknown `minimumSeverity` or `tagFilterMode` returns
+    `400`.
     Organization administrators without instance authority receive `403` for
     SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
@@ -1424,8 +1426,8 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
   - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
     when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
     enabled. Changing the server or turning off certificate verification
-    requires entering `apiKey` again (`400`). Omitted `minimumSeverity` is
-    preserved. Adding or changing Apprise command-line targets (`mode: "cli"`)
+    requires entering `apiKey` again (`400`). Omitted fields are
+    preserved. An unknown `mode` or `minimumSeverity` returns `400`. Adding or changing Apprise command-line targets (`mode: "cli"`)
     requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
   - Masks stored `headers`, `customFields`, and `signingSecret` values as
@@ -1438,6 +1440,12 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
     secret value. Keeping saved `headers` or `customFields` requires the webhook
     URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only
     signs the payload and never leaves the server.
+  - Replaces the webhook. Send every field you want to keep, as returned by
+    `GET`: only `tagFilter`, `tagFilterMode`, and `minimumSeverity` are
+    preserved when omitted. An omitted `enabled` turns the webhook off.
+  - Create and update return `400` for an unknown `method`, `minimumSeverity`,
+    or `tagFilterMode`, a `template` that cannot be parsed, and a header that
+    HTTP cannot carry.
 - `DELETE /api/notifications/webhooks/<id>` (admin, `settings:write`)
 - `POST /api/notifications/webhooks/test` (admin, `settings:write`)
   - Tests the webhook configuration sent in the body (the same fields as

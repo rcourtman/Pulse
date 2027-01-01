@@ -1287,6 +1287,12 @@ describe('docsLinks', () => {
     expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
 
+  it('documents what alert and notification saves keep and refuse', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('omitted `enabled` turns the webhook off.');
+    expect(reference).toContain('so `{"enabled": false}` only turns email off.');
+  });
+
   it('tells providers how to update their control plane for v6.13.0', () => {
     const notes = readFileSync(
       path.join(repoRoot, 'docs', 'releases', 'RELEASE_NOTES_UNRELEASED.md'),

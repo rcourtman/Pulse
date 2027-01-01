@@ -209,3 +209,16 @@ func TestDeadManConfigurationHonoursTenantOutboundPolicy(t *testing.T) {
 		monitor.AssertNotCalled(t, "UpdateDeadManConfig", mock.Anything)
 	})
 }
+
+// A body without the URL says nothing about the watchdog, so it must not be
+// read as a request to remove it.
+func TestDeadManUpdateWithoutURLIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`{}`, `null`, `{"configured":true}`, `{"pingUrl":null}`} {
+		response := httptest.NewRecorder()
+		NewAlertHandlers(nil, new(MockAlertMonitor), nil).UpdateDeadManConfig(response, httptest.NewRequest(
+			http.MethodPut, "/api/alerts/deadman/config", strings.NewReader(body)))
+		assert.Equal(t, http.StatusBadRequest, response.Code, body)
+		assert.Contains(t, response.Body.String(), "pingUrl is required")
+	}
+}

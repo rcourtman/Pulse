@@ -16828,3 +16828,14 @@ The Proxmox connection editor sends `disableGuestAgentReads` on edits only
 when touched. Saving an unrelated edit in an older form cannot turn reads
 back on. Guided setup omits this option. Verified by `nodes.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`PUT /api/notifications/email` and `PUT /api/notifications/apprise` keep every setting the body
+leaves out. An empty value or `null` clears one. The saved password and API key are decided
+separately, so a partial save never moves them to another server. `PUT` of a webhook still
+replaces it apart from its routing fields. Bodies that are not objects, and values that cannot
+work (port, rate limit, severity, tag mode, Apprise mode, HTTP method, template, header), return
+`400`. A value a webhook already has does not block other edits. `PUT /api/alerts/deadman/config`
+needs `pingUrl`, and an empty string removes the watchdog.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.

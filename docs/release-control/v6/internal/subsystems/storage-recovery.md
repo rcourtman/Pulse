@@ -11491,3 +11491,11 @@ Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 (`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
 migration is needed. Backup archives and restore paths are unchanged. Verified by
 `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`internal/api/alerting/destination_update.go` fills in the email and Apprise settings that a save
+leaves out, and refuses values that cannot work. `internal/api/alerting/alerts.go` refuses an
+external watchdog save without `pingUrl`.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.

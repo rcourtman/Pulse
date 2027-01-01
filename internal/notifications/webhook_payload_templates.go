@@ -1,6 +1,8 @@
 package notifications
 
 import (
+	"slices"
+	"strings"
 	"sync"
 	"text/template"
 )
@@ -34,4 +36,21 @@ func webhookPayloadTemplate(source string) (*template.Template, error) {
 		return parse()
 	}
 	return parseCustomWebhookTemplate("webhook", source)
+}
+
+// ValidateWebhookTemplate reports whether a custom payload template can be
+// parsed. One that cannot would fail every alert it is meant to send.
+func ValidateWebhookTemplate(source string) error {
+	if strings.TrimSpace(source) == "" {
+		return nil
+	}
+	_, err := webhookPayloadTemplate(source)
+	return err
+}
+
+// IsWebhookService reports whether name is a service Pulse has a template for.
+func IsWebhookService(name string) bool {
+	return slices.ContainsFunc(GetWebhookTemplates(), func(tmpl WebhookTemplate) bool {
+		return tmpl.Service == name
+	})
 }

@@ -14036,3 +14036,11 @@ inside its reporting lease as `online` when only its machine is in warning, for 
 risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
 enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
 Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`internal/api/alerting/destination_update.go` fills in the email and Apprise settings that a save
+leaves out, and refuses values that cannot work. `internal/api/alerting/alerts.go` refuses an
+external watchdog save without `pingUrl`.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.

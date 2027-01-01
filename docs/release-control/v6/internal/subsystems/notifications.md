@@ -3326,3 +3326,11 @@ Proof: `pkg/secretredact/redact_test.go`,
 Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`keepUnsentSettings` in `internal/api/alerting/destination_update.go` copies the saved email or
+Apprise settings a client did not send. Callers exclude the password and API key, which keep their
+own rule about the server address. `ValidateWebhookTemplate` lets a save refuse a template that
+cannot be parsed, because every alert sent with it would fail.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
