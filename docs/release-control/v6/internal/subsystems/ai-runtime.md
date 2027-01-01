@@ -9778,6 +9778,14 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ### Watches follow a reloaded monitor (25 December 2026)
 
 A full reload, for example after a node was added, stops the monitor and builds a new

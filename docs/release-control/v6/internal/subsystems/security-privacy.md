@@ -2875,6 +2875,14 @@ companion token stays revoked and only one relay client remains. Proof:
 `TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
 `TestConcurrentRelaySavesLeaveOneClientToStop`.
 
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.

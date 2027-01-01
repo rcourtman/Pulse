@@ -14068,6 +14068,14 @@ while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
 `TestOnlyOneRetryOfAJobRunsAtATime` and
 `TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
 
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent

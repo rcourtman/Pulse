@@ -12584,6 +12584,24 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
+### TrueNAS, VMware and availability lists keep every change (1 January 2027)
+
+Adding, editing and removing a TrueNAS or VMware connection or an availability
+check loads, changes and saves the list under one lock, as does the background
+migration of availability links. An edit that had to ask the remote system
+first starts over when its entry changed meanwhile. Proof:
+`TestConcurrentConnectionEditsAreAllSaved`,
+`TestConnectionUpdateStartsOverWhenTheEntryChanged` and
+`TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
+
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ### Node disks nobody polls, and alert counts before a save (27 December 2026)
 
 `Monitor.nodeDisksUnpolled` tells the alert manager when a node's own connection has

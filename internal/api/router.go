@@ -138,6 +138,7 @@ type Router struct {
 	projectRoot                     string
 	// Cached system settings to avoid loading from disk on every request
 	settingsMu                     sync.RWMutex
+	alertTriggeredAIWired          atomic.Bool  // Whether a reloaded monitor needs the alert analyzer too.
 	monitorMu                      sync.RWMutex // Guards r.monitor and r.mtMonitor pointer swaps during monitor reload.
 	topologyInitWG                 sync.WaitGroup
 	topologyOrgMembershipSlotsOnce sync.Once
@@ -988,58 +989,7 @@ func (r *Router) setupRoutes() {
 	})
 	// Wire chat handler to AI settings handler for investigation orchestration
 	r.aiSettingsHandler.SetChatHandler(r.aiHandler)
-	// Wire license checker for alert manager Pro features (Update Alerts)
-	if r.monitor != nil {
-		alertMgr := r.monitor.GetAlertManager()
-		if alertMgr != nil {
-			licSvc := r.licenseHandlers.Service(context.Background())
-			alertMgr.SetLicenseChecker(func(feature string) bool {
-				return licSvc.HasFeature(feature)
-			})
-		}
-		// Wire license checker for monitoring Pro features (external probes).
-		// The checker is consulted per read, so an entitlement lapse converges
-		// on the next polling cycle without a restart.
-		monitorLicSvc := r.licenseHandlers.Service(context.Background())
-		r.monitor.SetLicenseChecker(func(feature string) bool {
-			if monitorLicSvc == nil {
-				return false
-			}
-			return monitorLicSvc.HasFeature(feature)
-		})
-		// A probe that stops reporting is a first-class availability incident.
-		// Normal notification routes are handled by the monitor; Relay adds a
-		// privacy-safe mobile push while the Pulse instance is still online.
-		// If the whole instance is offline, Relay's independent disconnect
-		// timer supplies the complementary dark-site notification.
-		r.monitor.SetAlertPushCallback(func(alert *alerts.Alert) {
-			if alert == nil {
-				return
-			}
-			r.relayMu.RLock()
-			client := r.relayClient
-			minimumSeverity := r.relayAlertMinimumSeverity
-			r.relayMu.RUnlock()
-			if client == nil {
-				return
-			}
-			if !relay.AlertMeetsMinimumSeverity(string(alert.Level), minimumSeverity) {
-				log.Debug().Str("alertID", alert.ID).Str("level", string(alert.Level)).Msg("Alert excluded from mobile push by destination severity policy")
-				return
-			}
-			notification := canonicalAlertPushNotification(
-				alert,
-				r.monitor.HasExternalProbeAssignments,
-			)
-			if err := client.SendPushNotification(notification); err != nil {
-				log.Warn().
-					Err(err).
-					Str("alertID", notification.ActionID).
-					Str("type", notification.Type).
-					Msg("Alert push notification send failed")
-			}
-		})
-	}
+	r.wireDefaultMonitorHooks(r.monitor)
 
 	// Initialize recovery token store and capture the exact worker this router owns.
 	r.recoveryTokenStore = ensureRecoveryTokenStore(r.config.DataPath)
@@ -1606,6 +1556,64 @@ func (r *Router) startLifecycleWorker(worker func()) {
 	}()
 }
 
+// wireDefaultMonitorHooks connects the default monitor to the license and the
+// mobile push. A reload replaces the monitor, so SetMonitor runs it again.
+func (r *Router) wireDefaultMonitorHooks(m *monitoring.Monitor) {
+	if m == nil || r.licenseHandlers == nil {
+		return
+	}
+	// Wire license checker for alert manager Pro features (Update Alerts)
+	alertMgr := m.GetAlertManager()
+	if alertMgr != nil {
+		licSvc := r.licenseHandlers.Service(context.Background())
+		alertMgr.SetLicenseChecker(func(feature string) bool {
+			return licSvc.HasFeature(feature)
+		})
+	}
+	// Wire license checker for monitoring Pro features (external probes).
+	// The checker is consulted per read, so an entitlement lapse converges
+	// on the next polling cycle without a restart.
+	monitorLicSvc := r.licenseHandlers.Service(context.Background())
+	m.SetLicenseChecker(func(feature string) bool {
+		if monitorLicSvc == nil {
+			return false
+		}
+		return monitorLicSvc.HasFeature(feature)
+	})
+	// A probe that stops reporting is a first-class availability incident.
+	// Normal notification routes are handled by the monitor; Relay adds a
+	// privacy-safe mobile push while the Pulse instance is still online.
+	// If the whole instance is offline, Relay's independent disconnect
+	// timer supplies the complementary dark-site notification.
+	m.SetAlertPushCallback(func(alert *alerts.Alert) {
+		if alert == nil {
+			return
+		}
+		r.relayMu.RLock()
+		client := r.relayClient
+		minimumSeverity := r.relayAlertMinimumSeverity
+		r.relayMu.RUnlock()
+		if client == nil {
+			return
+		}
+		if !relay.AlertMeetsMinimumSeverity(string(alert.Level), minimumSeverity) {
+			log.Debug().Str("alertID", alert.ID).Str("level", string(alert.Level)).Msg("Alert excluded from mobile push by destination severity policy")
+			return
+		}
+		notification := canonicalAlertPushNotification(
+			alert,
+			m.HasExternalProbeAssignments,
+		)
+		if err := client.SendPushNotification(notification); err != nil {
+			log.Warn().
+				Err(err).
+				Str("alertID", notification.ActionID).
+				Str("type", notification.Type).
+				Msg("Alert push notification send failed")
+		}
+	})
+}
+
 // SetMonitor updates the router and associated handlers with a new monitor instance.
 func (r *Router) SetMonitor(m *monitoring.Monitor) {
 	if r.notificationQueueHandlers != nil {
@@ -1681,6 +1689,10 @@ func (r *Router) SetMonitor(m *monitoring.Monitor) {
 		}
 
 		r.configureProxmoxGuestDockerDetection(m)
+		r.wireDefaultMonitorHooks(m)
+		if r.alertTriggeredAIWired.Load() {
+			r.wireAlertTriggeredAI(m)
+		}
 	}
 }
 
@@ -1803,7 +1815,8 @@ func (r *Router) configureProxmoxGuestDockerDetection(m *monitoring.Monitor) {
 // neither, never the default organization's.
 func (r *Router) tenantMonitorAndReadState(ctx context.Context) (*monitoring.Monitor, unifiedresources.ReadState) {
 	if orgID := GetOrgID(ctx); orgID == "" || orgID == "default" {
-		return r.monitor, r.defaultReadState()
+		monitor, _ := r.currentMonitors()
+		return monitor, r.defaultReadState()
 	}
 	monitor := r.getTenantMonitor(ctx)
 	if monitor == nil {
@@ -1817,8 +1830,8 @@ func (r *Router) defaultReadState() unifiedresources.ReadState {
 		return nil
 	}
 
-	if r.monitor != nil {
-		if readState := r.monitor.GetUnifiedReadState(); readState != nil {
+	if monitor, _ := r.currentMonitors(); monitor != nil {
+		if readState := monitor.GetUnifiedReadState(); readState != nil {
 			return readState
 		}
 	}
@@ -1855,8 +1868,8 @@ func (r *Router) defaultUnifiedResourceProvider() ai.UnifiedResourceProvider {
 		return nil
 	}
 
-	if r.monitor != nil {
-		if provider := r.unifiedResourceProviderForMonitor(r.monitor); provider != nil {
+	if monitor, _ := r.currentMonitors(); monitor != nil {
+		if provider := r.unifiedResourceProviderForMonitor(monitor); provider != nil {
 			return provider
 		}
 	}
@@ -2822,8 +2835,8 @@ func (r *Router) capturePublicURL(req *http.Request) {
 		Str("publicURL", normalizedCandidate).
 		Msg("Detected public URL from inbound request; using for notifications")
 
-	if r.monitor != nil {
-		if mgr := r.monitor.GetNotificationManager(); mgr != nil {
+	if monitor, _ := r.currentMonitors(); monitor != nil {
+		if mgr := monitor.GetNotificationManager(); mgr != nil {
 			mgr.SetPublicURL(normalizedCandidate)
 		}
 	}

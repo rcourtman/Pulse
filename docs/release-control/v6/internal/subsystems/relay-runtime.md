@@ -108,6 +108,14 @@ companion token stays revoked and only one relay client remains. Proof:
 `TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
 `TestConcurrentRelaySavesLeaveOneClientToStop`.
 
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ## Forbidden Paths
 
 1. Reintroducing relay client trust or TLS handling through ad hoc dialer configuration outside the canonical relay client

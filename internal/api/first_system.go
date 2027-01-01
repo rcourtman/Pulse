@@ -152,8 +152,8 @@ func (r *Router) monitorsAnything(ctx context.Context) bool {
 	if configured {
 		return true
 	}
-	if r.monitor != nil {
-		reported := r.monitor.GetUnifiedReadStateOrSnapshot()
+	if monitor, _ := r.currentMonitors(); monitor != nil {
+		reported := monitor.GetUnifiedReadStateOrSnapshot()
 		if len(reported.Hosts())+len(reported.DockerHosts())+len(reported.K8sClusters()) > 0 {
 			return true
 		}
