@@ -392,6 +392,11 @@ func (a *Agent) applyLocalCompose(ctx context.Context, req agentexec.DockerConta
 		return out
 	}
 	defer release()
+	// Compose stops the old container before it starts the new one. Cut off in
+	// between, the service stays down, so from here a lost connection or a
+	// cancellation no longer stops the deployment.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerUpdateOverallTimeout)
+	defer cancel()
 	out.SourceStage = "source_write"
 	if err = installReviewedComposeSource(source, staged, req.ActionID); err != nil {
 		out.Error = err.Error()
