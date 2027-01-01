@@ -228,8 +228,13 @@ class NavigationHelpDocsTest(unittest.TestCase):
         self.assertIn("form-select-arrow", form_ts)
         self.assertIn("'src/features/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'", eslint_cfg)
         self.assertIn("TOGGLE_CHECKED_CLASS = 'bg-blue-500'", toggle_model)
-        self.assertIn("TOGGLE_UNCHECKED_CLASS = 'bg-border'", toggle_model)
-        self.assertIn("TOGGLE_KNOB_BASE_CLASS = 'bg-surface border border-border-subtle'", toggle_model)
+        self.assertRegex(
+            toggle_model,
+            r"TOGGLE_UNCHECKED_CLASS =\s+'bg-border inset-ring inset-ring-slate-500 dark:inset-ring-slate-400'",
+        )
+        self.assertIn("TOGGLE_KNOB_BASE_CLASS = 'bg-surface border'", toggle_model)
+        self.assertIn("`border-border-subtle ${config.translateOn}`", toggle_model)
+        self.assertIn("'border-slate-500 translate-x-0 dark:border-slate-400'", toggle_model)
 
         for variant in (
             "primary",

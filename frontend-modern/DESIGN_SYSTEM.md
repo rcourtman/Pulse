@@ -106,7 +106,7 @@ import { Button } from '@/components/shared/Button';
 ```
 
 ### 3. `Toggle` (`/src/components/shared/Toggle.tsx`)
-Dynamic switch with a `bg-border` unchecked track, `bg-blue-500` checked track, and a `bg-surface` knob with `border-border-subtle`. Disabled switches preserve their on/off track colour at `opacity-50` rather than using removed `bg-base`.
+Dynamic switch with a `bg-border` unchecked track, `bg-blue-500` checked track, and a `bg-surface` knob with `border-border-subtle`. When off, the track and knob are outlined in `slate-500` (`slate-400` in dark mode) so the switch shows against a card. Disabled switches preserve their on/off track colour at `opacity-50` rather than using removed `bg-base`.
 ```tsx
 import { Toggle } from '@/components/shared/Toggle';
 
