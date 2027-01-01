@@ -27,6 +27,9 @@ type OrgPersistenceProvider interface {
 type OrgLifecycleHandlers struct {
 	persistence OrgPersistenceProvider
 	hostedMode  bool
+	// overridesSuspension admits the service's administrator, who may delete a
+	// suspended organization. Without it nobody may.
+	overridesSuspension func(*http.Request) bool
 }
 
 func NewOrgLifecycleHandlers(persistence OrgPersistenceProvider, hostedMode bool) *OrgLifecycleHandlers {
@@ -174,6 +177,11 @@ func (h *OrgLifecycleHandlers) HandleSoftDeleteOrg(w http.ResponseWriter, r *htt
 	org, err := h.loadOrganization(orgID)
 	if err != nil {
 		h.writeLoadOrgError(w, err)
+		return
+	}
+
+	if models.NormalizeOrgStatus(org.Status) == models.OrgStatusSuspended && (h.overridesSuspension == nil || !h.overridesSuspension(r)) {
+		writeOrgSuspensionHolds(w)
 		return
 	}
 

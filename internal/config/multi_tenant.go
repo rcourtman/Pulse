@@ -263,7 +263,7 @@ func (mtp *MultiTenantPersistence) SaveOrganization(org *models.Organization) er
 	if err != nil {
 		return err
 	}
-	unlock := lockOrganizationFile(filepath.Join(orgDir, "org.json"))
+	unlock := lockOrganizationFileForWrite(filepath.Join(orgDir, "org.json"))
 	defer unlock()
 	if org.PersistenceVersion != "" && !mtp.OrgExists(org.ID) {
 		return ErrOrganizationChanged
@@ -352,7 +352,7 @@ func (mtp *MultiTenantPersistence) DeleteOrganization(orgID string) error {
 	if err != nil {
 		return err
 	}
-	unlock := lockOrganizationFile(filepath.Join(orgDir, "org.json"))
+	unlock := lockOrganizationFileForWrite(filepath.Join(orgDir, "org.json"))
 	defer unlock()
 	if !mtp.OrgExists(orgID) {
 		return os.ErrNotExist

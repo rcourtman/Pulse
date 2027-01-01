@@ -54,6 +54,33 @@ pulse-control-plane provider-msp recover   # restore workspaces from backup or d
 pulse-control-plane provider-msp preflight # pre-install environment checks
 ```
 
+### Suspending an organization
+
+A suspension keeps an organization's data but refuses its members and agents. It
+is separate from pausing a workspace in the portal. Resuming a workspace does not
+lift one. Client workspaces have no administrator sign-in, so set and lift
+suspensions on the host:
+
+```bash
+cd /opt/pulse-provider-msp
+
+# List suspended organizations. Add --all to see every organization
+sudo docker compose run --rm control-plane suspension list
+
+# Suspend a workspace's organization, or lift its suspension
+sudo docker compose run --rm control-plane suspension set --tenant-id <tenant-id> --reason "Requested by client"
+sudo docker compose run --rm control-plane suspension lift --tenant-id <tenant-id>
+```
+
+If a workspace holds more than one organization, add `--org-id` with the ID that
+`suspension list` shows. New requests follow a change at once, without a restart, and
+pages that are already open stop updating within about 15 seconds.
+
+The list also shows organizations that are waiting to be deleted. To keep one, add
+`--cancel-deletion` to `suspension lift`. If the list ends with an error, it names
+what it could not read, so check those before you rely on it. Pulse prints each
+change but keeps no history of them, so save the output if you need a record.
+
 ### Portal sign-in and sessions
 
 The management portal signs you in with one-time links, not passwords. With

@@ -590,6 +590,12 @@ func (h *OrgHandlers) HandleDeleteOrg(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "access_denied", "Admin role required for this organization", nil)
 		return
 	}
+	// SuspendedAt outlasts the status when the administrator schedules a
+	// suspended organization for deletion.
+	if models.NormalizeOrgStatus(org.Status) == models.OrgStatusSuspended || org.SuspendedAt != nil {
+		writeOrgSuspensionHolds(w)
+		return
+	}
 
 	if h.mtMonitor != nil {
 		if err := h.mtMonitor.BeginTenantDeletion(orgID); err != nil {

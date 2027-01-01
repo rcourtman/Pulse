@@ -11372,10 +11372,25 @@ snapshot and storage reads through a connected agent keep their session, routes 
 Pulse carries a container's remediation lock to the container that replaced it. Storage and recovery
 resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
 
+### Suspension ends open streams (27 December 2026)
+
+`orgOpenRevalidator` in `internal/api/org_access_policy.go` ends live reads (WebSocket,
+event streams and live container logs) of an organization that becomes suspended or
+pending deletion, for signed-in users and API tokens, within the usual recheck interval.
+New requests were already refused. Recovery data is kept and unchanged. The default organization and finished responses are
+unchanged. Proof: `TestSuspendingAnOrganizationEndsItsStreams` in `org_access_policy_test.go`.
+
 ### A started container must stay up (26 December 2026)
 
 Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
 are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
+
+### Suspension authority leaves recovery data alone (27 December 2026)
+
+- `internal/api/cloud_org_admin_auth.go` limits suspending a hosted organization and
+  lifting a suspension to the platform admin. A suspended organization keeps its
+  backup records and stored data, and only the platform admin can delete it, so its
+  owner cannot shorten the retention period. `billing_state_authz_test.go` proves that a refused request changes nothing.
 
 ### Backup connections keep an organization's address limits (27 December 2026)
 

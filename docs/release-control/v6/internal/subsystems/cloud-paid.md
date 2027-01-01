@@ -4797,6 +4797,25 @@ restore. A shorter page can still be waiting for content when the user opens
 another tab. Its saved position must never move the new tab.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
 
+### Operator commands for organization suspensions (1 January 2027)
+
+Hosted workspaces have no platform admin sign-in, so the workspace's own suspend and
+unsuspend routes have no caller there. `pulse-control-plane suspension list|set|lift`
+(`cmd/pulse-control-plane/suspension.go`, `internal/cloudcp/org_suspension.go`) is the
+operator's way in. It needs access to the control plane host and is deliberately not a
+route or a portal action. It uses `internal/cloudcp/workspaceorg` like the member changes do,
+and changes only the status and deletion fields. Workspaces take the same directory lock to
+save (`lockOrganizationFileForWrite`). One from before that lock can save at any moment, so the
+command reads each change back and repeats it if it was lost, and reports an error when it
+gives up. Changes are printed as `cp_org_suspension` and not stored. Registry state, billing
+state and the portal's pause and resume are separate, and none of them may set or lift a
+suspension. `list` covers every organization in every workspace, including those waiting for
+deletion, and exits with an error when it could not read one. `lift --cancel-deletion` keeps an
+organization whose owner asked for deletion while suspended. Release the control plane
+before the workspaces that restrict the routes.
+Proof: `org_suspension_test.go`, `suspension_test.go` and
+`org_suspension_operator_test.go`, which changes a running router's answer.
+
 ### Control plane changes to a workspace's organization (27 December 2026)
 
 Removing, lowering and syncing an account member changes the workspace's `org.json` through

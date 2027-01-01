@@ -24,6 +24,30 @@ import (
 // API tokens are denied to prevent tenant users from invoking hosted
 // control-plane operations with bearer credentials.
 func RequirePlatformAdmin(cfg *config.Config, handler http.HandlerFunc) http.HandlerFunc {
+	return requirePlatformAdmin(cfg, "Platform admin required", handler)
+}
+
+// requireOrgSuspensionAuthority limits suspending an organization, and lifting
+// a suspension, to the platform admin. A suspension holds against the
+// organization's own owner, so the owner cannot lift one. They cannot start one
+// either, because they could not undo it.
+func requireOrgSuspensionAuthority(cfg *config.Config, handler http.HandlerFunc) http.HandlerFunc {
+	return requirePlatformAdmin(cfg, "Only the administrator of this Pulse service can suspend an organization or lift a suspension. Contact whoever runs the service. The administrator must sign in, with no organization selected, because API tokens can't do this.", handler)
+}
+
+// requestOverridesOrgSuspension reports whether an authenticated request acts
+// for the service rather than for an organization, as requirePlatformAdmin does.
+func requestOverridesOrgSuspension(cfg *config.Config, r *http.Request) bool {
+	return getAPITokenRecordFromRequest(r) == nil && !sessionIsOrgScoped(r) && requestCarriesInstanceAuthority(cfg, r)
+}
+
+// writeOrgSuspensionHolds refuses to delete a suspended organization. Its owner
+// could otherwise delete it and create it again without the suspension.
+func writeOrgSuspensionHolds(w http.ResponseWriter) {
+	writeErrorResponse(w, http.StatusForbidden, "org_suspended", "This organization is suspended, so it can't be deleted. Contact whoever runs this Pulse service. The administrator can lift the suspension or delete the organization.", nil)
+}
+
+func requirePlatformAdmin(cfg *config.Config, refusal string, handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if adminBypassEnabled() {
 			handler(w, r)
@@ -60,7 +84,7 @@ func RequirePlatformAdmin(cfg *config.Config, handler http.HandlerFunc) http.Han
 			}
 		}
 
-		writeErrorResponse(w, http.StatusForbidden, "access_denied", "Platform admin required", nil)
+		writeErrorResponse(w, http.StatusForbidden, "access_denied", refusal, nil)
 	}
 }
 

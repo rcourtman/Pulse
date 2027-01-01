@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -24,6 +25,7 @@ func (r *Router) registerHostedRoutes(hostedSignupHandlers *HostedSignupHandlers
 		r.hostedMode,
 	)
 	lifecycleHandlers := NewOrgLifecycleHandlers(r.multiTenant, r.hostedMode)
+	lifecycleHandlers.overridesSuspension = func(req *http.Request) bool { return requestOverridesOrgSuspension(routerConfig, req) }
 	hostedOrgAdminHandlers := NewHostedOrgAdminHandlers(r.multiTenant, r.hostedMode)
 	r.mux.HandleFunc(
 		"GET /api/admin/orgs/{id}/billing-state",
@@ -35,11 +37,11 @@ func (r *Router) registerHostedRoutes(hostedSignupHandlers *HostedSignupHandlers
 	)
 	r.mux.HandleFunc(
 		"POST /api/admin/orgs/{id}/suspend",
-		RequireOrgOwnerOrPlatformAdmin(routerConfig, r.multiTenant, RequireScope(config.ScopeSettingsWrite, lifecycleHandlers.HandleSuspendOrg)),
+		requireOrgSuspensionAuthority(routerConfig, RequireScope(config.ScopeSettingsWrite, lifecycleHandlers.HandleSuspendOrg)),
 	)
 	r.mux.HandleFunc(
 		"POST /api/admin/orgs/{id}/unsuspend",
-		RequireOrgOwnerOrPlatformAdmin(routerConfig, r.multiTenant, RequireScope(config.ScopeSettingsWrite, lifecycleHandlers.HandleUnsuspendOrg)),
+		requireOrgSuspensionAuthority(routerConfig, RequireScope(config.ScopeSettingsWrite, lifecycleHandlers.HandleUnsuspendOrg)),
 	)
 	r.mux.HandleFunc(
 		"POST /api/admin/orgs/{id}/soft-delete",

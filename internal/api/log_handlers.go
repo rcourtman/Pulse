@@ -32,7 +32,7 @@ func NewLogHandlers(cfg *config.Config, persistence *config.ConfigPersistence) *
 // HandleStreamLogs streams logs using SSE (Server-Sent Events)
 func (h *LogHandlers) HandleStreamLogs(w http.ResponseWriter, r *http.Request) {
 	revalidate := tokenStreamSnapshotRevalidator(h.config, r, config.ScopeSettingsRead)
-	sessionAllowed := combineAuthorization(signedInReadRevalidator(h.config, r), adminRoleRevalidator(h.config, r, streamForInstanceAdmin))
+	sessionAllowed := combineAuthorization(signedInReadRevalidator(h.config, r), adminRoleRevalidator(h.config, r, streamForInstanceAdmin), orgAccessRevalidator(r))
 	allowed := func() bool {
 		if revalidate == nil {
 			// Other credential admission remains with the route.

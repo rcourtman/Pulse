@@ -252,9 +252,10 @@ The shared hosted suspension/soft-deletion handlers in
 before changing saved organization lifecycle. Omitted or whitespace-only bodies
 keep default options, but competing known controls, non-object roots, trailing
 data, over-limit input and failed reads cannot become a lifecycle decision.
-Only the decoder's exact empty-input EOF sentinel permits defaults. Existing
-route authority, method/hosted/default-org gates and parameterless unsuspend
-operation do not change. Successful lifecycle replies omit pending invitations
+Only the decoder's exact empty-input EOF sentinel permits defaults. Suspension
+and its removal need the platform admin, not the organization's owner or an API
+token. Method/hosted/default-org gates and the parameterless unsuspend operation do
+not change, and a suspended organization's agents keep their enrollment. Successful lifecycle replies omit pending invitations
 without changing the save, lifecycle result or agent enrollment. The registered
 `internal/api/org_lifecycle_handlers_test.go` proves rejection against real
 selected/peer saved metadata and native HTTP, plus valid/default operations
@@ -13904,6 +13905,14 @@ Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 The commands an agent accepts and how it runs them are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### Suspension ends open streams (27 December 2026)
+
+`orgOpenRevalidator` in `internal/api/org_access_policy.go` ends live reads (WebSocket,
+event streams and live container logs) of an organization that becomes suspended or
+pending deletion, for signed-in users and API tokens, within the usual recheck interval.
+New requests were already refused. The default organization and finished responses are
+unchanged. Proof: `TestSuspendingAnOrganizationEndsItsStreams` in `org_access_policy_test.go`.
 
 ### Registration for an organization follows its address limits (27 December 2026)
 

@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
+	"time"
 )
 
 // ErrOrganizationChanged means another write (or deletion) superseded the
@@ -52,5 +54,22 @@ func lockOrganizationFile(path string) func() {
 			delete(organizationFileLocks.files, path)
 		}
 		organizationFileLocks.Unlock()
+	}
+}
+
+// organizationWriteLockWait bounds the wait for a control plane command that holds
+// an organization's directory. It holds it for one small write. After the wait the
+// save goes ahead, still guarded by the version check.
+const organizationWriteLockWait = 5 * time.Second
+
+// lockOrganizationFileForWrite also takes a lock that other processes honor. The
+// control plane's suspension command changes org.json while the workspace runs, and
+// the version check alone leaves a gap before the rename.
+func lockOrganizationFileForWrite(path string) func() {
+	unlock := lockOrganizationFile(path)
+	release := lockOrganizationDirectory(filepath.Dir(path), organizationWriteLockWait)
+	return func() {
+		release()
+		unlock()
 	}
 }

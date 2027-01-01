@@ -115,3 +115,16 @@ func TestUpdateUsesOnlyPlainFilesAndDirectories(t *testing.T) {
 	require.NoError(t, syscall.Mkfifo(file, 0o600))
 	require.Error(t, workspace.Update(context.Background(), "acme", change))
 }
+
+func TestReadAndNamesCoverEveryOrganization(t *testing.T) {
+	workspace, dir := testWorkspace(t, `{"id":"acme","displayName":"Acme"}`)
+	require.NoError(t, os.Mkdir(filepath.Join(filepath.Dir(dir), "empty"), 0o755))
+	names, err := workspace.Names()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"acme", "empty"}, names)
+	org, err := workspace.Read("acme")
+	require.NoError(t, err)
+	require.Equal(t, "Acme", org.DisplayName)
+	_, err = workspace.Read("empty")
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

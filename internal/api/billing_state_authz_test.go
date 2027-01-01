@@ -100,6 +100,82 @@ func TestHostedLifecycleSuspend_NonOwnerGets403(t *testing.T) {
 	}
 }
 
+// A suspension holds against the organization's owner. An owner who could lift
+// one would not be suspended, and one who could start one could not undo it.
+func TestHostedSuspensionBelongsToThePlatformAdmin(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sign    func(t *testing.T, router *Router, req *http.Request)
+		allowed bool
+	}{
+		{"organization owner", func(t *testing.T, _ *Router, req *http.Request) {
+			GetSessionStore().CreateSession("suspension-owner", time.Hour, "agent", "127.0.0.1", "alice")
+			req.AddCookie(&http.Cookie{Name: "pulse_session", Value: "suspension-owner"})
+		}, false},
+		{"organization token", func(t *testing.T, router *Router, req *http.Request) {
+			signWithToken(t, router, req, "acme")
+		}, false},
+		{"instance token", func(t *testing.T, router *Router, req *http.Request) {
+			signWithToken(t, router, req, "")
+		}, false},
+		{"platform admin session", func(t *testing.T, _ *Router, req *http.Request) {
+			GetSessionStore().CreateSession("suspension-admin", time.Hour, "agent", "127.0.0.1", "admin")
+			req.AddCookie(&http.Cookie{Name: "pulse_session", Value: "suspension-admin"})
+		}, true},
+		{"platform admin password", func(t *testing.T, _ *Router, req *http.Request) {
+			req.SetBasicAuth("admin", "Password!1")
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for action, from := range map[string]models.OrgStatus{"suspend": models.OrgStatusActive, "unsuspend": models.OrgStatusSuspended} {
+				router := newHostedAuthzTestRouter(t)
+				org, err := router.multiTenant.LoadOrganization("acme")
+				if err != nil {
+					t.Fatal(err)
+				}
+				org.Status = from
+				if err := router.multiTenant.SaveOrganization(org); err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequest(http.MethodPost, "/api/admin/orgs/acme/"+action, nil)
+				tc.sign(t, router, req)
+				rec := httptest.NewRecorder()
+				router.mux.ServeHTTP(rec, req)
+
+				org, err = router.multiTenant.LoadOrganization("acme")
+				if err != nil {
+					t.Fatal(err)
+				}
+				changed := models.NormalizeOrgStatus(org.Status) != from
+				if tc.allowed {
+					if rec.Code != http.StatusOK || !changed {
+						t.Fatalf("%s = %d, changed %v: %s", action, rec.Code, changed, rec.Body.String())
+					}
+					continue
+				}
+				if rec.Code != http.StatusForbidden || changed {
+					t.Fatalf("%s = %d, changed %v, want a refusal: %s", action, rec.Code, changed, rec.Body.String())
+				}
+				if !strings.Contains(rec.Body.String(), "Contact whoever runs the service") {
+					t.Fatalf("refusal does not say who can help: %s", rec.Body.String())
+				}
+			}
+		})
+	}
+}
+
+func signWithToken(t *testing.T, router *Router, req *http.Request, orgID string) {
+	t.Helper()
+	const raw = "synthetic-suspension-token-0123456789abcdef"
+	record, err := config.NewAPITokenRecord(raw, "suspension", []string{config.ScopeWildcard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.OrgID = orgID
+	router.config.APITokens = append(router.config.APITokens, *record)
+	req.Header.Set("X-API-Token", raw)
+}
+
 func TestHostedAgentInstallCommand_NonOwnerGets403(t *testing.T) {
 	router := newHostedAuthzTestRouter(t)
 

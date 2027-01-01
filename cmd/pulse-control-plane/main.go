@@ -503,6 +503,7 @@ func init() {
 	rootCmd.AddCommand(newCloudCmd())
 	rootCmd.AddCommand(newMobileProofCmd())
 	rootCmd.AddCommand(newProviderMSPCmd())
+	rootCmd.AddCommand(newSuspensionCmd())
 	rootCmd.AddCommand(newTenantRuntimeCmd())
 }
 

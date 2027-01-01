@@ -22,9 +22,10 @@ func agentEventTokenRevalidator(cfg *config.Config, req *http.Request) func() bo
 		return combineAuthorization(signedInReadRevalidator(cfg, req), orgAccessRevalidator(req))
 	}
 	admittedContext := req.Context()
+	orgOpen := orgOpenRevalidator(req)
 	return func() bool {
 		current, ok := revalidate()
-		if !ok {
+		if !ok || (orgOpen != nil && !orgOpen()) {
 			return false
 		}
 		// Replace over the admitted context, never the previous refresh. Only

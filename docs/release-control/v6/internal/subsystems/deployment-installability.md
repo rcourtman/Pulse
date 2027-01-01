@@ -10881,6 +10881,15 @@ with the version it names. Installers and updates need no change. Proof: `docsLi
 organization's address limits, that these use no web proxy, and that existing connections keep
 working. Installers and updates need no change. Proof: `docsLinks.test.ts`. The note sits under a heading that names v6.13.0.
 
+### Release note for hosted suspensions (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people who host Pulse for other organizations that
+only the service's administrator can suspend one or lift a suspension, and that scripts must sign in
+instead of using a token. Installers and updates need no change. It tells people who run the control
+plane to update that first and check `suspension list`, and `docs/MSP.md` gives the commands and says
+that pages already open stop updating soon after a suspension.
+Proof: `docsLinks.test.ts`.
+
 ### What's New names the new pages (27 December 2026)
 
 After an update to the first version where somebody can open a new page, the notice in

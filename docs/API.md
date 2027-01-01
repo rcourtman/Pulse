@@ -2631,7 +2631,7 @@ Admin or owner role required. The default organization cannot be updated.
 
 ### Delete Organization
 `DELETE /api/orgs/{id}` (requires `settings:write`, session auth only)
-Admin or owner role required. The default organization cannot be deleted.
+Admin or owner role required. The default organization cannot be deleted. On a hosted service, a suspended organization cannot be deleted either and returns `403 org_suspended`.
 
 ### List Members
 `GET /api/orgs/{id}/members` (requires `settings:read`)
