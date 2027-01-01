@@ -1002,6 +1002,42 @@ func maintenanceType(maintenance string) string {
 	return ""
 }
 
+// CheckDatastoresHidden returns an error when an empty datastore list cannot be
+// believed. PBS leaves out every datastore this login may not see, with no
+// error, and callers drop backup history over an empty list. PBS lets any login
+// read its own permissions and lists only paths where it has some. An answer
+// in another form, or from a version without the endpoint, decides nothing.
+func (c *Client) CheckDatastoresHidden(ctx context.Context) error {
+	resp, err := c.get(ctx, "/access/permissions")
+	if err != nil {
+		if isPBSNotFoundError(err) {
+			return nil
+		}
+		return fmt.Errorf("could not check datastore access after an empty list: %w", err)
+	}
+	body, err := readDatastoreDetailBody(resp)
+	if err != nil {
+		return fmt.Errorf("could not check datastore access after an empty list: %w", err)
+	}
+	var result struct {
+		Data map[string]map[string]any `json:"data"`
+	}
+	if json.Unmarshal(body, &result) != nil || result.Data == nil {
+		return nil
+	}
+	for path, privileges := range result.Data {
+		if path != "/" && path != "/datastore" && !strings.HasPrefix(path, "/datastore/") {
+			continue
+		}
+		for privilege := range privileges {
+			if strings.HasPrefix(privilege, "Datastore.") {
+				return nil
+			}
+		}
+	}
+	return &apiHTTPError{status: http.StatusForbidden, body: "PBS lists no datastores because this login has no permission on any"}
+}
+
 // Release each detail response before decoding or issuing another request.
 // After a read error the body may not be at EOF. Do not retain that transport
 // work until the entire scan returns. As before, only the read result governs

@@ -651,6 +651,9 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		} else {
 			datastores, err = client.GetDatastoresFiltered(ctx, includeDatastore)
 		}
+		if err == nil && len(datastores) == 0 {
+			err = client.CheckDatastoresHidden(ctx)
+		}
 		if err != nil {
 			datastoreDiscoveryErr = err
 			noteReadFailure("pbs_datastore_discovery")
