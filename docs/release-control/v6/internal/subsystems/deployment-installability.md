@@ -9385,7 +9385,19 @@ the entry already carries is kept. Update History must not show a stale
 journal is not rewritten at startup, and the next history rewrite persists the
 settled status. The interrupted message names no update stage, so update
 telemetry counts the attempt as a failure of category `interrupted` rather than
-attributing it to a step it cannot prove. Running two Pulse servers against
+attributing it to a step it cannot prove.
+
+One kind of unfinished update is reported as `success` instead. Updaters before
+v6.12.0 scheduled the restart before recording the result, so an installed
+update could be left `in_progress`, and v6.12.0 then reported it as failed and
+withheld its rollback. An update entry with no result, or with the `interrupted`
+code, is successful only when it recorded a backup, changes the version, and its
+target is the version that ran next: the following entry's `version_from`, or
+the running version for the newest entry. A rollback, a retry from the old
+version and a same-version runtime switch stay interrupted. Proof:
+`TestUpdateHistoryReportsAnInstalledUpdateWithoutAResultAsSuccessful`.
+
+Running two Pulse servers against
 one data directory is unsupported and outside this rule. The proof surface is
 `internal/updates/history_interrupted_test.go` and
 `TestHandleListUpdateHistoryReportsAttemptStoppedByRestartAsInterrupted` in

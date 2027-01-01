@@ -238,3 +238,70 @@ func TestFinishedOperationIsRecordedBeforeRestartIsAnnounced(t *testing.T) {
 		t.Fatalf("RollbackToBackup: %v", err)
 	}
 }
+
+// Updaters before v6.12.0 scheduled the restart before they recorded the
+// result, so a slow disk could leave an installed update in_progress. The
+// version that ran next proves it was installed. A retry from the old version,
+// an attempt that never reached its backup, and a switch between builds of one
+// version prove nothing and stay interrupted.
+func TestUpdateHistoryReportsAnInstalledUpdateWithoutAResultAsSuccessful(t *testing.T) {
+	previous := BuildVersion
+	BuildVersion = "6.13.0"
+	t.Cleanup(func() { BuildVersion = previous })
+
+	interrupted := &UpdateError{Message: interruptedUpdateErrorMessage, Code: interruptedEntryErrorCode}
+	attempt := func(id, from, to, backup string) UpdateHistoryEntry {
+		return UpdateHistoryEntry{EventID: id, Action: "update", VersionFrom: from, VersionTo: to, BackupPath: backup, Status: StatusInProgress}
+	}
+	alreadyFailed := attempt("installed-reported-failed", "6.11.0", "v6.11.1", "/b/3")
+	alreadyFailed.Status, alreadyFailed.Error = StatusFailed, interrupted
+	otherFailure := attempt("other-failure", "6.11.1", "6.12.0", "/b/4")
+	otherFailure.Status, otherFailure.Error = StatusFailed, &UpdateError{Message: "failed to apply update: x", Code: "update_failed"}
+
+	dir := t.TempDir()
+	writeHistoryJournal(t, dir,
+		attempt("retried", "6.10.0", "6.11.0", "/b/1"),
+		attempt("no-backup", "6.10.0", "6.11.0", ""),
+		alreadyFailed,
+		otherFailure,
+		attempt("same-version-switch", "6.12.0", "6.12.0", "/b/5"),
+		attempt("installed", "6.12.0", "v6.13.0", "/b/6"),
+	)
+	h, err := NewUpdateHistory(dir)
+	if err != nil {
+		t.Fatalf("NewUpdateHistory: %v", err)
+	}
+	for id, want := range map[string]struct {
+		status UpdateStatusType
+		code   string
+	}{
+		"retried":                   {StatusFailed, interruptedEntryErrorCode},
+		"no-backup":                 {StatusFailed, interruptedEntryErrorCode},
+		"installed-reported-failed": {StatusSuccess, ""},
+		"other-failure":             {StatusFailed, "update_failed"},
+		"same-version-switch":       {StatusFailed, interruptedEntryErrorCode},
+		"installed":                 {StatusSuccess, ""},
+	} {
+		entry, err := h.GetEntry(id)
+		if err != nil {
+			t.Fatalf("GetEntry(%s): %v", id, err)
+		}
+		code := ""
+		if entry.Error != nil {
+			code = entry.Error.Code
+		}
+		if entry.Status != want.status || code != want.code {
+			t.Errorf("%s = %s (code %q), want %s (code %q)", id, entry.Status, code, want.status, want.code)
+		}
+	}
+
+	// The same newest entry under any other running version is unproven.
+	BuildVersion = "6.12.0"
+	h, err = NewUpdateHistory(dir)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if entry, err := h.GetEntry("installed"); err != nil || entry.Status != StatusFailed {
+		t.Errorf("update to a version that is not running = %+v, %v; want failed", entry, err)
+	}
+}

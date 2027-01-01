@@ -347,12 +347,22 @@ const (
 // settleInterruptedEntries reports in_progress entries loaded from a previous
 // process as failed with an interrupted reason, in place. The stored journal
 // line is left as written; it is rewritten from the cache only when a later
-// entry changes. Entries with any other status are untouched.
+// entry changes. Entries with any other status are untouched, except that an
+// update the next version proves was installed is reported as successful.
 func settleInterruptedEntries(entries []UpdateHistoryEntry) int {
 	settled := 0
 	for i := range entries {
 		entry := &entries[i]
-		if entry.Status != StatusInProgress {
+		interrupted := entry.Status == StatusFailed && entry.Error != nil && entry.Error.Code == interruptedEntryErrorCode
+		if entry.Status != StatusInProgress && !interrupted {
+			continue
+		}
+		if installedWithoutResult(entries, i) {
+			entry.Status = StatusSuccess
+			entry.Error = nil
+			continue
+		}
+		if interrupted {
 			continue
 		}
 		entry.Status = StatusFailed
@@ -369,6 +379,30 @@ func settleInterruptedEntries(entries []UpdateHistoryEntry) int {
 		settled++
 	}
 	return settled
+}
+
+// installedWithoutResult reports whether the unfinished update at index i was
+// installed anyway. Updaters before v6.12.0 scheduled the restart before they
+// recorded the result, so a slow disk could lose it. The version that ran next,
+// from the following entry or this process, is the evidence. The attempt must
+// also have reached its backup, the last step recorded before files change:
+// one that stopped earlier was finished by something else.
+func installedWithoutResult(entries []UpdateHistoryEntry, i int) bool {
+	entry := entries[i]
+	if entry.Action != "update" || entry.BackupPath == "" {
+		return false
+	}
+	var ranNext string
+	if i+1 < len(entries) {
+		ranNext = entries[i+1].VersionFrom
+	} else if current, err := GetCurrentVersion(); err == nil {
+		ranNext = current.Version
+	}
+	from, fromErr := ParseVersion(entry.VersionFrom)
+	to, toErr := ParseVersion(entry.VersionTo)
+	next, nextErr := ParseVersion(ranNext)
+	return fromErr == nil && toErr == nil && nextErr == nil &&
+		from.Compare(to) != 0 && next.Compare(to) == 0
 }
 
 // appendToFile appends an entry to the JSONL file
