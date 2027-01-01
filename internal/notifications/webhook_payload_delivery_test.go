@@ -65,7 +65,7 @@ func TestWebhookPayloadStockTransportConsumers(t *testing.T) {
 				case "resolved":
 					err = manager.sendResolvedWebhook(webhook, batch, time.Now())
 				case "enhanced":
-					err = manager.SendEnhancedWebhook(BuildEnhancedWebhookTestConfig(webhook, provider.Service), batch[0])
+					err = manager.sendEnhancedFixture(BuildEnhancedWebhookTestConfig(webhook, provider.Service), batch[0])
 				}
 				if err != nil {
 					t.Fatal(err)

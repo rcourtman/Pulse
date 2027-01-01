@@ -241,23 +241,13 @@ func TestUnclassifiedPayloadTemplateFailuresAreConfiguration(t *testing.T) {
 
 func TestUnclassifiedEnhancedNtfyUsesCanonicalTemplateVerdict(t *testing.T) {
 	t.Parallel()
-	for _, action := range []string{"send", "test"} {
-		t.Run(action, func(t *testing.T) {
-			manager := &NotificationManager{}
-			config := EnhancedWebhookConfig{WebhookConfig: WebhookConfig{URL: "http://127.0.0.1:1"}, Service: "ntfy", PayloadTemplate: `{{.Absent}}`}
-			var err error
-			if action == "send" {
-				err = manager.SendEnhancedWebhook(config, &alerts.Alert{ID: "synthetic", StartTime: time.Now()})
-			} else {
-				_, _, err = manager.TestEnhancedWebhook(config)
-			}
-			require.Error(t, err)
-			require.Equal(t, NotificationFailureConfiguration, ClassifyNotificationFailureError(err))
-			var execution template.ExecError
-			require.ErrorAs(t, err, &execution)
-			require.NotContains(t, err.Error(), "Absent")
-		})
-	}
+	config := EnhancedWebhookConfig{WebhookConfig: WebhookConfig{URL: "http://127.0.0.1:1"}, Service: "ntfy", PayloadTemplate: `{{.Absent}}`}
+	_, _, err := (&NotificationManager{}).TestEnhancedWebhook(config)
+	require.Error(t, err)
+	require.Equal(t, NotificationFailureConfiguration, ClassifyNotificationFailureError(err))
+	var execution template.ExecError
+	require.ErrorAs(t, err, &execution)
+	require.NotContains(t, err.Error(), "Absent")
 }
 
 func TestUnclassifiedQueuedTemplateStopsWithoutSending(t *testing.T) {

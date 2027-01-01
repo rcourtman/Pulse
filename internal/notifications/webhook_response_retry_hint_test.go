@@ -1,39 +1,12 @@
 package notifications
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestWebhookResponseConfidentialityInvalidRetryHint(t *testing.T) {
-	for _, finalCode := range []int{http.StatusForbidden, http.StatusAccepted} {
-		t.Run(fmt.Sprint(finalCode), func(t *testing.T) {
-			captured := captureWebhookResponseLogs(t)
-			attempts := 0
-			n := responseFixtureManager(t, func(*http.Request) (*http.Response, error) {
-				attempts++
-				code := http.StatusTooManyRequests
-				if attempts > 1 {
-					code = finalCode
-				}
-				return &http.Response{StatusCode: code, Header: http.Header{"Retry-After": {webhookResponsePrivateText}},
-					Body: io.NopCloser(strings.NewReader(""))}, nil
-			})
-			err := n.sendWebhookWithRetry(EnhancedWebhookConfig{
-				WebhookConfig: WebhookConfig{Name: "response fixture", URL: "http://127.0.0.1/hook"}, RetryCount: 1,
-			}, []byte(`{}`), "fixture:alert")
-			if attempts != 2 || (err == nil) != (finalCode == http.StatusAccepted) ||
-				!strings.Contains(captured.String(), "invalid Retry-After header; falling back to exponential backoff") {
-				t.Fatalf("invalid hint changed fallback or verdict: attempts=%d error=%v", attempts, err)
-			}
-			assertWithheldWebhookResponse(t, captured, err)
-		})
-	}
-}
 
 func TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader(t *testing.T) {
 	t.Parallel()
@@ -78,7 +51,7 @@ func TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader(t *testing
 			{
 				name:       "clamps excessive Retry-After at 15m",
 				statusCode: http.StatusTooManyRequests,
-				headers:    http.Header{"Retry-After": {"86400"}},
+				headers:    http.Header{"Retry-After": {"9223372036854775807"}},
 				want:       maxNotificationRetryAfter,
 				wantOK:     true,
 			},
@@ -96,6 +69,12 @@ func TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader(t *testing
 				want:       0,
 				wantOK:     false,
 			},
+		}
+
+		for _, raw := range []string{"", "0", "-5", "NaN", "Inf", now.Add(-time.Minute).Format(http.TimeFormat)} {
+			if got, ok := parseNotificationRetryAfter(http.Header{"Retry-After": {raw}}, http.StatusTooManyRequests, now); ok || got != 0 {
+				t.Errorf("Retry-After %q = (%v, %v), want no hint", raw, got, ok)
+			}
 		}
 
 		for _, tc := range cases {

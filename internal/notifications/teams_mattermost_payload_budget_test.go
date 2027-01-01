@@ -343,18 +343,6 @@ func TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset(t *test
 		wait, ok = RetryAfterFromError(err)
 		require.True(t, ok, "sendResolvedWebhookNtfy must attach RetryAfter on local rate limit")
 		require.GreaterOrEqual(t, wait, WebhookRateLimitWindow-2*time.Second)
-
-		// 3. SendEnhancedWebhook
-		err = nm.SendEnhancedWebhook(EnhancedWebhookConfig{
-			WebhookConfig:   WebhookConfig{Name: "enh-ops", Service: "generic", URL: target},
-			Service:         "generic",
-			PayloadTemplate: `{"text":"{{.Message | jsonString}}"}`,
-		}, &alerts.Alert{ID: "a1", Type: "cpu", Level: alerts.AlertLevelWarning, ResourceName: "vm1", Message: "high"})
-		require.Error(t, err)
-		require.Equal(t, NotificationFailureRateLimited, ClassifyNotificationFailureError(err))
-		wait, ok = RetryAfterFromError(err)
-		require.True(t, ok, "SendEnhancedWebhook must attach RetryAfter on local rate limit")
-		require.GreaterOrEqual(t, wait, WebhookRateLimitWindow-2*time.Second)
 	})
 
 	t.Run("queued webhook holds for local rate-limit reset and succeeds on attempt 1 without spending attempts", func(t *testing.T) {

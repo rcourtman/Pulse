@@ -220,7 +220,7 @@ func TestValidateWebhookURLAllowsExplicitIPv6AndNonDefaultLoopback(t *testing.T)
 	}
 }
 
-func TestSendWebhookWithRetryHonorsDiscordAndTelegram429Hints(t *testing.T) {
+func TestWebhookSendReportsDiscordAndTelegram429Hints(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name    string
@@ -253,33 +253,17 @@ func TestSendWebhookWithRetryHonorsDiscordAndTelegram429Hints(t *testing.T) {
 			t.Cleanup(nm.Stop)
 			require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
 
-			attemptTimes := make(chan time.Time, 2)
-			var attempts atomic.Int32
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
-				attemptTimes <- time.Now()
-				if attempts.Add(1) == 1 {
-					tc.reply(w)
-					return
-				}
-				w.WriteHeader(http.StatusOK)
+				tc.reply(w)
 			}))
 			defer server.Close()
 
-			webhook := EnhancedWebhookConfig{
-				WebhookConfig: WebhookConfig{
-					Name:    tc.name,
-					URL:     server.URL + "/hook",
-					Service: tc.service,
-				},
-				Service:      tc.service,
-				RetryEnabled: true,
-				RetryCount:   1,
-			}
-			require.NoError(t, nm.sendWebhookWithRetry(webhook, []byte(`{"ok":true}`), "hint:alert"))
-			require.Equal(t, int32(2), attempts.Load())
-			first, second := <-attemptTimes, <-attemptTimes
-			require.GreaterOrEqual(t, second.Sub(first), 2*time.Second, "retry must wait for provider 429 hint instead of 1s initial backoff")
+			err := nm.sendWebhookRequest(WebhookConfig{Name: tc.name, URL: server.URL + "/hook", Service: tc.service},
+				[]byte(`{"ok":true}`), "alert", "hint:alert")
+			hint, ok := RetryAfterFromError(err)
+			require.True(t, ok)
+			require.Equal(t, 2*time.Second, hint, "the queue must be told the provider's wait")
 		})
 	}
 }

@@ -180,7 +180,7 @@ func TestTelegramDeliveryPathsKeepReportedTextLiteral(t *testing.T) {
 			case "grouped-resolved":
 				err = m.sendResolvedWebhook(webhook, batch, time.Now())
 			case "enhanced":
-				err = m.SendEnhancedWebhook(BuildEnhancedWebhookTestConfig(webhook, "telegram"), batch[0])
+				err = m.sendEnhancedFixture(BuildEnhancedWebhookTestConfig(webhook, "telegram"), batch[0])
 			case "test-button":
 				err = m.SendTestWebhook(webhook)
 			}

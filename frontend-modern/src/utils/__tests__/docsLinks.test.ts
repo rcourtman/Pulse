@@ -196,6 +196,9 @@ describe('docsLinks', () => {
         expect(shipped.replace(/\s+/g, ' ')).toContain(
           'before the message body can include both `emailRefusal: recipient` and `failureClass: connectivity`. The retry skips the refused addresses.',
         );
+        expect(shipped).toContain(
+          'Lists the last 100 attempts to send alerts to webhooks since Pulse started',
+        );
         // An agent must be able to tell "DNS is slow" from "not registered".
         expect(shipped.replace(/\s+/g, ' ')).toContain(
           'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',

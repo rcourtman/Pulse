@@ -797,38 +797,6 @@ func TestDirectEmailStillReturnsLocalRateLimitErrorWhenWindowFull(t *testing.T) 
 	require.Equal(t, int32(1), received.Load(), "rate-limited direct email must not dial SMTP")
 }
 
-func TestPushoverDirectRetryInterval(t *testing.T) {
-	for _, tc := range []struct {
-		name, service, hint string
-		want                time.Duration
-	}{
-		{"server error", "pushover", "", 5 * time.Second},
-		{"short hint", "pushover", "1", 5 * time.Second},
-		{"long hint", "pushover", "9", 9 * time.Second},
-		{"other service", "generic", "1", time.Second},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var times []time.Time
-				n := responseFixtureManager(t, func(*http.Request) (*http.Response, error) {
-					times = append(times, time.Now())
-					resp := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
-					if len(times) == 1 {
-						resp.StatusCode = 503
-						resp.Header.Set("Retry-After", tc.hint)
-					}
-					return resp, nil
-				})
-				hook := WebhookConfig{URL: "http://127.0.0.1/fixture", Service: tc.service}
-				err := n.sendWebhookWithRetry(EnhancedWebhookConfig{WebhookConfig: hook, RetryCount: 1}, []byte(`{}`), "cpu:alert")
-				require.NoError(t, err)
-				require.Len(t, times, 2)
-				require.Equal(t, tc.want, times[1].Sub(times[0]))
-			})
-		})
-	}
-}
-
 func TestPushoverQueueRetryInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q, err := NewNotificationQueue(t.TempDir())

@@ -106,40 +106,18 @@ func TestWebhookResponseConfidentialitySendPaths(t *testing.T) {
 	}
 }
 
-func TestWebhookResponseConfidentialityRetryHistory(t *testing.T) {
-	for _, finalCode := range []int{http.StatusForbidden, http.StatusAccepted} {
-		t.Run(fmt.Sprint(finalCode), func(t *testing.T) {
-			captured := captureWebhookResponseLogs(t)
-			attempts := 0
-			payload := []byte(`{"occurrence":"unchanged"}`)
-			n := responseFixtureManager(t, func(r *http.Request) (*http.Response, error) {
-				attempts++
-				sent, err := io.ReadAll(r.Body)
-				if err != nil || !bytes.Equal(sent, payload) || r.Header.Get("X-Pulse-Event-ID") != "fixture:alert" {
-					t.Error("retry changed occurrence or payload")
-				}
-				code := http.StatusTooManyRequests
-				if attempts > 1 {
-					code = finalCode
-				}
-				return &http.Response{StatusCode: code, Header: http.Header{"Retry-After": {"0"}},
-					Body: io.NopCloser(strings.NewReader(webhookResponsePrivateText))}, nil
-			})
-			err := n.sendWebhookWithRetry(EnhancedWebhookConfig{
-				WebhookConfig: WebhookConfig{Name: "response fixture", URL: "http://127.0.0.1/hook"}, RetryCount: 2,
-			}, payload, "fixture:alert")
-			if attempts != 2 || (err == nil) != (finalCode == http.StatusAccepted) {
-				t.Fatalf("retry verdict changed: attempts=%d error=%v", attempts, err)
-			}
-			history := n.GetWebhookHistory()
-			if len(history) != 1 || history[0].StatusCode != finalCode || history[0].RetryAttempts != 1 ||
-				history[0].Success != (finalCode == http.StatusAccepted) || history[0].PayloadSize != len(payload) {
-				t.Fatalf("delivery history lost final status or attempt accounting: %+v", history)
-			}
-			assertWithheldWebhookResponse(t, captured, err)
-			assertWithheldWebhookResponse(t, captured, errors.New(history[0].ErrorMessage))
-		})
+func TestWebhookResponseConfidentialityHistory(t *testing.T) {
+	captured := captureWebhookResponseLogs(t)
+	n := responseFixtureManager(t, func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {webhookResponsePrivateText}},
+			Body: io.NopCloser(strings.NewReader(webhookResponsePrivateText))}, nil
+	})
+	err := n.sendWebhookRequest(WebhookConfig{Name: "response fixture", URL: "http://127.0.0.1/hook"}, []byte(`{}`), "alert", "fixture:alert")
+	history := n.GetWebhookHistory()
+	if err == nil || len(history) != 1 || history[0].ErrorMessage != err.Error() {
+		t.Fatalf("history lost the failure: %+v, %v", history, err)
 	}
+	assertWithheldWebhookResponse(t, captured, err)
 }
 
 func TestWebhookResponseConfidentialityReadFailure(t *testing.T) {
@@ -166,7 +144,7 @@ func TestWebhookResponseConfidentialityReadFailure(t *testing.T) {
 				if code == 200 {
 					wantClass = NotificationFailureConnectivity
 				}
-				if ClassifyNotificationFailureError(err) != wantClass || isRetryableWebhookError(err) != (code != 401) {
+				if ClassifyNotificationFailureError(err) != wantClass || ClassifyNotificationFailureError(err).Retryable() != (code != 401) {
 					t.Error("read error changed HTTP verdict or retry policy")
 				}
 				assertWithheldWebhookResponse(t, captured, err)

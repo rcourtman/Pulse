@@ -13260,6 +13260,8 @@ A `connectivity` failure may also carry `connectionIssue` from the server's atte
 
 The optional `emailRefusal` describes an SMTP reply to Pulse on the server. It carries no agent configuration or agent health information. See `TestWriteTestNotificationError`.
 
+Webhook history lists sends from the Pulse server. An entry says nothing about an agent. See `TestWebhookHistoryRecordsQueuedAttempts`.
+
 For an email attempt, a refused address and a subsequent connection failure may be recorded together. Both refer to the mail server. See `TestEmailRefusalDisconnectKeepsRemainingRecipientsAcrossRestart`.
 
 ### Backup inventory collection metadata unchanged for agents (20 December 2026)

@@ -496,7 +496,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 			if got := ClassifyNotificationFailureError(err); got != NotificationFailureConfiguration {
 				t.Errorf("ValidateWebhookURL(%q) class = %q, want %q (err=%v)", raw, got, NotificationFailureConfiguration, err)
 			}
-			if isRetryableWebhookError(err) {
+			if ClassifyNotificationFailureError(err).Retryable() {
 				t.Errorf("ValidateWebhookURL(%q) should not be retryable (err=%v)", raw, err)
 			}
 		}
@@ -515,7 +515,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 		if got := ClassifyNotificationFailureError(err); got != NotificationFailureConnectivity {
 			t.Errorf("DNS error class = %q, want %q (err=%v)", got, NotificationFailureConnectivity, err)
 		}
-		if !isRetryableWebhookError(err) {
+		if !ClassifyNotificationFailureError(err).Retryable() {
 			t.Errorf("DNS error should remain retryable (err=%v)", err)
 		}
 	})
@@ -534,7 +534,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 			if got := ClassifyNotificationFailureError(err); got != NotificationFailureConfiguration {
 				t.Errorf("client.Do(%q) class = %q, want %q (err=%v)", target, got, NotificationFailureConfiguration, err)
 			}
-			if isRetryableWebhookError(err) {
+			if ClassifyNotificationFailureError(err).Retryable() {
 				t.Errorf("client.Do(%q) should not be retryable (err=%v)", target, err)
 			}
 		}
@@ -558,7 +558,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 		if got := ClassifyNotificationFailureError(err); got != NotificationFailureConfiguration {
 			t.Errorf("redirect limit class = %q, want %q (err=%v)", got, NotificationFailureConfiguration, err)
 		}
-		if isRetryableWebhookError(err) {
+		if ClassifyNotificationFailureError(err).Retryable() {
 			t.Errorf("redirect limit error should not be retryable (err=%v)", err)
 		}
 	})
@@ -616,31 +616,6 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 			if got := ClassifyNotificationFailureError(execErr); got != NotificationFailureConfiguration {
 				t.Errorf("exec error %v class = %q, want %q", execErr, got, NotificationFailureConfiguration)
 			}
-		}
-	})
-
-	t.Run("sendWebhookWithRetry stops immediately on SSRF private IP block", func(t *testing.T) {
-		retryMgr := &NotificationManager{
-			webhookRateLimits: make(map[string]*webhookRateLimit),
-		}
-		webhook := EnhancedWebhookConfig{
-			WebhookConfig: WebhookConfig{
-				Name:    "lan-webhook",
-				URL:     "http://192.168.1.50:8080/hook",
-				Enabled: true,
-			},
-			RetryEnabled: true,
-			RetryCount:   3,
-		}
-		err := retryMgr.sendWebhookWithRetry(webhook, []byte(`{"ok":true}`), "evt-1")
-		if err == nil {
-			t.Fatal("expected blocked private IP error")
-		}
-		if got := ClassifyNotificationFailureError(err); got != NotificationFailureConfiguration {
-			t.Errorf("class = %q, want %q (err=%v)", got, NotificationFailureConfiguration, err)
-		}
-		if !errors.Is(err, err) || len(retryMgr.webhookHistory) != 1 || retryMgr.webhookHistory[0].RetryAttempts != 0 {
-			t.Errorf("expected single attempt with 0 retries, history=%+v", retryMgr.webhookHistory)
 		}
 	})
 }

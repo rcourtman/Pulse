@@ -85,7 +85,7 @@ func TestPSAWebhookTemplatesRenderValidJSONAndClientContext(t *testing.T) {
 			}
 
 			// 1. Critical alert with tenant context and special JSON characters.
-			require.NoError(t, manager.SendEnhancedWebhook(EnhancedWebhookConfig{WebhookConfig: webhook}, alert))
+			require.NoError(t, manager.sendGroupedWebhook(webhook, []*alerts.Alert{alert}))
 			req := <-ch
 			var alertPayload map[string]any
 			require.NoError(t, json.Unmarshal([]byte(req.body), &alertPayload), "alert payload must be valid JSON: %s", req.body)
@@ -123,7 +123,7 @@ func TestPSAWebhookTemplatesRenderValidJSONAndClientContext(t *testing.T) {
 
 			// 3. Plain single-tenant install (no tenant ID/name) still renders valid JSON.
 			manager.SetTenantIdentityResolver(nil)
-			require.NoError(t, manager.SendEnhancedWebhook(EnhancedWebhookConfig{WebhookConfig: webhook}, alert))
+			require.NoError(t, manager.sendGroupedWebhook(webhook, []*alerts.Alert{alert}))
 			plainReq := <-ch
 			var plainPayload map[string]any
 			require.NoError(t, json.Unmarshal([]byte(plainReq.body), &plainPayload), "plain payload must be valid JSON: %s", plainReq.body)

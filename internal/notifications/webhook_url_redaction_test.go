@@ -189,8 +189,8 @@ func TestRedactWebhookTransportErrorPreservesBehaviorWithoutToken(t *testing.T) 
 // TestWebhookRateLimitLogsRedactURLSecrets captures the actual log output of
 // the rate-limit drop paths. Both of these logged the raw webhook URL until
 // this test existed: the redaction sweep converted five call sites but missed
-// checkWebhookRateLimit and the enhanced sender, and no test asserted log
-// content, so a token in the URL still reached the logs on the one event most
+// checkWebhookRateLimit, and no test asserted log content,
+// so a token in the URL still reached the logs on the one event most
 // likely to fire repeatedly.
 func TestWebhookRateLimitLogsRedactURLSecrets(t *testing.T) {
 	const secret = "gotify-secret"
