@@ -253,10 +253,11 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
 }
 
 export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
-  const ready = resource.kubernetes?.ready;
+  // The API leaves ready=false out, so a named node with no ready value is
+  // NotReady. The row's own status can't say so: when the machine also runs a
+  // Pulse agent that still answers, it reads online. Outranks a cordon.
+  const ready = resource.kubernetes?.ready ?? (resource.kubernetes?.nodeName ? false : undefined);
   if (ready === false) return { variant: 'danger', label: 'NotReady' };
-  // The API leaves ready=false out, so a NotReady node usually arrives as
-  // offline with no ready value. Being down outranks a cordon on the same node.
   const status = normalizeKubernetesToken(resource.status);
   if (status === 'offline' || status === 'stopped' || status === 'failed') {
     return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
@@ -764,6 +765,13 @@ export function matchesKubernetesConfigCategory(
 const effectiveKubernetesFilterStatus = (
   resource: Resource,
 ): Exclude<KubernetesResourceStatusFilter, 'all'> | 'unknown' => {
+  // A node is filtered by the status its row shows, not by its machine's.
+  if (resource.type === 'agent' || resource.type === 'k8s-node') {
+    const { variant } = mapKubernetesNodeStatus(resource);
+    if (variant === 'danger') return 'offline';
+    if (variant === 'warning') return 'degraded';
+    return variant === 'success' ? 'online' : 'unknown';
+  }
   const triad = mapResourceStatusToTriad(resource.status);
   if (triad === 'offline') return 'offline';
   if (hasStaleKubernetesReadings(resource) || hasImpairedKubernetesSource(resource)) {
