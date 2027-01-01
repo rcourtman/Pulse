@@ -54,6 +54,15 @@ type ConfigPersistence interface {
 	SaveAlertConfig(alerts.AlertConfig) error
 }
 
+// lockConfigEdits keeps the monitor's own configuration writers out of a change
+// until it is saved.
+func lockConfigEdits(manager AlertManager) (unlock func()) {
+	if locker, ok := manager.(interface{ LockConfigEdits() func() }); ok {
+		return locker.LockConfigEdits()
+	}
+	return func() {}
+}
+
 type alertIntentPolicyManager interface {
 	GetIntentPolicies() alerts.AlertIntentPolicyDocument
 	LoadIntentPolicies(alerts.AlertIntentPolicyDocument) error
@@ -356,6 +365,7 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 	if monitor == nil {
 		return
 	}
+	defer lockConfigEdits(monitor.GetAlertManager())()
 	wasDelivering := deliversAlerts(monitor.GetAlertManager().GetConfig())
 	updatedConfig, err := monitor.GetAlertManager().ApplyConfigUpdate(body)
 	if errors.Is(err, alerts.ErrConfigSnapshot) {
@@ -418,6 +428,7 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 	if monitor == nil {
 		return
 	}
+	defer lockConfigEdits(monitor.GetAlertManager())()
 	config := monitor.GetAlertManager().GetConfig()
 
 	// Check if already active

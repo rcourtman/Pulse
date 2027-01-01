@@ -30,6 +30,27 @@ func (m *Manager) UpdateConfig(config AlertConfig) {
 	diagnostics = m.updateConfigLocked(config.Clone())
 }
 
+// LockConfigEdits serializes changes that read the configuration, apply it and
+// save it to disk, so that no writer saves or applies a copy from before
+// another one's change. It is taken before every other lock of the manager. A
+// nil manager has nothing to serialize.
+func (m *Manager) LockConfigEdits() (unlock func()) {
+	if m == nil {
+		return func() {}
+	}
+	m.configEditMu.Lock()
+	return m.configEditMu.Unlock
+}
+
+// TryLockConfigEdits is LockConfigEdits for background work, which leaves its
+// change for later when an edit is in progress.
+func (m *Manager) TryLockConfigEdits() (unlock func(), ok bool) {
+	if !m.configEditMu.TryLock() {
+		return nil, false
+	}
+	return m.configEditMu.Unlock, true
+}
+
 // ErrConfigSnapshot reports an update that was applied but could not be copied
 // for the caller.
 var ErrConfigSnapshot = errors.New("snapshot applied alert configuration")

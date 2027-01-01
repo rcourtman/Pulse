@@ -14014,6 +14014,12 @@ Agent enrolment, reporting, heartbeat, update, and command dispatch contracts ar
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent

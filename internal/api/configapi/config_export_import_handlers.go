@@ -333,6 +333,7 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	var notificationHoldErr error
 	if monitor := h.getMonitor(r.Context()); monitor != nil {
 		// Reload alert configuration.
+		unlockConfigEdits := monitor.GetAlertManager().LockConfigEdits()
 		if alertConfig, err := h.getPersistence(r.Context()).LoadAlertConfig(); err == nil {
 			if alertManager := monitor.GetAlertManager(); alertManager == nil {
 				reloadFailures = append(reloadFailures, "alert settings")
@@ -345,6 +346,7 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 			reloadFailures = append(reloadFailures, "alert settings")
 			log.Warn().Err(err).Msg("Failed to reload alert configuration after import")
 		}
+		unlockConfigEdits()
 
 		notificationMgr := monitor.GetNotificationManager()
 		if notificationMgr != nil && notificationMgr.ConfigurationError() != nil {

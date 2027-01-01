@@ -2101,6 +2101,7 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 	// Alert overrides are stored separately from node configuration
 	// and must be explicitly preserved during node updates
 	if h.getMonitor(r.Context()) != nil {
+		unlockConfigEdits := h.getMonitor(r.Context()).GetAlertManager().LockConfigEdits()
 		// Load current alert configuration to preserve overrides
 		alertConfig, err := h.getPersistence(r.Context()).LoadAlertConfig()
 		if err == nil && alertConfig != nil {
@@ -2130,6 +2131,7 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 				Str("nodeType", nodeType).
 				Msg("Preserved alert overrides after node update")
 		}
+		unlockConfigEdits()
 	}
 
 	// Reload monitor with new configuration

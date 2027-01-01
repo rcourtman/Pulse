@@ -11471,6 +11471,12 @@ Persisted recovery-store schemas, checkpoints, and backup recovery posture are u
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
 ### Guest agent readings choice in saved connections (29 December 2026)
 
 `disableGuestAgentReads` is an optional boolean inside `nodes.enc`

@@ -12578,6 +12578,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
 ### Node disks nobody polls, and alert counts before a save (27 December 2026)
 
 `Monitor.nodeDisksUnpolled` tells the alert manager when a node's own connection has

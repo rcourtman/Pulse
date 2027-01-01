@@ -7529,6 +7529,17 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 that Patrol's rounds use the same one. When an alert opens or clears is unchanged.
 Proof: `internal/ai/patrol_rounds_test.go`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Each inventory round moves alert overrides to the key of a recreated container
+and saves the whole configuration. It now leaves that for the next round while
+somebody saves or activates alert settings, edits a connection or imports a
+backup, and those wait for a migration that has begun, so neither saves the
+settings from before the other's change. `LockConfigEdits` is taken before every
+other lock of the alert manager and held through the save. Proof:
+`TestAlertIdentityMigrationLeavesASettingsSaveAlone` and
+`TestAlertConfigChangesHoldTheEditLockUntilSaved`.
+
 ### Unread guests, override-only backup ages and quarantine growth (30 December 2026)
 
 - A guest whose status is `unknown` keeps its open CPU, memory and disk alerts. Its pending

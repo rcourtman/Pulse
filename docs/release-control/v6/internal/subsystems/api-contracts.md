@@ -16782,6 +16782,12 @@ adapting `chat.TurnUsage` to `ai.PatrolTurnUsage`.
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
 ### Proxmox connection guest agent readings (29 December 2026)
 
 `disableGuestAgentReads` is an optional PVE-only boolean on `/api/config/nodes`
