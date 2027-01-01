@@ -4162,8 +4162,13 @@ retire_legacy_sensor_proxy_selfheal() {
     local timer_path="${systemd_dir}/${timer}"
     local service_path="${systemd_dir}/pulse-sensor-proxy-selfheal.service"
 
-    # A symlinked timer is an administrator's mask, which already stops it.
-    [[ ! -L "$timer_path" ]] || return 0
+    # v4 installed regular, nonempty units. Preserve administrator links and
+    # both forms of systemd mask (/dev/null links and empty unit files).
+    local unit
+    for unit in "$timer_path" "$service_path"; do
+        [[ ! -L "$unit" ]] || return 0
+        [[ ! -e "$unit" || ( -f "$unit" && -s "$unit" ) ]] || return 0
+    done
     [[ -e "$timer_path" || -e "$service_path" || -e "$helper" ]] || return 0
 
     # Keep the files if the timer cannot be stopped, so a later run can retry.

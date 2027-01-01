@@ -92,19 +92,53 @@ func TestAgentInstallKeepsSelfhealFilesWhenTimerCannotStop(t *testing.T) {
 	}
 }
 
-func TestAgentInstallLeavesMaskedSelfhealTimer(t *testing.T) {
-	root, retired, _ := writeSelfhealFixture(t)
-	timer := filepath.Join(root, retired[0])
-	if err := os.Remove(timer); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/dev/null", timer); err != nil {
-		t.Fatal(err)
-	}
-	out, calls := runSelfhealRetirement(t, root, "0")
-	assertFilesPresent(t, root, retired, true)
-	if out != "" || calls != "" {
-		t.Errorf("masked timer must be left alone: output %q, calls %q", out, calls)
+func TestAgentInstallLeavesMaskedSelfhealUnits(t *testing.T) {
+	for _, tc := range []struct {
+		name, unit   string
+		emptyFile    bool
+		missingTimer bool
+	}{
+		{name: "masked timer", unit: "timer"},
+		{name: "masked service", unit: "service"},
+		{name: "masked service alone", unit: "service", missingTimer: true},
+		{name: "empty timer", unit: "timer", emptyFile: true},
+		{name: "empty service", unit: "service", emptyFile: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, retired, kept := writeSelfhealFixture(t)
+			if tc.missingTimer {
+				if err := os.Remove(filepath.Join(root, retired[0])); err != nil {
+					t.Fatal(err)
+				}
+			}
+			unit := filepath.Join(root, "units", selfhealStem+"."+tc.unit)
+			if tc.emptyFile {
+				if err := os.Truncate(unit, 0); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.Remove(unit); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("/dev/null", unit); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			out, calls := runSelfhealRetirement(t, root, "0")
+			assertFilesPresent(t, root, retired[:1], !tc.missingTimer)
+			assertFilesPresent(t, root, append(retired[1:], kept...), true)
+			if out != "" || calls != "" {
+				t.Errorf("masked units must be left alone: output %q, calls %q", out, calls)
+			}
+			if tc.emptyFile {
+				if info, err := os.Lstat(unit); err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+					t.Errorf("empty mask changed: %v, %v", info, err)
+				}
+			} else if target, err := os.Readlink(unit); err != nil || target != "/dev/null" {
+				t.Errorf("mask changed: target %q, %v", target, err)
+			}
+		})
 	}
 }
 
