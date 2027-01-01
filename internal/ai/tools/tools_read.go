@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -114,6 +115,14 @@ func (e *PulseToolExecutor) executeRead(ctx context.Context, args map[string]int
 // executeReadExec executes a read-only command
 // This STRUCTURALLY ENFORCES read-only by rejecting non-read commands at the tool layer
 func (e *PulseToolExecutor) executeReadExec(ctx context.Context, args map[string]interface{}) (CallToolResult, error) {
+	return e.executeFilteredReadExec(ctx, args, "", 0)
+}
+
+// executeFilteredReadExec is executeReadExec that shows only the output lines
+// matching grepPattern (all when empty), and at most maxLines of them (all
+// when 0). Pulse filters the output itself because the agent's policy never
+// auto-approves a command with a pipe.
+func (e *PulseToolExecutor) executeFilteredReadExec(ctx context.Context, args map[string]interface{}, grepPattern string, maxLines int) (CallToolResult, error) {
 	command, _ := args["command"].(string)
 	targetHost, _ := args["target_host"].(string)
 	resourceRef, _ := args["resource_id"].(string)
@@ -159,7 +168,37 @@ func (e *PulseToolExecutor) executeReadExec(ctx context.Context, args map[string
 	if output == "" {
 		return NewTextResult("Command completed successfully (no output)"), nil
 	}
-	return NewTextResult(output), nil
+	return NewTextResult(filterOutputLines(output, grepPattern, maxLines)), nil
+}
+
+// filterOutputLines keeps the lines of output that match grepPattern without
+// regard to case, and at most maxLines of them.
+func filterOutputLines(output, grepPattern string, maxLines int) string {
+	if grepPattern == "" && maxLines <= 0 {
+		return output
+	}
+	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+	if grepPattern != "" {
+		// \| is how grep spells "or" without -E.
+		re, err := regexp.Compile("(?i)" + strings.ReplaceAll(grepPattern, `\|`, "|"))
+		if err != nil {
+			re = regexp.MustCompile("(?i)" + regexp.QuoteMeta(grepPattern))
+		}
+		matched := make([]string, 0, len(lines))
+		for _, line := range lines {
+			if re.MatchString(line) {
+				matched = append(matched, line)
+			}
+		}
+		if len(matched) == 0 {
+			return fmt.Sprintf("No lines matched %q in the %d lines read.", grepPattern, len(lines))
+		}
+		lines = matched
+	}
+	if maxLines > 0 && len(lines) > maxLines {
+		return strings.Join(lines[:maxLines], "\n") + fmt.Sprintf("\n\n[first %d of %d lines]", maxLines, len(lines))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // runReadOnlyCommand runs one command on targetHost (inside dockerContainer
@@ -417,24 +456,60 @@ func (e *PulseToolExecutor) executeReadFind(ctx context.Context, args map[string
 	}
 
 	// Extract directory and filename pattern
+	if pattern != "" && !strings.HasPrefix(pattern, "/") && strings.HasPrefix(path, "/") {
+		searchPattern = strings.TrimRight(path, "/") + "/" + pattern
+	}
 	dir := "/"
 	filePattern := searchPattern
-	if lastSlash := strings.LastIndex(searchPattern, "/"); lastSlash > 0 {
-		dir = searchPattern[:lastSlash]
+	if lastSlash := strings.LastIndex(searchPattern, "/"); lastSlash >= 0 {
+		dir = searchPattern[:lastSlash+1]
 		filePattern = searchPattern[lastSlash+1:]
 	}
+	if !strings.HasPrefix(dir, "/") {
+		return NewErrorResult(fmt.Errorf("the directory to search must be absolute (start with /)")), nil
+	}
+	if dir = strings.TrimRight(dir, "/"); dir == "" {
+		dir = "/"
+	}
 
-	// Build a safe find command
-	// Use -maxdepth to prevent runaway searches
-	command := fmt.Sprintf("find %s -maxdepth 3 -name %s -type f 2>/dev/null | head -50",
-		shellEscape(dir), shellEscape(filePattern))
+	result, refused := e.runReadOnlyCommand(ctx, targetHost, "", findCommand(dir, filePattern))
+	if refused != nil {
+		return *refused, nil
+	}
 
-	// Execute via read exec
-	return e.executeReadExec(ctx, map[string]interface{}{
-		"action":      "exec",
-		"command":     command,
-		"target_host": targetHost,
-	})
+	// find exits with an error when it may not enter one folder, so what it
+	// did find is still the answer.
+	found := strings.TrimRight(result.Stdout, "\n")
+	problems := strings.TrimSpace(result.Stderr)
+	var output string
+	switch {
+	case found != "":
+		output = filterOutputLines(found, "", findMaxResults)
+		if problems != "" {
+			output += fmt.Sprintf("\n\nfind could not read %d path(s) (for example permission denied).", strings.Count(problems, "\n")+1)
+		}
+	case problems != "" || result.ExitCode != 0:
+		output = fmt.Sprintf("No files found. find exited with code %d:\n%s", result.ExitCode, filterOutputLines(problems, "", findMaxResults))
+	default:
+		output = fmt.Sprintf("No files named %q within 3 levels of %s.", filePattern, dir)
+	}
+	if redacted, n := safety.RedactSensitiveText(output); n > 0 {
+		output = redacted + fmt.Sprintf("\n\n[redacted %d sensitive value(s)]", n)
+	}
+	return NewTextResult(output), nil
+}
+
+// findMaxResults is how many paths a find shows.
+const findMaxResults = 50
+
+// findCommand builds a find the agent's policy auto-approves: one command,
+// with the leading slash of dir outside the quotes, where the policy looks
+// for it. -maxdepth prevents runaway searches.
+func findCommand(dir, name string) string {
+	if !diskUsagePlainPath.MatchString(dir) {
+		dir = "/" + shellEscape(strings.TrimPrefix(dir, "/"))
+	}
+	return fmt.Sprintf("find %s -maxdepth 3 -name %s -type f", dir, shellEscape(name))
 }
 
 // executeReadTail tails a file
@@ -477,16 +552,13 @@ func (e *PulseToolExecutor) executeReadTail(ctx context.Context, args map[string
 
 	// Build command
 	command := fmt.Sprintf("tail -n %d %s", lines, shellEscape(path))
-	if grepPattern != "" {
-		command += fmt.Sprintf(" | grep -i %s", shellEscape(grepPattern))
-	}
 
-	return e.executeReadExec(ctx, map[string]interface{}{
+	return e.executeFilteredReadExec(ctx, map[string]interface{}{
 		"action":      "exec",
 		"command":     command,
 		"target_host": targetHost,
 		"container":   dockerContainer,
-	})
+	}, grepPattern, 0)
 }
 
 // executeReadLogs reads logs from docker or journalctl
@@ -557,15 +629,12 @@ func (e *PulseToolExecutor) executeReadLogs(ctx context.Context, args map[string
 			// Graceful fallback: list active docker containers/status when no specific
 			// container was provided. This keeps read-only workflows moving instead of
 			// trapping the model in repeated argument errors.
-			command = "docker ps --format '{{.Names}}\t{{.Status}}' | head -20"
-			if grepPattern != "" {
-				command += fmt.Sprintf(" | grep -i %s", shellEscape(grepPattern))
-			}
-			return e.executeReadExec(ctx, map[string]interface{}{
+			command = "docker ps --format '{{.Names}}\t{{.Status}}'"
+			return e.executeFilteredReadExec(ctx, map[string]interface{}{
 				"action":      "exec",
 				"command":     command,
 				"target_host": targetHost,
-			})
+			}, grepPattern, 20)
 		}
 		if !isValidContainerName(container) {
 			return NewErrorResult(fmt.Errorf("invalid container name")), nil
@@ -595,16 +664,11 @@ func (e *PulseToolExecutor) executeReadLogs(ctx context.Context, args map[string
 		command = fmt.Sprintf("journalctl -n %d --no-pager", lines)
 	}
 
-	// Add grep filter if provided
-	if grepPattern != "" {
-		command += fmt.Sprintf(" 2>&1 | grep -i %s", shellEscape(grepPattern))
-	}
-
-	return e.executeReadExec(ctx, map[string]interface{}{
+	return e.executeFilteredReadExec(ctx, map[string]interface{}{
 		"action":      "exec",
 		"command":     command,
 		"target_host": targetHost,
-	})
+	}, grepPattern, 0)
 }
 
 func (e *PulseToolExecutor) executeNativeAppContainerReadLogs(ctx context.Context, resourceRef, container string, lines int) (CallToolResult, error) {

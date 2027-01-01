@@ -166,8 +166,8 @@ func TestPulseToolExecutor_ExecuteReadLogs_Fallbacks(t *testing.T) {
 		agentSrv.On("ExecuteCommand", mock.Anything, "agent1", mock.MatchedBy(func(payload agentexec.ExecuteCommandPayload) bool {
 			return payload.TargetType == "agent" &&
 				payload.TargetID == "" &&
-				strings.Contains(payload.Command, "docker ps --format") &&
-				strings.Contains(payload.Command, "head -20")
+				strings.HasPrefix(payload.Command, "docker ps --format") &&
+				!strings.Contains(payload.Command, "|")
 		})).Return(&agentexec.CommandResultPayload{
 			Stdout:   "container-a\tUp 5h",
 			ExitCode: 0,
