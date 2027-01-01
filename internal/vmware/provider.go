@@ -231,6 +231,8 @@ type InventoryNetwork struct {
 	TriggeredAlarms []InventoryAlarm `json:"triggered_alarms,omitempty"`
 	RecentTasks     []InventoryTask  `json:"recent_tasks,omitempty"`
 	RecentEvents    []InventoryEvent `json:"recent_events,omitempty"`
+
+	signalsReadAt time.Time // when vCenter last gave status and alarms
 }
 
 // InventoryHost is the canonical phase-1 host summary returned by the vCenter
@@ -259,6 +261,8 @@ type InventoryHost struct {
 	RecentTasks         []InventoryTask   `json:"recent_tasks,omitempty"`
 	RecentEvents        []InventoryEvent  `json:"recent_events,omitempty"`
 	Metrics             *InventoryMetrics `json:"metrics,omitempty"`
+
+	signalsReadAt time.Time // when vCenter last gave status and alarms
 }
 
 // InventoryVM is the canonical phase-1 VM summary returned by the vCenter
@@ -303,6 +307,8 @@ type InventoryVM struct {
 	Tools               *InventoryVMTools           `json:"tools,omitempty"`
 	Hardware            *InventoryVMHardware        `json:"hardware,omitempty"`
 	Metrics             *InventoryMetrics           `json:"metrics,omitempty"`
+
+	signalsReadAt time.Time // when vCenter last gave status and alarms
 }
 
 // InventoryDatastore is the canonical phase-1 datastore summary returned by
@@ -329,6 +335,8 @@ type InventoryDatastore struct {
 	TriggeredAlarms    []InventoryAlarm `json:"triggered_alarms,omitempty"`
 	RecentTasks        []InventoryTask  `json:"recent_tasks,omitempty"`
 	RecentEvents       []InventoryEvent `json:"recent_events,omitempty"`
+
+	signalsReadAt time.Time // when vCenter last gave status and alarms
 }
 
 // InventorySnapshot captures the projected inventory floor for one vCenter
@@ -465,9 +473,64 @@ func (p *Provider) Refresh(ctx context.Context) error {
 	sortInventorySnapshot(snapshot)
 
 	p.mu.Lock()
+	keepUnreadAlarms(snapshot, p.lastSnapshot)
 	p.lastSnapshot = cloneInventorySnapshot(snapshot)
 	p.mu.Unlock()
 	return nil
+}
+
+// unreadAlarmRetention is how long the last known alarms of an object stand in
+// while vCenter does not give them. After that they are dropped, because
+// nobody can tell whether they still hold.
+const unreadAlarmRetention = 10 * time.Minute
+
+// keepUnreadAlarms carries status and alarms over from the previous snapshot
+// for the objects whose own could not be read. Without that a failed request
+// would look like the alarm clearing, and the next good one like a new alarm.
+func keepUnreadAlarms(current, previous *InventorySnapshot) {
+	if previous == nil {
+		return
+	}
+	type signals struct {
+		status *string
+		alarms *[]InventoryAlarm
+		readAt *time.Time
+	}
+	each := func(snapshot *InventorySnapshot, visit func(key string, s signals)) {
+		for i := range snapshot.Hosts {
+			h := &snapshot.Hosts[i]
+			visit("host:"+h.Host, signals{&h.OverallStatus, &h.TriggeredAlarms, &h.signalsReadAt})
+		}
+		for i := range snapshot.VMs {
+			v := &snapshot.VMs[i]
+			visit("vm:"+v.VM, signals{&v.OverallStatus, &v.TriggeredAlarms, &v.signalsReadAt})
+		}
+		for i := range snapshot.Datastores {
+			d := &snapshot.Datastores[i]
+			visit("datastore:"+d.Datastore, signals{&d.OverallStatus, &d.TriggeredAlarms, &d.signalsReadAt})
+		}
+		for i := range snapshot.Networks {
+			n := &snapshot.Networks[i]
+			visit("network:"+n.Network, signals{&n.OverallStatus, &n.TriggeredAlarms, &n.signalsReadAt})
+		}
+	}
+	known := make(map[string]signals)
+	each(previous, func(key string, s signals) {
+		if !s.readAt.IsZero() && time.Since(*s.readAt) < unreadAlarmRetention {
+			known[key] = s
+		}
+	})
+	each(current, func(key string, s signals) {
+		last, ok := known[key]
+		if !ok || !s.readAt.IsZero() {
+			return
+		}
+		if *s.status == "" {
+			*s.status = *last.status
+		}
+		*s.alarms = cloneInventoryAlarms(*last.alarms)
+		*s.readAt = *last.readAt
+	})
 }
 
 // Close releases resources held by the active fetcher, if supported.

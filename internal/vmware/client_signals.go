@@ -101,6 +101,7 @@ type entitySignals struct {
 	Alarms        []InventoryAlarm
 	RecentTasks   []InventoryTask
 	RecentEvents  []InventoryEvent
+	ReadAt        time.Time // zero when status or alarms could not be read
 }
 
 func (c *Client) validateSignalFloor(
@@ -241,6 +242,7 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Hosts[i].OverallStatus = signals.OverallStatus
 			snapshot.Hosts[i].TriggeredAlarms = signals.Alarms
+			snapshot.Hosts[i].signalsReadAt = signals.ReadAt
 			snapshot.Hosts[i].RecentTasks = signals.RecentTasks
 			snapshot.Hosts[i].RecentEvents = signals.RecentEvents
 			snapshot.Hosts[i].Metrics = metrics
@@ -258,6 +260,7 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.VMs[i].OverallStatus = signals.OverallStatus
 			snapshot.VMs[i].TriggeredAlarms = signals.Alarms
+			snapshot.VMs[i].signalsReadAt = signals.ReadAt
 			snapshot.VMs[i].RecentTasks = signals.RecentTasks
 			snapshot.VMs[i].RecentEvents = signals.RecentEvents
 			snapshotTree, currentSnapshotID, err := c.collectVMSnapshotTree(ctx, release, sessionID, snapshot.VMs[i].VM)
@@ -312,6 +315,7 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Datastores[i].OverallStatus = signals.OverallStatus
 			snapshot.Datastores[i].TriggeredAlarms = signals.Alarms
+			snapshot.Datastores[i].signalsReadAt = signals.ReadAt
 			snapshot.Datastores[i].RecentTasks = signals.RecentTasks
 			snapshot.Datastores[i].RecentEvents = signals.RecentEvents
 			return nil
@@ -328,6 +332,7 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Networks[i].OverallStatus = signals.OverallStatus
 			snapshot.Networks[i].TriggeredAlarms = signals.Alarms
+			snapshot.Networks[i].signalsReadAt = signals.ReadAt
 			snapshot.Networks[i].RecentTasks = signals.RecentTasks
 			snapshot.Networks[i].RecentEvents = signals.RecentEvents
 			return nil
@@ -370,6 +375,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	} else {
 		signals.Alarms = alarms
 	}
+	signals.ReadAt = time.Now()
 
 	tasks, err := c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
