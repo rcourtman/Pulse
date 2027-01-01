@@ -190,14 +190,30 @@ func desiredEndpointSettings(endpoint *network.EndpointSettings) *network.Endpoi
 	if endpoint == nil {
 		return &network.EndpointSettings{}
 	}
+	mac := append(network.HardwareAddr(nil), endpoint.MacAddress...)
+	if macDerivedFromAddress(endpoint) {
+		mac = nil
+	}
 	return &network.EndpointSettings{
 		IPAMConfig: endpoint.IPAMConfig.Copy(),
 		Links:      append([]string(nil), endpoint.Links...),
 		Aliases:    append([]string(nil), endpoint.Aliases...),
 		DriverOpts: cloneStringMap(endpoint.DriverOpts),
 		GwPriority: endpoint.GwPriority,
-		MacAddress: append(network.HardwareAddr(nil), endpoint.MacAddress...),
+		MacAddress: mac,
 	}
+}
+
+// macDerivedFromAddress reports whether Docker made the MAC address from an IP
+// address that it also picked, as it did up to version 27. Asking for that MAC
+// fixes it, so once the container gets another IP address, the next one to get
+// this address has the same MAC on the same network.
+func macDerivedFromAddress(endpoint *network.EndpointSettings) bool {
+	if !endpoint.IPAddress.Is4() || endpoint.IPAMConfig != nil && endpoint.IPAMConfig.IPv4Address.IsValid() {
+		return false
+	}
+	ip := endpoint.IPAddress.As4()
+	return slices.Equal(endpoint.MacAddress, append(network.HardwareAddr{0x02, 0x42}, ip[:]...))
 }
 
 func daemonGeneratedHostname(hostname, containerID string) bool {
