@@ -110,9 +110,7 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// That one can have become more serious.
 		if merged := p.findings.equivalentOpen(f); merged != nil {
 			p.noticeFinding(merged, merged)
-			if p.unifiedFindingCallback != nil {
-				p.unifiedFindingCallback(merged)
-			}
+			p.pushUnifiedFinding(merged)
 		}
 		return false
 	}
@@ -134,9 +132,7 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 
 	// Keep unified store in sync even when findings transition to snoozed/dismissed/resolved.
 	// The unified UI can filter by status; losing updates here makes the patrol loop look broken.
-	if p.unifiedFindingCallback != nil {
-		p.unifiedFindingCallback(stored)
-	}
+	p.pushUnifiedFinding(stored)
 
 	if investigate {
 		// Trigger autonomous investigation if enabled and finding warrants it.

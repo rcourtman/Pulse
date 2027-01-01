@@ -45,10 +45,11 @@ func (p *PatrolService) Start(ctx context.Context) {
 	p.running = true
 	p.stopCh = make(chan struct{})
 	p.configChanged = make(chan struct{}, 1) // Buffered to allow non-blocking send
+	interval := p.config.GetInterval()
 	p.mu.Unlock()
 
 	log.Info().
-		Dur("interval", p.config.GetInterval()).
+		Dur("interval", interval).
 		Msg("Starting AI Patrol Service")
 
 	go p.patrolLoop(ctx)

@@ -321,6 +321,18 @@ func (p *PatrolService) SetUnifiedFindingCallback(cb UnifiedFindingCallback) {
 	}
 }
 
+// pushUnifiedFinding sends a finding to the unified store when one is wired.
+// The Assistant can be turned on, and the store wired, while findings are
+// already being recorded.
+func (p *PatrolService) pushUnifiedFinding(f *Finding) {
+	p.mu.RLock()
+	push := p.unifiedFindingCallback
+	p.mu.RUnlock()
+	if push != nil {
+		push(f)
+	}
+}
+
 // SetUnifiedFindingResolver sets the callback for marking findings resolved in the unified store.
 func (p *PatrolService) SetUnifiedFindingResolver(cb func(findingID string)) {
 	p.mu.Lock()
