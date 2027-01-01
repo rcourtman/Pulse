@@ -3458,6 +3458,28 @@ type AIFindingRecord struct {
 	NoticeSeverity string    `json:"notice_severity,omitempty"`
 	NoticeOwed     string    `json:"notice_owed,omitempty"`
 	NoticeAt       time.Time `json:"notice_at,omitzero"`
+
+	Impact                     string                              `json:"impact,omitempty"`
+	PreviousResolvedFixSummary string                              `json:"previous_resolved_fix_summary,omitempty"`
+	CapacityForecast           *CapacityForecastRecord             `json:"capacity_forecast,omitempty"`
+	ObjectiveContext           *aicontracts.PatrolObjectiveContext `json:"objective_context,omitempty"`
+}
+
+// CapacityForecastRecord stores ai.CapacityForecast.
+type CapacityForecastRecord struct {
+	Metric      string  `json:"metric,omitempty"`
+	CurrentPct  float64 `json:"current_pct"`
+	DailyChange float64 `json:"daily_change"`
+	DaysToFull  int     `json:"days_to_full"`
+}
+
+// PatrolFindingAssessmentRecord stores ai.PatrolFindingAssessment.
+type PatrolFindingAssessmentRecord struct {
+	FindingID  string    `json:"finding_id"`
+	Verdict    string    `json:"verdict"`
+	Evidence   string    `json:"evidence"`
+	Reason     string    `json:"reason"`
+	AssessedAt time.Time `json:"assessed_at"`
 }
 
 type aiFindingRecordAlias AIFindingRecord
@@ -3899,11 +3921,13 @@ type PatrolRunRecord struct {
 	ResolvedFindings int      `json:"resolved_findings"`
 	FindingsSummary  string   `json:"findings_summary"`
 	FindingIDs       []string `json:"finding_ids"`
-	ErrorCount       int      `json:"error_count"`
-	Status           string   `json:"status"` // "healthy", "issues_found", "critical", "error"
-	ErrorCode        string   `json:"error_code,omitempty"`
-	ErrorSummary     string   `json:"error_summary,omitempty"`
-	ErrorDetail      string   `json:"error_detail,omitempty"`
+	// What Patrol concluded about each finding it reviewed
+	FindingAssessments []PatrolFindingAssessmentRecord `json:"finding_assessments,omitempty"`
+	ErrorCount         int                             `json:"error_count"`
+	Status             string                          `json:"status"` // "healthy", "issues_found", "critical", "error"
+	ErrorCode          string                          `json:"error_code,omitempty"`
+	ErrorSummary       string                          `json:"error_summary,omitempty"`
+	ErrorDetail        string                          `json:"error_detail,omitempty"`
 	// Triage stats
 	TriageFlags      int  `json:"triage_flags"`
 	TriageSkippedLLM bool `json:"triage_skipped_llm,omitempty"`
@@ -3949,6 +3973,7 @@ type patrolRunRecordJSON struct {
 	ResolvedFindings          int                                 `json:"resolved_findings"`
 	FindingsSummary           string                              `json:"findings_summary"`
 	FindingIDs                []string                            `json:"finding_ids"`
+	FindingAssessments        []PatrolFindingAssessmentRecord     `json:"finding_assessments,omitempty"`
 	ErrorCount                int                                 `json:"error_count"`
 	Status                    string                              `json:"status"`
 	ErrorCode                 string                              `json:"error_code,omitempty"`
@@ -4043,6 +4068,7 @@ func (r PatrolRunRecord) MarshalJSON() ([]byte, error) {
 		ResolvedFindings:          normalized.ResolvedFindings,
 		FindingsSummary:           normalized.FindingsSummary,
 		FindingIDs:                normalized.FindingIDs,
+		FindingAssessments:        normalized.FindingAssessments,
 		ErrorCount:                normalized.ErrorCount,
 		Status:                    normalized.Status,
 		ErrorCode:                 normalized.ErrorCode,
@@ -4098,6 +4124,7 @@ func (r *PatrolRunRecord) UnmarshalJSON(data []byte) error {
 		ResolvedFindings:          payload.ResolvedFindings,
 		FindingsSummary:           payload.FindingsSummary,
 		FindingIDs:                payload.FindingIDs,
+		FindingAssessments:        payload.FindingAssessments,
 		ErrorCount:                payload.ErrorCount,
 		Status:                    payload.Status,
 		ErrorCode:                 payload.ErrorCode,
@@ -4152,6 +4179,7 @@ type AIUsageEventRecord struct {
 	TargetType               string    `json:"target_type,omitempty"`
 	TargetID                 string    `json:"target_id,omitempty"`
 	FindingID                string    `json:"finding_id,omitempty"`
+	SessionID                string    `json:"session_id,omitempty"`
 }
 
 const (
