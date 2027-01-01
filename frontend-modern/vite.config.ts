@@ -283,6 +283,12 @@ export default defineConfig(({ mode }) => ({
         // and polluting the entry's bundle-size budget line. Name those
         // chunks after the facade's directory instead (Chat, SetupWizard).
         chunkFileNames(chunkInfo) {
+          // Merging a tiny helper into the shared resource store can rename the
+          // whole chunk after the helper. Keep its own name, which the
+          // bundle-size budget tracks.
+          if (chunkInfo.moduleIds.some((id) => id.endsWith('/src/hooks/useUnifiedResources.ts'))) {
+            return 'assets/useUnifiedResources-[hash].js';
+          }
           if (chunkInfo.name === 'index' && chunkInfo.facadeModuleId) {
             const dir = chunkInfo.facadeModuleId.split('/').slice(-2, -1)[0];
             if (dir) return `assets/${dir}-[hash].js`;
