@@ -227,6 +227,8 @@ func (c *CommandClient) executeLocalProxmoxProxy(ctx context.Context, payload ag
 		} else {
 			httpClient = tlsutil.CreateHTTPClientWithTimeout(false, "", timeout)
 		}
+		// This client is used once, so its connection would only sit idle.
+		defer httpClient.CloseIdleConnections()
 	}
 
 	resp, err := httpClient.Do(httpReq)
@@ -332,31 +334,45 @@ func (c *CommandClient) handleProxmoxAPIProxy(ctx context.Context, conn *websock
 	}
 }
 
+// localProxmoxCertificatePaths lists where the local daemon's TLS certificate
+// can be, in the order the daemon itself picks it. pveproxy serves a custom or
+// ACME certificate from pveproxy-ssl.pem and otherwise the cluster's own.
+func localProxmoxCertificatePaths(target string) []string {
+	switch strings.ToLower(strings.TrimSpace(target)) {
+	case agentexec.ProxmoxProxyTargetPVE:
+		return []string{"/etc/pve/local/pveproxy-ssl.pem", "/etc/pve/local/pve-ssl.pem"}
+	case agentexec.ProxmoxProxyTargetPBS:
+		return []string{"/etc/proxmox-backup/proxy.pem"}
+	default:
+		return nil
+	}
+}
+
+// firstCertificateFingerprint returns the fingerprint of the leaf in the first
+// readable certificate file, or "" when there is none.
+func firstCertificateFingerprint(paths ...string) string {
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		block, _ := pem.Decode(raw)
+		if block == nil {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(cert.Raw)
+		return hex.EncodeToString(sum[:])
+	}
+	return ""
+}
+
 // localProxmoxCertificateFingerprint reads the local PVE or PBS TLS leaf
 // certificate when available on disk so loopback proxy calls pin directly to
 // the local daemon's certificate.
 func localProxmoxCertificateFingerprint(target string) string {
-	var certPath string
-	switch strings.ToLower(strings.TrimSpace(target)) {
-	case agentexec.ProxmoxProxyTargetPVE:
-		certPath = "/etc/pve/local/pve-ssl.pem"
-	case agentexec.ProxmoxProxyTargetPBS:
-		certPath = "/etc/proxmox-backup/proxy.pem"
-	default:
-		return ""
-	}
-	raw, err := os.ReadFile(certPath)
-	if err != nil {
-		return ""
-	}
-	block, _ := pem.Decode(raw)
-	if block == nil {
-		return ""
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return ""
-	}
-	sum := sha256.Sum256(cert.Raw)
-	return hex.EncodeToString(sum[:])
+	return firstCertificateFingerprint(localProxmoxCertificatePaths(target)...)
 }
