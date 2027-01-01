@@ -461,7 +461,7 @@ func TestPatrolReviewNeverResolvesNativeSensorAlerts(t *testing.T) {
 	if resolved != 0 || len(resolver.clears) != 0 {
 		t.Fatalf("Patrol resolved a native sensor alert without that sensor's reading: resolved=%d clears=%v", resolved, resolver.clears)
 	}
-	if !isNativeSensorAlertResource(" agent:host-1/sensor:00 ") || isNativeSensorAlertResource("agent:host-1/custom:fan") || isNativeSensorAlertResource("agent:host-1") || isNativeSensorAlertResource("node:sensor:00") {
+	if !isSensorOrGPUAlertResource(" agent:host-1/sensor:00 ") || !isSensorOrGPUAlertResource("agent:host-1/gpu:30") || isSensorOrGPUAlertResource("agent:host-1/custom:fan") || isSensorOrGPUAlertResource("agent:host-1") || isSensorOrGPUAlertResource("node:sensor:00") {
 		t.Fatal("native sensor alert resource matching is wrong")
 	}
 }
@@ -490,6 +490,7 @@ func TestPatrolReviewClosesOnlyWhatTheSnapshotShowsAsOver(t *testing.T) {
 		"agent not heard yet":          {AlertInfo{Type: "raid", ResourceID: "agent9", ResourceType: "agent"}, false},
 		"container not heard yet":      {AlertInfo{Type: "docker-container-state", ResourceID: "docker:d1/c1", ResourceType: "app-container"}, false},
 		"Swarm service":                {AlertInfo{Type: "docker-service-health", ResourceID: "docker:d1/service/name:web", ResourceType: "vm", Node: "node1"}, false},
+		"GPU memory on a calm machine": {AlertInfo{Type: "memory", ResourceID: "agent:node1/gpu:30", ResourceType: "agent-gpu", ResourceName: "node1", Node: "node1", Threshold: 80}, false},
 		"disk health":                  {AlertInfo{Type: "disk-health", ResourceID: "node1", ResourceType: "node"}, false},
 		"a VM's own disk":              {AlertInfo{Type: "disk", ResourceID: "vm1", ResourceType: "vm", Threshold: 90}, false},
 		"no threshold":                 {AlertInfo{Type: "cpu", ResourceID: "node1", ResourceType: "node"}, false},

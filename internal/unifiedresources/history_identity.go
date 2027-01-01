@@ -224,8 +224,8 @@ func (rr *ResourceRegistry) dockerHistoryOwnerLocked(ref string) string {
 //   - "agent:<host ID>/storage:<array>" (Unraid array) is the agent source ID
 //     "<host ID>/storage:<array>" of the host's array storage.
 //   - "agent:<host ID>/disk:<mount or device>", ".../disk_temp:<device>",
-//     ".../raid:<device>", ".../custom:<sensor>" and ".../sensor:<hex of a
-//     native sensor ID>" belong to the host.
+//     ".../raid:<device>", ".../custom:<sensor>", ".../sensor:<hex of a
+//     native sensor ID>" and ".../gpu:<hex of a GPU ID>" belong to the host.
 //   - "<instance>:<node>:<vmid>-disk-<key>" (one filesystem of a Proxmox guest,
 //     alerts.CheckGuest) belongs to the guest with that source ID. The type
 //     returned is ResourceTypeVM, and a system container qualifies as well
@@ -243,7 +243,7 @@ func historySubResourceOwner(ref string) (ownerRef string, ownerType ResourceTyp
 		switch kind {
 		case "storage":
 			return hostID + "/" + child, ResourceTypeStorage, true
-		case "disk", "disk_temp", "raid", "custom", "sensor":
+		case "disk", "disk_temp", "raid", "custom", "sensor", "gpu":
 			return "agent:" + hostID, ResourceTypeAgent, true
 		}
 		return "", "", false

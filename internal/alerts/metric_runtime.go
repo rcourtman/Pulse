@@ -14,7 +14,7 @@ const (
 
 func defaultMetricStabilityDelay(metricType string) int {
 	switch strings.ToLower(strings.TrimSpace(metricType)) {
-	case "cpu", "memory", "temperature", "disktemperature", "disk_temperature":
+	case "cpu", "gpu", "memory", "temperature", "disktemperature", "disk_temperature":
 		return defaultNoisyGaugeStabilitySeconds
 	default:
 		return 0
@@ -41,7 +41,7 @@ func metricStabilityFor(metricType string, delaySeconds int) metricStabilityPoli
 			CriticalBypassesDelay: true,
 			RecoveryDelaySeconds:  delaySeconds,
 		}
-	case "cpu", "temperature", "disktemperature", "disk_temperature":
+	case "cpu", "gpu", "temperature", "disktemperature", "disk_temperature":
 		return metricStabilityPolicy{RecoveryDelaySeconds: delaySeconds}
 	default:
 		return metricStabilityPolicy{}
@@ -50,7 +50,7 @@ func metricStabilityFor(metricType string, delaySeconds int) metricStabilityPoli
 
 func isMetricThresholdAlertType(metricType string) bool {
 	switch metricType {
-	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "diskTemperature", "usage":
+	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "diskTemperature", "usage", "gpu":
 		return true
 	default:
 		return false
@@ -80,6 +80,8 @@ func getThresholdForMetric(config ThresholdConfig, metricType string) *Hysteresi
 		return config.DiskTemperature
 	case "usage":
 		return config.Usage
+	case hostGPUUtilizationMetric:
+		return config.GPU
 	default:
 		return nil
 	}

@@ -37,8 +37,8 @@ func TestHostOfflineCleanupDoesNotHoldAlertLockWhileLogging(t *testing.T) {
 				}
 			case "native sensors":
 				retired = []*Alert{
-					{ID: "native-sensor-a", ResourceID: HostNativeSensorResourceID(host.ID, "a")},
-					{ID: "native-sensor-b", ResourceID: HostNativeSensorResourceID(host.ID, "b")},
+					{ID: "native-sensor-a", ResourceID: HostNativeSensorResourceID(host.ID, "a"), Type: "temperature"},
+					{ID: "native-sensor-b", ResourceID: HostNativeSensorResourceID(host.ID, "b"), Type: "temperature"},
 				}
 			}
 			wantResolved := make(map[string]bool, len(retired))

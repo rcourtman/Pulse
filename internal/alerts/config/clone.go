@@ -71,6 +71,7 @@ func (t ThresholdConfig) Clone() ThresholdConfig {
 	clone.Usage = clonePointer(t.Usage)
 	clone.Temperature = clonePointer(t.Temperature)
 	clone.DiskTemperature = clonePointer(t.DiskTemperature)
+	clone.GPU = clonePointer(t.GPU)
 	clone.SMARTHealthFailure = clonePointer(t.SMARTHealthFailure)
 	clone.SMARTReallocated = clonePointer(t.SMARTReallocated)
 	clone.SMARTPending = clonePointer(t.SMARTPending)

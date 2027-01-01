@@ -40,7 +40,7 @@ func (m *Manager) interruptAllRunsNoLock() bool {
 		m.core.InterruptAllRuns()
 	}
 	clear(m.hostDiskTempPendingContexts)
-	clear(m.hostNativeSensorPendingCtx)
+	clear(m.hostOwnLimitPendingCtx)
 	clear(m.unifiedIncidentConfirmations)
 	clear(m.unifiedIncidentFirstSeen)
 	clear(m.unifiedIncidentPendingMeta)
@@ -59,7 +59,7 @@ func (m *Manager) interruptAllRunsWhileDisabled() {
 	m.mu.RLock()
 	needed := !m.config.Enabled && (len(m.intentPending) > 0 ||
 		len(m.hostDiskTempPendingContexts) > 0 ||
-		len(m.hostNativeSensorPendingCtx) > 0 ||
+		len(m.hostOwnLimitPendingCtx) > 0 ||
 		len(m.unifiedIncidentConfirmations) > 0 ||
 		len(m.unifiedIncidentFirstSeen) > 0 ||
 		len(m.unifiedIncidentRecoveries) > 0 ||

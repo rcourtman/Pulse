@@ -234,7 +234,7 @@ func TestHostGuestAndStorageCleanupsPreserveIndependentAlerts(t *testing.T) {
 		// Host disk, custom sensor, native sensor, and full removal cleanups preserve all independent alerts.
 		m.cleanupHostDiskAlerts(host, map[string]struct{}{})
 		m.cleanupHostCustomSensorAlerts(hostID, map[string]struct{}{})
-		m.clearHostNativeSensorAlerts(hostID)
+		m.clearHostOwnLimitAlerts(hostID)
 		m.HandleHostRemoved(host)
 
 		for _, cleared := range []string{"host-disk-owned", "host-custom-owned", "host-sensor-owned"} {
@@ -251,7 +251,7 @@ func TestHostGuestAndStorageCleanupsPreserveIndependentAlerts(t *testing.T) {
 		_, hasSensorReqPending := m.core.Incident(sensorRes, canonicalDiscreteStateSpecID(sensorRes, requestedAlertStateKey("req-sensor")))
 		m.mu.RUnlock()
 		if !hasSensorReqPending {
-			t.Fatal("expected independent requested pending run on sensorRes to survive clearHostNativeSensorAlerts")
+			t.Fatal("expected independent requested pending run on sensorRes to survive clearHostOwnLimitAlerts")
 		}
 	})
 

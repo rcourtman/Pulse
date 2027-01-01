@@ -33,10 +33,10 @@ func (m *Manager) cleanupStaleMaps() {
 	cleaned := 0
 
 	cleaned += m.core.PruneStalePending(now.Add(-staleThreshold))
-	// A native sensor's or disk temperature's link identity is kept only while its run is pending.
-	for resourceID := range m.hostNativeSensorPendingCtx {
-		if !m.hostNativeSensorPendingNoLock(resourceID) {
-			delete(m.hostNativeSensorPendingCtx, resourceID)
+	// A native sensor's, GPU's or disk temperature's link identity is kept only while its run is pending.
+	for resourceID := range m.hostOwnLimitPendingCtx {
+		if !m.hostOwnLimitPendingNoLock(resourceID) {
+			delete(m.hostOwnLimitPendingCtx, resourceID)
 			cleaned++
 		}
 	}

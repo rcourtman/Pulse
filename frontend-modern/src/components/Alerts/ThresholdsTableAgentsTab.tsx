@@ -1,3 +1,4 @@
+import { ThresholdsTableAgentGPUsSection } from './ThresholdsTableAgentGPUsSection';
 import { ThresholdsTableAgentSensorsSection } from './ThresholdsTableAgentSensorsSection';
 import { ThresholdsTableAgentsResourcesSection } from './ThresholdsTableAgentsResourcesSection';
 import { ThresholdsTableDisksSection } from './ThresholdsTableDisksSection';
@@ -23,6 +24,7 @@ export function ThresholdsTableAgentsTab(props: ThresholdsTableSectionProps) {
         filterEmptyMessage={props.state.AGENT_DISKS_FILTER_EMPTY_STATE}
       />
       <ThresholdsTableAgentSensorsSection {...props} />
+      <ThresholdsTableAgentGPUsSection {...props} />
       <ThresholdsTableSMARTDefaultsCard {...props} />
     </>
   );

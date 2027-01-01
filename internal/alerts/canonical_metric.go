@@ -36,6 +36,8 @@ func resourceTypeLabel(resourceType string) string {
 		return "Disk"
 	case "agent-sensor":
 		return "Sensor"
+	case "agent-gpu":
+		return "GPU"
 	case "agent":
 		return "Agent"
 	case "node":
@@ -60,6 +62,8 @@ func metricNameAndUnit(metricType string) (string, string) {
 	switch metricType {
 	case "cpu":
 		return "CPU", "%"
+	case hostGPUUtilizationMetric:
+		return "utilization", "%"
 	case "diskRead":
 		return "disk read", " MB/s"
 	case "diskWrite":
@@ -293,6 +297,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	}
 	if !effectiveIntent.Explicit {
 		stability = metricStabilityFor(metricType, effectiveIntent.GraceSeconds)
+		if resourceType == hostGPUAlertResourceType {
+			// Workloads fill GPU memory as normal behaviour and nothing kills
+			// the machine for it, so it waits at every level.
+			stability.CriticalBypassesDelay = false
+		}
 	}
 
 	evidence := alertspecs.AlertEvidence{

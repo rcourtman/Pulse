@@ -30,7 +30,7 @@ func hostResourceID(hostID string) string {
 }
 
 // Every alert CheckHost raises about something other than the machine itself
-// (a filesystem, disk, array or custom sensor) targets a child resource ID,
+// (a filesystem, disk, array, sensor or GPU) targets a child resource ID,
 // and the alert card's monitoring policy writes to that ID. These alerts
 // name their own type so the card does not describe retiring the machine.
 // Each type keeps "agent" among its alert policy keys
@@ -39,7 +39,8 @@ func hostResourceID(hostID string) string {
 const (
 	hostDiskAlertResourceType    = "agent-disk"    // filesystems, disk temperatures, SMART disks
 	hostStorageAlertResourceType = "agent-storage" // RAID and Unraid arrays
-	hostSensorAlertResourceType  = "agent-sensor"  // custom sensors
+	hostSensorAlertResourceType  = "agent-sensor"  // custom and native sensors
+	hostGPUAlertResourceType     = "agent-gpu"     // GPUs
 )
 
 func hostBaseMetadata(host models.Host) map[string]interface{} {
@@ -239,11 +240,14 @@ func (m *Manager) resolveHostAlertThresholdsNoLock(alert *Alert, resourceID stri
 			thresholds.DiskTemperature = m.lowestHostDiskTemperatureThresholdNoLock(thresholds.DiskTemperature)
 		}
 	}
-	// A native sensor alert is judged by its own override's temperature alone,
-	// as CheckHost judges it, never by the host's or a linked node's CPU
+	// A native sensor or GPU alert is judged by its own override alone, as
+	// CheckHost judges it, never by the host's memory or a linked node's CPU
 	// temperature threshold. A removed or disabled override resolves it.
-	if alert != nil && isHostNativeSensorResourceID(resourceID) {
-		thresholds.Temperature = m.hostNativeSensorThresholdNoLock(strings.TrimSpace(resourceID))
+	if alert != nil && hostOwnLimitMetrics(resourceID) != nil {
+		ownID := strings.TrimSpace(resourceID)
+		thresholds.Temperature = m.hostOwnLimitThresholdNoLock(ownID, "temperature")
+		thresholds.Memory = m.hostOwnLimitThresholdNoLock(ownID, "memory")
+		thresholds.GPU = m.hostOwnLimitThresholdNoLock(ownID, hostGPUUtilizationMetric)
 	}
 	// A filesystem alert is judged by the threshold CheckHost evaluates that
 	// filesystem against, so a config save does not resolve an alert its
@@ -440,7 +444,7 @@ func (m *Manager) CheckHost(host models.Host) {
 
 	baseMetadata := hostBaseMetadata(host)
 	m.syncHostCustomSensorAlerts(host, nodeName, instanceName, baseMetadata)
-	m.syncHostNativeSensorAlerts(host, nodeName, instanceName, baseMetadata)
+	m.syncHostOwnLimitAlerts(host, nodeName, instanceName, baseMetadata)
 
 	cpuEvaluated := false
 	if thresholds.CPU != nil {
@@ -845,7 +849,7 @@ func (m *Manager) clearHostEvaluationAlerts(hostID string) {
 	m.clearHostRAIDAlerts(hostID)
 	m.clearHostUnraidAlerts(hostID)
 	m.clearHostCustomSensorAlerts(hostID)
-	m.clearHostNativeSensorAlerts(hostID)
+	m.clearHostOwnLimitAlerts(hostID)
 	m.clearHostDiskTemperatureAlerts(hostID)
 }
 
@@ -973,7 +977,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 		m.interruptHostUsageMetricRuns(host.ID)
 		m.interruptHostDiskTemperatureRuns(host.ID)
 	}
-	m.interruptHostNativeSensorRuns(host.ID)
+	m.interruptHostOwnLimitRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
 	m.resetHostRAIDAbsences(host.ID)
 	m.resetHostUnraidAbsences(host.ID)

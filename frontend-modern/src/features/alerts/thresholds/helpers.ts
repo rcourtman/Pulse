@@ -200,6 +200,7 @@ export const formatMetricValue = (metric: string, value: number | undefined): st
   // Percentage-based metrics
   if (
     metric === 'cpu' ||
+    metric === 'gpu' ||
     metric === 'memory' ||
     metric === 'disk' ||
     metric === 'usage' ||

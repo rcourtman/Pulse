@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "base_sha": "0a0068eb3b120a74a0e1d0da418533cd5f2de0d9",
+  "verified_at": "2027-01-01T21:38:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Alerts/Thresholds/hooks/useCollapsedSections.ts",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentGPUsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsTab.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/types.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/types/alerts.ts",
+    "frontend-modern/src/utils/alertIntentPresentation.ts",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts",
+    "frontend-modern/src/utils/thresholdSliderPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "121cacecf9b5a90f8be6a5c1626ca3f5548315455c3e294abc680beb1d13044f",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "f830ba60b8da0942d12b7e12e532629e27b10b2195de138f9af64ea522399b03",
+    "frontend-modern/src/components/Alerts/Thresholds/hooks/useCollapsedSections.ts": "3e2392d01bd1accea59f22bc9bab3a2705de83896cb1bd0ef131a34a1ca9ad88",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentGPUsSection.tsx": "95f716b7f935e6374e2b9342c63b1f995aa4ceb4a87353bdc8e67ff2634ea3f3",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsTab.tsx": "fcc8bef7a668e3a73baf3d81002b0105a9eb2405520f349bdc16f7dbe4fc630e",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "5c9572a2cebaccad96797d4bf35915f9d2bda07a992962c6d0db339dbfc09e23",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "6877b3d37fec19d9239d5cf3b1bcc71faa7f2d18f950d0ba37adaf6a19b85687",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts": "e7ba842fd254de071ce2972bd6dfa796ce9b53b25586925aaebad8170a7898cb",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts": "4a96f9a2a95f4510564c37bcec7826ebb54334a274b43808e12bc340dfac7738",
+    "frontend-modern/src/features/alerts/helpers.ts": "d7c79b7bf9f0bf72332e994e432092049d37f70f5f91118faeddbee2ce7ecb75",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts": "c72a5074b44eb456d550df6676838535597cedade4b903d96e2bfe052c677435",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts": "6d608727bea30e376b0e263cd665ab0f9acf104126c76b017848d5726bb52ece",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "77969a87bc03d9668c8b145ad50a8963dc25aa230f2fad7cb8803fb4f1b3b78d",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "52a3b38d1b2264d5acadb8a76907ffe4344707c6c74962a8e858d2a11cd9849a",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "7839530c355112077362602249395394701b36a2de1c78204e54b9a85bd40478",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "b7e27b7dc6709bebe1cbb117918cfa7869a22c259fd13cdc910d750d836e22eb",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "33e11d27279132b64099f2d609b9319545ecdfbcdc3a078aca01d225d64f664c",
+    "frontend-modern/src/features/alerts/types.ts": "875037232c86fd0cd41dd219fdd9f72222968989e498833748a607da7b15833b",
+    "frontend-modern/src/types/alerts.ts": "f52b45e3f547f40d4c9fb9e04c716a936e0bbe825a529e78251d28bb3cb44229",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "d79bf5f4906843f8e7bb2bd1f1ef9d2f4be087693a99c2bd009fa37e91399111",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts": "27d620fe03bcdae0a65a78d94251d3c71e04f95c7ce40ba91270b694ce4eafee",
+    "frontend-modern/src/utils/thresholdSliderPresentation.ts": "489acbe86e7602a1195225ac8574a42574c336400efdf210655770a8a9bb6401"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/overview",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "production build of this exact content served by the real server without demo data, fed simulated agent reports: a machine with two identical RTX 4090 cards, one with an RTX A2000 and one without a GPU, which has no row",
+    "Machine GPUs at 1440x1000 (light and dark) and 390x844: each GPU under its machine with current readings, all limits Off, identical cards told apart as GPU 0 and GPU 1, no horizontal overflow on the phone",
+    "GPU 0 over its 85 and 95 percent limits: both limits marked as alerting, overview shows 'render-01 (RTX 4090, GPU 0)' with 'GPU utilization 97%', history shows 'GPU temperature 91 degrees C, above the 85 degrees C alert level'",
+    "demo data at 1440x1000: the RTX 4070 fixture is listed with its readings and every limit Off"
+  ],
+  "interactions": [
+    "turned on temperature and GPU limits for GPU 0 in the row editor, typed 85 and 95, saved, reloaded and saw both values kept and marked Custom",
+    "selected both cards, set 92 percent GPU utilization in the bulk editor, saved and read both overrides back from the API",
+    "removed GPU 0's override with its reset action, saved, and only GPU 1's stayed",
+    "opened the alert delay action, which selected the GPU and its temperature signal",
+    "at 390x844 turned on and edited the memory limit of GPU 0, saved and read it back",
+    "no console or page errors in the row edit, save, reload, overview, history, phone and dark passes"
+  ]
+}

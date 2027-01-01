@@ -329,7 +329,7 @@ func (s *State) PendingCount() int {
 // live on a 0–100 scale, which caps the derived critical threshold.
 func isPercentageMetric(metric string) bool {
 	switch metric {
-	case "cpu", "memory", "disk", "usage":
+	case "cpu", "memory", "disk", "usage", "gpu":
 		return true
 	default:
 		return false

@@ -2429,6 +2429,31 @@ does not replay it over the operator's own selection.
 `useThresholdsOverrideMutations.test.tsx`, `AlertIntentPolicyPanel.test.tsx`
 and `ResourceTable.test.tsx` pin the frontend side.
 
+### GPU readings alert only on their own thresholds
+
+A host agent's typed GPU readings (`HostSensorSummary.GPU`) follow the native
+sensor rules above through the same code (`hostOwnLimitMetrics` in
+`internal/alerts/host_native_sensor.go`), with three independent metrics per
+GPU: `temperature`, `gpu` (utilization, `ThresholdConfig.GPU`) and `memory`
+(used over total). The override and alert resource is
+`agent:<host ID>/gpu:<hex>` (`HostGPUResourceID`), from the ID the agent
+reports, which is the `nvidia-smi` index: identical cards stay apart, but a
+limit follows the index, not the physical card. There is no default and no
+inheritance from the host's memory or a linked node's temperature. The
+`agent-gpu` resource type keeps the agent policy switches, and each metric
+holds, recovers and restarts its timing on its own. GPU memory does not take
+the critical bypass of the delay that guest and machine memory have, because
+filling it is normal and ends no process on the machine. All three are in the
+performance quiet-hours category. Patrol never resolves a GPU alert or judges
+it still firing from the machine's own readings.
+
+Alerts → Thresholds → Machines lists them in a Machine GPUs section
+(`ThresholdsTableAgentGPUsSection`), present only when a machine reports a GPU
+or a GPU has saved limits. Readings `nvidia-smi` adds to the legacy temperature
+map have no Machine Sensors row, so a card is not listed twice; amdgpu and
+nouveau chips are native sensors only. Tests: `internal/alerts/host_gpu_test.go`
+and `useThresholdsHostData.agentGPUs.test.ts`.
+
 ### Agent custom sensors use canonical health-assessment alerts
 
 Typed `HostSensorSummary.Custom` numeric, boolean, or timestamp readings with

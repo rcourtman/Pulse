@@ -15,6 +15,7 @@ import {
 } from '@/utils/docsLinks';
 import { DIAGNOSTICS_PANEL_COPY } from '@/utils/diagnosticsPresentation';
 import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { agentGPUResourceId } from '@/features/alerts/agentSensorIdentity';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -177,6 +178,11 @@ describe('docsLinks', () => {
           '**Settings → Monitoring → Availability checks** or, once a check exists, the\n**Availability** page',
         );
         expect(shipped).toContain('"queryName"');
+        // The documented GPU override key is the one the thresholds page saves.
+        expect(agentGPUResourceId('host-1', '0')).toBe('agent:host-1/gpu:30');
+        expect(shipped).toContain(
+          '`overrides["agent:<agent ID>/gpu:<GPU ID in lower-case hex>"]`, so GPU `0` is\n  `gpu:30`.',
+        );
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );

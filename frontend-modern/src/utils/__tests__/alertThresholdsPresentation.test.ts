@@ -172,6 +172,7 @@ describe('alertThresholdsPresentation', () => {
       agents: 'Machines',
       agentDisks: 'Machine Disks',
       agentSensors: 'Machine Sensors',
+      agentGPUs: 'Machine GPUs',
       dockerHosts: 'Container Runtimes',
       dockerContainers: 'Containers',
     });

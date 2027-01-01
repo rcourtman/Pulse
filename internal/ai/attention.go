@@ -571,6 +571,8 @@ func attentionTitle(alert alerts.Alert, resourceName string) string {
 		return "Resource usage on " + resourceName
 	case "cpu":
 		return "CPU usage on " + resourceName
+	case "gpu":
+		return "GPU utilization on " + resourceName
 	case "disk":
 		return "Disk usage on " + resourceName
 	case "memory":
@@ -735,6 +737,8 @@ func attentionMetricLabel(alert alerts.Alert) string {
 	switch alert.Type {
 	case "cpu":
 		label = "CPU"
+	case "gpu":
+		label = "GPU"
 	case "memory":
 		label = "Memory"
 	case "disk", "disk-usage":

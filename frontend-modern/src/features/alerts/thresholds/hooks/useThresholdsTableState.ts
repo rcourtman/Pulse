@@ -13,6 +13,7 @@ import {
   AGENT_DISKS_FILTER_EMPTY_STATE,
   AGENT_SENSORS_EMPTY_STATE,
   AGENT_SENSORS_FILTER_EMPTY_STATE,
+  AGENT_GPUS_FILTER_EMPTY_STATE,
   AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
   ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
   ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION,
@@ -73,6 +74,7 @@ interface ThresholdsSummaryItem {
   key:
     | 'agentDisks'
     | 'agentSensors'
+    | 'agentGPUs'
     | 'agents'
     | 'backups'
     | 'dockerContainers'
@@ -332,6 +334,9 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     agentSensorsTotal,
     agentSensorsWithOverrides: rawAgentSensorsWithOverrides = () => [],
     agentSensorsGroupedByAgent: rawAgentSensorsGroupedByAgent = () => ({}),
+    agentGPUsTotal,
+    agentGPUsWithOverrides: rawAgentGPUsWithOverrides = () => [],
+    agentGPUsGroupedByAgent: rawAgentGPUsGroupedByAgent = () => ({}),
     agentGroupHeaderMeta,
     dockerHostsWithOverrides: rawDockerHostsWithOverrides,
     dockerContainersGroupedByHost: rawDockerContainersGroupedByHost,
@@ -409,6 +414,10 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   );
   const agentSensorsGroupedByAgent = createMemo(() =>
     filterGroupedResources(rawAgentSensorsGroupedByAgent()),
+  );
+  const agentGPUsWithOverrides = createMemo(() => filterResources(rawAgentGPUsWithOverrides()));
+  const agentGPUsGroupedByAgent = createMemo(() =>
+    filterGroupedResources(rawAgentGPUsGroupedByAgent()),
   );
   const dockerHostsWithOverrides = createMemo(() => filterResources(rawDockerHostsWithOverrides()));
   const dockerContainersGroupedByHost = createMemo(() =>
@@ -699,6 +708,14 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
           overrides: countOverrides(rawAgentSensorsWithOverrides()),
           tab: 'systems',
           total: agentSensorsTotal?.() ?? rawAgentSensorsWithOverrides().length,
+        },
+        {
+          key: 'agentGPUs',
+          label: 'Machine GPUs',
+          matched: agentGPUsWithOverrides().length,
+          overrides: countOverrides(rawAgentGPUsWithOverrides()),
+          tab: 'systems',
+          total: agentGPUsTotal?.() ?? rawAgentGPUsWithOverrides().length,
         },
         {
           key: 'storage',
@@ -992,6 +1009,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       agentsWithOverrides,
       agentDisksWithOverrides,
       agentSensorsWithOverrides,
+      agentGPUsWithOverrides,
       guestDisksWithOverrides,
       dockerHostsWithOverrides,
       guestsFlat,
@@ -1027,6 +1045,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         agentsWithOverrides,
         agentDisksWithOverrides,
         agentSensorsWithOverrides,
+        agentGPUsWithOverrides,
         guestDisksWithOverrides,
         dockerHostsWithOverrides,
         guestsFlat,
@@ -1155,6 +1174,8 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     agentDisksWithOverrides,
     agentSensorsGroupedByAgent,
     agentSensorsWithOverrides,
+    agentGPUsGroupedByAgent,
+    agentGPUsWithOverrides,
     agentsWithOverrides,
     alertsEnabled,
     backupDefaultsRecord,
@@ -1281,6 +1302,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     AGENT_DISKS_FILTER_EMPTY_STATE,
     AGENT_SENSORS_EMPTY_STATE,
     AGENT_SENSORS_FILTER_EMPTY_STATE,
+    AGENT_GPUS_FILTER_EMPTY_STATE,
     AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
     helpBanner: ALERT_THRESHOLDS_HELP_BANNER,
     helpDismissLabel: ALERT_THRESHOLDS_HELP_DISMISS_LABEL,

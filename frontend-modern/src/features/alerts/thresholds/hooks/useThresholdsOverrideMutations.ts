@@ -34,6 +34,7 @@ interface ThresholdsOverrideMutationResources {
   agentsWithOverrides: Accessor<TableResource[]>;
   agentDisksWithOverrides: Accessor<TableResource[]>;
   agentSensorsWithOverrides?: Accessor<TableResource[]>;
+  agentGPUsWithOverrides?: Accessor<TableResource[]>;
   guestDisksWithOverrides?: Accessor<TableResource[]>;
   dockerHostsWithOverrides: Accessor<TableResource[]>;
   guestsFlat: Accessor<TableResource[]>;
@@ -84,7 +85,7 @@ export function useThresholdsOverrideMutations({
   };
 
   // An edited value that equals the row's default stores nothing. Where the
-  // defaults are presentation-only (machine sensors, which have no default),
+  // defaults are presentation-only (machine sensors and GPUs, which have no default),
   // any Off value equals the Off default; elsewhere an explicit Off stays an
   // override, so it survives a later change to the inherited default.
   const matchesDefault = (

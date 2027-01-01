@@ -128,6 +128,27 @@ reading is absent, use the
 [existing-reading guidance](#check-existing-linux-readings-safely), not another
 agent install or wider host access.
 
+### GPU alerts
+
+Where the agent reads a GPU through `nvidia-smi` (Linux or Windows), you can
+alert on its temperature, utilization and memory. Open **Alerts → Thresholds →
+Machines → Machine GPUs**. The section appears once a machine reports a GPU,
+and lists each GPU under its machine with its current readings. This includes
+Proxmox nodes and guests with the agent installed.
+
+Every limit starts **Off** and has no default, so you get no GPU alerts until
+you set one. An alert opens after the reading stays over the limit for the
+alert delay (5 minutes unless you changed it) and closes once it falls 5 below
+the limit for as long. If a reading goes missing, an open alert stays open. Mute,
+maintenance and quiet hours apply as they do to the machine's other
+performance alerts.
+
+Pulse tells GPUs in one machine apart by their `nvidia-smi` index. If you add,
+remove or move cards, check that each limit is still on the right one.
+
+AMD and Nouveau cards have no row here. Linux reports their temperature as a
+hardware sensor, so set that limit under **Machine Sensors**.
+
 ### Check existing Linux readings safely
 
 Use the monitored host's trusted local console, not the Pulse LXC or container.

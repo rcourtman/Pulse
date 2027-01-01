@@ -79,10 +79,22 @@ const describeClearRule = (status: MetricAlertStatus, lead: string): string => {
 const isDiskUsageAlertType = (type: string): boolean =>
   type === 'disk' || type === 'disk-usage' || type === 'requested-disk';
 
+// A GPU alert shares the machine's metric types, so it names the GPU: "Memory
+// 97%" would read as the machine's own memory.
+const GPU_METRIC_LABELS: Record<string, string> = {
+  temperature: 'GPU temperature',
+  gpu: 'GPU utilization',
+  memory: 'GPU memory',
+};
+
+const metricLabel = (alert: Pick<Alert, 'type' | 'metadata'>): string =>
+  (alert.metadata?.resourceType === 'agent-gpu' ? GPU_METRIC_LABELS[alert.type] : undefined) ??
+  alertTypeDisplayLabel(alert.type);
+
 // A guest raises one disk alert per disk, all named after the guest, so the
 // reading names the disk the way the alert message does ("VM disk (/var)").
 const readingLabel = (alert: Pick<Alert, 'type' | 'metadata'>): string => {
-  const label = alertTypeDisplayLabel(alert.type);
+  const label = metricLabel(alert);
   const disk = isDiskUsageAlertType(alert.type) ? alert.metadata?.label : undefined;
   return typeof disk === 'string' && disk.trim() ? `${label} (${disk.trim()})` : label;
 };
@@ -109,7 +121,7 @@ export function getCompactAlertReason(
       ? 'Root disk'
       : typeof mount === 'string' && mount.trim()
         ? `Disk (${mount.trim()})`
-        : alertTypeDisplayLabel(alert.type);
+        : metricLabel(alert);
   const level = alert.level === 'info' ? 'alert' : alert.level;
   const label = `${subject} ${level}`;
   const status = alert.metricStatus;

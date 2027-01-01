@@ -85,6 +85,7 @@ export type OverrideType =
   | 'agent'
   | 'agentDisk'
   | 'agentSensor'
+  | 'agentGPU'
   | 'storage'
   | 'pbs'
   | 'pmg'
@@ -128,6 +129,7 @@ export interface Override {
     networkOut?: number;
     usage?: number; // For storage devices
     temperature?: number;
+    gpu?: number; // GPU utilization, for machine GPUs
   };
 }
 

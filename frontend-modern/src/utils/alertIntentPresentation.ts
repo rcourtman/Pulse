@@ -57,6 +57,7 @@ export const ALERT_INTENT_SIGNALS = [
   { value: 'metric.memory', label: 'Memory threshold' },
   { value: 'metric.disk', label: 'Disk threshold' },
   { value: 'metric.temperature', label: 'Temperature threshold' },
+  { value: 'metric.gpu', label: 'GPU utilization threshold' },
 ] as const;
 
 const SIGNAL_LABELS: Record<string, string> = {

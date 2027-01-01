@@ -25,6 +25,7 @@ export const AGENT_DISKS_FILTER_EMPTY_STATE = 'No machine disks match the curren
 export const AGENT_SENSORS_EMPTY_STATE =
   'No machine sensors found. Linux machines with lm-sensors temperature inputs will appear here.';
 export const AGENT_SENSORS_FILTER_EMPTY_STATE = 'No machine sensors match the current filters.';
+export const AGENT_GPUS_FILTER_EMPTY_STATE = 'No machine GPUs match the current filters.';
 export const CONTAINER_RUNTIMES_FILTER_EMPTY_STATE =
   'No container runtimes match the current filters.';
 export const CONTAINERS_FILTER_EMPTY_STATE = 'No containers match the current filters.';
@@ -138,6 +139,7 @@ export const ALERT_THRESHOLDS_SECTION_TITLES = {
   agents: 'Machines',
   agentDisks: 'Machine Disks',
   agentSensors: 'Machine Sensors',
+  agentGPUs: 'Machine GPUs',
   dockerHosts: 'Container Runtimes',
   dockerContainers: 'Containers',
 } as const;

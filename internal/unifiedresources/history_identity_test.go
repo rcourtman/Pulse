@@ -529,6 +529,7 @@ func TestHistoryIdentityMonitorAdapterResolvesSubResourceReferences(t *testing.T
 		"agent:host-pve1/raid:md0":                                              nodeID,
 		"agent:host-pve1/custom:fan1":                                           nodeID,
 		"agent:host-pve1/sensor:6170706c65736d632d6973612d303330302f74656d7031": nodeID,
+		"agent:host-pve1/gpu:30":                                                nodeID,
 		"agent:host-nas/storage:unraid-array":                                   unraidID,
 	}
 	unbound := []string{
@@ -538,6 +539,7 @@ func TestHistoryIdentityMonitorAdapterResolvesSubResourceReferences(t *testing.T
 		"agent:host-pve1/service:sshd", // not a sub-resource shape any producer emits
 		"agent:host-pve1/disk:",
 		"agent:host-pve1/sensor:",
+		"agent:host-pve1/gpu:",
 	}
 	refs := append([]string{}, unbound...)
 	for ref := range bound {

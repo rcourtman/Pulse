@@ -874,7 +874,7 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 	}
 
 	switch alert.Type {
-	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "notification-rehearsal",
+	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "gpu", "notification-rehearsal",
 		RequestedDiskAlertType, RequestedDiskForecastAlertType, RequestedCPUAlertType, RequestedMemoryAlertType, RequestedTemperatureAlertType:
 		return "performance"
 	case "queue-depth", "queue-total", "queue-deferred", "queue-hold", "message-age",

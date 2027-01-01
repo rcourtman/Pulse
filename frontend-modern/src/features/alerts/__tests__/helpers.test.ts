@@ -293,6 +293,21 @@ describe('getMetricAlertPresentation', () => {
     vi.useRealTimers();
   });
 
+  it('says a GPU alert is about the GPU, not the machine', () => {
+    const summary = (type: string, unit: string) =>
+      getMetricAlertPresentation(
+        {
+          ...minipcAlert({ phase: 'breaching', value: 91, unit }),
+          type,
+          metadata: { resourceType: 'agent-gpu' },
+        },
+        NOW,
+      )?.summary;
+    expect(summary('temperature', '°C')).toBe('GPU temperature 91°C, above the 80°C alert level');
+    expect(summary('gpu', '%')).toBe('GPU utilization 91%, above the 80% alert level');
+    expect(summary('memory', '%')).toBe('GPU memory 91%, above the 80% alert level');
+  });
+
   it('leads with the reading now and what clears an alert held under its trigger', () => {
     const presentation = getMetricAlertPresentation(
       minipcAlert({ phase: 'latched', value: 76 }),

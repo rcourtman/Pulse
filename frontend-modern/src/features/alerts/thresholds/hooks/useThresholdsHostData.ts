@@ -1,10 +1,13 @@
 import { createMemo } from 'solid-js';
 
 import {
-  parseAgentSensorResourceId,
+  agentGPUResourceId,
   agentSensorResourceId,
+  parseAgentGPUResourceId,
+  parseAgentSensorResourceId,
 } from '@/features/alerts/agentSensorIdentity';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
+import type { HostGPUSensor } from '@/types/api';
 import { formatTemperature } from '@/utils/temperature';
 
 import type { Override } from '../types';
@@ -63,6 +66,53 @@ function linkedPolicy(node?: Override, machine?: Override) {
         : 'Linked to Proxmox';
   return { subtitle, inherited };
 }
+
+// Searches a machine's sensor or GPU rows by name, reported ID and machine.
+const filterMachineChildren = (rows: TableResource[], searchTerm: string): TableResource[] => {
+  const search = searchTerm.toLowerCase();
+  return search
+    ? rows.filter((row) =>
+        [row.name, row.rawName, row.node].some((text) => text?.toLowerCase().includes(search)),
+      )
+    : rows;
+};
+
+// Grouped by the machine's resource ID, not its display name, so two
+// machines with the same name keep separate lists.
+const groupByMachineResource = (rows: TableResource[]): Record<string, TableResource[]> => {
+  const grouped: Record<string, TableResource[]> = {};
+  rows.forEach((row) => {
+    const key = typeof row.groupKey === 'string' && row.groupKey ? row.groupKey : 'Unknown Machine';
+    (grouped[key] ??= []).push(row);
+  });
+  Object.values(grouped).forEach((resources) => {
+    resources.sort((a, b) => a.name.localeCompare(b.name));
+  });
+  return grouped;
+};
+
+// Names a GPU as its alerts do (internal/alerts/host_gpu.go hostGPULabel): by
+// model, with its ID when the model is unknown or the machine has several.
+const gpuLabel = (gpu: HostGPUSensor, reported: HostGPUSensor[]): string => {
+  const name = gpu.name?.trim();
+  if (!name) return `GPU ${gpu.id}`;
+  return reported.some((other) => other.id !== gpu.id && other.name?.trim() === name)
+    ? `${name}, GPU ${gpu.id}`
+    : name;
+};
+
+// The readings in the order and units of the limit columns.
+const gpuReadingLabel = (gpu: HostGPUSensor): string => {
+  const parts: string[] = [];
+  if (gpu.temperatureCelsius) parts.push(formatTemperature(gpu.temperatureCelsius));
+  if (typeof gpu.utilizationPercent === 'number') {
+    parts.push(`GPU ${Math.round(gpu.utilizationPercent)}%`);
+  }
+  if (typeof gpu.memoryUsedBytes === 'number' && gpu.memoryTotalBytes) {
+    parts.push(`Memory ${Math.round((gpu.memoryUsedBytes / gpu.memoryTotalBytes) * 100)}%`);
+  }
+  return parts.join(' · ');
+};
 
 export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
@@ -509,38 +559,129 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
 
   const agentSensorsTotal = createMemo(() => allAgentSensorsWithOverrides().length);
 
-  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) =>
+    editingId() ? prev : filterMachineChildren(allAgentSensorsWithOverrides(), searchTerm()),
+  );
+
+  const agentSensorsGroupedByAgent = createMemo(() =>
+    groupByMachineResource(agentSensorsWithOverrides()),
+  );
+
+  // One row per GPU a machine reports, plus every GPU with saved limits, on
+  // the same terms as the sensors above: no defaults, and Off until set.
+  const allAgentGPUsWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
-    const search = searchTerm().toLowerCase();
-    const sensors = allAgentSensorsWithOverrides();
-    return search
-      ? sensors.filter(
-          (sensor) =>
-            sensor.name.toLowerCase().includes(search) ||
-            sensor.rawName?.toLowerCase().includes(search) ||
-            sensor.node?.toLowerCase().includes(search),
-        )
-      : sensors;
+
+    const gpuOverrides = (props.overrides() ?? []).filter(
+      (override) => override.type === 'agentGPU',
+    );
+    const overridesMap = createOverridesMap(gpuOverrides);
+    const seen = new Set<string>();
+    const gpus: TableResource[] = [];
+    const addRow = (row: {
+      id: string;
+      name: string;
+      gpuId: string;
+      groupKey: string;
+      node: string;
+      status: string;
+      subtitle?: string;
+      readingMessage?: string;
+    }) => {
+      const override = overridesMap.get(row.id);
+      seen.add(row.id);
+      gpus.push({
+        id: row.id,
+        name: row.name,
+        displayName: row.name,
+        rawName: row.gpuId,
+        type: 'agentGPU' as const,
+        resourceType: 'Machine GPU',
+        groupKey: row.groupKey,
+        node: row.node,
+        status: row.status,
+        hasOverride: Boolean(override),
+        note: override?.note,
+        disabled: override?.disabled || false,
+        thresholds: override?.thresholds || {},
+        defaults: { temperature: 0, gpu: 0, memory: 0 },
+        presentationDefaults: true,
+        subtitle: row.subtitle,
+        readingMessage: row.readingMessage,
+      } satisfies TableResource);
+    };
+
+    (props.agents ?? []).forEach((agentResource) => {
+      const hostId = readString(agentResource.agent?.agentId) || hostActionId(agentResource);
+      const row = {
+        groupKey: agentResource.id,
+        node: machineLabel(agentResource, machineQualifiers()),
+        status: agentResource.status,
+      };
+      const hostReporting =
+        agentResource.status !== 'offline' && agentResource.agent?.stale !== true;
+      const reported = agentResource.agent?.sensors?.gpu ?? [];
+
+      reported.forEach((gpu) => {
+        const gpuId = gpu.id ?? '';
+        const id = agentGPUResourceId(hostId, gpuId);
+        if (!gpuId || seen.has(id)) return;
+        const reading = hostReporting ? gpuReadingLabel(gpu) : '';
+        addRow({
+          ...row,
+          id,
+          gpuId,
+          name: gpuLabel(gpu, reported),
+          subtitle: reading || undefined,
+          readingMessage: !hostReporting
+            ? 'Machine is not reporting, so there is no current reading.'
+            : reading
+              ? undefined
+              : 'No valid reading from this GPU.',
+        });
+      });
+
+      gpuOverrides.forEach((override) => {
+        const parsed = parseAgentGPUResourceId(override.id);
+        if (parsed?.hostId !== hostId || seen.has(override.id)) return;
+        addRow({
+          ...row,
+          id: override.id,
+          gpuId: parsed.gpuId,
+          name: `GPU ${parsed.gpuId}`,
+          readingMessage: 'Not reported by this machine. Saved alert settings are retained.',
+        });
+      });
+    });
+
+    gpuOverrides.forEach((override) => {
+      if (seen.has(override.id)) return;
+      const parsed = parseAgentGPUResourceId(override.id);
+      addRow({
+        id: override.id,
+        gpuId: parsed?.gpuId ?? override.id,
+        name: override.name || override.id,
+        groupKey: parsed?.hostId || override.node || 'Unknown Machine',
+        node: override.node || parsed?.hostId || 'Unknown Machine',
+        status: 'unknown',
+        readingMessage: 'Machine not found. Saved alert settings are retained.',
+      });
+    });
+
+    return gpus;
   }, []);
 
-  // Grouped by the machine's resource ID, not its display name, so two
-  // machines with the same name keep separate sensor lists.
-  const agentSensorsGroupedByAgent = createMemo<Record<string, TableResource[]>>(() => {
-    const grouped: Record<string, TableResource[]> = {};
-    agentSensorsWithOverrides().forEach((sensor) => {
-      const key =
-        typeof sensor.groupKey === 'string' && sensor.groupKey
-          ? sensor.groupKey
-          : 'Unknown Machine';
-      (grouped[key] ??= []).push(sensor);
-    });
-    Object.values(grouped).forEach((resources) => {
-      resources.sort((a, b) => a.name.localeCompare(b.name));
-    });
-    return grouped;
-  });
+  const agentGPUsTotal = createMemo(() => allAgentGPUsWithOverrides().length);
+
+  const agentGPUsWithOverrides = createMemo<TableResource[]>((prev = []) =>
+    editingId() ? prev : filterMachineChildren(allAgentGPUsWithOverrides(), searchTerm()),
+  );
+
+  const agentGPUsGroupedByAgent = createMemo(() =>
+    groupByMachineResource(agentGPUsWithOverrides()),
+  );
 
   const agentGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
@@ -569,6 +710,9 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     agentSensorsTotal,
     agentSensorsWithOverrides,
     agentSensorsGroupedByAgent,
+    agentGPUsTotal,
+    agentGPUsWithOverrides,
+    agentGPUsGroupedByAgent,
     agentGroupHeaderMeta,
   };
 }

@@ -5309,7 +5309,8 @@ verdicts default to KEEP, a bare `RESOLVE:` response is honored only
 for single-alert batches; a native sensor alert, `agent:<host>/sensor:<hex>`,
 is always kept, because the review snapshot carries no native sensor reading
 that could show it recovered, as `TestPatrolReviewNeverResolvesNativeSensorAlerts`
-pins), and the recorded usage events carry use
+pins; a GPU alert, `agent:<host>/gpu:<hex>`, is kept for the same reason, and its
+memory alert is never judged still firing from the machine's memory), and the recorded usage events carry use
 case `patrol` with `TargetType` `alert_autoresolve` so cost telemetry
 can decompose alert-review spend from the main Patrol analysis pass.
 This replaced the prior one-model-call-per-alert-per-run loop that

@@ -4882,7 +4882,9 @@ recovery scope, or a storage/recovery-owned secret source.
     entry there is descriptive host context: storage and recovery must keep
     disk temperature, SMART and disk-heat truth on the physical-disk resources
     and must not read a native sensor as disk health, protection or recovery
-    evidence. The inventory opens no storage or recovery path.
+    evidence. The inventory opens no storage or recovery path. Nor do GPU alert
+    limits: the `gpu` override that `internal/api/diagnostics.go` lists is GPU
+    utilization, never a disk or pool reading.
     `internal/unifiedresources/types.go` also carries `AvailabilityData`
     (probe protocol, address, latency, failure state) as a resource facet for
     agentless monitoring. Storage and recovery must not treat that availability

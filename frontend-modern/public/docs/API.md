@@ -1638,7 +1638,10 @@ it, use the snooze and unsnooze endpoints below.
   `backupDefaults.ignoreVMIDs`, such as `["101"]`. For one resource, set
   `overrides["<metricsTarget.resourceId>"]`, with the ID from `/api/resources`:
   `{"disableConnectivity": true}` stops its powered-off and offline alerts, and
-  `{"disabled": true}` stops all its alerts.
+  `{"disabled": true}` stops all its alerts. A GPU's limits are `temperature`,
+  `gpu` (utilization) and `memory` under
+  `overrides["agent:<agent ID>/gpu:<GPU ID in lower-case hex>"]`, so GPU `0` is
+  `gpu:30`.
 - `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
 - `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
 - `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)

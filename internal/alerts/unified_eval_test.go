@@ -1760,7 +1760,7 @@ func TestCPUWaitsOutStabilityWindowOnBothEdges(t *testing.T) {
 func TestOnlyMemoryBypassesStabilityWindowWhenCritical(t *testing.T) {
 	t.Parallel()
 	for metric, want := range map[string]bool{
-		"memory": true, "cpu": false, "temperature": false, "diskTemperature": false, "disk_temperature": false, "disk": false,
+		"memory": true, "cpu": false, "gpu": false, "temperature": false, "diskTemperature": false, "disk_temperature": false, "disk": false,
 	} {
 		got := metricStabilityFor(metric, defaultNoisyGaugeStabilitySeconds)
 		if got.CriticalBypassesDelay != want {

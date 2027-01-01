@@ -2843,6 +2843,35 @@ describe('ResourceTable', () => {
       );
     });
 
+    it('edits a machine GPU as three limits and opens its delay on temperature', () => {
+      const onConfigureResourceIntent = vi.fn();
+      const props = makeProps({
+        resources: [
+          makeResource({
+            id: 'agent:host-1/gpu:30',
+            name: 'NVIDIA T400',
+            type: 'agentGPU',
+            node: 'ai-box',
+            thresholds: { temperature: 85, gpu: 95 },
+            defaults: { temperature: 0, gpu: 0, memory: 0 },
+          }),
+        ],
+        columns: ['Temp °C', 'GPU %', 'Memory %'],
+        formatMetricValue: vi.fn((metric: string, value: number) => `${metric}=${value}`),
+        onConfigureResourceIntent,
+      });
+      render(() => <ResourceTable {...props} />);
+
+      expect(screen.getByText('temperature=85')).toBeInTheDocument();
+      expect(screen.getByText('gpu=95')).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Configure alert delay for NVIDIA T400'));
+      expect(onConfigureResourceIntent).toHaveBeenCalledWith(
+        'agent:host-1/gpu:30',
+        'metric.temperature',
+        'NVIDIA T400 · ai-box',
+      );
+    });
+
     it('shows delay toggle button when showDelayColumn and onMetricDelayChange are provided', () => {
       const props = makeProps({
         showDelayColumn: true,

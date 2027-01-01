@@ -3073,8 +3073,8 @@ renders value and threshold through `{{.ValueFormatted}}` and
 `Value` and `Threshold` via `alertReading`, which email and Apprise use too.
 Units come from `metricUnit`:
 
-- `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
-  `docker-container-memory-limit` and `docker-service-health`
+- `%` for `cpu`, `gpu` (GPU utilization), `memory`, `disk`, `usage`,
+  `disk-wearout`, `docker-container-memory-limit` and `docker-service-health`
 - ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
 - `°C` for `temperature`, `diskTemperature` and `disk_temperature`
 - ` days` for `backup-age` and ` minutes` for `message-age`. `snapshot-age` is in
