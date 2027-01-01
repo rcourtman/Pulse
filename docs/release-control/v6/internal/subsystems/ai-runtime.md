@@ -991,8 +991,11 @@ metrics target. The retained SQLite metrics store supplies the requested window
 across backend restarts. An available store error remains an error, with no
 silent downgrade to a shorter in-memory history. The in-memory-only adapter
 remains a compatibility boundary for installations without a retained store.
-Unscoped `pulse_metrics` performance and baseline paths still use their existing
-providers and are a modernization residual, not proof of retained-history coverage.
+Unscoped `pulse_metrics` performance reads every node, VM and system container
+by its source ID from the same retained store, in five-minute steps for a day
+and hourly steps for longer. Averages come from the steps and peaks are kept.
+The summary is keyed by canonical ID. Unscoped baseline paths still use their
+existing provider and are a modernization residual.
 `TestPerformanceMetricsRetainedAcrossRestart` verifies native store coordinates,
 canonical response identity, node/agent/guest families, restart retention and
 store failure. The `node` get alias resolves to canonical `agent`, whose CPU
