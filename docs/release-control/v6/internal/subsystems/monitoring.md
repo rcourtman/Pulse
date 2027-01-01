@@ -5382,6 +5382,15 @@ published as `models.Host.IdentityConflict` carrying the flapping values so
 downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity here either; the remedy belongs to the operator.
+Current agents stamp a process stream on each report, and the report order
+retires one clone's stream once the other reports. Its later reports are refused,
+so both trackers also watch a refused report of a retired stream that was
+authored after the report that replaced it. Only the conflict is published:
+readings, last seen and the report lease stay those of the accepted report. A
+late delivery from an agent that has since restarted was authored before it and
+is not a sign of a second machine
+(`TestApplyHostReportFlagsClonesWithReportStreams`,
+`TestApplyDockerReportFlagsClonesWithReportStreams`).
 Unified Agent module projection is report-authored and additive. When one
 agent sends host and Docker reports for the same machine identity, monitoring
 must refresh one canonical machine carrying both facets so the Hosts and
