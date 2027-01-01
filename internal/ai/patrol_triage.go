@@ -454,8 +454,13 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			resourceName = anomaly.ResourceID
 		}
 
-		current := triageNormalizePercent(anomaly.CurrentValue, anomaly.Metric)
-		baselineMean := triageNormalizePercent(anomaly.BaselineMean, anomaly.Metric)
+		current, baselineMean := anomaly.CurrentValue, anomaly.BaselineMean
+		// Both are fractions or neither is: an idle guest's half a percent
+		// beside a high reading is a percentage already.
+		if baselineMean <= 1 && current <= 1 {
+			current = triageNormalizePercent(current, anomaly.Metric)
+			baselineMean = triageNormalizePercent(baselineMean, anomaly.Metric)
+		}
 
 		flags = append(flags, TriageFlag{
 			ResourceID:   anomaly.ResourceID,
@@ -463,8 +468,8 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			ResourceType: triageResourceType(anomaly.ResourceType, anomaly.ResourceID),
 			Category:     "anomaly",
 			Severity:     flagSeverity,
-			Reason: fmt.Sprintf("%s at %.0f%% vs baseline %.0f%% (z-score %.1f)",
-				triageMetricLabel(anomaly.Metric), current, baselineMean, anomaly.ZScore),
+			Reason: fmt.Sprintf("%s at %.0f%% vs baseline %s (z-score %.1f)",
+				triageMetricLabel(anomaly.Metric), current, triageBaselinePercent(baselineMean), anomaly.ZScore),
 			Metric:    anomaly.Metric,
 			Value:     current,
 			Threshold: baselineMean,
@@ -1061,6 +1066,15 @@ func triageSeverityRank(severity string) int {
 	default:
 		return 0
 	}
+}
+
+// triageBaselinePercent keeps a decimal for an idle resource, whose baseline
+// would otherwise read as 0%.
+func triageBaselinePercent(mean float64) string {
+	if mean < 1 {
+		return fmt.Sprintf("%.1f%%", mean)
+	}
+	return fmt.Sprintf("%.0f%%", mean)
 }
 
 func triageNormalizePercent(value float64, metric string) float64 {
