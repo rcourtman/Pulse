@@ -915,6 +915,14 @@ func listBlockDevicesLinuxFromSysfs(diskExclude []string) ([]string, error) {
 				Msg("Skipping excluded device for SMART collection")
 			continue
 		}
+		if disk, ok := fsfilters.NVMeMultipathDisk(name); ok {
+			// The path shows that the disk is a local one. The disk's own
+			// entry was skipped above, because its sysfs node is virtual.
+			devicePath = "/dev/" + disk
+			if slices.Contains(devices, devicePath) || matchesDeviceExclude(disk, devicePath, diskExclude) {
+				continue
+			}
+		}
 		devices = append(devices, devicePath)
 	}
 

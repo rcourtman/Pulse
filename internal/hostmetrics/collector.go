@@ -693,6 +693,8 @@ func collectDiskIO(ctx context.Context, diskExclude []string) []agentshost.DiskI
 		return nil
 	}
 
+	counters = mergeNVMeMultipathCounters(counters)
+
 	devices := make([]agentshost.DiskIO, 0, len(counters))
 	for name, stats := range counters {
 		// Skip partitions - only report whole devices
@@ -731,6 +733,36 @@ func collectDiskIO(ctx context.Context, diskExclude []string) []agentshost.DiskI
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Device < devices[j].Device })
 	log.Debug().Int("count", len(devices)).Msg("diskio: collected devices")
 	return devices
+}
+
+// mergeNVMeMultipathCounters leaves one entry per NVMe disk. Newer kernels count
+// multipath I/O on both the disk and its paths; older ones, 5.15 among them,
+// only on the paths, so there the disk takes over their sum.
+func mergeNVMeMultipathCounters(counters map[string]godisk.IOCountersStat) map[string]godisk.IOCountersStat {
+	paths := make(map[string]godisk.IOCountersStat)
+	merged := make(map[string]godisk.IOCountersStat, len(counters))
+	for name, stats := range counters {
+		disk, ok := fsfilters.NVMeMultipathDisk(name)
+		if !ok {
+			merged[name] = stats
+			continue
+		}
+		sum := paths[disk]
+		sum.ReadBytes += stats.ReadBytes
+		sum.WriteBytes += stats.WriteBytes
+		sum.ReadCount += stats.ReadCount
+		sum.WriteCount += stats.WriteCount
+		sum.ReadTime += stats.ReadTime
+		sum.WriteTime += stats.WriteTime
+		sum.IoTime += stats.IoTime
+		paths[disk] = sum
+	}
+	for disk, sum := range paths {
+		if own := merged[disk]; own.ReadCount == 0 && own.WriteCount == 0 {
+			merged[disk] = sum
+		}
+	}
+	return merged
 }
 
 // isPartition returns true if the device name looks like a partition
