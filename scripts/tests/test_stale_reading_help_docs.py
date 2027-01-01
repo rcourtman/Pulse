@@ -306,11 +306,25 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             self.assertIn(marker, k8s_model)
         self.assertIn("<KubernetesStaleReadingsNotice resource={props.resource} />", k8s_detail)
         self.assertIn('staleScope="event"', k8s_events)
+        # These two name a state of their own first, then fall through to the
+        # shared status that marks stale readings.
+        for rel, helper in (
+            (
+                "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx",
+                "mapKubernetesAutoscalerStatus",
+            ),
+            (
+                "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx",
+                "mapKubernetesStorageStatus",
+            ),
+        ):
+            with self.subTest(source=rel):
+                self.assertIn(f"{helper}(resource)", doc_text(rel))
+                body = k8s_model.split(f"export function {helper}(", 1)[1].split("\n}\n", 1)[0]
+                self.assertIn("return mapKubernetesInventoryStatus(resource);", body)
         for rel in (
-            "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx",
             "frontend-modern/src/features/kubernetes/KubernetesServicesTable.tsx",
             "frontend-modern/src/features/kubernetes/KubernetesNetworkingTable.tsx",
-            "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx",
             "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx",
             "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx",
         ):
