@@ -467,9 +467,6 @@ func TestMailEndpointsHandleNullAndStringValues(t *testing.T) {
 	if entry.Count.Float64() != 12 {
 		t.Fatalf("expected count 12, got %v", entry.Count.Float64())
 	}
-	if entry.GreylistCount.Float64() != 3 {
-		t.Fatalf("expected greylist 3, got %v", entry.GreylistCount.Float64())
-	}
 
 	quarantine, err := client.GetQuarantineStatus(ctx, "spam")
 	if err != nil {

@@ -4,7 +4,10 @@ import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASServicesTable } from '@/features/truenas/TrueNASServicesTable';
-import { buildTrueNASServiceRows } from '@/features/truenas/truenasPageModel';
+import {
+  buildTrueNASServiceRows,
+  filterTrueNASServices,
+} from '@/features/truenas/truenasPageModel';
 import type { Resource } from '@/types/resource';
 import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
@@ -76,6 +79,34 @@ describe('TrueNASServicesTable', () => {
       'aria-expanded',
       'false',
     );
+  });
+
+  it('names the services TrueNAS calls cifs, iscsitarget and nvmet, and finds them by that name', () => {
+    const rows = buildTrueNASServiceRows([
+      makeSystem({
+        truenas: {
+          hostname: 'nas-primary',
+          services: ['cifs', 'iscsitarget', 'nvmet'].map((service, index) => ({
+            id: String(index + 1),
+            service,
+            enabled: true,
+            state: 'RUNNING',
+          })),
+        },
+      }),
+    ]);
+    render(() => (
+      <TrueNASServicesTable
+        services={rows}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+    for (const name of ['SMB', 'iSCSI', 'NVMe-oF']) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    expect(filterTrueNASServices(rows, 'smb', 'all')).toHaveLength(1);
   });
 
   it('says why a service is red and keeps process IDs in the drawer', async () => {

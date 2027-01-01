@@ -2067,7 +2067,7 @@ const mapPMGMailCountPoint = (value: unknown): PMGMailCountPoint | null => {
     pregreet: asNumber(rec.pregreet) ?? 0,
     bouncesIn: asNumber(rec.bouncesIn) ?? 0,
     bouncesOut: asNumber(rec.bouncesOut) ?? 0,
-    greylist: asNumber(rec.greylist) ?? 0,
+    greylist: asNumber(rec.greylist),
     index: asNumber(rec.index) ?? 0,
     timeframe: asString(rec.timeframe) || '',
     windowStart: asString(rec.windowStart),

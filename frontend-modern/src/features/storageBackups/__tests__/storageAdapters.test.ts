@@ -383,6 +383,72 @@ describe('storageAdapters', () => {
     },
   );
 
+  it.each(['truenas', 'unraid'] as const)(
+    'keeps the pools of two %s servers that share a name',
+    (platformType) => {
+      const pool = (id: string, parentId: string, status: ResourceStatus, used: number) =>
+        makeResourceStorage({
+          id,
+          name: 'tank',
+          displayName: 'tank',
+          platformType,
+          platformId: 'tank',
+          parentId,
+          parentName: 'nas',
+          status,
+          disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+          storage: { type: 'zfs-pool', platform: platformType, topology: 'pool' },
+          platformData: {},
+        });
+
+      const records = buildStorageRecords({
+        state: baseState(),
+        resources: [
+          pool('storage-a', 'agent-a', 'online', 200),
+          pool('storage-b', 'agent-b', 'offline', 700),
+        ],
+      });
+
+      expect(records).toMatchObject([
+        { id: 'storage-a', health: 'healthy', capacity: { usedBytes: 200 } },
+        { id: 'storage-b', health: 'offline', capacity: { usedBytes: 700 } },
+      ]);
+      expect(getStorageRecordStats(records)).toMatchObject({ totalBytes: 2000, usedBytes: 900 });
+    },
+  );
+
+  it('counts shared datastores with the same name in two vCenters once each', () => {
+    const datastore = (id: string, connectionId: string, host: string, used: number) =>
+      makeResourceStorage({
+        id,
+        name: 'nfs-backup',
+        displayName: 'nfs-backup',
+        platformType: 'vmware-vsphere',
+        platformId: 'nfs-backup',
+        disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+        storage: {
+          type: 'nfs',
+          platform: 'vmware-vsphere',
+          topology: 'datastore',
+          shared: true,
+          nodes: [host],
+        },
+        vmware: { entityType: 'datastore', connectionId, managedObjectId: 'datastore-11' },
+        platformData: {},
+      });
+
+    const records = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        datastore('storage-a', 'vc-1', 'esxi-01.london.example', 200),
+        datastore('storage-b', 'vc-2', 'esxi-01.paris.example', 700),
+      ],
+    });
+
+    expect(records).toHaveLength(2);
+    expect(getStorageRecordStats(records)).toMatchObject({ totalBytes: 2000, usedBytes: 900 });
+  });
+
   it('keeps records separate when canonical identities differ', () => {
     const resources: Resource[] = [
       makeResourceStorage({

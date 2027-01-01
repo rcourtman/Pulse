@@ -354,6 +354,11 @@ func TestPollPMGInstanceReadsHourlyMailCounts(t *testing.T) {
 			t.Fatalf("hourly point = %+v, want %d mails and 1 spam", point, mailPerHour)
 		}
 	}
+	// PMG counts greylisted mail inside spamcount_in here and never on its own,
+	// so an hour must not claim that none was greylisted.
+	if data, err := json.Marshal(points[0]); err != nil || strings.Contains(string(data), "greylist") {
+		t.Fatalf("hourly point reports an unread greylist count: %s (%v)", data, err)
+	}
 	// Anomaly alerts judge the newest point, so it must be the last full hour.
 	if want := time.Now().Truncate(time.Hour).Add(-time.Hour); points[23].Timestamp.Unix() != want.Unix() {
 		t.Fatalf("newest point starts %s, want %s", points[23].Timestamp, want)

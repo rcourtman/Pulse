@@ -31,6 +31,29 @@ afterEach(() => {
 });
 
 describe('TrueNASVirtualMachinesTable', () => {
+  it('shows every CPU the guest gets, not only its sockets', () => {
+    const vms = [
+      makeVM('backup-server', { state: 'RUNNING', vcpus: 1, cores: 4, threads: 1 }),
+      makeVM('build-box', { state: 'RUNNING', vcpus: 2, cores: 2, threads: 2 }),
+      makeVM('no-topology', { state: 'RUNNING', vcpus: 3 }),
+    ];
+    render(() => (
+      <TrueNASVirtualMachinesTable
+        vms={vms}
+        scope={vms}
+        emptyIcon={<span />}
+        emptyTitle="No VMs"
+        emptyDescription="No VMs"
+        showToolbar={false}
+      />
+    ));
+
+    const rowFor = (name: string) => screen.getByText(name).closest('tr');
+    expect(rowFor('backup-server')).toHaveTextContent('4 vCPU');
+    expect(rowFor('build-box')).toHaveTextContent('8 vCPU');
+    expect(rowFor('no-topology')).toHaveTextContent('3 vCPU');
+  });
+
   it('flags only the stopped VMs nobody chose to stop and keeps configuration in the drawer', () => {
     const vms = [
       makeVM('windows-lab', {

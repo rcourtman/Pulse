@@ -85,6 +85,52 @@ describe('TrueNAS protection completion evidence', () => {
     );
   });
 
+  it('names a queued or held replication task instead of calling it Unknown', async () => {
+    apiFetchJSON.mockResolvedValueOnce({
+      data: [
+        point('queued', {
+          outcome: 'unknown',
+          completedAt: startedAt,
+          details: { taskId: '7', lastState: 'WAITING' },
+        }),
+        point('held', {
+          outcome: 'unknown',
+          completedAt: startedAt,
+          details: { taskId: '8', lastState: 'HOLD' },
+        }),
+      ],
+    });
+    mountProtection();
+    await vi.waitFor(() => expect(row('queued')).toBeInTheDocument());
+    expect(row('queued').querySelectorAll('td')[5]).toHaveTextContent('Waiting');
+    expect(row('held').querySelectorAll('td')[5]).toHaveTextContent('On hold');
+    for (const id of ['queued', 'held']) expect(completion(id)).toHaveTextContent(/^\s*—\s*$/);
+  });
+
+  it('shows a snapshot that holds no space of its own as 0 B, not as unread', async () => {
+    const snapshot = { kind: 'snapshot', mode: 'snapshot', completedAt };
+    apiFetchJSON.mockResolvedValueOnce({
+      data: [point('fresh', { ...snapshot, sizeBytes: 0 }), point('unread', snapshot)],
+    });
+    mountProtection();
+    await vi.waitFor(() => expect(row('fresh')).toBeInTheDocument());
+    expect(row('fresh').querySelectorAll('td')[4]).toHaveTextContent(/^0 B$/);
+    expect(row('unread').querySelectorAll('td')[4]).toHaveTextContent(/^\s*—\s*$/);
+  });
+
+  it('does not show the time a replication ended as the time it started', async () => {
+    // replication.query dates a finished run once, in state.datetime.
+    apiFetchJSON.mockResolvedValueOnce({
+      data: [point('copied', { startedAt: completedAt, completedAt, details: { taskId: '7' } })],
+    });
+    mountProtection();
+    await vi.waitFor(() => expect(row('copied')).toBeInTheDocument());
+    fireEvent.click(row('copied'));
+    const detail = within(await screen.findByTestId('truenas-protection-detail'));
+    expect(detail.getByText('Completed', { exact: true }).closest('tr')).toHaveTextContent('2026');
+    expect(detail.queryByText('Started', { exact: true })).not.toBeInTheDocument();
+  });
+
   it('pairs phone column priorities with their cells and preserves the hidden fields in details', async () => {
     apiFetchJSON.mockResolvedValueOnce({
       data: [

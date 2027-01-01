@@ -23,6 +23,7 @@ func supportsCORE13RealtimeMemory(version string) bool {
 
 const coreRealtimeMemoryBudget = 5 * time.Second
 const coreRealtimeMessageLimit = 64
+const maxCoreRealtimeMessageBytes int64 = 4 * 1024 * 1024
 
 // getCORE13RealtimeMemory takes one new live observation, without a cache,
 // reconnect, alternate credential or REST/modern transport downgrade. Errors
@@ -55,7 +56,7 @@ func (c *Client) getCORE13RealtimeMemory(ctx context.Context) (*SystemInfo, erro
 		return nil, err
 	}
 	defer conn.Close() // closing also ends the subscription; no persistent reader
-	conn.SetReadLimit(maxResponseBodyBytes)
+	conn.SetReadLimit(maxCoreRealtimeMessageBytes)
 	stopContext := (&trueNASRPCClient{conn: conn}).armContext(ctx)
 	defer stopContext()
 	stream := coreMemoryStream{conn: conn, remaining: coreRealtimeMessageLimit}

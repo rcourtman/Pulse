@@ -215,6 +215,8 @@ type Disk struct {
 	TemperatureAggregate DiskTemperatureAggregate
 	Transport            string
 	Rotational           bool
+	// RotationRate is the reported speed in RPM. 0 means none was reported.
+	RotationRate int
 }
 
 // DiskTemperatureAggregate stores recent aggregate disk-temperature history
@@ -315,6 +317,10 @@ type AppStats struct {
 	IntervalSeconds int
 	CollectedAt     time.Time
 	Interfaces      []AppInterfaceStats
+
+	// app.stats counts block I/O bytes, so a rate needs an earlier reading of
+	// the same counter. Until there is one, the rate is unknown, not zero.
+	diskReadRateUnknown, diskWriteRateUnknown bool
 }
 
 // AppInterfaceStats stores per-interface throughput from TrueNAS app.stats.

@@ -310,6 +310,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       status: statusLabel,
       parentId: resource.parentId,
       parentName: resource.parentName,
+      connectionId: resource.vmware?.connectionId,
       node: proxmoxNativeNode || (platformData.node as string | undefined) || storageNodes[0],
       instance:
         resource.proxmox?.instance ||

@@ -145,7 +145,9 @@ func (h *ReportingHandlers) getRuntimeStateSnapshot(ctx context.Context, orgID s
 				if resource.Metrics.Disk.Used != nil {
 					used = *resource.Metrics.Disk.Used
 				}
-				if total > 0 {
+				if free := resource.Metrics.Disk.Free; free != nil {
+					available = *free
+				} else if total > 0 {
 					available = total - used
 				}
 				usagePerc = resource.Metrics.Disk.Percent

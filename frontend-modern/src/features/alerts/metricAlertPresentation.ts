@@ -1,5 +1,5 @@
 import type { Alert, MetricAlertPhase, MetricAlertStatus } from '@/types/api';
-import { formatRelativeTime } from '@/utils/format';
+import { formatFullPercent, formatRelativeTime } from '@/utils/format';
 import { formatTemperature } from '@/utils/temperature';
 import { alertTypeDisplayLabel } from './helpers';
 
@@ -33,7 +33,7 @@ interface MetricAlertPresentation {
 const formatMetricValue = (value: number, unit: string | undefined): string => {
   if (unit === '°C') return formatTemperature(value);
   if (unit === '%') {
-    return `${Math.abs(value) >= 10 ? Math.round(value) : Number(value.toFixed(1))}%`;
+    return Math.abs(value) >= 10 ? formatFullPercent(value) : `${Number(value.toFixed(1))}%`;
   }
   const rounded = Number(value.toFixed(1));
   return unit ? `${rounded} ${unit}` : String(rounded);

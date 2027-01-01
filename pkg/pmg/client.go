@@ -124,7 +124,6 @@ type MailCountEntry struct {
 	BouncesOut     flexibleFloat `json:"bounces_out"`
 	RBLRejects     flexibleFloat `json:"rbl_rejects"`
 	PregreetReject flexibleFloat `json:"pregreet_rejects"`
-	GreylistCount  flexibleFloat `json:"glcount"`
 }
 
 type SpamScore struct {

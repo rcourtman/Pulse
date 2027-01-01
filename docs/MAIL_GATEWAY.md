@@ -124,8 +124,11 @@ when counting PMG polls that reached the gateway.
 
 ### Check which nodes reported queue data
 
-On builds with queue coverage labels, `≥6` in **Queue** means at least six
-messages, not exactly six. **Queue: 1 of 2 nodes reported** means one listed
+Queue counts are per recipient, as in PMG's own queue view: one message waiting
+for 50 people counts as 50. Queue thresholds and alerts use the same count.
+
+On builds with queue coverage labels, `≥6` in **Queue** means at least six,
+not exactly six. **Queue: 1 of 2 nodes reported** means one listed
 node contributed a reading. The other may have messages Pulse could not count.
 This applies to **Deferred** too. The fraction covers the nodes Pulse listed,
 not necessarily every node in the native PMG cluster.
@@ -133,8 +136,9 @@ not necessarily every node in the native PMG cluster.
 If none of the listed nodes reported queue data, the table shows dashes and
 **Queue not reported**. Expand the row and open **Mail** to see which nodes say
 **Not reported**. A node showing `0` instead did report an empty queue. The node
-details separate active, deferred, held and incoming messages and show the
-oldest-message age when available.
+details separate active, deferred, held and incoming mail and show the
+oldest-message age when available. PMG only reports age ranges, so that age, and
+the one in an alert, is a minimum.
 
 If you see a partial count, a missing count, or stale readings, check the
 affected nodes in PMG's own queue view before concluding that the backlog has

@@ -37,6 +37,7 @@ import {
   partitionTrueNASResourceWarningSystems,
   type TrueNASVMStatusFilter,
 } from './truenasPageModel';
+import { getTrueNASVMCpuCount } from '@/utils/truenasVMCpu';
 
 const TRUENAS_VM_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASVMStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -48,21 +49,8 @@ const TRUENAS_VM_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASVMStatusFilter
 const vmMeta = (resource: Resource): ResourceTrueNASVMMeta | undefined => resource.truenas?.vm;
 
 const formatCPU = (vm: ResourceTrueNASVMMeta | undefined): string => {
-  const vcpus = vm?.vcpus;
-  if (typeof vcpus === 'number' && Number.isFinite(vcpus) && vcpus > 0) return `${vcpus} vCPU`;
-  const cores = vm?.cores;
-  const threads = vm?.threads;
-  if (
-    typeof cores === 'number' &&
-    Number.isFinite(cores) &&
-    cores > 0 &&
-    typeof threads === 'number' &&
-    Number.isFinite(threads) &&
-    threads > 0
-  ) {
-    return `${cores}c / ${threads}t`;
-  }
-  return '-';
+  const cpus = getTrueNASVMCpuCount(vm);
+  return cpus ? `${cpus} vCPU` : '-';
 };
 
 const flagLabels = (vm: ResourceTrueNASVMMeta | undefined): string[] => {
@@ -97,8 +85,7 @@ const vmStateNote = (resource: Resource, nowMs?: number): TrueNASStateNote | nul
 
 // Columns a user can sort by. Flags summarize several values at once, so they
 // carry no single scalar to order on. CPU orders on the provisioned vCPU count
-// (cores × threads when vCPUs are not reported) and Memory on the provisioned
-// bytes.
+// and Memory on the provisioned bytes.
 const TRUENAS_VM_SORT_KEYS = ['vm', 'state', 'cpu', 'memory'] as const;
 
 type TrueNASVMSortKey = (typeof TRUENAS_VM_SORT_KEYS)[number];
@@ -118,23 +105,8 @@ const getTrueNASVMSortValue = (
       );
     case 'state':
       return asTrimmedString(vm?.state || vm?.domainState) || null;
-    case 'cpu': {
-      const vcpus = vm?.vcpus;
-      if (typeof vcpus === 'number' && Number.isFinite(vcpus) && vcpus > 0) return vcpus;
-      const cores = vm?.cores;
-      const threads = vm?.threads;
-      if (
-        typeof cores === 'number' &&
-        Number.isFinite(cores) &&
-        cores > 0 &&
-        typeof threads === 'number' &&
-        Number.isFinite(threads) &&
-        threads > 0
-      ) {
-        return cores * threads;
-      }
-      return null;
-    }
+    case 'cpu':
+      return getTrueNASVMCpuCount(vm);
     case 'memory':
       return typeof vm?.memoryBytes === 'number' && Number.isFinite(vm.memoryBytes)
         ? vm.memoryBytes

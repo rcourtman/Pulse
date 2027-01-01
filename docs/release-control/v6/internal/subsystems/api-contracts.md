@@ -21,6 +21,12 @@
 
 ## Purpose
 
+### Optional hourly greylist and reported free space (1 January 2027)
+
+The Mail Gateway hourly `greylist` field is optional and absent for live
+gateways. Report data uses the free space a storage system reports, and total
+minus used only when it reports none.
+
 ### API token help is one line (27 December 2026)
 
 `apiTokenPresentation.ts` shortens the page help for API tokens. Token scopes,

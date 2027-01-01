@@ -46,6 +46,16 @@ import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 const finiteMetric = (value: number | undefined): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
+// History stores the percentage the platform reports. On PBS that is not used
+// over total, because the total includes space only root can use, so a live or
+// last known value must be the reported one to sit on the stored line.
+const storedDiskPercent = (resource: Resource): number | undefined => {
+  const reported = finiteMetric(resource.disk?.current);
+  return reported !== undefined && reported > 0 && reported <= 100
+    ? reported
+    : finiteMetric(getDiskPercent(resource));
+};
+
 const maxFiniteGPUValue = (
   resource: Resource,
   select: (gpu: HostGPUSensor) => number | undefined,
@@ -85,6 +95,12 @@ const getResourceGPUTemperatureCelsius = (resource: Resource): number | undefine
 
 const NODE_METRICS_HISTORY_GROUPS = HOST_METRICS_HISTORY_GROUPS.filter(
   (group) => group.id !== 'disk-io',
+);
+
+// A Backup Server or Mail Gateway reports its own CPU, memory and root disk.
+// Neither sends network or disk rates or a temperature with its status.
+const PROXMOX_SERVICE_METRICS_HISTORY_GROUPS = HOST_METRICS_HISTORY_GROUPS.filter(
+  (group) => group.id === 'utilization',
 );
 
 const STORAGE_METRICS_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] = [
@@ -139,10 +155,52 @@ const getBaseMetricsHistoryGroups = (
   }
 };
 
+// A Pulse agent on the same machine or disk stores the readings the platform
+// itself does not give.
+const hasAgentReadings = (resource: Resource): boolean =>
+  resource.sources?.includes('agent') === true ||
+  Boolean(getResourceSourceStatus(resource, 'agent'));
+
+// TrueNAS gives no disk busy time, and a rate per disk only on releases that
+// report one (CORE, and SCALE before 25.04).
+const TRUENAS_DISK_METRICS_HISTORY_GROUPS = DISK_METRICS_HISTORY_GROUPS.filter(
+  (group) => group.id !== 'disk-activity',
+);
+const TRUENAS_DISK_WITHOUT_RATES_HISTORY_GROUPS = TRUENAS_DISK_METRICS_HISTORY_GROUPS.filter(
+  (group) => group.id !== 'disk-io',
+);
+
+// TrueNAS reports no disk usage for an app.
+const TRUENAS_APP_METRICS_HISTORY_GROUPS = GUEST_DRAWER_HISTORY_GROUPS.map((group) => ({
+  ...group,
+  series: group.series.filter((series) => series.metric !== 'disk'),
+}));
+
+const getAPIOnlyMetricsHistoryGroups = (
+  resource: Resource,
+  targetType: MetricsHistoryResourceType | undefined,
+): GuestDrawerHistoryGroupConfig[] | null => {
+  if (hasAgentReadings(resource)) return null;
+  if (resource.type === 'pbs' || resource.type === 'pmg') {
+    return PROXMOX_SERVICE_METRICS_HISTORY_GROUPS;
+  }
+  if (!isTrueNASScopedResource(resource)) return null;
+  if (targetType === 'app-container') return TRUENAS_APP_METRICS_HISTORY_GROUPS;
+  if (targetType === 'disk') {
+    return finiteMetric(resource.diskIO?.readRate) !== undefined ||
+      finiteMetric(resource.diskIO?.writeRate) !== undefined
+      ? TRUENAS_DISK_METRICS_HISTORY_GROUPS
+      : TRUENAS_DISK_WITHOUT_RATES_HISTORY_GROUPS;
+  }
+  return null;
+};
+
 export const getResourceMetricsHistoryGroups = (
   resource: Resource,
 ): GuestDrawerHistoryGroupConfig[] => {
   const target = getResourceMetricsHistoryTarget(resource);
+  const apiOnlyGroups = getAPIOnlyMetricsHistoryGroups(resource, target?.resourceType);
+  if (apiOnlyGroups) return apiOnlyGroups;
   const baseGroups = getBaseMetricsHistoryGroups(target?.resourceType);
   const supportsGPUHistory = target?.resourceType === 'agent' || target?.resourceType === 'node';
   return supportsGPUHistory
@@ -165,6 +223,10 @@ export const getResourceMetricsHistoryTarget = (
   // Keep the host's read and poll independently of disk/VM history.
   const readTiming = isTrueNASSystemResource(resource) ? { pollAfterRead: true } : undefined;
   if (metricsType && TARGETS_WITHOUT_HISTORY.has(metricsType)) return null;
+  // TrueNAS lists its virtual machines but gives no usage for them.
+  if (resource.type === 'vm' && isTrueNASScopedResource(resource) && !hasAgentReadings(resource)) {
+    return null;
+  }
   if (metricsType && metricsId) {
     return {
       resourceType: metricsType as MetricsHistoryResourceType,
@@ -493,7 +555,7 @@ const getRetainedProxmoxSecondaryReading = (
     return null;
   }
   return {
-    kind: 'host',
+    kind: resource.type === 'storage' ? 'storage' : 'host',
     message: ensureStaleNoticeSentence(stale.detail),
     hasLiveAge: typeof stale.lastReadingMs === 'number',
   };
@@ -532,9 +594,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
   if (disk && disk.state !== 'current') {
     metrics.disk = {
       lastKnownValue:
-        disk.state === 'last-known' && resource.disk
-          ? finiteMetric(getDiskPercent(resource))
-          : undefined,
+        disk.state === 'last-known' && resource.disk ? storedDiskPercent(resource) : undefined,
       message: disk.message,
     };
   }
@@ -545,9 +605,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       for (const [metric, lastKnownValue] of Object.entries({
         cpu: finiteMetric(resource.cpu?.current),
         memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
-        ...(kind === 'vm'
-          ? { disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined }
-          : {}),
+        ...(kind === 'vm' ? { disk: resource.disk ? storedDiskPercent(resource) : undefined } : {}),
         netin: finiteMetric(resource.network?.rxBytes),
         netout: finiteMetric(resource.network?.txBytes),
         diskread: finiteMetric(resource.diskIO?.readRate),
@@ -559,7 +617,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
         }
       }
     } else {
-      metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
+      metrics.usage = { lastKnownValue: storedDiskPercent(resource), message };
     }
   }
   const retainedTrueNAS = getRetainedTrueNASReading(resource, nowMs);
@@ -569,7 +627,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       for (const [metric, lastKnownValue] of Object.entries({
         cpu: finiteMetric(resource.cpu?.current),
         memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
-        disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+        disk: resource.disk ? storedDiskPercent(resource) : undefined,
         netin: finiteMetric(resource.network?.rxBytes),
         netout: finiteMetric(resource.network?.txBytes),
         diskread: finiteMetric(resource.diskIO?.readRate),
@@ -581,7 +639,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
         }
       }
     } else if (kind === 'storage') {
-      metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
+      metrics.usage = { lastKnownValue: storedDiskPercent(resource), message };
     } else if (kind === 'disk') {
       const diskTemp = finiteMetric(resourceTemperature(resource));
       if (diskTemp !== undefined) {
@@ -612,7 +670,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
     const entries: Record<string, number | undefined> = {
       cpu: finiteMetric(resource.cpu?.current),
       memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
-      disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+      disk: resource.disk ? storedDiskPercent(resource) : undefined,
       netin: finiteMetric(resource.network?.rxBytes),
       netout: finiteMetric(resource.network?.txBytes),
       diskread: finiteMetric(resource.diskIO?.readRate),
@@ -639,7 +697,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
     const entries: Record<string, number | undefined> = {
       cpu: finiteMetric(resource.cpu?.current),
       memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
-      disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+      disk: resource.disk ? storedDiskPercent(resource) : undefined,
       netin: finiteMetric(resource.network?.rxBytes),
       netout: finiteMetric(resource.network?.txBytes),
       diskread: finiteMetric(resource.diskIO?.readRate),
@@ -682,12 +740,12 @@ export const getResourceMetricsHistoryDeferredMetrics = (
   if (retainedProxmoxSecondary) {
     const { kind, message } = retainedProxmoxSecondary;
     if (kind === 'storage') {
-      metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
+      metrics.usage = { lastKnownValue: storedDiskPercent(resource), message };
     } else {
       for (const [metric, lastKnownValue] of Object.entries({
         cpu: finiteMetric(resource.cpu?.current),
         memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
-        disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+        disk: resource.disk ? storedDiskPercent(resource) : undefined,
         netin: finiteMetric(resource.network?.rxBytes),
         netout: finiteMetric(resource.network?.txBytes),
         diskread: finiteMetric(resource.diskIO?.readRate),
@@ -746,7 +804,7 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   const disk = guestDiskReading(resource);
   const diskPercent =
     !hideHost && resource.disk && (!disk || disk.state === 'current')
-      ? finiteMetric(getDiskPercent(resource))
+      ? storedDiskPercent(resource)
       : undefined;
   const temperature =
     !hideHost && !hideDisk && isResourceTemperatureCurrent(resource)

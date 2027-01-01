@@ -242,6 +242,24 @@ describe('buildInfrastructureMapModel', () => {
     expect(node.pools[0]).toMatchObject({ usedPercent: 40, sizeLabel: '100 GB' });
   });
 
+  it('shows a PBS datastore as full as PBS says, leaving out space only root can use', () => {
+    const model = buildInfrastructureMapModel([
+      resource({ id: 'pbs', type: 'pbs', name: 'pbs', platformType: 'proxmox-pbs' }),
+      resource({
+        id: 'store',
+        type: 'storage',
+        name: 'tank',
+        platformType: 'proxmox-pbs',
+        parentId: 'pbs',
+        // 50 of 1000 are kept back for root.
+        disk: { current: (760 / 950) * 100, total: 1000, used: 760, free: 190 },
+        storage: { type: 'pbs-datastore', platform: 'pbs', content: 'backup' },
+      }),
+    ]);
+    const pools = hostsOf(model.blocks).flatMap((host) => host.pools);
+    expect(pools.map((pool) => pool.usedPercent)).toEqual([80]);
+  });
+
   it('retires healthy dots across the entire snapshot without losing failures or off states', () => {
     const lastSeen = Date.parse('2026-12-15T12:00:00Z');
     const snapshot = [

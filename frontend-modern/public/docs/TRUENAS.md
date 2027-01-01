@@ -472,8 +472,10 @@ empty.
 #### Host totals and individual disk activity
 
 In **TrueNAS → Overview**, a host **Disk I/O** total does not establish that
-every physical disk was measured. In **TrueNAS → Storage**, check each disk's
-**Activity** and **Disk I/O** separately. A temperature reading, disk inventory
+every physical disk was measured. In **TrueNAS → Storage**, a disk's details
+show a **Disk I/O** chart only when TrueNAS sends a rate for that disk, which
+TrueNAS 25.04 and later do not. Pulse draws no charts for TrueNAS virtual
+machines, because TrueNAS lists them without usage. A temperature reading, disk inventory
 or correct pool/dataset capacity does not establish live disk activity: capacity
 measures space, not a read/write rate. A blank or dash is unavailable evidence,
 not proof that the disk is idle.

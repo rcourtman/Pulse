@@ -40,6 +40,7 @@ interface EnhancedStorageBarProps {
   used: number;
   total: number;
   free: number;
+  reportedPercent?: number | null;
   zfsPool?: ZFSPool;
   reading?: StorageUsageReading;
   staleDetail?: string;
@@ -55,6 +56,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       used: () => props.used,
       total: () => props.total,
       free: () => props.free,
+      reportedPercent: () => props.reportedPercent,
       zfsPool: () => props.zfsPool,
       thresholds: () =>
         alertsActivation.getMetricThresholds('storage', 'disk', props.alertResourceIds),

@@ -25,6 +25,7 @@ import type { TrueNASDiskTemperatureThresholdResolver } from '@/features/truenas
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getTemperatureAlertTone } from '@/utils/temperature';
 import { getTrueNASStaleNotice, isTrueNASSourceImpaired } from '@/utils/truenasDatasetState';
+import { getTrueNASVMCpuCount } from '@/utils/truenasVMCpu';
 import { isTrueNASScopedResource } from './resourceDetailDrawerMetricsHistoryModel';
 import { drawerContentCardTestId } from './resourceDetailDrawerOverviewModel';
 
@@ -151,6 +152,9 @@ const serviceNameLabel = (service: ResourceTrueNASServiceMeta): string | null =>
   if (['ftp', 'nfs', 's3', 'smb', 'snmp', 'ssh', 'ups'].includes(normalized)) {
     return normalized.toUpperCase();
   }
+  if (normalized === 'cifs') return 'SMB';
+  if (normalized === 'iscsitarget') return 'iSCSI';
+  if (normalized === 'nvmet') return 'NVMe-oF';
   if (normalized === 'smartd') return 'SMART';
   return normalizeDelimitedLabel(value);
 };
@@ -630,13 +634,17 @@ const buildTrueNASAppSections = (
 };
 
 const formatVMCpu = (vm: ResourceTrueNASVMMeta): string | null => {
-  const vcpus = asPositiveNumber(vm.vcpus);
-  return vcpus ? formatDetailCountValue(vcpus, 'vCPU', 'vCPU') : formatVMTopology(vm);
+  const cpus = getTrueNASVMCpuCount(vm);
+  return cpus ? formatDetailCountValue(cpus, 'vCPU', 'vCPU') : null;
 };
 
 const formatVMTopology = (vm: ResourceTrueNASVMMeta): string | null => {
   const cores = asPositiveNumber(vm.cores);
   const threads = asPositiveNumber(vm.threads);
+  const sockets = asPositiveNumber(vm.vcpus);
+  if (sockets && sockets > 1 && cores && threads) {
+    return `${sockets} sockets x ${cores} cores x ${threads} threads`;
+  }
   if (cores && threads) return `${cores} cores x ${threads} threads`;
   if (cores) return formatDetailCountValue(cores, 'core');
   if (threads) return formatDetailCountValue(threads, 'thread');
@@ -757,7 +765,11 @@ const buildTrueNASShareSections = (
       'Mode',
       share.readOnly === true ? 'Read-only' : share.readOnly === false ? 'Read/write' : null,
     ),
-    row('Browsable', yesNoValue(share.browsable)),
+    // Pulse leaves the flag out when it is false. NFS has no such flag.
+    row(
+      'Browsable',
+      share.browsable ? 'Yes' : asString(share.protocol)?.toUpperCase() === 'SMB' ? 'No' : null,
+    ),
     row('Locked', yesNoValue(share.locked)),
     row('Access enumeration', booleanValue(share.accessBasedEnumeration)),
     row('Audit', booleanValue(share.auditEnabled)),

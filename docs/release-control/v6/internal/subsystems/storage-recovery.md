@@ -21,6 +21,15 @@
 
 ## Purpose
 
+### One percentage for a storage row everywhere (1 January 2027)
+
+A storage row's bar, details, sorting and group use the percentage the platform
+reports when there is one, such as Backup Server's used over used plus available,
+and work it out from used and total only otherwise. A store below 100% is never
+shown as 100%. Same-named pools or shared datastores on different systems stay
+separate rows. With no Proxmox nodes, the Proxmox Overview points to the tabs of
+a connected Backup Server or Mail Gateway.
+
 ### Capacity and proof match Proxmox's own accounting (26 December 2026)
 
 PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks

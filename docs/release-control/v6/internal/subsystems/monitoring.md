@@ -17,6 +17,21 @@
 
 ## Purpose
 
+### TrueNAS, Backup Server and Mail Gateway readings (1 January 2027)
+
+TrueNAS REST replies may be up to 32 MiB, like JSON-RPC ones, because every
+snapshot and dataset carries all its properties. CORE's live memory socket keeps
+4 MiB. A disk temperature row without a value is absent, never its time column.
+A hot spare that is active in the same pool reads `INUSE`. Disk speed is the one
+TrueNAS reports, and absent when it reports none. Scan amounts are examined bytes
+and bytes to process, which TrueNAS names the other way round. App disk rates are
+absent until two readings can be compared, and a gap in native memory history is
+not full memory. A share without a reported dataset belongs to the deepest
+collected dataset that holds its path.
+
+`PMGMailCountPoint.Greylist` is omitted for live gateways, whose hourly spam
+count already includes it. `AssessPBSDatastore` never says 100% full below 100%.
+
 ### Proxmox readings follow what each version really sends (26 December 2026)
 
 A field Proxmox leaves out is an absent reading, never a zero. A node listed
