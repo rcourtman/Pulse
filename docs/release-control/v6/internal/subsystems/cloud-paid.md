@@ -740,7 +740,9 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     from hosted client runtimes carry a human-readable workspace label instead
     of falling back to the tenant ID. Display-name changes after creation apply
     on the next tenant runtime rollout, which recreates the container with
-    freshly resolved environment.
+    freshly resolved environment. A same-image rollout or reconcile must treat
+    a changed display name or provider report brand as contract drift and
+    recreate the runtime.
     Provider-hosted MSP and Pulse-hosted tenant creation must also prepare or
     fail closed on the configured tenant runtime image before mutating the
     workspace into a state that expects a live runtime container; readiness

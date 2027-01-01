@@ -68,6 +68,32 @@ type TenantReportBrandConfig struct {
 	LogoFormat  string
 }
 
+const (
+	tenantNameEnv             = "PULSE_TENANT_NAME"
+	reportBrandDisplayNameEnv = "PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME"
+	reportBrandLogoPathEnv    = "PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH"
+	reportBrandLogoBase64Env  = "PULSE_REPORT_PROVIDER_BRAND_LOGO_BASE64"
+	reportBrandLogoFormatEnv  = "PULSE_REPORT_PROVIDER_BRAND_LOGO_FORMAT"
+)
+
+func (c TenantReportBrandConfig) trimmed() TenantReportBrandConfig {
+	return TenantReportBrandConfig{
+		DisplayName: strings.TrimSpace(c.DisplayName),
+		LogoPath:    strings.TrimSpace(c.LogoPath),
+		LogoBase64:  strings.TrimSpace(c.LogoBase64),
+		LogoFormat:  strings.TrimSpace(c.LogoFormat),
+	}
+}
+
+func reportBrandFromEnv(env []string) TenantReportBrandConfig {
+	return TenantReportBrandConfig{
+		DisplayName: envValue(env, reportBrandDisplayNameEnv),
+		LogoPath:    envValue(env, reportBrandLogoPathEnv),
+		LogoBase64:  envValue(env, reportBrandLogoBase64Env),
+		LogoFormat:  envValue(env, reportBrandLogoFormatEnv),
+	}.trimmed()
+}
+
 // Manager orchestrates Docker containers for tenant lifecycle.
 type Manager struct {
 	cli *client.Client
@@ -89,6 +115,9 @@ type RuntimeContainerInfo struct {
 	PublicURL  string
 	// ProviderHosted reports whether the container carries the provider client marker.
 	ProviderHosted bool
+	// TenantName and ReportBrand are what the container was created with.
+	TenantName  string
+	ReportBrand TenantReportBrandConfig
 }
 
 type DiskUsageClass struct {
@@ -198,6 +227,8 @@ func (m *Manager) DesiredRuntimeRouting(tenantID string) TenantRuntimeRoutingCon
 	}
 	routing := CanonicalTenantRuntimeRouting(tenantID, m.cfg.BaseDomain)
 	routing.ProviderHosted = m.cfg.ProviderHosted
+	routing.TenantName = tenantDisplayNameFor(m.cfg, tenantID)
+	routing.ReportBrand = m.cfg.TenantReportBrand.trimmed()
 	return routing
 }
 
@@ -816,7 +847,7 @@ func tenantEnvForRuntime(tenantID, tenantName, baseDomain, trialActivationPublic
 		fmt.Sprintf("%s=%s", immutableOwnershipPathsEnv, strings.Join(tenantImmutableOwnershipPaths(), ":")),
 	}
 	if name := strings.TrimSpace(tenantName); name != "" {
-		env = append(env, "PULSE_TENANT_NAME="+name)
+		env = append(env, tenantNameEnv+"="+name)
 	}
 	if routing.PublicURL != "" {
 		env = append(env, "PULSE_PUBLIC_URL="+routing.PublicURL)
@@ -834,16 +865,16 @@ func tenantEnvForRuntime(tenantID, tenantName, baseDomain, trialActivationPublic
 		env = append(env, "PULSE_TRUSTED_PROXY_CIDRS="+strings.Join(trustedProxyCIDRs, ","))
 	}
 	if value := strings.TrimSpace(reportBrand.DisplayName); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME="+value)
+		env = append(env, reportBrandDisplayNameEnv+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoPath); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH="+value)
+		env = append(env, reportBrandLogoPathEnv+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoBase64); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_BASE64="+value)
+		env = append(env, reportBrandLogoBase64Env+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoFormat); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_FORMAT="+value)
+		env = append(env, reportBrandLogoFormatEnv+"="+value)
 	}
 	return env
 }
@@ -1245,11 +1276,17 @@ func (m *Manager) Inspect(ctx context.Context, containerIDOrName string) (*Runti
 		publicURL = envValue(inspect.Config.Env, "PULSE_PUBLIC_URL")
 	}
 	providerHosted := false
+	tenantName := ""
+	reportBrand := TenantReportBrandConfig{}
 	if inspect.Config != nil {
+		tenantName = strings.TrimSpace(envValue(inspect.Config.Env, tenantNameEnv))
+		reportBrand = reportBrandFromEnv(inspect.Config.Env)
 		providerHosted = envValue(inspect.Config.Env, pkglicensing.ProviderHostedRuntimeEnvVar) == "true"
 	}
 	return &RuntimeContainerInfo{
 		ProviderHosted: providerHosted,
+		TenantName:     tenantName,
+		ReportBrand:    reportBrand,
 		ID:             inspect.ID,
 		Name:           strings.TrimPrefix(strings.TrimSpace(inspect.Name), "/"),
 		ImageRef:       imageRef,

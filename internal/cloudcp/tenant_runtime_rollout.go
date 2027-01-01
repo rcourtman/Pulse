@@ -462,6 +462,12 @@ func tenantRuntimeMatchesContract(
 	if live.Name != canonicalName || live.ImageRef != image {
 		return false
 	}
+	// The client's name and the provider's report brand are only read from the
+	// container's environment, so a change has to recreate it on the same image too.
+	// An unknown name is no reason to replace a runtime that has one.
+	if live.ReportBrand != desiredRouting.ReportBrand || (desiredRouting.TenantName != "" && live.TenantName != desiredRouting.TenantName) {
+		return false
+	}
 	// A runtime created by an older control plane can run the right image without the
 	// provider marker, so the marker has to match too or it would never be recreated.
 	return live.RouteHost == desiredRouting.Host && live.PublicURL == desiredRouting.PublicURL && live.ProviderHosted == desiredRouting.ProviderHosted

@@ -1128,3 +1128,15 @@ func TestRemoveKeepsTheNetworkAnotherContainerNeeds(t *testing.T) {
 		t.Fatalf("Docker calls = %v, want only the container removed", calls)
 	}
 }
+
+// The rollout compares what a container was created with against the current
+// settings, so what is written has to read back as the same value.
+func TestTenantReportBrandReadsBackFromTheContainerEnvironment(t *testing.T) {
+	t.Parallel()
+
+	cfg := ManagerConfig{TenantReportBrand: TenantReportBrandConfig{DisplayName: " Northwind IT ", LogoPath: "/logo.png", LogoBase64: "aGk==", LogoFormat: "png"}}
+	got := reportBrandFromEnv(tenantRuntimeContainerConfig("t-acme", cfg, nil, nil).Env)
+	if want := (&Manager{cfg: cfg}).DesiredRuntimeRouting("t-acme").ReportBrand; got != want || got.LogoBase64 != "aGk==" {
+		t.Fatalf("report brand read back = %+v, want %+v", got, want)
+	}
+}

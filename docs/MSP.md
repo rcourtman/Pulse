@@ -469,8 +469,8 @@ In the provider-hosted model, client runtimes receive `PULSE_TENANT_ID` and
 `PULSE_TENANT_NAME` (the workspace display name) from the control plane, so
 payloads carry a human-readable client label automatically. A display-name
 change applies on the client runtime's next rollout, which recreates the
-container. Shared-process organizations stamp the org ID and display name
-automatically.
+container even when the image stays the same. Shared-process organizations
+stamp the org ID and display name automatically.
 
 ## Per-client reports
 
@@ -517,7 +517,11 @@ scheduled report emails name it in the subject:
 Report branding (logo + display name) supports a provider-wide default via
 environment (`PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME`,
 `PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH` or `..._LOGO_BASE64` +
-`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted and
+`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted
+model, set it in the control plane's `.env` with the same names starting
+`CP_REPORT_BRAND_` instead (for example `CP_REPORT_BRAND_DISPLAY_NAME`). A
+changed default reaches existing clients on their next rollout, even when the
+image stays the same. In the provider-hosted and
 hosted Pulse Cloud MSP models each client runtime has its own settings, so the
 override is per-client. In shared-process mode the settings override applies
 instance-wide, so all organizations share one brand (usually yours). Branding
