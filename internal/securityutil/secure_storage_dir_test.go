@@ -27,6 +27,7 @@ func resetSecureStorageDirFns() {
 	secureStorageFileLstatFn = os.Lstat
 	secureStorageFileReadFn = os.ReadFile
 	secureStorageFileTempFn = os.CreateTemp
+	secureStorageFileSyncFn = (*os.File).Sync
 	secureStorageFileRenameFn = os.Rename
 	secureStorageFileRemoveFn = os.Remove
 	secureStorageFileChmodFn = os.Chmod
@@ -192,5 +193,42 @@ func TestRenameSecureStorageFileRejectsUnsafePaths(t *testing.T) {
 	}
 	if err := RenameSecureStorageFile(source, filepath.Join(t.TempDir(), "other.json")); err == nil {
 		t.Fatal("expected cross-directory rename rejection")
+	}
+}
+
+// The encryption key is written here. Its contents must be on disk before its
+// name is, or a power cut soon after installation leaves an empty key file.
+func TestWriteSecureStorageFile_SyncsContentsBeforeRename(t *testing.T) {
+	t.Cleanup(resetSecureStorageDirFns)
+	path := filepath.Join(t.TempDir(), "key")
+
+	synced := ""
+	secureStorageFileSyncFn = func(f *os.File) error {
+		data, err := os.ReadFile(f.Name())
+		if err != nil {
+			return err
+		}
+		synced = string(data)
+		return f.Sync()
+	}
+	secureStorageFileRenameFn = func(from, to string) error {
+		if synced != "secret" {
+			t.Errorf("renamed before the contents were synced (synced %q)", synced)
+		}
+		return os.Rename(from, to)
+	}
+	if err := WriteSecureStorageFile(path, []byte("secret"), 0o700, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	secureStorageFileSyncFn = func(*os.File) error { return errors.New("no space left on device") }
+	if err := WriteSecureStorageFile(path, []byte("replacement"), 0o700, 0o600); err == nil {
+		t.Fatal("a failed sync must be reported")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "secret" {
+		t.Fatalf("previous contents = %q, %v; want them kept", got, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Fatalf("temporary file left behind: %v", entries)
 	}
 }

@@ -110,7 +110,13 @@ func (c *ConfigPersistence) ExportConfig(passphrase string) (string, error) {
 	}
 
 	// Load guest metadata from the active persistence scope.
-	guestMetadata := c.GetGuestMetadataStore().GetAll()
+	// A store that could not read its file is empty, and importing that empty
+	// section elsewhere would erase the notes it stands for.
+	guestStore := c.GetGuestMetadataStore()
+	if err := guestStore.LoadError(); err != nil {
+		return "", fmt.Errorf("failed to load guest metadata: %w", err)
+	}
+	guestMetadata := guestStore.GetAll()
 
 	// Create export data
 	exportData := ExportData{

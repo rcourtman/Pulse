@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
@@ -88,6 +89,15 @@ func NewRemediationLog(cfg RemediationLogConfig) *RemediationLog {
 	if cfg.DataDir != "" {
 		if err := r.loadFromDisk(); err != nil {
 			log.Warn().Err(err).Msg("failed to load remediation log from disk")
+			// The next action saves the whole log over this file.
+			path, asideErr := memoryPersistencePath(r.dataDir, remediationHistoryFileName)
+			if asideErr == nil {
+				asideErr = securityutil.SetAsideUnreadableStorageFile(path)
+			}
+			if asideErr != nil {
+				log.Error().Err(asideErr).Msg("keeping new remediations in memory only, so the saved log is not replaced")
+				r.dataDir = ""
+			}
 		} else if len(r.records) > 0 {
 			log.Info().Int("count", len(r.records)).Msg("loaded remediation log from disk")
 		}

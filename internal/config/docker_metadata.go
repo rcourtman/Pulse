@@ -67,6 +67,9 @@ type DockerMetadataStore struct {
 	dataPath     string
 	fs           FileSystem
 	version      atomic.Uint64
+	// loadErr is set while the file on disk could not be read into the maps
+	// above. The next save moves that file aside first. Guarded by mu.
+	loadErr error
 }
 
 // NewDockerMetadataStore creates a new metadata store
@@ -94,6 +97,13 @@ func NewDockerMetadataStore(dataPath string, fs FileSystem) *DockerMetadataStore
 
 // Load reads metadata from disk
 func (s *DockerMetadataStore) Load() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadErr = s.loadLocked()
+	return s.loadErr
+}
+
+func (s *DockerMetadataStore) loadLocked() error {
 	filePath := filepath.Join(s.dataPath, "docker_metadata.json")
 
 	log.Debug().Str("path", filePath).Msg("Loading Docker metadata from disk")
@@ -107,9 +117,6 @@ func (s *DockerMetadataStore) Load() error {
 		}
 		return fmt.Errorf("failed to read metadata file: %w", err)
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	// Try to load as versioned format first
 	var fileData dockerMetadataFile
@@ -173,6 +180,14 @@ func (s *DockerMetadataStore) save() error {
 	// Restrict metadata persistence to owner-only access.
 	if err := s.fs.MkdirAll(s.dataPath, 0o700); err != nil {
 		return fmt.Errorf("failed to create data directory: %w", err)
+	}
+
+	// The unread file may still hold the links and notes the operator saved.
+	if s.loadErr != nil {
+		if err := preserveUnreadableFile(s.fs, filePath); err != nil {
+			return fmt.Errorf("preserve unreadable Docker metadata: %w", err)
+		}
+		s.loadErr = nil
 	}
 
 	// Write to temp file first for atomic operation

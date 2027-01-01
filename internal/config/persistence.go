@@ -590,7 +590,45 @@ func (c *ConfigPersistence) writeConfigFileLocked(path string, data []byte, perm
 		return nil
 	}
 
+	if err := c.keepUnreadableConfigLocked(path); err != nil {
+		return err
+	}
 	return writeConfigFileAtomic(c.fs, path, data, perm)
+}
+
+// keepUnreadableConfigLocked protects a settings file that Pulse could not
+// load. The server runs on without those settings, so this save holds only what
+// was entered since. A file that cannot be read at all, as after a restore that
+// left it owned by root, is not replaced; one that is damaged or sealed with
+// another key is copied to *.corrupt-* first. Assistant and Patrol records
+// (ai_*.json) keep saving from memory and set damaged files aside when they
+// load. Caller must hold c.mu.
+func (c *ConfigPersistence) keepUnreadableConfigLocked(path string) error {
+	name := filepath.Base(path)
+	if ext := filepath.Ext(name); ext != ".enc" && ext != ".json" || strings.HasPrefix(name, "ai_") {
+		return nil
+	}
+	saved, err := c.fs.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("%s was not replaced because the saved settings in it cannot be read: %w", path, err)
+	}
+	if len(saved) == 0 || json.Valid(saved) {
+		return nil
+	}
+	if c.crypto != nil {
+		if plain, err := c.crypto.Decrypt(saved); err == nil && json.Valid(plain) {
+			return nil
+		}
+	}
+	kept := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
+	if err := c.writeConfigBackupLocked(kept, saved, 0600); err != nil {
+		return fmt.Errorf("keep unreadable config file %s: %w", path, err)
+	}
+	log.Error().Str("file", path).Str("keptAs", kept).Msg("Saved settings could not be read; kept a copy before replacing them")
+	return nil
 }
 
 // writeConfigFileDurableLocked writes a config file durably (fsync file +
@@ -621,8 +659,14 @@ func (c *ConfigPersistence) writeConfigBackupLocked(path string, data []byte, pe
 // hold. A missing file means a concurrent loader already moved it aside; that
 // counts as preserved.
 func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
+	return preserveUnreadableFile(c.fs, path)
+}
+
+// preserveUnreadableFile is preserveCorruptConfigFileLocked for stores that
+// keep their own lock. The caller must hold whatever serializes writes to path.
+func preserveUnreadableFile(fs FileSystem, path string) error {
 	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := c.fs.Rename(path, preservedPath); err != nil {
+	if err := fs.Rename(path, preservedPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -2471,7 +2515,7 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 						}
 
 						// Restore backup as current file
-						if writeErr := c.fs.WriteFile(c.nodesFile, backupData, 0600); writeErr != nil {
+						if writeErr := c.writeConfigFileLocked(c.nodesFile, backupData, 0600); writeErr != nil {
 							log.Error().Err(writeErr).Msg("Failed to restore backup as current file")
 						} else {
 							log.Info().Msg("Successfully restored nodes config from backup")
@@ -2489,10 +2533,10 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 						// Move corrupted file with timestamp for forensics
 						corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
 						if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-							log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
-						} else {
-							log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+							// Writing the empty config now would destroy it.
+							return nil, false, fmt.Errorf("set aside unreadable nodes config: %w", renameErr)
 						}
+						log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
 
 						// Create empty but valid config so system can start
 						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
@@ -2511,10 +2555,10 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 					// Move corrupted file with timestamp for forensics
 					corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
 					if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-						log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
-					} else {
-						log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+						// Writing the empty config now would destroy it.
+						return nil, false, fmt.Errorf("set aside unreadable nodes config: %w", renameErr)
 					}
+					log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
 
 					// Create empty but valid config so system can start
 					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
@@ -4757,6 +4801,14 @@ func loadHistoryData[T any](
 		log.Error().Err(err).Str("file", filePath).Msgf("Failed to parse %s file", logLabel)
 		if len(strictDecode) > 0 && strictDecode[0] {
 			return nil, fmt.Errorf("parse %s: %w", logLabel, err)
+		}
+		// Savers rewrite the file from what this returns, so keep the history
+		// it still holds: the original encryption key may yet read it. A
+		// read-only load passes no rewrite and leaves the file where it is.
+		if rewrite != nil {
+			if preserveErr := preserveUnreadableFile(fs, filePath); preserveErr != nil {
+				return nil, fmt.Errorf("preserve unparseable %s file %s: %w", logLabel, filePath, preserveErr)
+			}
 		}
 		return emptyDataFactory(), nil
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -60,7 +62,13 @@ func NewSigner(dataDir string, cryptoMgr CryptoEncryptor) (*Signer, error) {
 	keyPath := filepath.Join(dataDir, ".audit-signing.key")
 
 	// Try to load existing key
-	if encryptedKey, err := os.ReadFile(keyPath); err == nil {
+	encryptedKey, err := os.ReadFile(keyPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		// The key is there but cannot be read right now. A new one in its place
+		// would leave every event signed so far unverifiable.
+		return nil, fmt.Errorf("failed to read audit signing key: %w", err)
+	}
+	if err == nil {
 		key, migratedPlaintext, err := loadAuditSigningKey(cryptoMgr, encryptedKey)
 		if err != nil {
 			return nil, err
@@ -73,7 +81,7 @@ func NewSigner(dataDir string, cryptoMgr CryptoEncryptor) (*Signer, error) {
 			if err != nil {
 				return nil, fmt.Errorf("failed to encrypt migrated audit signing key: %w", err)
 			}
-			if err := os.WriteFile(keyPath, rewritten, 0600); err != nil {
+			if err := securityutil.WriteSecureStorageFile(keyPath, rewritten, 0700, 0600); err != nil {
 				return nil, fmt.Errorf("failed to rewrite audit signing key: %w", err)
 			}
 		}
@@ -88,16 +96,12 @@ func NewSigner(dataDir string, cryptoMgr CryptoEncryptor) (*Signer, error) {
 	}
 
 	// Encrypt and save
-	encryptedKey, err := cryptoMgr.Encrypt(key)
+	encryptedKey, err = cryptoMgr.Encrypt(key)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encrypt audit signing key: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(keyPath), 0700); err != nil {
-		return nil, fmt.Errorf("failed to create directory for audit signing key: %w", err)
-	}
-
-	if err := os.WriteFile(keyPath, encryptedKey, 0600); err != nil {
+	if err := securityutil.WriteSecureStorageFile(keyPath, encryptedKey, 0700, 0600); err != nil {
 		return nil, fmt.Errorf("failed to save audit signing key: %w", err)
 	}
 

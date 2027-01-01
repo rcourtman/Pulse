@@ -295,8 +295,14 @@ func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content
 		log.Warn().
 			Err(err).
 			Str("guest_id", guestID).
-			Msg("failed to load existing knowledge for save; starting fresh")
+			Msg("failed to load existing knowledge for save; setting the file aside and starting fresh")
 		s.mu.Lock()
+		// The unreadable file may still hold this guest's notes, for example
+		// under another encryption key. Saving over it would end that.
+		if asideErr := securityutil.SetAsideUnreadableStorageFile(s.guestFilePath(guestID)); asideErr != nil {
+			s.mu.Unlock()
+			return fmt.Errorf("keep unreadable knowledge file: %w", asideErr)
+		}
 		s.cache[guestID] = &GuestKnowledge{
 			GuestID:   guestID,
 			GuestName: guestName,
