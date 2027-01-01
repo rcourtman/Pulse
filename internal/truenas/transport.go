@@ -386,7 +386,7 @@ func (c *Client) withRPC(ctx context.Context, operation func(context.Context, *t
 			return err
 		}
 		var transportErr *RPCTransportError
-		if !errors.As(err, &transportErr) {
+		if !errors.As(err, &transportErr) && !isSessionUnauthenticated(err) {
 			c.recordRPCOperationError(err)
 			return err
 		}
@@ -467,13 +467,17 @@ func (c *Client) callRPCWithRetry(ctx context.Context, method string, params any
 		return nil
 	}
 	var transportErr *RPCTransportError
-	if !errors.As(err, &transportErr) {
+	unauthenticated := isSessionUnauthenticated(err)
+	if !errors.As(err, &transportErr) && !unauthenticated {
 		c.recordRPCOperationError(err)
 		return err
 	}
 
 	c.discardRPCLocked("transport_error", err)
 	c.recordTransportError(err)
+	if !retryRead && unauthenticated {
+		return err // TrueNAS refused it, so it did not run.
+	}
 	if !retryRead {
 		return fmt.Errorf("truenas action %s transport failed after dispatch; outcome is unknown and Pulse will not replay it: %w", method, err)
 	}
@@ -750,6 +754,16 @@ func rpcErrorFromWire(method string, wire *trueNASRPCError) *RPCError {
 		}
 	}
 	return rpcErr
+}
+
+// isSessionUnauthenticated reports that TrueNAS no longer accepts the login
+// this session made, for example because its API key was revoked or the session
+// was ended there. The socket stays open, and keepalives would hold it open, so
+// without a new login every later call would fail the same way.
+func isSessionUnauthenticated(err error) bool {
+	var rpcErr *RPCError
+	return errors.As(err, &rpcErr) && !strings.HasPrefix(rpcErr.Method, "auth.") &&
+		strings.EqualFold(rpcErr.Errname, "ENOTAUTHENTICATED")
 }
 
 func isMethodUnavailable(err error) bool {
