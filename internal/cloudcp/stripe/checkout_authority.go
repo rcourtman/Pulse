@@ -83,8 +83,8 @@ func (p *Provisioner) updateUnprovisionedCheckoutBilling(sub Subscription) error
 	}
 	current.StripeSubscriptionID = strings.TrimSpace(sub.ID)
 	current.PlanVersion = canonicalizeProvisionedPlanVersion(plan)
-	current.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	applyStripeAccountGraceWindow(current, MapSubscriptionStatus(sub.Status), time.Now().UTC())
+	current.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	return p.registry.UpdateStripeAccount(current)
 }
 

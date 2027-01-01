@@ -1954,6 +1954,11 @@ the existing one-workspace ceiling. Paused and incomplete/unknown Stripe events
 are stored as suspended/expired, not mislabeled as payment grace. Historical
 past_due rows cannot be retrospectively classified by this repair.
 
+Payment grace is one 14-day window for each missed payment. Enforcement cancels
+access but keeps the grace start, so a later `past_due` or `unpaid` report for
+the same subscription stays canceled. Payment, or a different subscription,
+clears it.
+
 Missing Stripe billing is local authority only for an explicitly configured
 MSP policy and an MSP account with a recognized MSP plan and unexpired provider
 licence/grace. A default plan string alone is not that policy. The real HTTP

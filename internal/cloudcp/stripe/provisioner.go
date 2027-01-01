@@ -931,7 +931,9 @@ func applyStripeAccountGraceWindow(sa *registry.StripeAccount, subState pkglicen
 		return
 	}
 	if subState == pkglicensing.SubStateGrace {
-		if sa.GraceStartedAt == nil || *sa.GraceStartedAt <= 0 {
+		// A start kept on a withdrawn account belongs to grace that already ran
+		// out; reaching here means a different subscription, so begin again.
+		if sa.GraceStartedAt == nil || *sa.GraceStartedAt <= 0 || !storedInGrace(sa) {
 			ts := now.UTC().Unix()
 			sa.GraceStartedAt = &ts
 		}
@@ -1124,8 +1126,18 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 		return err
 	}
 	defer authority.Close()
-	if state := MapSubscriptionStatus(sub.Status); !ShouldGrantCapabilities(state) {
-		return p.withdrawSubscription(ctx, sub, state)
+	state := MapSubscriptionStatus(sub.Status)
+	if !ShouldGrantCapabilities(state) {
+		return p.withdrawSubscription(ctx, sub, state, false)
+	}
+	if state == pkglicensing.SubStateGrace {
+		sa, err := p.registry.GetStripeAccountByCustomerID(customerID)
+		if err != nil {
+			return fmt.Errorf("lookup stripe account by customer: %w", err)
+		}
+		if paymentGraceExpired(sa, sub.ID, time.Now().UTC()) {
+			return p.HandlePaymentGraceExpired(ctx, sub)
+		}
 	}
 
 	tenant, err := p.registry.GetByStripeCustomerID(customerID)
@@ -1172,8 +1184,8 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 	if sa, saErr := p.registry.GetStripeAccountByCustomerID(customerID); saErr == nil && sa != nil {
 		sa.StripeSubscriptionID = strings.TrimSpace(sub.ID)
 		sa.PlanVersion = planVersion
-		sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 		applyStripeAccountGraceWindow(sa, subState, time.Now().UTC())
+		sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 		applyStripeAccountPeriodBounds(sa, sub)
 		if updateErr := p.registry.UpdateStripeAccount(sa); updateErr != nil {
 			log.Warn().
@@ -1205,13 +1217,21 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 // HandleSubscriptionDeleted revokes capabilities on cancellation.
 func (p *Provisioner) HandleSubscriptionDeleted(ctx context.Context, sub Subscription) error {
 	sub.Status = "canceled"
-	return p.withdrawSubscription(ctx, sub, pkglicensing.SubStateCanceled)
+	return p.withdrawSubscription(ctx, sub, pkglicensing.SubStateCanceled, false)
+}
+
+// HandlePaymentGraceExpired revokes capabilities like a cancellation, but keeps
+// the grace start. Stripe can go on reporting the same subscription as past due
+// or unpaid, and that must not open another grace window before it is paid.
+func (p *Provisioner) HandlePaymentGraceExpired(ctx context.Context, sub Subscription) error {
+	sub.Status = "canceled"
+	return p.withdrawSubscription(ctx, sub, pkglicensing.SubStateCanceled, true)
 }
 
 // Authority withdrawal is independent of the runtime's unfinished-recovery
 // hold. Only the on-disk billing-file update waits; renewal/recovery cannot
 // recreate the withdrawn registry authority while that file remains fenced.
-func (p *Provisioner) withdrawSubscription(ctx context.Context, sub Subscription, state pkglicensing.SubscriptionState) error {
+func (p *Provisioner) withdrawSubscription(ctx context.Context, sub Subscription, state pkglicensing.SubscriptionState, keepGraceStart bool) error {
 	customerID := strings.TrimSpace(sub.Customer)
 	if customerID == "" {
 		return fmt.Errorf("subscription missing customer")
@@ -1228,7 +1248,9 @@ func (p *Provisioner) withdrawSubscription(ctx context.Context, sub Subscription
 	} else if sa != nil {
 		sa.StripeSubscriptionID = strings.TrimSpace(sub.ID)
 		sa.SubscriptionState = withdrawalAccountState(sub, state)
-		sa.GraceStartedAt = nil
+		if !keepGraceStart {
+			sa.GraceStartedAt = nil
+		}
 		if err := p.registry.UpdateStripeAccount(sa); err != nil {
 			return err
 		}
@@ -1340,7 +1362,7 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 	}
 	defer authority.Close()
 	if state := MapSubscriptionStatus(sub.Status); !ShouldGrantCapabilities(state) {
-		return p.withdrawMSPSubscription(ctx, sub, state)
+		return p.withdrawMSPSubscription(ctx, sub, state, false)
 	}
 
 	sa, err := p.registry.GetStripeAccountByCustomerID(customerID)
@@ -1368,6 +1390,9 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 	}
 
 	subState := MapSubscriptionStatus(sub.Status)
+	if subState == pkglicensing.SubStateGrace && paymentGraceExpired(sa, sub.ID, time.Now().UTC()) {
+		return p.HandleMSPPaymentGraceExpired(ctx, sub)
+	}
 	priceID := sub.FirstPriceID()
 
 	planVersion := resolveUpdatedPlanVersion(sub.Metadata, priceID, sa.PlanVersion)
@@ -1388,8 +1413,8 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 		sa.StripeSubscriptionID = subID
 	}
 	sa.PlanVersion = planVersion
-	sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	applyStripeAccountGraceWindow(sa, subState, time.Now().UTC())
+	sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	applyStripeAccountPeriodBounds(sa, sub)
 	if err := p.registry.UpdateStripeAccount(sa); err != nil {
 		return fmt.Errorf("update stripe account: %w", err)
@@ -1438,10 +1463,17 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 // HandleMSPSubscriptionDeleted revokes capabilities for all tenants under an MSP account.
 func (p *Provisioner) HandleMSPSubscriptionDeleted(ctx context.Context, sub Subscription) error {
 	sub.Status = "canceled"
-	return p.withdrawMSPSubscription(ctx, sub, pkglicensing.SubStateCanceled)
+	return p.withdrawMSPSubscription(ctx, sub, pkglicensing.SubStateCanceled, false)
 }
 
-func (p *Provisioner) withdrawMSPSubscription(ctx context.Context, sub Subscription, state pkglicensing.SubscriptionState) error {
+// HandleMSPPaymentGraceExpired is HandlePaymentGraceExpired for every tenant
+// under an MSP account.
+func (p *Provisioner) HandleMSPPaymentGraceExpired(ctx context.Context, sub Subscription) error {
+	sub.Status = "canceled"
+	return p.withdrawMSPSubscription(ctx, sub, pkglicensing.SubStateCanceled, true)
+}
+
+func (p *Provisioner) withdrawMSPSubscription(ctx context.Context, sub Subscription, state pkglicensing.SubscriptionState, keepGraceStart bool) error {
 	customerID := strings.TrimSpace(sub.Customer)
 	if customerID == "" {
 		return fmt.Errorf("subscription missing customer")
@@ -1466,7 +1498,7 @@ func (p *Provisioner) withdrawMSPSubscription(ctx context.Context, sub Subscript
 		return nil
 	}
 	if account.Kind != registry.AccountKindMSP {
-		return p.withdrawSubscription(ctx, sub, state)
+		return p.withdrawSubscription(ctx, sub, state, keepGraceStart)
 	}
 	tenants, err := p.registry.ListByAccountID(sa.AccountID)
 	if err != nil {
@@ -1474,7 +1506,9 @@ func (p *Provisioner) withdrawMSPSubscription(ctx context.Context, sub Subscript
 	}
 	sa.StripeSubscriptionID = strings.TrimSpace(sub.ID)
 	sa.SubscriptionState = withdrawalAccountState(sub, state)
-	sa.GraceStartedAt = nil
+	if !keepGraceStart {
+		sa.GraceStartedAt = nil
+	}
 	if err := p.registry.UpdateStripeAccount(sa); err != nil {
 		return err
 	}

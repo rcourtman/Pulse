@@ -2,6 +2,7 @@ package stripe
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
@@ -31,6 +32,26 @@ func NewGraceEnforcer(reg *registry.TenantRegistry, provisioners ...*Provisioner
 		registry:    reg,
 		provisioner: provisioner,
 	}
+}
+
+// storedInGrace reports whether the account is currently recorded as in payment
+// grace.
+func storedInGrace(sa *registry.StripeAccount) bool {
+	return sa != nil && pkglicensing.ParseStoredSubscriptionState(sa.SubscriptionState) == pkglicensing.SubStateGrace
+}
+
+// paymentGraceExpired reports whether this subscription has used up its grace
+// window. Payment clears the start; enforcement keeps it.
+func paymentGraceExpired(sa *registry.StripeAccount, subscriptionID string, now time.Time) bool {
+	if sa == nil || sa.GraceStartedAt == nil || *sa.GraceStartedAt <= 0 {
+		return false
+	}
+	trackedID := strings.TrimSpace(sa.StripeSubscriptionID)
+	if trackedID != "" && trackedID != strings.TrimSpace(subscriptionID) {
+		return false
+	}
+	cutoff := now.Add(-time.Duration(maxGraceDays) * 24 * time.Hour)
+	return !time.Unix(*sa.GraceStartedAt, 0).After(cutoff)
 }
 
 // Run starts the enforcement loop. It blocks until ctx is cancelled.
@@ -106,7 +127,7 @@ func (g *GraceEnforcer) enforce(ctx context.Context) {
 					Time("grace_started_at", time.Unix(*sa.GraceStartedAt, 0).UTC()).
 					Int("grace_days_exceeded", maxGraceDays).
 					Msg("Grace period expired for MSP account, revoking all client workspaces")
-				if err := g.provisioner.HandleMSPSubscriptionDeleted(ctx, Subscription{
+				if err := g.provisioner.HandleMSPPaymentGraceExpired(ctx, Subscription{
 					ID:       sa.StripeSubscriptionID,
 					Customer: sa.StripeCustomerID,
 				}); err != nil {
@@ -164,14 +185,14 @@ func (g *GraceEnforcer) enforce(ctx context.Context) {
 			Int("grace_days_exceeded", maxGraceDays).
 			Msg("Grace period expired, transitioning tenant to canceled")
 
-		// Primary path: reuse the subscription-delete lifecycle so billing state
+		// Primary path: share the subscription-delete lifecycle so billing state
 		// and capabilities are revoked alongside tenant state.
 		if g.provisioner != nil {
 			subID := sa.StripeSubscriptionID
 			if subID == "" {
 				subID = tenant.StripeSubscriptionID
 			}
-			if err := g.provisioner.HandleSubscriptionDeleted(ctx, Subscription{
+			if err := g.provisioner.HandlePaymentGraceExpired(ctx, Subscription{
 				ID:       subID,
 				Customer: tenant.StripeCustomerID,
 			}); err != nil {
