@@ -14051,3 +14051,10 @@ Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWit
 delete names a delivery that is unknown or finished.
 Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
 Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+`internal/api/availability_handlers.go` refuses a negative interval, timeout or failure threshold
+in a submitted availability check. Saved checks load as before.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.

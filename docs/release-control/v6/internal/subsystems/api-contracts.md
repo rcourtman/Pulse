@@ -16846,3 +16846,10 @@ Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWit
 a delivery that was sent or is being sent. Both were `500`. A failed webhook test sends its JSON
 body as `application/json`.
 Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+Adding, updating or testing an availability check with a negative `pollIntervalSeconds`,
+`timeoutMillis`, `failureThreshold` or `push.intervalSeconds` returns `400` `validation_error`.
+These became defaults before. Zero and omitted values still mean the default.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.

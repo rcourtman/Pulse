@@ -1332,4 +1332,6 @@ describe('docsLinks', () => {
   });
 
     expect(reference).toContain('For both endpoints an unknown `id` returns `404`, and');
+
+    expect(reference).toContain('A negative interval, timeout or failure threshold returns `400`.');
 });

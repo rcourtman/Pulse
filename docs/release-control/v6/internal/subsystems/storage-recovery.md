@@ -11506,3 +11506,10 @@ Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWit
 delete names a delivery that is unknown or finished.
 Recovery stores, backup archives and restore paths are unchanged.
 Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+`internal/api/availability_handlers.go` refuses a negative interval, timeout or failure threshold
+in a submitted availability check. Saved checks load as before.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.

@@ -3312,7 +3312,7 @@ for automation.
 ### Target Management
 
 - `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
-- `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
+- `POST /api/availability-targets` (admin, `settings:write`) - Add a target. A negative interval, timeout or failure threshold returns `400`. `0` or an omitted value uses the default.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.
 - `POST /api/availability-targets/test` (admin, `settings:write`) - Test an unsaved target. If the body includes the `id` of a saved target, that target's stored HTTP credentials are reused, but only while the HTTP scheme, host and port are unchanged.
