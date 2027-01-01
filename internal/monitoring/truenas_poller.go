@@ -511,6 +511,7 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 		id       string
 		config   config.TrueNASInstance
 		provider *truenas.Provider
+		failing  bool
 	}
 	entries := make([]providerEntry, 0)
 	now := time.Now()
@@ -531,10 +532,12 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 				id:       id,
 				config:   instance,
 				provider: provider,
+				failing:  p.ensureConnectionRuntimeStatusLocked(orgID, id).consecutiveFailures > 0,
 			})
 		}
 	}
 	p.mu.Unlock()
+	failingConnectionsLast(entries, func(entry providerEntry) bool { return entry.failing })
 
 	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
 		return
@@ -547,93 +550,108 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	// publication, not just the provider's network request.
 	pm.IncInFlight("truenas")
 	defer pm.DecInFlight("truenas")
-	type successfulRead struct {
-		provider *truenas.Provider
-		result   PollResult
+	// Read the appliances side by side, so one that hangs until its poll times
+	// out does not delay the others. Results are recorded and published here, one
+	// at a time and as each arrives, so an older snapshot cannot replace a newer.
+	type pollRead struct {
+		entry      providerEntry
+		start, end time.Time
+		err        error
 	}
-	refreshedOrgs := make(map[string][]successfulRead)
-
-	for _, entry := range entries {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			break
-		}
-
-		// Not UTC(): that drops the monotonic reading, and the next poll would
-		// then wait out the difference whenever the system clock is set back.
-		start := time.Now()
-		pollCtx, cancel := context.WithTimeout(ctx, trueNASPollTimeout())
-		err := entry.provider.Refresh(pollCtx)
-		cancel()
-		end := time.Now()
-		if errors.Is(ctx.Err(), context.Canceled) {
-			break
-		}
-		if err != nil {
-			p.mu.Lock()
-			current := p.providersByOrg[entry.orgID][entry.id] == entry.provider
-			if current {
-				p.recordConnectionFailureLocked(entry.orgID, entry.id, entry.config, err, end)
-			}
-			p.mu.Unlock()
-			if !current {
-				continue
-			}
-			pm.RecordResult(PollResult{
-				InstanceName: entry.id,
-				InstanceType: "truenas",
-				Success:      false,
-				Error:        classifyTrueNASError(err, entry.id),
-				StartTime:    start,
-				EndTime:      end,
-			})
-			log.Warn().
-				Str("component", "truenas_poller").
-				Str("action", "refresh_connection").
-				Str("connection_id", entry.id).
-				Err(err).
-				Msg("TrueNAS poller refresh failed")
-			continue
-		}
-
-		snapshot := entry.provider.Snapshot()
-		p.mu.Lock()
-		current := p.providersByOrg[entry.orgID][entry.id] == entry.provider
-		if current {
-			p.recordConnectionSuccessLocked(entry.orgID, entry.id, entry.config, start, end, snapshot)
-		}
-		p.mu.Unlock()
-		if !current {
-			continue
-		}
-		refreshedOrgs[entry.orgID] = append(refreshedOrgs[entry.orgID], successfulRead{
-			provider: entry.provider,
-			result: PollResult{
-				InstanceName: entry.id,
-				InstanceType: "truenas",
-				Success:      true,
-				StartTime:    start,
-				EndTime:      end,
-			},
+	reads := make(chan pollRead, len(entries))
+	go func() {
+		defer close(reads)
+		pollConnectionsTogether(ctx, entries, func(entry providerEntry) {
+			// Not UTC(): that drops the monotonic reading, and the next poll would
+			// then wait out the difference whenever the system clock is set back.
+			start := time.Now()
+			pollCtx, cancel := context.WithTimeout(ctx, trueNASPollTimeout())
+			defer cancel()
+			err := entry.provider.Refresh(pollCtx)
+			reads <- pollRead{entry: entry, start: start, end: time.Now(), err: err}
 		})
-		p.ingestRecoveryPoints(ctx, entry.orgID, entry.id, entry.provider)
-	}
+	}()
 
-	for orgID, reads := range refreshedOrgs {
-		published := p.rebuildCachedRecordsForOrg(orgID)
-		for _, read := range reads {
-			// Report only reads whose provider made it through publication.
-			// Keep the original read times: publishing later does not make
-			// the collected sample younger or change the request duration.
-			if published[read.result.InstanceName] == read.provider {
-				pm.RecordResult(read.result)
-			}
+	for read := range reads {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			continue
 		}
+		p.finishRead(ctx, pm, read.entry.orgID, read.entry.id, read.entry.config, read.entry.provider, read.start, read.end, read.err)
 	}
 }
 
-// rebuildCachedRecordsForOrg returns the provider identities whose batches
-// reached the inventory cache in this rebuild.
+// finishRead records one appliance read and publishes its inventory.
+func (p *TrueNASPoller) finishRead(
+	ctx context.Context,
+	pm *PollMetrics,
+	orgID, connID string,
+	instance config.TrueNASInstance,
+	provider *truenas.Provider,
+	start, end time.Time,
+	err error,
+) {
+	if err != nil {
+		p.mu.Lock()
+		current := p.providersByOrg[orgID][connID] == provider
+		if current {
+			p.recordConnectionFailureLocked(orgID, connID, instance, err, end)
+		}
+		p.mu.Unlock()
+		if !current {
+			return
+		}
+		pm.RecordResult(PollResult{
+			InstanceName: connID,
+			InstanceType: "truenas",
+			Success:      false,
+			Error:        classifyTrueNASError(err, connID),
+			StartTime:    start,
+			EndTime:      end,
+		})
+		log.Warn().
+			Str("component", "truenas_poller").
+			Str("action", "refresh_connection").
+			Str("connection_id", connID).
+			Err(err).
+			Msg("TrueNAS poller refresh failed")
+		return
+	}
+
+	snapshot := provider.Snapshot()
+	p.mu.Lock()
+	current := p.providersByOrg[orgID][connID] == provider
+	if current {
+		p.recordConnectionSuccessLocked(orgID, connID, instance, start, end, snapshot)
+	}
+	p.mu.Unlock()
+	if !current {
+		return
+	}
+	p.ingestRecoveryPoints(ctx, orgID, connID, provider)
+
+	// Report only a read whose provider made it through publication. Keep the
+	// original read times: publishing later does not make the collected sample
+	// younger or change the request duration.
+	if p.rebuildCachedRecords(orgID, connID)[connID] == provider {
+		pm.RecordResult(PollResult{
+			InstanceName: connID,
+			InstanceType: "truenas",
+			Success:      true,
+			StartTime:    start,
+			EndTime:      end,
+		})
+	}
+}
+
+// rebuildCachedRecordsForOrg republishes every connection of one org.
 func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*truenas.Provider {
+	return p.rebuildCachedRecords(orgID, "")
+}
+
+// rebuildCachedRecords republishes one connection, or every connection of the
+// org when onlyConnectionID is empty. It returns the provider identities whose
+// batches reached the inventory cache in this rebuild.
+func (p *TrueNASPoller) rebuildCachedRecords(orgID, onlyConnectionID string) map[string]*truenas.Provider {
 	if p == nil {
 		return nil
 	}
@@ -644,7 +662,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*tru
 	expectedIntervalByConn := make(map[string]int64, len(providers))
 	pollErrorByConn := make(map[string]string, len(providers))
 	for connectionID, provider := range providers {
-		if provider == nil {
+		if provider == nil || (onlyConnectionID != "" && connectionID != onlyConnectionID) {
 			continue
 		}
 		providersByConnection[connectionID] = provider

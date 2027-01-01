@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -976,6 +977,7 @@ func testVMwarePollTimeoutConfiguration(t *testing.T) {
 
 type timedVMwarePollerProvider struct {
 	vmwarePollerProvider
+	mu                *sync.Mutex // guards the counters that fixtures share
 	delay             time.Duration
 	active, maxActive *int
 	order             *[]string
@@ -983,12 +985,16 @@ type timedVMwarePollerProvider struct {
 }
 
 func (p *timedVMwarePollerProvider) Refresh(ctx context.Context) error {
+	p.mu.Lock()
 	*p.active++
-	defer func() { *p.active-- }()
-	if *p.active > *p.maxActive {
-		*p.maxActive = *p.active
-	}
+	*p.maxActive = max(*p.maxActive, *p.active)
 	*p.order = append(*p.order, p.id)
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		*p.active--
+	}()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -999,7 +1005,7 @@ func (p *timedVMwarePollerProvider) Refresh(ctx context.Context) error {
 
 // A real twenty-one-second refresh crosses the unchanged default twenty-second
 // outer bound under Go's virtual clock. The configured budget admits it, but
-// never lengthens the parent deadline, overlaps connections or drops the last
+// never lengthens the parent deadline, holds up other connections or drops the last
 // complete inventory on failure. Production provider -> registry rows are the
 // payloads consumed by the browser proof; these are not installed observations.
 func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
@@ -1036,9 +1042,10 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 			}
 			t.Logf("VMWARE_BUDGET_PROJECTION_JSON=%s", payload)
 		}
+		var counters sync.Mutex
 		active, maximum := 0, 0
 		order := []string{}
-		slow := &timedVMwarePollerProvider{vmwarePollerProvider: vmware.NewProvider(snapshot("app-after-timeout")), delay: 21 * time.Second, active: &active, maxActive: &maximum, order: &order, id: "primary"}
+		slow := &timedVMwarePollerProvider{mu: &counters, vmwarePollerProvider: vmware.NewProvider(snapshot("app-after-timeout")), delay: 21 * time.Second, active: &active, maxActive: &maximum, order: &order, id: "primary"}
 		entry.provider = slow
 		started := time.Now()
 		poller.pollConnection(context.Background(), entry)
@@ -1068,14 +1075,24 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 			t.Fatalf("parent deadline renewed success: %+v", cancelled)
 		}
 		project("short-parent-retains-inventory")
-		// Two configured connections use the production serial dispatcher. A longer
-		// allowed refresh is not permission for a second simultaneous one.
-		sibling := &timedVMwarePollerProvider{vmwarePollerProvider: vmware.NewProvider(snapshot("sibling-app")), delay: time.Second, active: &active, maxActive: &maximum, order: &order, id: "sibling"}
-		poller.providersByOrg["default"] = map[string]vmwarePollerProvider{connection.ID: slow, "sibling": sibling}
-		order = nil
+		// Connections are read side by side, so a slow one holds up no other, but
+		// never more than four at once and each only once in a pass. The primary
+		// failed last time, so it starts when the first sibling is done.
+		fixture := func(id string, delay time.Duration) *timedVMwarePollerProvider {
+			return &timedVMwarePollerProvider{mu: &counters, vmwarePollerProvider: vmware.NewProvider(snapshot(id)), delay: delay, active: &active, maxActive: &maximum, order: &order, id: id}
+		}
+		poller.providersByOrg["default"] = map[string]vmwarePollerProvider{connection.ID: slow}
+		want := []string{"primary"}
+		for _, id := range []string{"sibling-1", "sibling-2", "sibling-3", "sibling-4", "sibling-5"} {
+			poller.providersByOrg["default"][id] = fixture(id, time.Second)
+			want = append(want, id)
+		}
+		order, maximum = nil, 0
+		started = time.Now()
 		poller.pollAll(context.Background())
-		if active != 0 || maximum != 1 || !reflect.DeepEqual(order, []string{"primary", "sibling"}) {
-			t.Fatalf("polls overlap or lose serial order: active/max/order=%d/%d/%v", active, maximum, order)
+		slices.Sort(order)
+		if active != 0 || maximum != platformPollConcurrency || time.Since(started) != 22*time.Second || !reflect.DeepEqual(order, want) {
+			t.Fatalf("active/max/took/order=%d/%d/%s/%v, want 0/%d/22s/%v", active, maximum, time.Since(started), order, platformPollConcurrency, want)
 		}
 	})
 }

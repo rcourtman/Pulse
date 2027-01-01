@@ -135,6 +135,7 @@ type vmwarePollerProviderEntry struct {
 	connectionID string
 	provider     vmwarePollerProvider
 	tracked      bool
+	failing      bool
 }
 
 // NewVMwarePoller builds a new VMware poller with the provided interval.
@@ -409,12 +410,11 @@ func (p *VMwarePoller) pollAll(ctx context.Context) {
 	pm := getPollMetrics()
 	pm.IncInFlight("vmware")
 	defer pm.DecInFlight("vmware")
-	for _, entry := range entries {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return
-		}
+	// Each connection publishes its own result, so a vCenter that hangs until
+	// its poll times out does not delay the others.
+	pollConnectionsTogether(ctx, entries, func(entry vmwarePollerProviderEntry) {
 		p.pollConnection(ctx, entry)
-	}
+	})
 }
 
 func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerProviderEntry) {
@@ -515,6 +515,7 @@ func (p *VMwarePoller) providerEntries() []vmwarePollerProviderEntry {
 				connectionID: connectionID,
 				provider:     provider,
 				tracked:      true,
+				failing:      p.ensureConnectionRuntimeStatusLocked(orgID, connectionID).consecutiveFailures > 0,
 			})
 		}
 	}
@@ -524,6 +525,7 @@ func (p *VMwarePoller) providerEntries() []vmwarePollerProviderEntry {
 		}
 		return entries[i].orgID < entries[j].orgID
 	})
+	failingConnectionsLast(entries, func(entry vmwarePollerProviderEntry) bool { return entry.failing })
 	return entries
 }
 

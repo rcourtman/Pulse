@@ -2,12 +2,53 @@ package monitoring
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"golang.org/x/sync/errgroup"
 )
+
+// platformPollConcurrency bounds how many connections of one platform poll at
+// the same time.
+const platformPollConcurrency = 4
+
+// pollConnectionsTogether polls the connections side by side and returns when
+// all have finished. Cancelling starts no further ones.
+func pollConnectionsTogether[T any](ctx context.Context, connections []T, poll func(T)) {
+	var group errgroup.Group
+	group.SetLimit(platformPollConcurrency)
+	for _, connection := range connections {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			break
+		}
+		group.Go(func() error {
+			if !errors.Is(ctx.Err(), context.Canceled) {
+				poll(connection)
+			}
+			return nil
+		})
+	}
+	_ = group.Wait()
+}
+
+// failingConnectionsLast lets connections that answered last time go first, so
+// more dead ones than may poll at once cannot hold them up.
+func failingConnectionsLast[T any](connections []T, failing func(T) bool) {
+	slices.SortStableFunc(connections, func(a, b T) int {
+		switch aFails, bFails := failing(a), failing(b); {
+		case aFails == bFails:
+			return 0
+		case bFails:
+			return -1
+		default:
+			return 1
+		}
+	})
+}
 
 // startPollerLoop runs the scheduling scaffold shared by the periodic
 // platform pollers (TrueNAS, VMware): guard against double-start under mu,

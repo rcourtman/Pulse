@@ -6365,10 +6365,15 @@ service-history reads plus denial/recovery without fabricated samples.
    `TestResourceStaleThresholdsForConfigFollowAdaptiveBounds` and
    `TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle` in
    `internal/monitoring/adaptive_resource_freshness_test.go`.
-   For the sequential TrueNAS and VMware platform pollers, `pulse_monitor_poll_inflight`
+   The TrueNAS and VMware platform pollers read up to four connections of a
+   platform at the same time (`platformPollConcurrency`), those that answered
+   last time first, and publish each one as it arrives. A connection that hangs
+   does not hold back the others
+   (`TestPlatformPollersPublishHealthyConnectionsWhileOthersHang`,
+   `TestPlatformPollersStartNoReadAfterCancellation`). For them, `pulse_monitor_poll_inflight`
    counts nonempty executing passes as `instance_type="truenas"` or
    `instance_type="vmware"` from admission through result publication. This
-   includes TrueNAS recovery ingestion and its org-level cache rebuild. Empty
+   includes TrueNAS recovery ingestion and its cache rebuild. Empty
    or pre-canceled passes do not count; cancellation does not subtract running
    work until it returns. The labels contain no connection identities and do
    not change watchdog, scheduling, or freshness decisions. The platform
@@ -11827,8 +11832,8 @@ Docker legacy/observed provenance; the query-plan guard covers both SQL forms.
 vCenter refresh. The default stays twenty seconds. Empty values use the default;
 malformed, nonpositive and overflowing values warn without logging their raw
 contents, then keep the default bound. This changes neither the independent
-per-HTTP-request timeout nor a shorter caller lifetime. Polls stay serial and
-cancellable; extending one connection's allowed time can delay its siblings.
+per-HTTP-request timeout nor a shorter caller lifetime. Polls stay cancellable.
+Up to four connections run at once, and the next pass starts when all are done.
 Failure retains cached records, observed inventory and the last success time;
 only an accepted refresh replaces them and clears its consecutive failures.
 
@@ -11836,7 +11841,7 @@ only an accepted refresh replaces them and clears its consecutive failures.
 warning boundary, then uses Go's virtual clock to
 exercise a twenty-one-second production-provider refresh against the default
 and a configured thirty-second budget, then a shorter parent deadline. It
-checks cache/summary retention, ordinary successful replacement, serial
+checks cache/summary retention, ordinary successful replacement, bounded
 multi-connection dispatch and canonical resource projection for consuming
 browser proof. No poll interval, API limit, TLS setting, provider permissions
 or timeout threshold is waived. These synthetic controls are not vCenter 8.0.3
@@ -11849,7 +11854,7 @@ TrueNAS inventory refresh. The default is forty-five seconds. Empty values use
 the default; malformed, nonpositive and overflowing values warn without logging
 their raw contents, then keep the default bound. This changes neither the
 independent per-request HTTP/RPC timeout nor a shorter caller lifetime. Polls
-stay serial and cancellable; when a poll deadline or cancellation fires during
+stay cancellable and run up to four at once; when a poll deadline or cancellation fires during
 best-effort optional reads (`service`, `app`, `vm`, shares, ZFS snapshots, or
 replication tasks), `FetchSnapshot` stops further reads and returns the context
 error instead of publishing a truncated snapshot as healthy. Failure retains

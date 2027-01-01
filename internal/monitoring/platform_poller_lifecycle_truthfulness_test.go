@@ -280,8 +280,9 @@ func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *te
 	}
 	p2CallsBefore := p2.calls.Load()
 
-	// Block vc-01 (sorted first), cancel context, and verify vc-01 does not
-	// record a failure and vc-02 is never polled.
+	// Block vc-01, cancel the context, and verify that vc-01 does not record a
+	// failure. vc-02 is read beside it, once. That a read which has not started
+	// is skipped is covered by TestPlatformPollersStartNoReadAfterCancellation.
 	p1.blockCalls.Store(true)
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	defer cancelRun()
@@ -314,8 +315,8 @@ func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *te
 	if !after[conn1.ID].Poll.LastSuccessAt.Equal(*before[conn1.ID].Poll.LastSuccessAt) {
 		t.Fatalf("cancelled VMware poll altered LastSuccessAt: before=%v after=%v", before[conn1.ID].Poll.LastSuccessAt, after[conn1.ID].Poll.LastSuccessAt)
 	}
-	if got := p2.calls.Load(); got != p2CallsBefore {
-		t.Fatalf("cancelled VMware pollAll kept iterating to vc-02: before=%d after=%d", p2CallsBefore, got)
+	if got := p2.calls.Load(); got > p2CallsBefore+1 || after[conn2.ID].Poll.ConsecutiveFailures != 0 {
+		t.Fatalf("cancelled VMware pollAll repeated or failed vc-02: before=%d after=%d status=%+v", p2CallsBefore, got, after[conn2.ID].Poll)
 	}
 }
 
