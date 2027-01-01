@@ -11588,6 +11588,17 @@ handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
 
+### A v5 migration keeps a newer license (1 January 2027)
+
+A v5 license that could not be exchanged at startup is still exchanged in the
+background until it succeeds or is refused. An answer that arrives after another
+license was activated changes neither that license nor its notices. Only one
+request creates an organization's license service, so a v5 license is exchanged
+once, and the activation in use is the one saved. Proof:
+`TestLegacyMigrationAnswerKeepsANewerKey`,
+`TestFirstRequestsExchangeTheLegacyLicenseOnce` and
+`TestConcurrentActivationsSaveTheOneInUse`.
+
 ### Connection readers copy the saved list (1 January 2027)
 
 The connection health pass and the lookup of a cluster member's address read the

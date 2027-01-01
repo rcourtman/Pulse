@@ -61,6 +61,8 @@ var (
 	ErrSignatureInvalid   = errors.New("license signature invalid")
 	ErrFeatureNotIncluded = errors.New("feature not included in license")
 	ErrNoPublicKey        = errors.New("no public key configured for validation")
+
+	errUnsupportedLicenseKey = errors.New("license key is not a supported v6 activation key or migratable v5 license")
 )
 
 // Service manages license validation and feature gating.
@@ -96,6 +98,9 @@ type Service struct {
 
 	// Persistence reference for activation state save/load. Set via SetPersistence.
 	persistence *Persistence
+
+	// activationSaveMu orders the saves of new activations. Take it before mu.
+	activationSaveMu sync.Mutex
 
 	// Canonical runtime version supplied by the owning process. This is used for
 	// authenticated installation/version attribution on activation and refresh.
@@ -176,7 +181,7 @@ func (s *Service) Activate(licenseKey string) (*License, error) {
 	}
 	if !isLicenseValidationDevMode() {
 		if !looksLikeLegacyJWTLicense(licenseKey) {
-			return nil, fmt.Errorf("license key is not a supported v6 activation key or migratable v5 license")
+			return nil, errUnsupportedLicenseKey
 		}
 		return s.ActivateLegacyLicense(licenseKey)
 	}
@@ -282,6 +287,22 @@ func (s *Service) ActivateWithKey(activationKey string) (*License, error) {
 
 // ActivateLegacyLicense exchanges a legacy v5 JWT-style license for a v6 activation.
 func (s *Service) ActivateLegacyLicense(legacyLicenseKey string) (*License, error) {
+	return s.exchangeLegacyLicense(legacyLicenseKey, false)
+}
+
+// MigrateLegacyLicense is ActivateLegacyLicense for a migration that nobody is
+// waiting for. A license activated while the exchange was in flight is newer
+// than the v5 one and stays. The caller reads the result from the service.
+func (s *Service) MigrateLegacyLicense(legacyLicenseKey string) error {
+	legacyLicenseKey = strings.TrimSpace(legacyLicenseKey)
+	if !looksLikeLegacyJWTLicense(legacyLicenseKey) {
+		return errUnsupportedLicenseKey
+	}
+	_, err := s.exchangeLegacyLicense(legacyLicenseKey, true)
+	return err
+}
+
+func (s *Service) exchangeLegacyLicense(legacyLicenseKey string, keepNewer bool) (*License, error) {
 	s.mu.RLock()
 	client := s.serverClient
 	persistence := s.persistence
@@ -315,9 +336,9 @@ func (s *Service) ActivateLegacyLicense(legacyLicenseKey string) (*License, erro
 		return nil, fmt.Errorf("activation failed: %w", err)
 	}
 
-	return s.applyActivationResponse(resp, fingerprint, client.BaseURL(), persistence, ActivationContinuity{
+	return s.applyActivation(resp, fingerprint, client.BaseURL(), persistence, ActivationContinuity{
 		LegacyMigration: true,
-	})
+	}, keepNewer)
 }
 
 // RequestCompanionTrial sends an email verification code to start a 14-day no-card Cloud Companion trial.
@@ -435,6 +456,19 @@ func (s *Service) applyActivationResponse(
 	persistence *Persistence,
 	continuity ActivationContinuity,
 ) (*License, error) {
+	return s.applyActivation(resp, fingerprint, serverURL, persistence, continuity, false)
+}
+
+// applyActivation installs the answer to an activation request. With keepNewer
+// it leaves a license that is already in use alone.
+func (s *Service) applyActivation(
+	resp *ActivateInstallationResponse,
+	fingerprint string,
+	serverURL string,
+	persistence *Persistence,
+	continuity ActivationContinuity,
+	keepNewer bool,
+) (*License, error) {
 	// Parse the grant JWT to extract claims.
 	gc, err := verifyAndParseGrantJWT(resp.Grant.JWT)
 	if err != nil {
@@ -463,6 +497,11 @@ func (s *Service) applyActivationResponse(
 	}
 
 	s.mu.Lock()
+	if keepNewer && (s.activationState != nil || s.license != nil) {
+		current := cloneLicense(s.license)
+		s.mu.Unlock()
+		return current, nil
+	}
 	s.license = cloneLicense(lic)
 	source := NewTokenSource(&s.license.Claims)
 	s.evaluator = NewEvaluator(source)
@@ -478,7 +517,7 @@ func (s *Service) applyActivationResponse(
 
 	// Persist activation state.
 	if persistence != nil {
-		if err := persistence.SaveActivationState(state); err != nil {
+		if err := s.saveNewActivation(persistence, stateSnapshot); err != nil {
 			// Log but don't fail — the activation succeeded.
 			// The grant won't survive restarts without persistence, but that's a degraded mode.
 			fmt.Fprintf(os.Stderr, "warning: failed to persist activation state: %v\n", err)
@@ -493,6 +532,17 @@ func (s *Service) applyActivationResponse(
 	}
 
 	return snapshot, nil
+}
+
+// saveNewActivation persists an activation unless another one has replaced it
+// already, which would otherwise be lost at the next restart.
+func (s *Service) saveNewActivation(persistence *Persistence, state *ActivationState) error {
+	s.activationSaveMu.Lock()
+	defer s.activationSaveMu.Unlock()
+	if !sameInstallation(s.GetActivationState(), state) {
+		return nil
+	}
+	return persistence.SaveActivationState(state)
 }
 
 // IsActivated returns true if the service has an active activation-key license.

@@ -70,10 +70,18 @@ func (h *LicenseHandlers) scheduleLegacyExchangeRetry(orgID, legacyJWT string) {
 				return
 			}
 
-			if _, err := service.Activate(legacyJWT); err != nil {
+			if err := service.MigrateLegacyLicense(legacyJWT); err != nil {
 				migrationStatus := classifyLegacyExchangeErrorFromLicensing(err)
 				if persistErr := h.setCommercialMigrationState(orgID, migrationStatus); persistErr != nil {
 					log.Warn().Str("org_id", orgID).Err(persistErr).Msg("Failed to persist commercial migration state during background legacy exchange retry")
+				}
+				if service.IsActivated() {
+					// A key was entered meanwhile. Its own clearing of the
+					// migration notice may have come before the save above.
+					if clearErr := h.setCommercialMigrationState(orgID, nil); clearErr != nil {
+						log.Warn().Str("org_id", orgID).Err(clearErr).Msg("Failed to clear commercial migration state after another license was activated")
+					}
+					return
 				}
 				if migrationStatus == nil || migrationStatus.State != commercialMigrationStatePendingValue {
 					log.Warn().Str("org_id", orgID).Err(err).Msg("Legacy license migration failed terminally; stopping background retries")
@@ -108,7 +116,8 @@ func (h *LicenseHandlers) scheduleLegacyExchangeRetry(orgID, legacyJWT string) {
 }
 
 // stopLegacyExchangeRetry cancels a pending background exchange retry loop. An
-// exchange that is already in flight still completes.
+// exchange that is already in flight still completes, but does not replace a
+// license that is active by then.
 func (h *LicenseHandlers) stopLegacyExchangeRetry(orgID string) *legacyExchangeRetry {
 	if h == nil {
 		return nil
