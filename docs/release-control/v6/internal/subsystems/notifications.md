@@ -1364,12 +1364,15 @@ through canonical error-returning single-delivery executors instead of
 fire-and-forget wrappers that can report false success.
 Webhook test service/template synthesis must also stay inside
 `internal/notifications/`: API handlers may decode the request and delegate,
-but service-template selection, safe header copying, and generic test-template
-fallback may not live as a parallel owner path under `internal/api/`.
+but service-template selection, safe header copying, and the default test body
+may not live as a parallel owner path under `internal/api/`.
 Saved-webhook test actions, generic webhook test actions, and ad hoc webhook
 test actions must also share the same enhanced webhook test executor so
 service-template ownership, header normalization, and validation cannot drift
 by entry point.
+A webhook with neither its own template nor a built-in service body tests with
+`defaultFiringPayload`, the same JSON a real alert sends it, so a receiver
+written from the test accepts the first real alert.
 Webhook tests must follow that same ownership model:
 `webhook_enhanced.go` may expose a richer config shape, but it must bridge back
 into the canonical webhook render and transport path instead of maintaining a

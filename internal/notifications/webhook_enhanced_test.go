@@ -214,7 +214,7 @@ func TestBuildEnhancedWebhookTestConfig_UsesServiceTemplateOwnership(t *testing.
 	assert.Equal(t, "application/json", webhook.Headers["Content-Type"])
 }
 
-func TestBuildEnhancedWebhookTestConfig_FallsBackToGenericTemplate(t *testing.T) {
+func TestBuildEnhancedWebhookTestConfig_LeavesUnknownServiceToTheDefaultBody(t *testing.T) {
 	t.Parallel()
 	basic := WebhookConfig{
 		Name: "Unknown service test",
@@ -224,8 +224,7 @@ func TestBuildEnhancedWebhookTestConfig_FallsBackToGenericTemplate(t *testing.T)
 	webhook := BuildEnhancedWebhookTestConfig(basic, "unknown-service")
 
 	assert.Equal(t, "unknown-service", webhook.Service)
-	assert.Contains(t, webhook.PayloadTemplate, `"source": "pulse-monitoring"`)
-	assert.Contains(t, webhook.PayloadTemplate, `"resourceName": "{{.ResourceName | jsonString}}"`)
+	assert.Empty(t, webhook.PayloadTemplate)
 }
 
 func TestEnhancedWebhook_UsesCanonicalTransportSanitization(t *testing.T) {

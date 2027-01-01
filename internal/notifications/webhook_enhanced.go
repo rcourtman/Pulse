@@ -120,33 +120,13 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 		webhook.Service = basicWebhook.Service
 	}
 
+	// Without a built-in template the payload stays empty, and the test sends
+	// the default JSON that a real alert sends.
 	if webhook.PayloadTemplate == "" {
-		templates := GetWebhookTemplates()
-		for _, tmpl := range templates {
-			if tmpl.Service != webhook.Service {
-				continue
-			}
+		if tmpl, ok := builtInWebhookServiceTemplate(webhook.Service); ok {
 			webhook.PayloadTemplate = tmpl.PayloadTemplate
 			webhook.WebhookConfig = withWebhookTemplateHeaders(webhook.WebhookConfig, tmpl.Headers)
-			break
 		}
-	}
-
-	if webhook.PayloadTemplate == "" {
-		webhook.PayloadTemplate = `{
-			"alert": {
-				"id": "{{.ID | jsonString}}",
-				"type": "{{.Type | jsonString}}",
-				"level": "{{.Level | jsonString}}",
-				"resourceName": "{{.ResourceName | jsonString}}",
-				"node": "{{.Node | jsonString}}",
-				"message": "{{.Message | jsonString}}",
-				"value": {{.Value}},
-				"threshold": {{.Threshold}}
-			},
-			"source": "pulse-monitoring",
-			"timestamp": "{{.Timestamp | jsonString}}"
-		}`
 	}
 
 	return webhook
@@ -169,7 +149,7 @@ func (n *NotificationManager) prepareEnhancedWebhookExecution(webhook EnhancedWe
 
 	payload, err := n.renderWebhookPayloadJSON(canonical, data, webhookRenderModeSingle, func() ([]byte, error) {
 		if strings.TrimSpace(webhook.PayloadTemplate) == "" {
-			return nil, FailfWithClass(NotificationFailureConfiguration, "enhanced webhook requires payload template or known service template")
+			return defaultFiringPayload(n.GetPublicURL(), data.Reason, []*alerts.Alert{alert})
 		}
 		return n.generatePayloadFromTemplateWithService(webhook.PayloadTemplate, data, webhook.Service)
 	})
