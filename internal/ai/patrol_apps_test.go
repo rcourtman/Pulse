@@ -505,6 +505,11 @@ func TestPatrolArrQueueAnswers(t *testing.T) {
 			t.Errorf("%s: %d items, %v", answer, len(queue), err)
 		}
 	}
+	repeated := `{"totalRecords":1` + strings.Repeat(`,"records":[{},{}]`, patrolAppMaxListItems) + `}`
+	stream := &patrolAppStream{body: strings.NewReader(repeated), item: patrolAppMaxListBytes, total: patrolAppMaxQueueBytes}
+	if _, err := decodeArrQueue(stream); err == nil || stream.err != nil {
+		t.Errorf("repeated records exceeded item cap: err=%v stream.err=%v", err, stream.err)
+	}
 }
 
 // A reverse proxy keeps answering when the app behind it is gone.

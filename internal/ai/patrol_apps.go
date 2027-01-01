@@ -585,7 +585,7 @@ func decodeArrQueue(stream *patrolAppStream) ([]patrolArrQueueItem, error) {
 		case "totalRecords":
 			err = decoder.Decode(&total)
 		case "records":
-			err = eachPatrolAppItem(decoder, patrolAppMaxListItems, func(item patrolArrQueueItem) {
+			err = eachPatrolAppItem(decoder, patrolAppMaxListItems-len(queue), func(item patrolArrQueueItem) {
 				queue = append(queue, item)
 				stream.item = patrolAppMaxListBytes
 			})
