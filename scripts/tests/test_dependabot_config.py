@@ -151,7 +151,7 @@ class DependabotConfigTest(unittest.TestCase):
                 self.assertEqual(len({"directory", "directories"} & entry.keys()), 1)
                 self.assertNotIn("target-branch", entry)
                 self.assertIn("javascript", entry["labels"])
-                expected_limit = 2 if name == "ui" else 1
+                expected_limit = 3 if name == "ui" else 1
                 self.assertEqual(entry["open-pull-requests-limit"], expected_limit)
                 expected_groups = {
                     f"npm-{name}-minor-patch": {
@@ -168,15 +168,21 @@ class DependabotConfigTest(unittest.TestCase):
                     expected_groups["npm-ui-minor-patch"]["exclude-patterns"] = [
                         "solid-js",
                         "vite-plugin-solid",
+                        "marked",
                     ]
                     expected_groups["npm-ui-solid"] = {
                         "applies-to": "version-updates",
                         "patterns": ["solid-js", "vite-plugin-solid"],
                         "update-types": ["minor", "patch"],
                     }
+                    expected_groups["npm-ui-markdown"] = {
+                        "applies-to": "version-updates",
+                        "patterns": ["marked"],
+                        "update-types": ["minor", "patch"],
+                    }
                 self.assertEqual(entry["groups"], expected_groups)
 
-    def test_ui_solid_updates_stay_isolated_without_blocking_other_ui_patches(self) -> None:
+    def test_ui_isolated_updates_do_not_block_other_ui_patches(self) -> None:
         ui = next(entry for entry in self.npm_updates if update_directories(entry) == ["/frontend-modern"])
         groups = ui["groups"]
 
@@ -196,11 +202,13 @@ class DependabotConfigTest(unittest.TestCase):
         # PR 7026 bundled solid-js 1.9.17 -> 1.9.21 (raising its seroval range
         # to ~1.6.11 against the pinned seroval 1.7.3 override) and
         # vite-plugin-solid 2.11.14 -> 2.11.17 with 16 unrelated UI updates.
+        # PR 8043: marked 18.4.5 exceeded the vendor-ai size limit and held the
+        # typescript-eslint and jscpd updates.
         for dependency, expected in (
             ("solid-js", "npm-ui-solid"),
             ("vite-plugin-solid", "npm-ui-solid"),
             ("dompurify", "npm-ui-minor-patch"),
-            ("marked", "npm-ui-minor-patch"),
+            ("marked", "npm-ui-markdown"),
             ("tailwindcss", "npm-ui-minor-patch"),
             ("eslint", "npm-ui-minor-patch"),
             ("eslint-plugin-solid", "npm-ui-minor-patch"),
@@ -321,7 +329,7 @@ class DependabotConfigTest(unittest.TestCase):
             **dict.fromkeys(("playwright", "playwright-core", "@playwright/test"), all_semver),
             **dict.fromkeys(
                 ("typescript", "eslint", "lucide-solid", "solid-js", "@solidjs/router",
-                 "vitest", "@vitest/coverage-v8", "jsdom", "vite"),
+                 "vitest", "@vitest/coverage-v8", "@testing-library/jest-dom", "jsdom", "vite"),
                 ["version-update:semver-major"],
             ),
         }
