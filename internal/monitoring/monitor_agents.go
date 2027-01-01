@@ -5101,8 +5101,10 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	// since boot must not enter as one interval's traffic when it returns.
 	netInRate, netOutRate := -1.0, -1.0
 	for _, nic := range host.NetworkInterfaces {
-		// A port without an address is listed as hardware, without its counters.
-		if nic.LinkUp != nil && len(nic.Addresses) == 0 && nic.RXBytes == 0 && nic.TXBytes == 0 {
+		// A port whose traffic the agent counts on its bridge or bond, such as a
+		// container's veth, is listed without counters. Zero is no reading: when
+		// the port leaves the bridge its count since boot is reported again.
+		if nic.RXBytes == 0 && nic.TXBytes == 0 && (nic.LinkUp != nil || len(nic.Addresses) > 0) {
 			continue
 		}
 		_, _, _, in, out := m.rateTracker.calculateSampledRates(fmt.Sprintf("agent-nic:%s:%s", host.ID, nic.Name), IOMetrics{
