@@ -12629,6 +12629,9 @@ Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
 - Pod, Compose and auto-update details of a Podman container are kept from the report.
 - Containers that were only listed write no usage history.
 - Containers and ports keep one order, and a container keeps its own name beside its links.
+- A container's CPU is on the one-core scale with or without Docker's system counter. Windows
+  has none.
+- A list that could not be read repeats the last one until that is too old to trust.
 
 Proof: `registry_etag_test.go`, `registry_same_image_test.go`, `daemon_compat_test.go`,
 `podman_compat_test.go`, and `docker_report_states_test.go`.

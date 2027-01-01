@@ -349,6 +349,57 @@ describe('buildServiceDiagram', () => {
     });
   });
 
+  it('keeps same-named datastores on two backup servers apart while one mounted target stays merged', () => {
+    const server = (id: string, name: string) =>
+      resource({ id, type: 'pbs', name, platformType: 'proxmox-pbs', status: 'online' });
+    const datastore = (id: string, parentId: string, current: number) =>
+      resource({
+        id,
+        type: 'storage',
+        name: 'backups',
+        parentId,
+        platformType: 'proxmox-pbs',
+        status: 'online',
+        disk: { current, total: 1000, used: current * 10 },
+        storage: { type: 'pbs-datastore', content: 'backup' },
+      });
+    const mount = (id: string, parentId: string) =>
+      resource({
+        id,
+        type: 'storage',
+        name: 'pbs-mount',
+        parentId,
+        platformType: 'proxmox-pve',
+        storage: { type: 'pbs', content: 'backup' },
+      });
+    const model = buildInfrastructureMapModel([
+      resource({ id: 'n1', type: 'agent', name: 'node-one', platformType: 'proxmox-pve' }),
+      resource({ id: 'n2', type: 'agent', name: 'node-two', platformType: 'proxmox-pve' }),
+      server('pbs-a', 'onsite'),
+      server('pbs-b', 'offsite'),
+      datastore('ds-a', 'pbs-a', 20),
+      datastore('ds-b', 'pbs-b', 91),
+      mount('m1', 'n1'),
+      mount('m2', 'n2'),
+    ]);
+    const pools = (diagram: ReturnType<typeof buildServiceDiagram>) =>
+      (diagram.backups?.tiles ?? []).filter((tile) => tile.typeLabel.startsWith('Backup target'));
+    expect(
+      pools(buildServiceDiagram(model)).map((t) => [
+        t.id,
+        t.name,
+        t.caption,
+        t.usedPercent,
+        t.datastoreServer,
+      ]),
+    ).toEqual([
+      ['ds-b', 'backups', 'offsite', 91, 'offsite'],
+      ['ds-a', 'backups', 'onsite', 20, 'onsite'],
+      ['m1', 'pbs-mount', '2 hosts', undefined, undefined],
+    ]);
+    expect(pools(buildServiceDiagram(anonymizeInfrastructureMapModel(model)))).toHaveLength(3);
+  });
+
   it('keeps same-named host-local pools, links, readings, and Hide names separate while keeping shared pools merged (#7656)', () => {
     const GB = 1024 ** 3;
     const estate: Resource[] = [

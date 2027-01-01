@@ -233,7 +233,7 @@ export function useRolesPanelState(props: RolesPanelProps = {}) {
       // A definite rejection can be corrected in the draft. A lost response,
       // server error or unreadable success does not establish rollback.
       if (status && [400, 401, 403, 404, 409, 422, 429].includes(status)) {
-        setActionError(remove ? getRolesDeleteErrorMessage() : getRolesSaveErrorMessage());
+        setActionError(remove ? getRolesDeleteErrorMessage() : getRolesSaveErrorMessage(error));
       } else {
         batch(() => {
           clearEditor();

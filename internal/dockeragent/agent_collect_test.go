@@ -1339,3 +1339,44 @@ func TestAgentCollectImageRepoDigestsIncludesEveryLocalDigest(t *testing.T) {
 		t.Fatalf("platform = %q/%q, want amd64/linux", arch, os)
 	}
 }
+
+func TestBuildReportKeepsInventoryListsTheDaemonFailedToReturn(t *testing.T) {
+	swap(t, &hostmetricsCollectWithDiskFilters, func(context.Context, []string, []string) (hostmetrics.Snapshot, error) {
+		return hostmetrics.Snapshot{}, nil
+	})
+	failing := false
+	read := func() error {
+		if failing {
+			return errors.New("daemon busy")
+		}
+		return nil
+	}
+	agent := &Agent{
+		cfg:    Config{AgentID: "docker-agent-1", Interval: 30 * time.Second},
+		logger: zerolog.Nop(),
+		docker: &fakeDockerClient{
+			infoFunc: func(context.Context) (systemtypes.Info, error) {
+				return systemtypes.Info{ID: "daemon", Name: "host"}, nil
+			},
+			imageListFn: func(context.Context, dockerImageListOptions) ([]imagetypes.Summary, error) {
+				return []imagetypes.Summary{{ID: "sha256:image1"}}, read()
+			},
+			volumeListFn: func(context.Context, dockerVolumeListOptions) ([]volumetypes.Volume, error) {
+				return []volumetypes.Volume{{Name: "data"}}, read()
+			},
+			networkListFn: func(context.Context, dockerNetworkListOptions) ([]networktypes.Summary, error) {
+				return []networktypes.Summary{{Network: networktypes.Network{ID: "net1"}}}, read()
+			},
+		},
+	}
+	for _, failing = range []bool{false, true} {
+		report, err := agent.buildReport(context.Background())
+		if err != nil {
+			t.Fatalf("buildReport() failed: %v", err)
+		}
+		if len(report.Images) != 1 || len(report.Volumes) != 1 || len(report.Networks) != 1 {
+			t.Fatalf("daemon failing=%v: images=%d volumes=%d networks=%d, want 1 of each",
+				failing, len(report.Images), len(report.Volumes), len(report.Networks))
+		}
+	}
+}

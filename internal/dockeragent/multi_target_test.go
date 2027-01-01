@@ -46,6 +46,35 @@ func TestDeliverReportBuffersOnlyFailedDockerDestination(t *testing.T) {
 	}
 }
 
+func TestObserverStillGetsReportsAfterPrimaryRemovedTheHost(t *testing.T) {
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":"invalid_report","error":"docker host was removed"}`))
+	}))
+	defer primary.Close()
+	var received atomic.Int32
+	observer := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { received.Add(1) }))
+	defer observer.Close()
+
+	a := &Agent{
+		logger: zerolog.Nop(),
+		targets: []TargetConfig{
+			{Name: "primary", URL: primary.URL, Token: "p", Authoritative: true},
+			{Name: "dev", URL: observer.URL, Token: "o"},
+		},
+		httpClients: map[bool]*http.Client{false: http.DefaultClient},
+	}
+	if err := a.deliverReport(t.Context(), agentsdocker.Report{}); err != nil {
+		t.Fatalf("deliver report: %v", err)
+	}
+	if received.Load() != 1 {
+		t.Fatalf("observer received %d reports, want 1", received.Load())
+	}
+	if n := a.bufferedReports(); n != 0 {
+		t.Fatalf("%d reports buffered for a host the primary removed, want 0", n)
+	}
+}
+
 func TestDockerObserverCannotIssueCommands(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

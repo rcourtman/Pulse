@@ -355,8 +355,9 @@ func TestCalculateContainerCPUPercentPairedSamples(t *testing.T) {
 			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, missingTime: true, want: 0,
 		},
 		{
-			name:  "zero system delta with timestamps",
-			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 2.5,
+			name: "zero system delta with timestamps",
+			// 100 ms in one second is a tenth of one core, on the same scale as the system counter gives.
+			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 10,
 		},
 		{
 			name:  "zero total delta",
@@ -599,9 +600,9 @@ func TestTrimLeadingSlash(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := trimLeadingSlash(tt.names)
+			got := listedContainerName(tt.names)
 			if got != tt.want {
-				t.Errorf("trimLeadingSlash(%v) = %q, want %q", tt.names, got, tt.want)
+				t.Errorf("listedContainerName(%v) = %q, want %q", tt.names, got, tt.want)
 			}
 		})
 	}
