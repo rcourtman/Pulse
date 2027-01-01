@@ -195,6 +195,9 @@ describe('storagePageState', () => {
       makeNode(),
       makeNode({ id: 'node-2', name: 'pve2', status: 'offline', uptime: 0 }),
     ];
+    // A failing array puts its host in warning; its alerts must stay marked.
+    expect(buildStorageNodeOnlineByLabel([makeNode({ status: 'warning' })]).get('pve1')).toBe(true);
+    expect(buildStorageNodeOnlineByLabel([makeNode({ uptime: undefined })]).get('pve1')).toBe(true);
     const nodeOptions = buildStorageNodeOptions(nodes);
     const diskNodeOptions = filterStorageDiskNodeOptions(nodeOptions, [makeDisk()]);
 

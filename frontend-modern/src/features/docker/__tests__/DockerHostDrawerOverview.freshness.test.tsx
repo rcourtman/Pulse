@@ -61,36 +61,43 @@ afterEach(() => {
 });
 
 describe('DockerHostDrawerOverview multi-source freshness', () => {
-  it('keeps live readings available when Docker and agent are healthy and only an unrelated source is stale', async () => {
-    const host = makeHost({
-      health: {
-        verdict: 'stale',
-        reasons: [{ code: 'telemetry_stale', detail: '30m' }],
-      },
-      sourceStatus: {
-        docker: { status: 'connected', lastSeen: isoAgo(1) },
-        agent: { status: 'connected', lastSeen: isoAgo(1) },
-        proxmox: { status: 'stale', lastSeen: isoAgo(30) },
-      },
-    });
+  it.each([
+    ['online', 'online'],
+    ['in warning', 'warning'],
+  ] as const)(
+    'keeps live readings on a host that is %s when only an unrelated source is stale',
+    async (_, status) => {
+      const host = makeHost({
+        status,
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '30m' }],
+        },
+        sourceStatus: {
+          docker: { status: 'connected', lastSeen: isoAgo(1) },
+          agent: { status: 'connected', lastSeen: isoAgo(1) },
+          proxmox: { status: 'stale', lastSeen: isoAgo(30) },
+        },
+      });
 
-    render(() => (
-      <DockerHostDrawerOverview
-        host={host}
-        historyTarget={{ resourceType: 'docker-host', resourceId: host.id }}
-        currentMetrics={{ cpu: 19.8, memory: 50, disk: 42 }}
-      />
-    ));
+      render(() => (
+        <DockerHostDrawerOverview
+          host={host}
+          historyTarget={{ resourceType: 'docker-host', resourceId: host.id }}
+          currentMetrics={{ cpu: 19.8, memory: 50, disk: 42 }}
+        />
+      ));
 
-    expect(screen.queryByTestId('docker-stale-readings-notice')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('docker-host-drawer-readings-withheld')).not.toBeInTheDocument();
-    const history = await screen.findByTestId('mock-guest-drawer-history');
-    expect(history).toHaveAttribute('data-live', 'true');
-    expect(history).toHaveAttribute('data-has-current', 'true');
-    expect(screen.getByTestId('docker-host-drawer-facts')).toHaveTextContent(
-      '16.0 GB of 32.0 GB RAM',
-    );
-  });
+      expect(screen.queryByTestId('docker-stale-readings-notice')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('docker-host-drawer-readings-withheld')).not.toBeInTheDocument();
+      const history = await screen.findByTestId('mock-guest-drawer-history');
+      expect(history).toHaveAttribute('data-live', 'true');
+      expect(history).toHaveAttribute('data-has-current', 'true');
+      expect(screen.getByTestId('docker-host-drawer-facts')).toHaveTextContent(
+        '16.0 GB of 32.0 GB RAM',
+      );
+    },
+  );
 
   it('withholds live readings with error detail when Docker collection fails', async () => {
     const host = makeHost({

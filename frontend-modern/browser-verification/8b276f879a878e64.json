@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "deeb2480855a769fb176b9830dde57e09d40f454",
+  "verified_at": "2027-01-01T09:45:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx",
+    "frontend-modern/src/components/Storage/storagePageState.ts",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "0a591f82945f86f9d83a3b8a2e080f9a84273de8c1574bdda9df8ec8ce540bee",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "5d7193baa6e508e2b92596a94625c75dcb4ffb780f585d768a9cbc161e659ea5",
+    "frontend-modern/src/components/Storage/storagePageState.ts": "f99bd586013cf9e1d880f75254e2c55b5635dfab8a763f45c511fb6101aaa7fb",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "d1c9f969062957c52c1d5f15f0acdf45551f2666fcdfeacdd1536e7a818936be",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "73ad22466d3189c7a18d2044682c68b6ea455a6de0d17fd513fc067ca59af6dc"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/docker/overview",
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A Proxmox node in warning from a degraded RAID array, with its agent and Proxmox both reporting",
+    "An offline Proxmox node and its storage",
+    "A Docker host in warning and a TrueNAS system in warning"
+  ],
+  "interactions": [
+    "Read the warning node's CPU, memory, disk and uptime in the Nodes table, with the offline node still blank",
+    "Read the open alert on the warning node's storage row, with the offline node's storage unchanged",
+    "Open the Docker host and TrueNAS drawers and read used memory and disk amounts"
+  ]
+}

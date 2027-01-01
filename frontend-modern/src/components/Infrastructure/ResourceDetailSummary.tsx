@@ -720,8 +720,9 @@ const dockerInventoryFacts = (
  */
 export const getResourceDrawerFacts = (
   resource: Resource,
-  primaryIp?: string,
-  relatedResources?: readonly Resource[],
+  primaryIp: string | undefined,
+  relatedResources: readonly Resource[] | undefined,
+  current: Record<string, number | undefined>,
 ): (string | Pick<DetailRow, 'label' | 'value'>)[] => {
   const inventory = dockerInventoryFacts(resource, relatedResources);
   if (inventory) return inventory;
@@ -744,16 +745,16 @@ export const getResourceDrawerFacts = (
       primaryIp ?? '',
     ].filter(Boolean);
   }
-  // Used amounts only from a current reading: an offline or unvouched resource,
-  // or a retained memory observation, states its size alone.
-  const status = (resource.status || '').trim().toLowerCase();
-  const reporting = status === 'online' || status === 'running';
-  const size = (metric: Resource['memory'], label: string) => {
+  // Used amounts only from a reading the charts also treat as current. A
+  // resource in warning still reports; an offline or unvouched one does not.
+  const reporting = ['online', 'running', 'warning', 'degraded'].includes(
+    (resource.status || '').trim().toLowerCase(),
+  );
+  const size = (metric: Resource['memory'], label: string, reading: number | undefined) => {
     const total = metric?.total ?? 0;
     if (!(total > 0)) return '';
     const used = metric?.used;
-    const current = !metric?.observation || metric.observation.state === 'current';
-    return reporting && current && typeof used === 'number' && used >= 0
+    return reporting && reading !== undefined && typeof used === 'number' && used >= 0
       ? `${formatBytes(used)} of ${formatBytes(total)} ${label}`
       : `${formatBytes(total)} ${label}`;
   };
@@ -788,8 +789,8 @@ export const getResourceDrawerFacts = (
       : cpus > 0
         ? `${cpus} logical CPUs`
         : '',
-    size(resource.memory, 'RAM'),
-    size(resource.disk, 'disk'),
+    size(resource.memory, 'RAM', current.memory),
+    size(resource.disk, 'disk', current.disk),
     machine ? '' : (primaryIp ?? ''),
   ].filter(Boolean);
 };

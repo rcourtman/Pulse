@@ -474,7 +474,12 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
   // address or image reference stays selected.
   const facts = createMemo(() =>
     [
-      ...getResourceDrawerFacts(resource(), drawer.identityIpValues()[0], relatedResources()),
+      ...getResourceDrawerFacts(
+        resource(),
+        drawer.identityIpValues()[0],
+        relatedResources(),
+        drawer.metricsHistoryCurrentMetrics(),
+      ),
       ...(availabilityHealthy() ? ['Availability checks passing'] : []),
     ].map((fact) => (typeof fact === 'string' ? { label: '', value: fact } : fact)),
   );
