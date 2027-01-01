@@ -754,10 +754,19 @@ func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresourc
 }
 
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
-	summary := strings.TrimSpace(resource.IncidentSummary)
+	severity, summary := resource.IncidentSeverity, strings.TrimSpace(resource.IncidentSummary)
+	if resource.IncidentCode == "capacity_runway_low" {
+		// The disk space check answers for this. Look for something else.
+		severity, summary = "", ""
+		for _, incident := range resource.Incidents {
+			if incident.Code != resource.IncidentCode && (summary == "" || (severity != storagehealth.RiskCritical && incident.Severity == storagehealth.RiskCritical)) {
+				severity, summary = incident.Severity, strings.TrimSpace(incident.Summary)
+			}
+		}
+	}
 	riskState, riskSummary := patrolRoundRisk(resource)
 	switch {
-	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
+	case (severity == storagehealth.RiskWarning || severity == storagehealth.RiskCritical) && summary != "":
 		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
 	case riskState != PatrolRoundOK:
 		return riskState, riskSummary
