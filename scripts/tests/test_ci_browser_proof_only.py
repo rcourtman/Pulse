@@ -33,8 +33,8 @@ COMPLETION = importlib.util.module_from_spec(COMPLETION_SPEC)
 COMPLETION_SPEC.loader.exec_module(COMPLETION)
 RECEIPT = "frontend-modern/browser-verification/2026-10-14-proof.json"
 JOBS = ("tier-selection", "test-images", "e2e", "agent-registration")
-# The classifier starts many short processes. This only stops a hang; a busy host
-# has taken over ten seconds for a call that normally takes well under one.
+# The classifier starts many short processes, so its time varies with host load.
+# This only stops a hang: most calls take under a second, but one exceeded ten.
 CLASSIFY_TIMEOUT_SECONDS = 60
 
 
