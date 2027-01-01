@@ -222,6 +222,8 @@ func (r *Router) handleSAMLLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	service.refreshMetadataForLogin(req.Context(), time.Now())
+
 	// Create SAML AuthnRequest, bound to this browser's login cookie
 	loginToken, err := samlLoginToken(req)
 	if err != nil {

@@ -342,6 +342,7 @@ When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads
 - **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh, token exchange, and token refresh requests use a 15-second HTTP client timeout (matching the 15-second callback deadline) on both default and custom CA bundle clients. A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.
 - **5-second userinfo timeout and 1 MiB cap:** the userinfo request has a shorter limit because sign-in continues without it. See [Where Pulse reads claims](#where-pulse-reads-claims).
 - **30-second SAML metadata fetch timeout and 1 MiB cap:** SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.
+- **SAML metadata refresh:** Pulse fetches **IdP Metadata URL** again when a sign-in starts, at most once an hour, or a minute after the last try once an IdP response was refused. A new signing certificate is then used without a restart: if the first sign-in after the change is refused, try again after a minute. When the URL does not answer, Pulse keeps the metadata it has.
 
 If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Where you can, reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
 

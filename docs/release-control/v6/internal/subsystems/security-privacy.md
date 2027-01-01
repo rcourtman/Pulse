@@ -6137,6 +6137,13 @@ changed public base or incompatible newly published service refuses the old
 completion. The new comparisons do no network or signing-file I/O under the
 manager lock and never transfer pending requests across trust snapshots.
 
+Metadata loaded from a URL is fetched again when a login starts: hourly, or a
+minute after the last try once an IdP response was refused. The fetch keeps the
+same outbound boundary, holds no service or manager lock and is limited to five
+seconds. A failed or unusable answer keeps the loaded trust. A changed one
+replaces it and drops requests still pending under the old trust.
+Proof: `internal/api/saml_metadata_refresh_test.go`.
+
 The existing ACS checks for current saved config/policy, assertion signatures,
 issuer/audience, request/browser binding, single use and local session effects
 are unchanged. Explicit resets still replace a prior service even for identical
