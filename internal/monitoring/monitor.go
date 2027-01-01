@@ -7588,7 +7588,7 @@ func (m *Monitor) hostResourceCustomURL(resource unifiedresources.Resource) (str
 		m.dockerMetadataStore != nil {
 		for _, candidate := range candidates {
 			if meta := m.dockerMetadataStore.GetHostMetadata(candidate); meta != nil {
-				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" {
+				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" && !m.metadataKeyOfCloneSource(resource, candidate) {
 					return customURL, true
 				}
 			}
@@ -7599,13 +7599,34 @@ func (m *Monitor) hostResourceCustomURL(resource unifiedresources.Resource) (str
 	if m.hostMetadataStore != nil {
 		for _, candidate := range candidates {
 			if meta := m.hostMetadataStore.Get(candidate); meta != nil {
-				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" {
+				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" && !m.metadataKeyOfCloneSource(resource, candidate) {
 					return customURL, true
 				}
 			}
 		}
 	}
 	return "", false
+}
+
+// metadataKeyOfCloneSource reports whether a metadata key found through the
+// resource's machine ID is the ID of another live machine. Cloned machines share
+// a machine ID, and the first of them has it as its own ID, so what is saved
+// there belongs to that machine only.
+func (m *Monitor) metadataKeyOfCloneSource(resource unifiedresources.Resource, key string) bool {
+	if m.state == nil || !hostAgentIdentifiersMatch(key, resource.Identity.MachineID) {
+		return false
+	}
+	if agent := resource.Agent; agent != nil && strings.TrimSpace(agent.AgentID) != key {
+		if owner, ok := m.state.GetHost(key); ok && !unifiedresources.HostnamesEquivalent(owner.Hostname, agent.Hostname) {
+			return true
+		}
+	}
+	if docker := resource.Docker; docker != nil && strings.TrimSpace(docker.HostSourceID) != key {
+		if owner, ok := m.GetDockerHost(key); ok && !unifiedresources.HostnamesEquivalent(owner.Hostname, docker.Hostname) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Monitor) dockerAppContainerCustomURL(
