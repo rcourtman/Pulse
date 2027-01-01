@@ -185,7 +185,7 @@ func TestEstimateUSDKnownAndUnknownModels(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected pricing to be known for gpt-4o")
 	}
-	expected := 35.0 // 1M input * $5 + 2M output * $15
+	expected := 22.5 // 1M input * $2.50 + 2M output * $10
 	if math.Abs(usd-expected) > 0.0001 {
 		t.Fatalf("expected usd %.4f, got %.4f", expected, usd)
 	}
@@ -194,7 +194,7 @@ func TestEstimateUSDKnownAndUnknownModels(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected deepseek pricing to be known for deepseek-reasoner")
 	}
-	expected = 0.42 // 1M input * $0.14 + 1M output * $0.28
+	expected = 1.50 // 1M input * $0.30 + 1M output * $1.20
 	if math.Abs(usd-expected) > 0.0001 {
 		t.Fatalf("expected usd %.4f, got %.4f", expected, usd)
 	}
@@ -203,9 +203,27 @@ func TestEstimateUSDKnownAndUnknownModels(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected deepseek pricing to be known for deepseek-v4-pro")
 	}
-	expected = 1.305 // 1M input * $0.435 + 1M output * $0.87
+	expected = 5.28 // 1M input * $1.32 + 1M output * $3.96
 	if math.Abs(usd-expected) > 0.0001 {
 		t.Fatalf("expected usd %.4f, got %.4f", expected, usd)
+	}
+}
+
+func TestDeepSeekPriceChangesApplyFromTheirStartTimes(t *testing.T) {
+	for _, tc := range []struct {
+		model         string
+		start         time.Time
+		before, after float64
+	}{
+		{"deepseek-v4-pro", time.Date(2026, time.August, 16, 16, 0, 0, 0, time.UTC), 1.305, 5.28},
+		{"deepseek-v4-flash", time.Date(2026, time.September, 10, 4, 0, 0, 0, time.UTC), 0.42, 1.50},
+		{"deepseek-flash", time.Date(2026, time.September, 10, 4, 0, 0, 0, time.UTC), 0.42, 1.50},
+	} {
+		before, _, _ := EstimateUSDAt("deepseek", tc.model, 1_000_000, 1_000_000, tc.start.Add(-time.Second))
+		after, _, _ := EstimateUSDAt("deepseek", tc.model, 1_000_000, 1_000_000, tc.start)
+		if math.Abs(before-tc.before) > 1e-9 || math.Abs(after-tc.after) > 1e-9 {
+			t.Errorf("%s = %f then %f, want %f then %f", tc.model, before, after, tc.before, tc.after)
+		}
 	}
 }
 

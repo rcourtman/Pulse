@@ -136,6 +136,12 @@ func TestLookupPriceUsesCurrentAnthropicGeneration55PricingAndCacheRates(t *test
 		cacheRead  float64
 		asOf       string
 	}{
+		{model: "claude-opus-5-6", promptToks: 50_000, input: 4.00, output: 20.00, cacheWrite: 5.00, cacheRead: 0.20, asOf: "2027-01-01"},
+		{model: "claude-sonnet-5-6", promptToks: 50_000, input: 2.00, output: 10.00, cacheWrite: 2.50, cacheRead: 0.10, asOf: "2027-01-01"},
+		{model: "claude-fable-5-2", promptToks: 50_000, input: 8.00, output: 40.00, cacheWrite: 10.00, cacheRead: 0.20, asOf: "2027-01-01"},
+		{model: "claude-mythos-5-2", promptToks: 50_000, input: 8.00, output: 40.00, cacheWrite: 10.00, cacheRead: 0.20, asOf: "2027-01-01"},
+		{model: "claude-fable-5-1", promptToks: 50_000, input: 10.00, output: 50.00, cacheWrite: 12.50, cacheRead: 0.25, asOf: "2027-01-01"},
+		{model: "claude-mythos-5-1", promptToks: 50_000, input: 10.00, output: 50.00, cacheWrite: 12.50, cacheRead: 0.25, asOf: "2027-01-01"},
 		{model: "claude-opus-5-5", promptToks: 50_000, input: 4.00, output: 20.00, cacheWrite: 5.00, cacheRead: 0.20, asOf: "2026-12-02"},
 		{model: "claude-opus-5-5-20261101", promptToks: 250_000, input: 4.00, output: 20.00, cacheWrite: 5.00, cacheRead: 0.20, asOf: "2026-12-02"},
 		{model: "claude-sonnet-5-5", promptToks: 50_000, input: 2.00, output: 10.00, cacheWrite: 2.50, cacheRead: 0.10, asOf: "2026-12-02"},
@@ -211,13 +217,14 @@ func TestEstimateUsageUSDChargesPublishedCacheReadRates(t *testing.T) {
 		at              time.Time
 		want            float64
 	}{
-		{"openai", "gpt-4o", 8_000, 32_000, dec2026, 0.04 + 0.04},
+		{"openai", "gpt-4o", 8_000, 32_000, dec2026, 0.02 + 0.04},
 		{"openai", "gpt-4o-mini", 0, 1_000_000, dec2026, 0.075},
 		{"deepseek", "deepseek-v4-flash", 0, 1_000_000, dec2026, 0.006},
 		{"deepseek", "deepseek-v4-pro", 0, 1_000_000, dec2026, 0.044},
 		{"openrouter", "anthropic/claude-opus-4.8", 0, 1_000_000, dec2026, 0.50},
 		{"openrouter", "anthropic/claude-sonnet-5", 0, 1_000_000, dec2026, 0.20},
 		{"openrouter", "google/gemini-3.8-flash", 0, 1_000_000, dec2026, 0.075},
+		{"openrouter", "google/gemini-3.8-flash", 0, 1_000_000, jan2027, 0.15},
 		{"openrouter", "openai/gpt-6-astra", 0, 200_000, dec2026, 0.20},
 		{"openrouter", "openai/gpt-6-astra", 0, 300_000, dec2026, 6.00}, // no published rate
 		{"gemini", "gemini-3.8-flash", 2_000, 8_000, dec2026, 0.0015 + 0.0006},

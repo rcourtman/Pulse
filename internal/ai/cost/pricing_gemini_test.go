@@ -17,8 +17,7 @@ func TestGemini38FlashReviewedRoutePricing(t *testing.T) {
 		janAsOf          string
 	}{
 		{"gemini", "gemini-3.8-flash", 1.50, 7.50, 0.15, "2027-01-01"},
-		// OpenRouter stays at its reviewed Models API catalog tariff until OpenRouter updates it.
-		{"openrouter", "google/gemini-3.8-flash", 0.75, 3.75, 0.075, "2026-09-06"},
+		{"openrouter", "google/gemini-3.8-flash", 1.50, 7.50, 0.15, "2027-01-01"},
 	} {
 		t.Run(route.provider, func(t *testing.T) {
 			provider, model := ResolveProviderAndModel(route.provider, route.provider+":"+route.model, "gemini-3.8-flash")
@@ -33,7 +32,7 @@ func TestGemini38FlashReviewedRoutePricing(t *testing.T) {
 			if price.InputUSDPerMTok != 0.75 || price.OutputUSDPerMTok != 3.75 || price.CacheReadUSDPerMTok != 0.075 || price.AsOf != "2026-09-06" {
 				t.Fatalf("reviewed intro rates/date missing: %+v", price)
 			}
-			// On 2027-01-01 UTC, native Gemini transitions to standard pricing while OpenRouter remains separate.
+			// On 2027-01-01 UTC, both routes move to the standard price.
 			usdJan, knownJan, priceJan := EstimateUSDAt(provider, model, 1_000_000, 1_000_000, jan2027)
 			wantJan := route.janInput + route.janOut
 			if !knownJan || math.Abs(usdJan-wantJan) > 1e-10 {
