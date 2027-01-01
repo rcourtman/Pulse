@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 type perfCounterCatalog struct {
@@ -129,6 +131,40 @@ func (c *Client) loadPerfCounterCatalog(ctx context.Context, release, sessionID,
 		catalog.idsByKey[key] = counter.Key
 	}
 	return catalog, nil
+}
+
+const (
+	// liveReadTimeout bounds one object's performance or guest read. vCenter
+	// fetches these from the ESXi host or the guest, so a host that stopped
+	// answering can hold them open until the whole poll has timed out.
+	liveReadTimeout = 5 * time.Second
+	// Once this many live reads have hung, the rest get shortLiveReadTimeout so
+	// that every VM of a dead host together still leaves time for the others.
+	liveReadStallLimit   = 3
+	shortLiveReadTimeout = 500 * time.Millisecond
+)
+
+// liveReads runs the performance and guest reads of one collection.
+type liveReads struct {
+	stalled atomic.Int32
+}
+
+// run bounds read. A read that hung while the collection still has time is
+// reported as unavailable, which leaves that object's reading unknown instead
+// of failing the whole collection.
+func (l *liveReads) run(ctx context.Context, label string, read func(context.Context) error) error {
+	timeout := liveReadTimeout
+	if l.stalled.Load() >= liveReadStallLimit {
+		timeout = shortLiveReadTimeout
+	}
+	readCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err := read(readCtx)
+	if err != nil && readCtx.Err() != nil && ctx.Err() == nil {
+		l.stalled.Add(1)
+		return &ConnectionError{Category: "unavailable", Message: fmt.Sprintf("VMware %s did not answer in time", label)}
+	}
+	return err
 }
 
 func (c *Client) collectHostPerformanceMetrics(

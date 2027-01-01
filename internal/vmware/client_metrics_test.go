@@ -1,11 +1,16 @@
 package vmware
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func perfSeries(id int, instance string, samples ...int64) viJSONPerfMetricSeries {
@@ -199,5 +204,72 @@ func checkPerfSelection(t *testing.T, selected []viJSONPerfMetricID, series []vi
 	}
 	if len(wantIDs) != 0 {
 		t.Errorf("missing metrics: %v", wantIDs)
+	}
+}
+
+// One VM on a host that stopped answering used to hold its performance read
+// open until the whole poll timed out, so nothing in that vCenter updated.
+func TestCollectInventorySurvivesHungLiveReads(t *testing.T) {
+	for name, path := range map[string]string{
+		"performance":      "/sdk/vim25/9.0.0.0/PerformanceManager/PerformanceManager/QueryPerf",
+		"guest filesystem": "/api/vcenter/vm/vm-201/guest/local-filesystem",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, client := newSessionTrackingVCenter(t, func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path != path {
+					return false
+				}
+				_, _ = io.Copy(io.Discard, r.Body)
+				// Headers and half a body, then silence.
+				_, _ = w.Write([]byte(`{"x":`))
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+				return true
+			})
+			client.httpClient.Timeout = 20 * time.Second
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			snapshot, err := client.CollectInventory(ctx)
+			if err != nil {
+				t.Fatalf("one hung read failed the whole poll: %v", err)
+			}
+			if len(snapshot.Hosts) != 1 || len(snapshot.VMs) != 1 || len(snapshot.Datastores) != 1 {
+				t.Fatalf("inventory lost: %+v", snapshot)
+			}
+			vm := snapshot.VMs[0]
+			if name == "performance" && vm.Metrics != nil && vm.Metrics.CPUPercent != nil {
+				t.Fatal("CPU reading invented for a VM whose performance read hung")
+			}
+			if name == "guest filesystem" && (vm.Metrics == nil || vm.Metrics.CPUPercent == nil || vm.Metrics.DiskPercent != nil) {
+				t.Fatalf("metrics = %+v, want CPU without disk", vm.Metrics)
+			}
+			if len(vm.TriggeredAlarms) != 1 || vm.RuntimeHostName == "" {
+				t.Fatalf("readable VM details lost: %+v", vm)
+			}
+			var reported bool
+			for _, issue := range snapshot.EnrichmentIssues {
+				reported = reported || issue.Category == "unavailable" && strings.Contains(issue.Message, "did not answer in time")
+			}
+			if !reported {
+				t.Fatalf("hung read not reported: %+v", snapshot.EnrichmentIssues)
+			}
+		})
+	}
+}
+
+func TestLiveReadsShortenAfterRepeatedStallsAndKeepPollDeadline(t *testing.T) {
+	var live liveReads
+	live.stalled.Store(liveReadStallLimit)
+	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	started := time.Now()
+	if err := live.run(context.Background(), "test read", hang); err == nil || time.Since(started) > liveReadTimeout/2 {
+		t.Fatalf("read was not shortened: %v after %v", err, time.Since(started))
+	}
+	// The poll's own deadline still fails the poll.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if err := live.run(ctx, "test read", hang); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("poll deadline reported as %v", err)
 	}
 }

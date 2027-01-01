@@ -213,6 +213,7 @@ func (c *Client) enrichInventorySnapshot(
 	// Limit launches without canceling the remaining reads on the first error.
 	var group errgroup.Group
 	group.SetLimit(vmwareSignalEnrichmentConcurrency)
+	var live liveReads
 	var issues []InventoryEnrichmentIssue
 	var issuesMu sync.Mutex
 
@@ -233,7 +234,11 @@ func (c *Client) enrichInventorySnapshot(
 			} else if err != nil {
 				return err
 			}
-			metrics, err := c.collectHostPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.Hosts[i])
+			var metrics *InventoryMetrics
+			err = live.run(ctx, "performance metrics", func(ctx context.Context) (err error) {
+				metrics, err = c.collectHostPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.Hosts[i])
+				return err
+			})
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "host", snapshot.Hosts[i].Host, err); ok {
 				recordIssue(issue)
 			} else if err != nil {
@@ -269,7 +274,11 @@ func (c *Client) enrichInventorySnapshot(
 			snapshot.VMs[i].SnapshotTree = snapshotTree
 			snapshot.VMs[i].CurrentSnapshotID = currentSnapshotID
 			snapshot.VMs[i].SnapshotCount = countInventoryVMSnapshotTrees(snapshotTree)
-			metrics, err := c.collectVMPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.VMs[i])
+			var metrics *InventoryMetrics
+			err = live.run(ctx, "performance metrics", func(ctx context.Context) (err error) {
+				metrics, err = c.collectVMPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.VMs[i])
+				return err
+			})
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, err); ok {
 				recordIssue(issue)
 			} else if err != nil {
@@ -280,7 +289,13 @@ func (c *Client) enrichInventorySnapshot(
 			// or guest agent not started); classify as a non-fatal issue
 			// and continue without disk usage. Hosts have no equivalent
 			// because ESXi exposes no `guest` shape.
-			diskTotal, diskUsed, diskPercent, diskOK, diskErr := c.collectVMGuestLocalFilesystem(ctx, automationSessionID, snapshot.VMs[i].VM)
+			var diskTotal, diskUsed int64
+			var diskPercent float64
+			var diskOK bool
+			diskErr := live.run(ctx, "vm guest local filesystem", func(ctx context.Context) (err error) {
+				diskTotal, diskUsed, diskPercent, diskOK, err = c.collectVMGuestLocalFilesystem(ctx, automationSessionID, snapshot.VMs[i].VM)
+				return err
+			})
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, diskErr); ok {
 				recordIssue(issue)
 			} else if diskErr != nil && !isAutomationNotFound(diskErr) && !isAutomationUnavailable(diskErr) {
