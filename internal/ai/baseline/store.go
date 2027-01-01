@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -126,7 +127,7 @@ func NewStore(cfg StoreConfig) *Store {
 	// Try to load existing baselines from disk
 	if cfg.DataDir != "" {
 		if err := s.loadFromDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to load baselines from disk, starting fresh")
+			securityutil.SetAsideAfterFailedLoad(filepath.Join(cfg.DataDir, "baselines.json"), "baselines", err)
 		} else {
 			log.Info().Int("count", len(s.baselines)).Msg("loaded baselines from disk")
 		}
@@ -899,7 +900,18 @@ func (s *Store) loadFromDisk() error {
 		return err
 	}
 
-	return json.Unmarshal(data, &s.baselines)
+	var saved map[string]*ResourceBaseline
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	// A file holding null, or null for one resource, must not leave a nil map or
+	// entry for later updates.
+	for id, baseline := range saved {
+		if baseline != nil {
+			s.baselines[id] = baseline
+		}
+	}
+	return nil
 }
 
 // Helper functions for statistics

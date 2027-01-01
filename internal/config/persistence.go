@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -625,8 +626,8 @@ func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
 }
 
 func preserveCorruptFile(fs FileSystem, path string) error {
-	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := fs.Rename(path, preservedPath); err != nil {
+	preservedPath, err := securityutil.SetAsideFile(path, fs.Rename)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -637,6 +638,12 @@ func preserveCorruptFile(fs FileSystem, path string) error {
 		Str("preserved", preservedPath).
 		Msg("Unparseable config file preserved for recovery; continuing with empty data")
 	return nil
+}
+
+// staysUnreadable reports a read failure that lasts, such as a file owned by
+// another user or a bad sector. Saving replaces such a file without reading it.
+func staysUnreadable(err error) bool {
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EIO)
 }
 
 // saveJSON is a generic helper that marshals data to JSON, optionally encrypts,
@@ -3628,6 +3635,14 @@ func (c *ConfigPersistence) loadAIFindings(readOnly bool) (*AIFindingsData, erro
 				SuppressionRules: make(map[string]*AISuppressionRuleRecord),
 			}, nil
 		}
+		if !readOnly && staysUnreadable(err) {
+			// The findings store starts empty and its next save would replace
+			// the file and the suppression rules in it.
+			c.mu.Lock()
+			preserveErr := c.preserveCorruptConfigFileLocked(c.aiFindingsFile)
+			c.mu.Unlock()
+			return nil, errors.Join(err, preserveErr)
+		}
 		return nil, err
 	}
 
@@ -4755,6 +4770,9 @@ func loadHistoryData[T any](
 		if os.IsNotExist(err) {
 			return emptyDataFactory(), nil
 		}
+		if rewrite != nil && staysUnreadable(err) {
+			return nil, errors.Join(err, preserveCorruptFile(fs, filePath))
+		}
 		return nil, err
 	}
 
@@ -4774,6 +4792,12 @@ func loadHistoryData[T any](
 		log.Error().Err(err).Str("file", filePath).Msgf("Failed to parse %s file", logLabel)
 		if len(strictDecode) > 0 && strictDecode[0] {
 			return nil, fmt.Errorf("parse %s: %w", logLabel, err)
+		}
+		// A nil rewrite means the caller must not change anything on disk.
+		if rewrite != nil {
+			if err := preserveCorruptFile(fs, filePath); err != nil {
+				return nil, fmt.Errorf("keep damaged %s: %w", logLabel, err)
+			}
 		}
 		return emptyDataFactory(), nil
 	}

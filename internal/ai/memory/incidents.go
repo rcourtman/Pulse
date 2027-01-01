@@ -3,7 +3,6 @@ package memory
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -350,12 +350,7 @@ func NewIncidentStore(cfg IncidentStoreConfig) *IncidentStore {
 		if err := store.loadFromDisk(); err != nil {
 			// The next alert saves this store. Keep the file, which holds the
 			// notes people wrote on earlier incidents.
-			kept := filePath + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-			if renameErr := os.Rename(filePath, kept); renameErr != nil {
-				log.Error().Err(errors.Join(err, renameErr)).Str("file", filePath).Msg("Failed to load incident history, and the file could not be set aside")
-			} else {
-				log.Warn().Err(err).Str("kept", kept).Msg("Failed to load incident history; the file was set aside and a new history started")
-			}
+			securityutil.SetAsideAfterFailedLoad(filePath, "incident history", err)
 		} else if len(store.incidents) > 0 {
 			log.Info().Int("count", len(store.incidents)).Msg("loaded incident history from disk")
 		}

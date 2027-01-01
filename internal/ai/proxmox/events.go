@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -168,7 +169,7 @@ func NewEventCorrelator(cfg EventCorrelatorConfig) *EventCorrelator {
 	// Load from disk
 	if cfg.DataDir != "" {
 		if err := correlator.loadFromDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to load Proxmox event data from disk")
+			securityutil.SetAsideAfterFailedLoad(filepath.Join(cfg.DataDir, "proxmox_events.json"), "Proxmox event history", err)
 		}
 	}
 
