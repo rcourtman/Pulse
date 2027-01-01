@@ -822,6 +822,9 @@ Email rendering treats `patrol_finding` as a finding rather than a numeric
 threshold alert. Single and grouped HTML/text bodies show the finding message
 and optional category, omit meaningless zero-value metrics, preserve mixed
 group headings, and HTML-escape every resource, message, and category field.
+Email and Apprise also show the finding's description and its next step under
+the title, each on one line and cut at 600 characters. Chat and push webhooks
+still carry only the title.
 The alerts-owned append-only event log may record notification dispatch,
 quiet-hours deferral, and suppression decisions at the alert manager's policy
 seams. Those events explain why delivery was or was not attempted, but they do

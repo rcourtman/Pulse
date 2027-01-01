@@ -82,6 +82,9 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 			if alert.Message != "" {
 				bodyBuilder.WriteString(alert.Message + "\n")
 			}
+			for _, line := range patrolFindingDetails(alert) {
+				bodyBuilder.WriteString(line + "\n")
+			}
 			if alert.Type != "" {
 				bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
 			}

@@ -145,6 +145,27 @@ func patrolFindingCategory(alert *alerts.Alert) string {
 	return titleCase(strings.TrimSpace(category))
 }
 
+// patrolFindingTextLimit keeps one long finding from burying the rest of a
+// message. Pulse shows the whole text.
+const patrolFindingTextLimit = 600
+
+// patrolFindingDetails returns the lines that explain a Patrol finding under
+// its title: why it matters, then the next step. Other alerts have none.
+func patrolFindingDetails(alert *alerts.Alert) []string {
+	if !isPatrolFindingAlert(alert) {
+		return nil
+	}
+	var lines []string
+	for _, field := range []struct{ key, label string }{{"description", ""}, {"recommendation", "Next step: "}} {
+		text, _ := alert.Metadata[field.key].(string)
+		if text = strings.Join(strings.Fields(text), " "); text != "" {
+			text, _ = truncateWebhookText(text, patrolFindingTextLimit, "...")
+			lines = append(lines, field.label+text)
+		}
+	}
+	return lines
+}
+
 const (
 	// DefaultEmailSubjectPrefix is used when EmailConfig.SubjectPrefix is empty.
 	DefaultEmailSubjectPrefix = "[Pulse Alert]"
@@ -362,6 +383,13 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		typeHTML, metricsHTML = "", ""
 	}
 
+	detailsHTML, detailsText := "", ""
+	for _, line := range patrolFindingDetails(alert) {
+		detailsHTML += fmt.Sprintf(`
+                <div style="margin-top: 10px;">%s</div>`, html.EscapeString(line))
+		detailsText += "\n\n" + line
+	}
+
 	reasonHTML, reasonText := "", ""
 	if sentence := reasonSentence(reason); sentence != "" {
 		reasonHTML = fmt.Sprintf(`
@@ -455,7 +483,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		reasonPrefix(reason), escapedLevel,
 		escapedResourceName,
 		html.EscapeString(message),
-		reasonHTML,
+		detailsHTML+reasonHTML,
 		metricsHTML,
 		typeHTML,
 		nodeHTML,
@@ -472,7 +500,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		if showsReading(alert) {
 			condition += fmt.Sprintf("Current Value: %s (Threshold: %s)\n", currentValue, thresholdValue)
 		}
-		condition += "Message: " + alert.Message
+		condition += "Message: " + alert.Message + detailsText
 	}
 	textBody = fmt.Sprintf(`%s ALERT
 
@@ -587,6 +615,9 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		}
 		if isPatrolFindingAlert(alert) {
 			escapedDetail = html.EscapeString(alert.Message)
+			for _, line := range patrolFindingDetails(alert) {
+				escapedDetail += fmt.Sprintf(`<div style="margin-top: 4px;">%s</div>`, html.EscapeString(line))
+			}
 			category := html.EscapeString(patrolFindingCategory(alert))
 			value = `<div style="font-weight: 500;">Patrol</div>`
 			if category != "" {
@@ -733,6 +764,9 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		textBuilder.WriteString("Started: " + formatDuration(time.Since(alert.StartTime)) + " ago\n")
 		if metric == "" {
 			fmt.Fprintf(&textBuilder, "   Message: %s\n", alert.Message)
+			for _, line := range patrolFindingDetails(alert) {
+				textBuilder.WriteString("   " + line + "\n")
+			}
 		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			textBuilder.WriteString("   View in Pulse: " + link + "\n")
