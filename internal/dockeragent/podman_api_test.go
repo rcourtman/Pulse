@@ -3,10 +3,8 @@ package dockeragent
 import (
 	"context"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,23 +18,15 @@ const podmanTestID = "563e06b357a29c08262374e971c077b6972f5c4ad2c3f963d057c704c8
 // newPodmanTestAgent serves replies recorded from Podman 4.9.3.
 func newPodmanTestAgent(t *testing.T, libpod http.HandlerFunc) *Agent {
 	t.Helper()
-	socket := filepath.Join(t.TempDir(), "p.sock")
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/libpod/") {
 			libpod(w, r)
 			return
 		}
 		_, _ = io.WriteString(w, `{"cause":"runtime error: invalid memory address or nil pointer dereference","message":"runtime error: invalid memory address or nil pointer dereference","response":500}`)
 	}))
-	server.Listener.Close()
-	server.Listener = listener
-	server.Start()
 	t.Cleanup(server.Close)
-	runtimeClient, err := newMobyDockerClient(client.WithHost("unix://" + socket))
+	runtimeClient, err := newMobyDockerClient(client.WithHost("tcp://" + server.Listener.Addr().String()))
 	if err != nil {
 		t.Fatal(err)
 	}
