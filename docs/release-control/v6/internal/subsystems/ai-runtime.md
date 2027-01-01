@@ -68,6 +68,14 @@ honours `offset`. `pulse_kubernetes` `deployments` counts every match too.
 every mail gateway. Several gateways come back under `instances`, and one
 comes back in the same shape as before.
 
+### A tool call without arguments is an empty input (1 January 2027)
+
+Providers stream no argument text for a tool that needs none.
+`ProviderToolInputOrRaw` turns blank text into an empty object, and only
+malformed or cut text keeps the `raw` fallback, which the registry rejects.
+Anthropic requires `input` on every replayed `tool_use`, so an empty one is
+sent as `{}`.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.

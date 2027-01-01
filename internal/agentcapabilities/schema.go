@@ -541,9 +541,13 @@ func ParseProviderToolInput(raw string) (map[string]interface{}, bool) {
 }
 
 // ProviderToolInputOrRaw returns a parsed provider tool input object, or the
-// legacy-compatible raw fallback used when a provider emits malformed,
-// incomplete, or empty arguments at final tool-call assembly time.
+// legacy-compatible raw fallback used when a provider emits malformed or
+// incomplete arguments at final tool-call assembly time. Providers send no
+// text at all for a call without arguments, so blank means an empty object.
 func ProviderToolInputOrRaw(raw string) map[string]interface{} {
+	if strings.TrimSpace(raw) == "" {
+		return map[string]interface{}{}
+	}
 	if input, ok := ParseProviderToolInput(raw); ok {
 		return input
 	}

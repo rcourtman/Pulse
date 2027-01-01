@@ -173,7 +173,7 @@ type anthropicContent struct {
 	Text      string                 `json:"text,omitempty"`
 	ID        string                 `json:"id,omitempty"`          // For tool_use
 	Name      string                 `json:"name,omitempty"`        // For tool_use
-	Input     map[string]interface{} `json:"input,omitempty"`       // For tool_use
+	Input     map[string]interface{} `json:"input,omitzero"`        // For tool_use, which requires it even when empty
 	ToolUseID string                 `json:"tool_use_id,omitempty"` // For tool_result
 	Content   json.RawMessage        `json:"content,omitempty"`     // Can be string or array (for web_search_tool_result)
 	IsError   bool                   `json:"is_error,omitempty"`    // For tool_result
@@ -240,6 +240,7 @@ func convertMessagesToAnthropic(reqMessages []Message) ([]anthropicMessage, erro
 				})
 			}
 			for _, tc := range m.ToolCalls {
+				tc = tc.NormalizeCollections()
 				contentBlocks = append(contentBlocks, anthropicContent{
 					Type:  "tool_use",
 					ID:    tc.ID,

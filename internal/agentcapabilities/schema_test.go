@@ -864,6 +864,12 @@ func TestProviderToolInputParsingOwnsStreamAndFinalFallbacks(t *testing.T) {
 			t.Fatalf("ParseProviderToolInput(%q) = %#v, %v; want nil,false", raw, parsed, ok)
 		}
 		fallback := ProviderToolInputOrRaw(raw)
+		if strings.TrimSpace(raw) == "" {
+			if fallback == nil || len(fallback) != 0 {
+				t.Fatalf("ProviderToolInputOrRaw(%q) = %#v, want an empty input", raw, fallback)
+			}
+			continue
+		}
 		if fallback["raw"] != raw {
 			t.Fatalf("ProviderToolInputOrRaw(%q) = %#v, want raw fallback", raw, fallback)
 		}
