@@ -13,8 +13,10 @@ import {
   getAlertDestinationTestDismissLabel,
   getAlertDestinationTestLabel,
   getAlertDestinationTestPausedGuidance,
+  getAlertPrivateAddressDiagnosis,
   isDeliveryFailureClassNotRetried,
   PARTIAL_EMAIL_LABEL,
+  PRIVATE_WEBHOOK_SETTINGS_URL,
   normalizeAlertDestinationTestFailureClass,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
@@ -104,7 +106,10 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
     const status = props.result.status;
     return status === 'paused' || partial() ? 'warning' : status;
   };
+  const privateAddress = () => getAlertPrivateAddressDiagnosis(props.result);
   const diagnosis = () => {
+    const blocked = privateAddress();
+    if (blocked) return blocked;
     if (partial()) {
       return {
         label: PARTIAL_EMAIL_LABEL,
@@ -195,6 +200,18 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
 
       <Show when={failureClass()}>
         <p class="min-w-0 break-words opacity-90">{props.guidance ?? diagnosis().step}</p>
+      </Show>
+
+      {/* A new tab keeps the form the user is filling in. */}
+      <Show when={privateAddress()}>
+        <a
+          href={PRIVATE_WEBHOOK_SETTINGS_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-0"
+        >
+          Open network settings
+        </a>
       </Show>
 
       <Show when={props.result.staleAfterEdit}>

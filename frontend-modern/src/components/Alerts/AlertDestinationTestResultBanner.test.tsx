@@ -45,6 +45,33 @@ describe('AlertDestinationTestResultBanner', () => {
     );
   });
 
+  it('says how to allow a receiver on the home network', () => {
+    const blocked = {
+      status: 'error' as const,
+      message:
+        'webhook URL validation failed: webhook URL resolves to private IP 192.168.1.20; private networks are not allowed by default.',
+      failureClass: 'configuration' as const,
+    };
+    render(() => <AlertDestinationTestResultBanner destinationType="webhook" result={blocked} />);
+    const banner = screen.getByRole('alert');
+    expect(banner).toHaveTextContent('Private address blocked');
+    expect(banner).toHaveTextContent('add 192.168.1.20 to the allowed private IP ranges');
+    expect(banner).not.toHaveTextContent('Check the address and required fields');
+    const link = screen.getByRole('link', { name: 'Open network settings' });
+    expect(link).toHaveAttribute('href', '/settings/system-network');
+    expect(link).toHaveAttribute('target', '_blank');
+    cleanup();
+
+    render(() => (
+      <AlertDestinationTestResultBanner
+        destinationType="webhook"
+        result={{ ...blocked, message: 'webhook URL is required' }}
+      />
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent('Configuration problem');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it.each(['webhook', 'apprise'] as const)('confirms a %s test in one line', (type) => {
     render(() => (
       <AlertDestinationTestResultBanner

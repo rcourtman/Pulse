@@ -627,6 +627,13 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       Boolean(props.onAddSourceStep || props.onAddSource) &&
       infrastructureRows().some((row) => rowNeedsAgentCoverage(row)),
   );
+  // "Install node agents" beside Manage needs more room than "Install agent".
+  const actionColumnWidth = createMemo(() => {
+    if (!actionColumnShowsInstall()) return 'w-28';
+    return infrastructureRows().some((row) => row.isCluster && rowNeedsAgentCoverage(row))
+      ? 'w-64'
+      : 'w-48';
+  });
   const now = useRelativeTimeNow();
   const lastDiscoveryResultText = createMemo(() =>
     formatRelativeTimestamp(props.discoveryScanStatus().lastResultAt, now()),
@@ -1112,7 +1119,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                 </TableHead>
                 <Show when={actionColumnVisible()}>
                   <TableHead
-                    class={`${actionColumnShowsInstall() ? 'w-48' : 'w-28'} px-3 py-1.5 text-right text-[11px] font-medium text-muted whitespace-nowrap`}
+                    class={`${actionColumnWidth()} px-3 py-1.5 text-right text-[11px] font-medium text-muted whitespace-nowrap`}
                   >
                     Actions
                   </TableHead>
