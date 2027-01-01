@@ -91,8 +91,8 @@ for the existing installation. On versions that offer the upgrade, use
 **Settings → System → Updates**. The manual procedure preserves the existing
 service and data/config paths. Work inside the existing Pulse LXC, not on the
 Proxmox host or a monitored guest. Check the
-[helper's ownership](INSTALL.md#check-who-owns-the-update-command) first. Do not
-execute an absent or unknown helper.
+[helper's ownership](INSTALL.md#check-who-owns-the-update-command) first.
+Do not execute an absent or unknown helper.
 Do not apply default installation paths over a custom deployment.
 
 On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM
