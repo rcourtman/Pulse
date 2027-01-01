@@ -5,6 +5,7 @@ import {
   createMemo,
   createSignal,
   onCleanup,
+  untrack,
   type Component,
   type JSX,
 } from 'solid-js';
@@ -18,6 +19,7 @@ import type { BackupJobsDaySelection } from './ProxmoxBackupJobsCard';
 import { FilterBar, type FilterDef, type FilterSelectOption } from '@/components/shared/FilterBar';
 import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { findWindowedPageScrollContainer } from '@/components/shared/windowedPageScroll';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProtectionPostures } from '@/hooks/useProtectionPostures';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
@@ -820,6 +822,29 @@ export const ProxmoxBackupsTable: Component<{
     });
   });
 
+  // Results that arrive while a row is open would re-sort that row away from the
+  // reader, and out of the drawn part of a long list. Keep the order they opened
+  // it in until they close it or choose another sort or filter.
+  let coverageOrder = { view: '', index: new Map<string, number>() };
+  let openedRowBefore: { row: Element; top: number } | undefined;
+  const holdCoverageOrder = (list: WorkloadCoverageRow[], view: string): void => {
+    const held = coverageOrder.index;
+    const openedKey = untrack(expandedCoverageKey) ?? '';
+    openedRowBefore = undefined;
+    if (coverageOrder.view === view && held.has(openedKey)) {
+      // Rows that were not listed before keep their sorted order at the end.
+      list.sort((a, b) => (held.get(a.key) ?? held.size) - (held.get(b.key) ?? held.size));
+      const row = document
+        .getElementById(`proxmox-coverage-evidence-${openedKey}`)
+        ?.closest('tr')?.previousElementSibling;
+      const rect = row?.getBoundingClientRect();
+      if (row && rect && rect.bottom > 0 && rect.top < window.innerHeight) {
+        openedRowBefore = { row, top: rect.top };
+      }
+    }
+    coverageOrder = { view, index: new Map(list.map((row, index) => [row.key, index])) };
+  };
+
   const filteredCoverageRows = createMemo(() => {
     const term = search().trim().toLowerCase();
     const filter = coverageFilter();
@@ -846,7 +871,34 @@ export const ProxmoxBackupsTable: Component<{
           return cmpNumber(a.latestTask?.startedMs, b.latestTask?.startedMs, direction);
       }
     });
+    holdCoverageOrder(
+      list,
+      JSON.stringify([
+        sortKey,
+        direction,
+        term,
+        filter,
+        exception,
+        locationFilter(),
+        nodeFilter(),
+        typeFilter(),
+      ]),
+    );
     return list;
+  });
+  // The health summary above the list grows with the same results. Scroll by as
+  // much as it pushed the opened row, if the reader could see that row.
+  createEffect(() => {
+    filteredCoverageRows();
+    const before = openedRowBefore;
+    if (!before) return;
+    queueMicrotask(() => {
+      if (!before.row.isConnected) return;
+      const moved = before.row.getBoundingClientRect().top - before.top;
+      if (Math.abs(moved) < 1) return;
+      const scroller = findWindowedPageScrollContainer(before.row as HTMLElement) ?? window;
+      scroller.scrollBy({ top: moved, behavior: 'instant' });
+    });
   });
 
   // The main table is the user's active backup targets: live inventory guests

@@ -433,6 +433,17 @@ The default Coverage order follows the verdict above the table: unprotected,
 attention, unknown, checking, protected, then excluded. Posture meanings, policy,
 filters and counts do not change. `proxmoxBackupRecoveryModel.test.ts` pins it.
 
+### Coverage holds its order while a row is open
+
+While a workload row is open, accepted posture, backup and inventory frames
+update rows in place and keep the order the row was opened in; workloads first
+listed meanwhile follow at the end in sorted order. Choosing another sort, filter
+or search applies its full order at once. After the row closes, the next accepted
+frame sorts again. If an update moves an opened row the reader could see, such as
+when the health summary above it grows, the page scrolls by the same distance.
+Posture meanings, filters, counts and read cadence do not change.
+`ProxmoxBackupsTable.test.tsx` covers a list longer than the drawn window.
+
 ### Coverage retains owned focus when live posture sorting moves a row
 
 An accepted posture or inventory frame can reorder the same logical workload.
