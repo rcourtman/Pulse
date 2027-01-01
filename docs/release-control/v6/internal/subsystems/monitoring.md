@@ -12326,6 +12326,15 @@ accept any caller the route admits. Proof: `docker_command_token_test.go`.
 character, is refused before `ssh-keyscan` runs. No such name could be reached before.
 Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
 
+### A removed SSH host key is read again, a saved one never replaced (1 January 2027)
+
+`internal/monitoring/knownhosts.go` checks that a host it has saved is still in the file.
+If the entry is gone, it scans the host again without a restart. While the file holds a
+key for that host and port, or any hashed, pattern or `@` marker entry that cannot be
+matched by name, nothing is scanned or added, so ssh keeps refusing a changed key.
+Proof: `TestEnsureScansAgainAfterEntryRemoved` and
+`TestEnsureNeverAddsChangedKeyBesideSavedOne`.
+
 ### Broadcast health binds alert owners per registry generation (23 December 2026)
 
 `buildBroadcastFrontendStateFromSnapshotWithClock` converts active alerts once
