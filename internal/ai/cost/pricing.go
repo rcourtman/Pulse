@@ -125,12 +125,25 @@ var providerPrices = map[string][]modelPrice{
 		// Cached-input rates read 2026-12-25 from the model pages under
 		// https://developers.openai.com/api/docs/models.
 		withCacheRead(flatPrice("gpt-4o-mini*", 0.15, 0.60), 0.075),
-		withCacheRead(flatPrice("gpt-4o*", 5.00, 15.00), 1.25),
+		// Rates read from the gpt-4o model page as it stood on 2026-12-20.
+		withCacheRead(flatPriceAsOf("gpt-4o*", 2.50, 10.00, "2026-12-20"), 1.25),
 	},
 	"anthropic": {
 		// Anthropic first-party standard API prices.
 		// Keep version-specific rows before broader family fallbacks because
 		// lookupPrice returns the first matching prefix.
+		// 5.6, Fable and Mythos 5.1 and 5.2 rates read from platform.claude.com on
+		// 2027-01-01. Their cache reads cost less than the usual 0.1x input.
+		// The 5-2 rows avoid a bare "5-2*", which would also match dated
+		// generation 5 names such as claude-fable-5-20260609.
+		anthropicFlatPriceAsOf("claude-opus-5-6*", 4.00, 20.00, 5.00, 0.20, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-sonnet-5-6*", 2.00, 10.00, 2.50, 0.10, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-fable-5-2", 8.00, 40.00, 10.00, 0.20, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-fable-5-2-*", 8.00, 40.00, 10.00, 0.20, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-mythos-5-2", 8.00, 40.00, 10.00, 0.20, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-mythos-5-2-*", 8.00, 40.00, 10.00, 0.20, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-fable-5-1*", 10.00, 50.00, 12.50, 0.25, "2027-01-01"),
+		anthropicFlatPriceAsOf("claude-mythos-5-1*", 10.00, 50.00, 12.50, 0.25, "2027-01-01"),
 		// 5.5 model and cache-read rates verified from platform.claude.com on 2026-12-02.
 		anthropicFlatPriceAsOf("claude-opus-5-5*", 4.00, 20.00, 5.00, 0.20, "2026-12-02"),
 		anthropicFlatPriceAsOf("claude-sonnet-5-5*", 2.00, 10.00, 2.50, 0.10, "2026-12-02"),
@@ -152,12 +165,18 @@ var providerPrices = map[string][]modelPrice{
 		flatPrice("claude-haiku*", 0.25, 1.25),
 	},
 	"deepseek": {
-		// Input rates are cache-miss rates. Cache-hit rates are the peak-hours
-		// ones (off-peak is half), read 2026-12-25 from
-		// https://api-docs.deepseek.com/quick_start/pricing/.
-		withCacheRead(flatPrice("deepseek-v4-flash*", 0.14, 0.28), 0.006),
-		withCacheRead(flatPrice("deepseek-v4-pro*", 0.435, 0.87), 0.044),
-		flatPrice("deepseek-*", 0.14, 0.28),
+		// Input rates are cache-miss rates. Since 2026-08-16 DeepSeek charges
+		// half price outside peak hours (01:00-04:00 and 06:00-10:00 UTC,
+		// Monday to Friday). This table always uses the peak rates, so it can
+		// overstate off-peak calls but never understates peak ones. Read from
+		// https://api-docs.deepseek.com/quick_start/pricing/ as it stood on
+		// 2026-12-31; the start times come from DeepSeek's release notes.
+		withSchedule(withCacheRead(flatPrice("deepseek-v4-pro*", 0.435, 0.87), 0.044), deepseekProPeakSchedule),
+		// deepseek-flash, and the retired deepseek-v4-flash names routed to it.
+		// V4 Flash's own peak rates between 2026-08-16 and 2026-09-10 are no
+		// longer published, so usage from those weeks keeps the earlier rate.
+		withSchedule(withCacheRead(flatPrice("deepseek-v4-flash*", 0.14, 0.28), 0.006), deepseekFlashPeakSchedule),
+		withSchedule(flatPrice("deepseek-*", 0.14, 0.28), deepseekFlashPeakSchedule),
 	},
 	"openrouter": {
 		// OpenRouter model-catalog list prices, checked from the public Models API
@@ -170,10 +189,11 @@ var providerPrices = map[string][]modelPrice{
 		withCacheRead(flatPriceAsOf("anthropic/claude-opus-4.8", 5.00, 25.00, "2026-07-14"), 0.50),
 		withCacheRead(flatPriceAsOf("anthropic/claude-sonnet-5", 2.00, 10.00, "2026-07-14"), 0.20),
 		flatPriceAsOf("deepseek/deepseek-v4-flash", 0.09, 0.18, "2026-07-14"),
-		// Introductory standard rates through 2026-12-31. Recheck when the
-		// published standard price changes on 2027-01-01. Batch/alias routes
-		// are deliberately not covered by this exact model ID.
-		withCacheRead(flatPriceAsOf("google/gemini-3.8-flash", 0.75, 3.75, "2026-09-06"), 0.075),
+		// OpenRouter passes on Google's price: the 50% introductory discount was
+		// still listed on 2026-12-31 and gone when its model page was read on
+		// 2027-01-01. Batch/alias routes are deliberately not covered by this
+		// exact model ID.
+		geminiFlashIntroToStandard("google/gemini-3.8-flash", "2026-09-06"),
 		// Exact funded route reviewed from the Models API on 2026-09-07.
 		// Its override starts at min_prompt_tokens=272000. The route page
 		// gives no cache-read rate for that upper tier, so cached tokens there
@@ -200,7 +220,7 @@ var providerPrices = map[string][]modelPrice{
 		gemini4Price("gemini-4-argon*", 4.00, 20.00, 0.20, "2026-12-30"),
 		// Standard introductory rates ($0.75/$3.75, cache read $0.075) through
 		// 2026-12-31 UTC, transitioning to standard rates ($1.50/$7.50, cache
-		// read $0.15) on 2027-01-01 UTC (verified 2026-12-30 from
+		// read $0.15) on 2027-01-01 UTC (verified 2027-01-01 from
 		// https://ai.google.dev/gemini-api/docs/pricing and deprecations).
 		// gemini-3.7-flash deprecated 2026-10-08; auto-routes to gemini-3.8-flash.
 		geminiFlashIntroToStandard("gemini-3.8-flash*", "2026-09-06"),
@@ -289,6 +309,26 @@ func geminiFlashIntroSchedule(effectiveFrom time.Time, asOf string) priceSchedul
 			CacheReadUSDPerMTok: 0.075,
 		}},
 	}
+}
+
+var deepseekProPeakSchedule = priceSchedule{
+	EffectiveFrom: time.Date(2026, time.August, 16, 16, 0, 0, 0, time.UTC),
+	AsOf:          "2026-12-31",
+	Tiers: []priceTier{{
+		InputUSDPerMTok:     1.32,
+		OutputUSDPerMTok:    3.96,
+		CacheReadUSDPerMTok: 0.044,
+	}},
+}
+
+var deepseekFlashPeakSchedule = priceSchedule{
+	EffectiveFrom: time.Date(2026, time.September, 10, 4, 0, 0, 0, time.UTC),
+	AsOf:          "2026-12-31",
+	Tiers: []priceTier{{
+		InputUSDPerMTok:     0.30,
+		OutputUSDPerMTok:    1.20,
+		CacheReadUSDPerMTok: 0.006,
+	}},
 }
 
 var geminiFlashJan2027Schedule = priceSchedule{
