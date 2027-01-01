@@ -141,7 +141,9 @@ the app refuses a response that a later nonce has overtaken. Proof:
 DATA response frames carry no sequence number, so a dropped one cannot be
 detected. Request handlers therefore wait for room in the send queue, and leave
 part of it free for control and push frames. The read pump itself never waits.
-Proof: `internal/relay/client_delivery_test.go`.
+Closing or replacing a channel cancels the GET and HEAD requests it was
+running, so an abandoned live stream frees its shared slot. Requests that change
+something run to their end. Proof: `internal/relay/client_delivery_test.go`.
 Relay channel key derivation is part of that same encryption boundary. The
 X25519 shared secret may not feed the generic nil-salt HKDF form: desktop
 relay runtime must domain-separate the channel KDF with the relay-owned salt

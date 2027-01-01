@@ -31,9 +31,9 @@ func newDeliveryTestClient(t *testing.T, channelID uint32, handler http.HandlerF
 	return client, appEnc
 }
 
-func encryptedRequestFrame(t *testing.T, channelID uint32, appEnc *ChannelEncryption, id, path string) Frame {
+func encryptedRequestFrame(t *testing.T, channelID uint32, appEnc *ChannelEncryption, id, method, path string) Frame {
 	t.Helper()
-	payload, err := json.Marshal(ProxyRequest{ID: id, Method: http.MethodGet, Path: path})
+	payload, err := json.Marshal(ProxyRequest{ID: id, Method: method, Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestClient_LongStreamArrivesWhole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
-	client.handleData(ctx, encryptedRequestFrame(t, 7, appEnc, "stream", "/api/ai/chat"), sendCh, make(chan struct{}, 1), &wg)
+	client.handleData(ctx, encryptedRequestFrame(t, 7, appEnc, "stream", http.MethodPost, "/api/ai/chat"), sendCh, make(chan struct{}, 1), &wg)
 	go func() {
 		wg.Wait()
 		close(sendCh)
@@ -96,5 +96,52 @@ func TestClient_LongStreamArrivesWhole(t *testing.T) {
 	}
 	if queueFilled {
 		t.Fatal("the stream left no room in the queue for control frames")
+	}
+}
+
+func TestClient_ChannelCloseEndsReadsAndKeepsChanges(t *testing.T) {
+	for _, tc := range []struct {
+		method    string
+		wantEnded bool
+	}{
+		{http.MethodGet, true},
+		{http.MethodPost, false},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			started := make(chan struct{})
+			ended := make(chan struct{})
+			client, appEnc := newDeliveryTestClient(t, 7, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.WriteHeader(http.StatusOK)
+				close(started)
+				<-r.Context().Done()
+				close(ended)
+			})
+			ctx, cancel := context.WithCancel(context.Background())
+			var wg sync.WaitGroup
+			defer wg.Wait()
+			defer cancel()
+			client.handleData(ctx, encryptedRequestFrame(t, 7, appEnc, "1", tc.method, "/api/test"), make(chan []byte, sendChBufferSize), make(chan struct{}, 1), &wg)
+			<-started
+
+			closeFrame, err := NewControlFrame(FrameChannelClose, 7, ChannelClosePayload{ChannelID: 7, Reason: "app closed"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.handleChannelClose(closeFrame)
+			wait := 2 * time.Second
+			if !tc.wantEnded {
+				wait = 100 * time.Millisecond
+			}
+			gotEnded := false
+			select {
+			case <-ended:
+				gotEnded = true
+			case <-time.After(wait):
+			}
+			if gotEnded != tc.wantEnded {
+				t.Fatalf("request ended when its channel closed = %v, want %v", gotEnded, tc.wantEnded)
+			}
+		})
 	}
 }
