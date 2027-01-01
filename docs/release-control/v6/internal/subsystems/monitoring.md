@@ -12693,3 +12693,13 @@ Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
 `TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
 `TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
 `TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Out-of-memory kills that did not end the container (1 January 2027)
+
+The runtime marks a container once any process in it is killed for memory and
+keeps the mark until the next start. Pulse blames memory for a stopped or
+restarting container only when its exit code allows it. A clean exit (0) and a
+requested stop (130 or 143) drop the mark as the report arrives, so alerts,
+Patrol and the page agree, also for older agents.
+
+Proof: `TestDockerOOMMarkIsDroppedWhenTheContainerEndedForAnotherReason`.

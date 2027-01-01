@@ -3499,7 +3499,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			RestartPolicy:      strings.ToLower(strings.TrimSpace(payload.RestartPolicy)),
 			NetworkMode:        dockerNetworkModeFromReport(payload.NetworkMode),
 			Accelerators:       dockerAcceleratorsFromReport(payload.Accelerators),
-			OOMKilled:          cloneReportBoolPtr(payload.OOMKilled),
+			OOMKilled:          dockerOOMKilledFromReport(payload),
 			CreatedAt:          payload.CreatedAt,
 			StartedAt:          payload.StartedAt,
 			FinishedAt:         payload.FinishedAt,
@@ -5404,6 +5404,19 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 		}
 	}
 	return pools
+}
+
+// dockerOOMKilledFromReport drops the out-of-memory mark of a container that
+// ended for another reason, so alerts, Patrol and the page do not blame memory.
+func dockerOOMKilledFromReport(payload agentsdocker.Container) *bool {
+	killed := cloneReportBoolPtr(payload.OOMKilled)
+	switch strings.ToLower(strings.TrimSpace(payload.State)) {
+	case "exited", "dead", "restarting":
+		if killed != nil {
+			*killed = agentsdocker.EndedByOOM(*killed, payload.ExitCode)
+		}
+	}
+	return killed
 }
 
 // addHostZFSPoolHealth joins what the agent read from zpool to the datasets of
