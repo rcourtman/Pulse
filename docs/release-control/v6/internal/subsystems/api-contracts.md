@@ -12701,6 +12701,13 @@ health/wearout alert identifier must also agree
 (`TestContract_UnenrichedReportTypesAttachTheSubjectsAlerts`). The legacy
 `node` enricher keeps its name-based match for direct API callers.
 
+A refreshed or rejected lease applies only while the saved refresh token is
+still the one the request was made with, and it is merged into the billing
+state as saved at that moment. `POST /api/license/clear` therefore stays
+cleared when a lease refresh or a v5 migration exchange
+(`internal/api/licensing_legacy_retry.go`) was in flight: it ends the pending
+migration and waits for an exchange in flight before clearing.
+
 `reporting_subject_alerts.go` is an exact shared-default-pipeline exception in
 the Go and shell repository-boundary classifiers, not new migration debt. It
 registers no route, changes no entitlement and imports no private licensing

@@ -30,7 +30,7 @@ const (
 type hostedEntitlementRefreshLoop struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	done    chan struct{} // closed when the latest goroutine exits
 	running bool
 }
 
@@ -189,13 +189,17 @@ func (h *LicenseHandlers) startHostedEntitlementRefreshLoop(orgID string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	loop.cancel = cancel
 	loop.running = true
-	loop.wg.Add(1)
+	done := make(chan struct{})
+	loop.done = done
 	go func() {
 		defer func() {
 			loop.mu.Lock()
-			loop.running = false
+			// A new loop may have been started while this one was stopping.
+			if loop.done == done {
+				loop.running = false
+			}
 			loop.mu.Unlock()
-			loop.wg.Done()
+			close(done)
 		}()
 		h.runHostedEntitlementRefreshLoop(ctx, orgID)
 	}()
@@ -211,21 +215,22 @@ func (h *LicenseHandlers) stopHostedEntitlementRefreshLoop(orgID string) {
 	}
 	loop, ok := value.(*hostedEntitlementRefreshLoop)
 	if !ok || loop == nil {
-		h.hostedLeaseRefresh.Delete(orgID)
 		return
 	}
 
+	// The entry stays in the map, and only this run is waited for: another
+	// request may already be starting the loop again, and removing its entry
+	// would leave a loop that nothing can stop.
 	loop.mu.Lock()
-	if !loop.running {
-		loop.mu.Unlock()
-		h.hostedLeaseRefresh.Delete(orgID)
-		return
+	done := loop.done
+	if loop.running {
+		loop.cancel()
+		loop.running = false
 	}
-	loop.cancel()
-	loop.running = false
 	loop.mu.Unlock()
-	loop.wg.Wait()
-	h.hostedLeaseRefresh.Delete(orgID)
+	if done != nil {
+		<-done
+	}
 }
 
 func (h *LicenseHandlers) runHostedEntitlementRefreshLoop(ctx context.Context, orgID string) {
@@ -346,7 +351,7 @@ func (h *LicenseHandlers) refreshHostedEntitlementLeaseOnce(orgID string, servic
 	if err != nil {
 		var refreshErr *hostedEntitlementRefreshError
 		if errors.As(err, &refreshErr) && refreshErr != nil && refreshErr.permanent {
-			if clearErr := h.clearHostedEntitlementState(effectiveOrgID, billingStore); clearErr != nil {
+			if clearErr := h.clearHostedEntitlementState(effectiveOrgID, state.EntitlementRefreshToken, billingStore); clearErr != nil {
 				log.Warn().Err(clearErr).Str("org_id", effectiveOrgID).Msg("Failed to clear hosted entitlement state after permanent refresh failure")
 			}
 			if service != nil && service.Current() == nil {
@@ -370,7 +375,20 @@ func (h *LicenseHandlers) refreshHostedEntitlementLeaseOnce(orgID string, servic
 		return false, false, fmt.Errorf("refreshed entitlement lease org mismatch")
 	}
 
-	updated := normalizeBillingStateFromLicensing(state)
+	h.billingStateMu.Lock()
+	defer h.billingStateMu.Unlock()
+	// The request takes seconds. Apply the lease to the state as it is now, so
+	// that other changes survive, and drop it when the license was removed or
+	// replaced meanwhile.
+	current, err := billingStore.GetBillingState(effectiveOrgID)
+	if err != nil {
+		return false, false, fmt.Errorf("reload billing state for refreshed entitlement lease: %w", err)
+	}
+	if !sameHostedEntitlement(current, state.EntitlementRefreshToken) {
+		return false, false, nil
+	}
+
+	updated := normalizeBillingStateFromLicensing(current)
 	updated.EntitlementJWT = strings.TrimSpace(response.EntitlementJWT)
 	updated.Capabilities = []string{}
 	updated.Limits = map[string]int64{}
@@ -389,15 +407,26 @@ func (h *LicenseHandlers) refreshHostedEntitlementLeaseOnce(orgID string, servic
 	return true, false, nil
 }
 
-func (h *LicenseHandlers) clearHostedEntitlementState(orgID string, billingStore *config.FileBillingStore) error {
+// sameHostedEntitlement reports whether the saved state still holds the refresh
+// token that a request to the control plane was made with.
+func sameHostedEntitlement(state *billingState, refreshToken string) bool {
+	return hasHostedEntitlementRefreshToken(state) &&
+		strings.TrimSpace(state.EntitlementRefreshToken) == strings.TrimSpace(refreshToken)
+}
+
+// clearHostedEntitlementState removes the entitlement whose refresh token was
+// rejected. An entitlement that has replaced it since is left alone.
+func (h *LicenseHandlers) clearHostedEntitlementState(orgID, rejectedToken string, billingStore *config.FileBillingStore) error {
 	if billingStore == nil {
 		return nil
 	}
+	h.billingStateMu.Lock()
+	defer h.billingStateMu.Unlock()
 	existing, err := billingStore.GetBillingState(orgID)
 	if err != nil {
 		return err
 	}
-	if existing == nil {
+	if !sameHostedEntitlement(existing, rejectedToken) {
 		return nil
 	}
 	existing.Capabilities = []string{}

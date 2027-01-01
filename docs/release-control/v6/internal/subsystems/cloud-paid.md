@@ -2061,6 +2061,12 @@ its grant, revocation or suspension is discarded, and the loops continue with
 the new installation. Stopping a loop waits for that loop alone, never for one
 started after it.
 
+The hosted lease refresh in `internal/api/hosted_entitlement_refresh.go`
+follows the same rule: its answer is dropped when the saved refresh token was
+removed or replaced meanwhile. License handlers change a saved billing state
+under one lock, and removing a license also ends a pending v5 migration. Pinned
+by `internal/api/licensing_state_race_test.go`.
+
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,
 scheme-relative, backslash-authority, encoded-separator, and control-character

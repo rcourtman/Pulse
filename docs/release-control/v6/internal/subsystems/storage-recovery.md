@@ -8829,6 +8829,9 @@ Browser-facing storage/recovery surfaces must also treat
 public-demo bootstrap signal instead of inferring demo posture from headers,
 `/api/health`, or hostname heuristics.
 
+A lease refresh that finishes after the license was removed or replaced is
+dropped. This changes no backup, restore or recovery-token route.
+
 ### Adjacent Proxmox registration authorization neutrality
 
 The shared `internal/api/configapi/config_setup_handlers.go` Proxmox registration fix is

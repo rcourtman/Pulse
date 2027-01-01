@@ -70,12 +70,15 @@ type LicenseHandlers struct {
 	monitor                   *monitoring.Monitor
 	mtMonitor                 *monitoring.MultiTenantMonitor
 	hostedLeaseRefresh        sync.Map // map[string]*hostedEntitlementRefreshLoop
-	runtimeVersion            string
-	runtimeIdentity           runtimeIdentityModel
+	// billingStateMu covers every read-change-write of a billing state here. Do
+	// not hold it across a request or while stopping a background loop.
+	billingStateMu  sync.Mutex
+	runtimeVersion  string
+	runtimeIdentity runtimeIdentityModel
 
 	// legacyExchangeRetries tracks orgs with a background v5→v6 exchange
 	// retry loop in flight so only one loop runs per org.
-	legacyExchangeRetries sync.Map // map[string]struct{}
+	legacyExchangeRetries sync.Map // map[string]*legacyExchangeRetry
 	// legacyExchangeRetrySchedule overrides the retry backoff in tests.
 	legacyExchangeRetrySchedule []time.Duration
 	// commercialMigrationNow overrides migration timing in tests.
@@ -699,6 +702,8 @@ func (h *LicenseHandlers) setCommercialMigrationState(orgID string, status *comm
 		return nil
 	}
 
+	h.billingStateMu.Lock()
+	defer h.billingStateMu.Unlock()
 	billingStore := config.NewFileBillingStore(h.mtPersistence.BaseDataDir())
 	existing, err := billingStore.GetBillingState(orgID)
 	if err != nil {
@@ -1547,13 +1552,16 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	service.Clear()
-	h.syncReleaseDemoFixtureRuntime(GetOrgID(r.Context()), service)
-
 	orgID := GetOrgID(r.Context())
 	if orgID == "" {
 		orgID = "default"
 	}
+
+	// A pending v5 migration would activate the removed license again. Wait for
+	// an exchange in flight, so that the clear below also removes its result.
+	h.stopLegacyExchangeRetryAndWait(orgID)
+	service.Clear()
+	h.syncReleaseDemoFixtureRuntime(GetOrgID(r.Context()), service)
 
 	// Clear from persistence (both legacy JWT and activation state).
 	if persistence != nil {
@@ -1570,6 +1578,7 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 	// ends immediately but trial reuse remains blocked.
 	if h != nil && h.mtPersistence != nil {
 		h.stopHostedEntitlementRefreshLoop(orgID)
+		h.billingStateMu.Lock()
 		billingStore := config.NewFileBillingStore(h.mtPersistence.BaseDataDir())
 		existing, err := billingStore.GetBillingState(orgID)
 		if err != nil {
@@ -1590,6 +1599,7 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 				log.Warn().Err(err).Str("org_id", orgID).Msg("Failed to clear billing-backed entitlement state")
 			}
 		}
+		h.billingStateMu.Unlock()
 	}
 
 	log.Info().Msg("Pulse Pro license cleared")

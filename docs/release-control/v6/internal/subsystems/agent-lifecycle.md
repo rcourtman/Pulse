@@ -11126,6 +11126,10 @@ it is read from the purchase-start query, validated, and passed to the
 license-server portal handoff. No agent enrollment, report, ack, or update
 route reads or emits it, and the agent-facing payload shapes are unchanged.
 
+The lock that `internal/api/licensing_handlers.go` takes around billing-state
+changes, and its wait for a v5 migration in flight when a license is removed,
+touch no agent enrollment, report or command path.
+
 ### Generic host onboarding preserves API-first Proxmox setup
 
 `frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx`
