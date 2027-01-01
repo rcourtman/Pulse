@@ -58,6 +58,9 @@ Patrol can try the provider again once there is budget. Proof:
 AI usage saves are ordered the same way, so clearing or flushing the history
 waits for a save in progress. Proof: `internal/ai/cost/store_concurrency_test.go`.
 
+Learned feedback saves share one temporary file and run one at a time. Proof:
+`internal/ai/learning/store_concurrency_test.go`.
+
 ### Host filesystem observations in Patrol checks
 
 Patrol counts agent hosts in its scan briefing and reads their current per-mount usage from the unified host view. A mount at or above its configured threshold remains in the briefing even under a reduced model budget. The briefing identifies whether an active disk alert exists for that mount. Scoped filesystem checks stay with their subject. When no higher-priority finding or execution failure determines the result, the run records the measured usage as an observation. A fresh reading below the threshold can produce a healthy control.
