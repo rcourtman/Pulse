@@ -714,6 +714,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to create new container")
 		// Rollback: rename backup back to original name
 		result.RollbackAttempted = true
+		if unanswered := a.unansweredReplacement(ctx, result.ContainerName, containerID, pulledImageID); unanswered != "" {
+			result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, unanswered, backupName, result.ContainerName, containerID, wasRunning)
+			return result
+		}
 		result.RolledBack = a.rollbackRenameAndRestart(ctx, backupName, result.ContainerName, containerID, wasRunning)
 		return result
 	}
@@ -961,6 +965,22 @@ func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalNam
 		}
 	}
 	result.RolledBack = restored
+}
+
+// unansweredReplacement returns the replacement a failed create left behind. The
+// daemon can have made it before its answer was lost, and it then holds the name
+// the original has to get back. As in recovery, it is known by its image and by
+// never having been started.
+func (a *Agent) unansweredReplacement(ctx context.Context, name, originalID, imageID string) string {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
+	holder, err := dockerCallWithRetry(rbCtx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, name)
+	})
+	if err != nil || holder.ID == originalID || holder.Image != imageID || holder.State == nil || holder.State.Status != containertypes.StateCreated {
+		return ""
+	}
+	return holder.ID
 }
 
 func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) error {
