@@ -1355,7 +1355,9 @@ const drawStorageBar = (
     }
   }
 
-  const metaParts = [tile.vdevLayout, tile.sizeLabel].filter(Boolean).join(' · ');
+  // Two datastores with one name are told apart by their server, not their size.
+  const metaParts =
+    tile.datastoreServer ?? [tile.vdevLayout, tile.sizeLabel].filter(Boolean).join(' · ');
   const errText = (tile.zfsErrorCount ?? 0) > 0 ? `${tile.zfsErrorCount} ERR` : '';
   const errW = errText ? textWidth(errText, 9.5, 600) : 0;
   let remW = textStart + textBudget - cursorX - 6;
@@ -1368,6 +1370,8 @@ const drawStorageBar = (
     if (metaBudget >= 24) {
       if (textWidth(metaParts, 10, 400) <= metaBudget) {
         metaText = metaParts;
+      } else if (tile.datastoreServer) {
+        metaText = fitMapName(tile.datastoreServer, metaBudget, 10, 400);
       } else if (tile.sizeLabel && textWidth(tile.sizeLabel, 10, 400) <= metaBudget) {
         metaText = tile.sizeLabel;
       } else if (tile.vdevLayout && !tile.sizeLabel) {

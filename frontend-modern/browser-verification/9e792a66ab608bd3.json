@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "c80fbb0c0e95f5a5d0d0ce4c3432ea54ba27935b",
+  "verified_at": "2027-01-01T18:29:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "53e9cf30cca460e58933da9aeda9c98810763ee06a7dd00246b6a2037ee0c6d6",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "4ebf9b8bf85ccd003df25e9fda34f68bf0332f33064c55c9751f41dc90476fe3"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium, light and dark, a local build with simulated data: two Proxmox hosts and two backup servers that share the datastore names store-archive and store-fast.",
+    "Before, Backups showed one tile for each name. After, each server has its own tile. At 1280 px the By host and By role views both name the server. At 390 px the page shows the By host layout and shortens the longer server name.",
+    "The pbs-primary storage that both Proxmox hosts list is still one tile. No horizontal overflow and no page errors."
+  ],
+  "interactions": [
+    "Switched between By host and By role at 1280 px. Turned on Hide names: all four datastores stay separate under stand-in names.",
+    "At 1280 px hovered store-archive on pbs1: only that server and its guests are linked, and the details line shows the size and server.",
+    "Clicked both store-archive tiles at both widths: each opened its own storage row. At 1280 px the first tile starts under the sticky legend, so the page was scrolled first."
+  ]
+}
