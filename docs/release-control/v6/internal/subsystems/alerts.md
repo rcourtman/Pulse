@@ -5273,6 +5273,10 @@ Clearing an alert through the canonical alerts runtime must remove both legacy
 public-id tracking and canonical-state acknowledgement records so old aliases
 cannot keep an alert acknowledged after the canonical alert has been removed.
 
+The analysis callback for an offline Docker host gets a copy made under the
+manager lock, because the alert is already listed and can be acknowledged at
+that moment (`docker_offline_callback_test.go`).
+
 ### Operational Trust writable lifecycle
 
 `internal/alerts/active_lifecycle.go` is the single writable owner for
