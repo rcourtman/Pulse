@@ -1245,7 +1245,9 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 		if err := a.sendReportToTarget(ctx, target, compressed, len(report.Containers)); err != nil {
 			agenttarget.MarkDelivery("docker", target.Name, targetRole(target), false)
 			if errors.Is(err, ErrStopRequested) && target.Authoritative {
-				return nil
+				// Only this destination removed the host. The others still
+				// expect the report.
+				continue
 			}
 			if errors.Is(err, errReportTooLarge) {
 				// Buffering it would replay a report that is refused every
