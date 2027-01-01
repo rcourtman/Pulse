@@ -381,8 +381,8 @@ export const ES_MESSAGE_OVERRIDES = {
     'Controla cómo aparecen las acciones de actualización de {sourceLabel} en Pulse.',
   'settings.general.docker.section.title': 'Actualizaciones de {sourceLabel}',
   'settings.general.docker.toggle.description':
-    'Oculta las acciones "Update" de {sourceLabel}. Las actualizaciones disponibles siguen visibles.',
-  'settings.general.docker.toggle.title': 'Ocultar botones de actualización',
+    'Oculta las acciones "Update" de {sourceLabel} e impide las actualizaciones de Patrol y de la API. Las actualizaciones disponibles siguen visibles.',
+  'settings.general.docker.toggle.title': 'Desactivar las actualizaciones de contenedores',
   'settings.general.guestDocker.section.title': 'Docker en LXCs de Proxmox',
   'settings.general.guestDocker.section.description':
     'Descubre contenedores Docker dentro de invitados LXC de Proxmox sin instalar un agente en cada invitado.',

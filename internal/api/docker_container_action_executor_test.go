@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -1339,5 +1340,51 @@ func TestHandlePlanActionRefusalEnvelopeCarriesDetail(t *testing.T) {
 	}
 	if !strings.Contains(envelope.Details["detail"], `agent "agent-1"`) {
 		t.Fatalf("envelope detail = %q, want the missed agent identity named", envelope.Details["detail"])
+	}
+}
+
+func TestContainerUpdateSwitchStopsUpdatesButNotOtherActions(t *testing.T) {
+	now := time.Now().UTC()
+	cfg := &config.Config{DataPath: t.TempDir(), DisableDockerUpdateActions: true}
+	h := newActionTestResourceHandlers(t, cfg)
+	resource := dockerContainerUpdateActionResource("app-container:api", "docker", now)
+	resource.Docker.UpdateStatus = &unified.DockerUpdateStatusMeta{UpdateAvailable: true}
+	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{resource}})
+	agents := &fakeDockerActionAgentCommander{connected: map[string]bool{"agent-1": true}}
+	executor := newDockerContainerActionExecutor(h, agents).(dockerContainerActionExecutor)
+	h.SetActionExecutor(executor)
+	registry, err := h.buildRegistry("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installer := &patrolUpdateInstaller{orgID: "default", resources: h}
+	plan := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.HandlePlanAction(rec, actionHandlerTestRequest(httptest.NewRequest(http.MethodPost, "/api/actions/plan", strings.NewReader(
+			`{"requestId":"req-update-switch","resourceId":"app-container:api","capabilityName":"update","reason":"new image","requestedBy":"operator"}`)), ""))
+		return rec
+	}
+
+	if rec := plan(); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"reasonCode":"container_updates_disabled"`) {
+		t.Fatalf("plan: %d %s", rec.Code, rec.Body)
+	}
+	// An update approved before the switch was turned on must not start either.
+	record := dockerContainerActionRecord("act_update", "app-container:api", "update")
+	if _, err := executor.BindActionDispatch(context.Background(), record, unified.ActionDispatchAttempt{ID: "attempt", ActionID: record.ID}); !errors.Is(err, errContainerUpdatesDisabled) {
+		t.Fatalf("dispatch: %v", err)
+	}
+	if _, gap := installer.target(newPatrolUpdateRegistry(registry), "app-container:api"); gap != "Container updates are turned off in Pulse's settings." {
+		t.Fatalf("Patrol: %q", gap)
+	}
+	if executor.CheckActionAvailable(context.Background(), unified.ActionRequest{CapabilityName: "restart"}, resource).ReasonCode == reasonCodeContainerUpdatesDisabled {
+		t.Fatal("the switch also stopped restarts")
+	}
+
+	cfg.DisableDockerUpdateActions = false
+	if rec := plan(); strings.Contains(rec.Body.String(), "container_updates_disabled") {
+		t.Fatalf("plan with updates on: %d %s", rec.Code, rec.Body)
+	}
+	if _, gap := installer.target(newPatrolUpdateRegistry(registry), "app-container:api"); gap != "" {
+		t.Fatalf("Patrol with updates on: %q", gap)
 	}
 }

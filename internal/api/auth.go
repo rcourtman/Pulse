@@ -1031,7 +1031,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 						// Login attempts come to /api/login endpoint
 						if r.URL.Path == "/api/login" {
 							// Check rate limiting for auth attempts
-							if !authLimiter.Allow(clientIP) {
+							if !authLimiter.allowResponse(w, clientIP) {
 								log.Warn().Str("ip", clientIP).Msg("Rate limit exceeded for auth")
 								LogAuditEventForTenant(GetOrgID(r.Context()), "login", parts[0], clientIP, r.URL.Path, false, "Rate limited")
 								if w != nil {

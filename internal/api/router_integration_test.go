@@ -2049,7 +2049,10 @@ func TestLimitedAPITokenCannotCreateBroaderToken(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read denied response for %s: %v", name, err)
 		}
-		if !strings.Contains(string(payload), wantFragment) {
+		var denial struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(payload, &denial); err != nil || !strings.Contains(denial.Error, wantFragment) {
 			t.Fatalf("expected %s response to contain %q, got %q", name, wantFragment, string(payload))
 		}
 	}

@@ -144,6 +144,14 @@ describe('docsLinks', () => {
     );
   });
 
+  it('tells API clients which query values are refused and how to open the live connection', () => {
+    const api = shippedGuide('API.md').replace(/\s+/g, ' ');
+    expect(api).toContain('`sort` or `order` value outside these lists returns HTTP `400`');
+    expect(api).toContain('`12h`, `24h`, `7d`, `30d`. Another value returns HTTP `400`');
+    expect(api).toContain('Another `scope` or `verification` value returns HTTP `400`.');
+    expect(api).toContain('must also send an `Origin` header');
+  });
+
   it('publishes the API, configuration and metrics history references exactly as written', () => {
     // The in-app docs serve these copies; the history route's accepted
     // resourceType list and the availability check types an API client may
@@ -1305,6 +1313,12 @@ describe('docsLinks', () => {
     const reference = shippedGuide('API.md');
     expect(reference).toContain('omitted `enabled` turns the webhook off.');
     expect(reference).toContain('so `{"enabled": false}` only turns email off.');
+    expect(reference).toContain(
+      'So does changing a setting to a value that could never take effect',
+    );
+    expect(reference).toContain(
+      '`limit` and `offset` count the alerts that match the other parameters.',
+    );
   });
 
   it('tells providers how to update their control plane for v6.13.0', () => {
@@ -1353,5 +1367,38 @@ describe('docsLinks', () => {
 
   it('documents that a misnamed role list changes nothing', () => {
     expect(shippedGuide('API.md')).toContain('returns `400` (`missing_role_ids`)');
+  });
+
+  it('documents which system settings an update changes', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain(
+      '- `discoverySubnet` is `auto` or a comma-separated list of CIDR subnets.',
+    );
+    expect(reference).toContain('Use `POST /api/logs/level` for the log level');
+  });
+
+  it('documents the error body and how to react to it', () => {
+    const errors = shippedGuide('API.md').split('### Errors\n')[1].split('\n---')[0];
+    expect(errors).toContain('"code": "not_found"');
+    expect(errors).toContain('`requiredScope`');
+    expect(errors).toContain('`Retry-After`');
+  });
+
+  it('documents that audit reads refuse values they cannot apply', () => {
+    const guide = shippedGuide('API.md');
+    for (const code of [
+      'invalid_format',
+      'invalid_verify',
+      'invalid_limit',
+      'invalid_start_time',
+    ]) {
+      expect(guide).toContain(`\`${code}\``);
+    }
+  });
+
+  it('documents that settings from the environment cannot be changed', () => {
+    const guide = shippedGuide('API.md');
+    expect(guide).toContain('A locked setting shows the value in effect');
+    expect(guide).toContain('every other setting that an environment variable sets');
   });
 });

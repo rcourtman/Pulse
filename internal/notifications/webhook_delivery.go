@@ -326,11 +326,7 @@ func rendersValidJSON(source string, data WebhookPayloadData) bool {
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
 		if webhook.Service != "ntfy" && !rendersValidJSON(webhook.Template, data) {
-			// The template puts the message into JSON without jsonString, so a
-			// line break or quote in it would lose the alert.
-			if escaped, err := json.Marshal(data.Message); err == nil {
-				data.Message = string(escaped[1 : len(escaped)-1])
-			}
+			data = escapeUnescapedFields(webhook.Template, data)
 		}
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
@@ -438,7 +434,9 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	}
 
 	groupLevel := string(worstFirst(alertList)[0].Level)
-	if !firstAlertNamesIncident(webhook) {
+	if firstAlertNamesIncident(webhook) {
+		alertList = oldestFirst(alertList)
+	} else {
 		alertList = worstFirst(alertList)
 	}
 
@@ -514,19 +512,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
-		payload := map[string]interface{}{
-			"event":     string(eventAlert),
-			"reason":    reason,
-			"alerts":    alertList,
-			"count":     len(alertList),
-			"timestamp": time.Now().Unix(),
-			"source":    "pulse-monitoring",
-			"grouped":   true,
-		}
-		if link := alertsPageURL(publicURL, alertList, false); link != "" {
-			payload["alertUrl"] = link
-		}
-		return json.Marshal(payload)
+		return defaultFiringPayload(alertList, reason, publicURL)
 	})
 	if err != nil {
 		return fmt.Errorf("render grouped webhook payload: %w", err)
@@ -534,6 +520,23 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 
 	// Send using same request logic
 	return n.sendWebhookRequest(webhook, jsonData, "grouped", webhookEventID(data.ID, data.Event))
+}
+
+// defaultFiringPayload is the body of a webhook that has no template.
+func defaultFiringPayload(alertList []*alerts.Alert, reason, publicURL string) ([]byte, error) {
+	payload := map[string]interface{}{
+		"event":     string(eventAlert),
+		"reason":    reason,
+		"alerts":    alertList,
+		"count":     len(alertList),
+		"timestamp": time.Now().Unix(),
+		"source":    "pulse-monitoring",
+		"grouped":   true,
+	}
+	if link := alertsPageURL(publicURL, alertList, false); link != "" {
+		payload["alertUrl"] = link
+	}
+	return json.Marshal(payload)
 }
 
 func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
@@ -548,7 +551,9 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
 	}
-	if !firstAlertNamesIncident(webhook) {
+	if firstAlertNamesIncident(webhook) {
+		alertList = oldestFirst(alertList)
+	} else {
 		alertList = worstFirst(alertList)
 	}
 

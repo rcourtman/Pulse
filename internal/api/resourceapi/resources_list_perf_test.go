@@ -73,9 +73,8 @@ func TestHandleListResourcesMatchesApplyFiltersSortingPaginateReference(t *testi
 		"/api/resources?type=vm&sort=lastSeen&order=desc",
 		"/api/resources?sort=status&order=asc",
 		"/api/resources?sort=type&order=desc&limit=3",
-		"/api/resources?sort=cpu&order=desc",
 		"/api/resources?q=web&tags=prod",
-		"/api/resources?status=running&source=proxmox",
+		"/api/resources?status=online&source=proxmox",
 	}
 
 	for _, targetURL := range queries {

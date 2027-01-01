@@ -244,16 +244,15 @@ func TestTimeRangeConversion(t *testing.T) {
 		{"24h", 24 * time.Hour},
 		{"7d", 7 * 24 * time.Hour},
 		{"30d", 30 * 24 * time.Hour},
-		{"", time.Hour},        // default
-		{"invalid", time.Hour}, // fallback
+		{"", time.Hour}, // default
 	}
 
 	for _, tt := range tests {
 		tt := tt
 		t.Run("range_"+tt.rangeStr, func(t *testing.T) {
-			duration := parseChartsRangeDuration(tt.rangeStr)
+			_, duration, ok := chartRange(tt.rangeStr)
 
-			if duration != tt.expectedDur {
+			if !ok || duration != tt.expectedDur {
 				t.Errorf("Time range %q: got %v, want %v", tt.rangeStr, duration, tt.expectedDur)
 			}
 		})

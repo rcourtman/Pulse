@@ -517,9 +517,9 @@ export function useSystemSettingsState({
       updateDockerUpdateActionsSetting(disabled);
 
       if (disabled) {
-        notificationStore.success('Docker update buttons hidden', 2000);
+        notificationStore.success('Container updates turned off', 2000);
       } else {
-        notificationStore.info('Docker update buttons visible', 2000);
+        notificationStore.info('Container updates turned on', 2000);
       }
     } catch (error) {
       logger.error('Failed to update Docker update actions setting', error);

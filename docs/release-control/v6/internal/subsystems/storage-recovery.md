@@ -5004,6 +5004,13 @@ Backup recovery is separate from sign-in recovery. Only
 `/api/security/recovery` refuses unknown actions and unusable durations. The
 `/api/recovery/*` routes are unchanged.
 
+Recovery and storage routes keep their own handler error text. Only refusals
+made before their handlers run, such as an unserved method or a rate limit, use
+the JSON body from `internal/api/json_error_writer.go`.
+
+Storage and recovery action history uses the shared audit window. An unreadable
+`since` or `limit` returns `400`, and an empty history is `[]`.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner
@@ -5498,6 +5505,11 @@ update treats a left-out field changed, so existing backups restore as before.
 Saved TrueNAS and vCenter connections keep their form and load as before, also with
 an address or ID that `internal/api/vmware_handlers.go` or
 `internal/api/truenas_handlers.go` would refuse for a new one.
+
+### Saved system settings (1 January 2027)
+
+`system.json` keeps its form. An old `discoverySubnet` that is no subnet stays as
+saved until it is changed, so an existing backup restores as before.
 
 ### Configuration import size (1 January 2027)
 
@@ -11538,3 +11550,32 @@ Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookRe
 in a submitted availability check. Saved checks load as before.
 Recovery stores, backup archives and restore paths are unchanged.
 Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`GetAlertHistory` in `internal/api/alerting/alerts.go` applies `limit` and `offset` after its other
+filters, and the alert configuration update refuses values that never take effect.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+The storage summary and storage incidents take the resource list's filter rules, so a misspelled filter is a
+400 instead of a count of all storage. Their totals and incident rules are unchanged.
+Proof: `TestListQueryRejectsValuesItCannotHonor`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+Storage charts never relabel or shrink a requested range, and their `stats` describe the returned pool and disk
+series. Stored history, sampling and node selection are unchanged. Proof: `chart_range_test.go`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+A recovery list never answers an unrecognized `verification` or `scope` with unfiltered backups, and a page past
+the end is empty. Stored points, rollups and postures are unchanged.
+Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.
+
+### Backup polling from the environment (1 January 2027)
+
+`BACKUP_POLLING_INTERVAL` and `ENABLE_BACKUP_POLLING` decide backup polling for as long as they are set. The
+settings API shows their values and refuses to change them. Proof: `TestSystemSettingsShowAndProtectEnvironmentValues`.

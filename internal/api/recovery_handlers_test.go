@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -1110,6 +1111,65 @@ func TestHandleListProtectionPosturesSerializesFalseVerificationExpected(t *test
 		val, present := provider["verificationExpected"]
 		if !present || val != tc.want {
 			t.Fatalf("%s wire verificationExpected = %v (present=%v), want %v", tc.key, val, present, tc.want)
+		}
+	}
+}
+
+func TestRecoveryPagesFarPastTheEndAreEmpty(t *testing.T) {
+	setMockModeForTest(t, true)
+	h := NewRecoveryHandlers(nil)
+	for name, handler := range map[string]http.HandlerFunc{
+		"points": h.HandleListPoints, "rollups": h.HandleListRollups, "postures": h.HandleListProtectionPostures,
+	} {
+		for _, page := range []string{"9223372036854775807", "184467440737095518"} {
+			rec := httptest.NewRecorder()
+			handler(rec, httptest.NewRequest(http.MethodGet, "/?limit=100&page="+page, nil))
+			var body struct {
+				Data []json.RawMessage
+				Meta struct{ Total int }
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%s page %s: %v", name, page, err)
+			}
+			if rec.Code != http.StatusOK || len(body.Data) != 0 || body.Meta.Total == 0 {
+				t.Errorf("%s page %s = %d, %d rows of %d", name, page, rec.Code, len(body.Data), body.Meta.Total)
+			}
+		}
+	}
+}
+
+func TestRecoveryFiltersRejectValuesTheyCannotHonor(t *testing.T) {
+	setMockModeForTest(t, true)
+	h := NewRecoveryHandlers(nil)
+	handlers := map[string]http.HandlerFunc{
+		"points": h.HandleListPoints, "rollups": h.HandleListRollups, "series": h.HandleListSeries, "facets": h.HandleListFacets,
+	}
+	get := func(name, query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handlers[name](rec, httptest.NewRequest(http.MethodGet, "/?"+query, nil))
+		return rec
+	}
+	for name := range handlers {
+		for query, code := range map[string]string{"verification=bogus": "invalid_verification", "scope=bogus": "invalid_scope"} {
+			rec := get(name, query)
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), code) {
+				t.Errorf("%s?%s = %d %.200s, want 400 %s", name, query, rec.Code, rec.Body, code)
+			}
+		}
+		for _, query := range []string{"verification=Verified", "verification=unknown", "scope=workload"} {
+			if rec := get(name, query); rec.Code != http.StatusOK {
+				t.Errorf("%s?%s = %d", name, query, rec.Code)
+			}
+		}
+	}
+
+	all := get("points", "limit=500").Body.String()
+	for legacy, canonical := range map[string]string{
+		"verified=true": "verification=verified", "verified=false": "verification=unverified", "workloadOnly=1": "scope=workload",
+	} {
+		got := get("points", "limit=500&"+legacy).Body.String()
+		if got != get("points", "limit=500&"+canonical).Body.String() || got == all {
+			t.Errorf("%s does not filter like %s", legacy, canonical)
 		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -30,6 +31,24 @@ type dockerContainerActionExecutor struct {
 	resources *ResourceHandlers
 	agents    actionAgentCommander
 	observer  dockerContainerPostconditionObserver
+}
+
+const (
+	reasonCodeContainerUpdatesDisabled = "container_updates_disabled"
+	containerUpdatesDisabledReason     = "Container updates are turned off in Pulse. An administrator can turn them on in Settings, under General, unless PULSE_DISABLE_DOCKER_UPDATE_ACTIONS sets it."
+)
+
+var errContainerUpdatesDisabled = errors.New("container updates are turned off in Pulse")
+
+// containerUpdatesDisabled is the setting that also hides the update buttons.
+// It is one setting for the whole install.
+func (h *ResourceHandlers) containerUpdatesDisabled() bool {
+	if h == nil {
+		return false
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	return h.cfg != nil && h.cfg.DisableDockerUpdateActions
 }
 
 type dockerContainerPostconditionObservation struct {
@@ -103,6 +122,9 @@ func dockerContainerOperationHandler(operation string) string {
 
 func (e dockerContainerActionExecutor) BindActionDispatch(ctx context.Context, record unified.ActionAuditRecord, attempt unified.ActionDispatchAttempt) (unified.ActionDispatchAttempt, error) {
 	if isDockerContainerUpdateOperation(record.Request.CapabilityName) {
+		if e.resources.containerUpdatesDisabled() {
+			return unified.ActionDispatchAttempt{}, errContainerUpdatesDisabled
+		}
 		resource, err := e.currentDockerContainerResource(ctx, record.Request.ResourceID, record.Request.CapabilityName)
 		if err != nil {
 			return unified.ActionDispatchAttempt{}, err
@@ -411,6 +433,9 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 		return unified.ResourceActionReadiness{}
 	}
 	readiness := unified.ResourceActionReadiness{Name: operation, Available: true}
+	if isDockerContainerUpdateOperation(operation) && e.resources.containerUpdatesDisabled() {
+		return unavailableDockerActionReadiness(operation, reasonCodeContainerUpdatesDisabled, containerUpdatesDisabledReason)
+	}
 	if e.agents == nil {
 		return unavailableDockerActionReadiness(operation, "command_agent_unavailable", "Docker / Podman command execution is not available.")
 	}

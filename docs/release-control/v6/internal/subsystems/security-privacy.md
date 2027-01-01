@@ -3031,12 +3031,25 @@ Sign-in recovery answers an unknown action with `400` and keeps the
 written for a duration outside 1 to 60 minutes, so its file never outlives or
 undercuts the lifetime the operator asked for.
 
+A refusal explains itself without a browser. The router answers refused
+credentials, CSRF failures and rate limits in JSON, sign-in limits state
+`Retry-After`, and a token bound to an organization is told that the binding is
+why instance administration refuses it. The cross-origin preflight for an
+allowed origin lists `PATCH` and `X-Pulse-Org-ID`, which token edits and
+organization requests use. It does not widen the allowed origins.
+
 ## Current State
 
 ### Forecasts and AI list answers (1 January 2027)
 
 `router.go` gives the forecast handler a resolver that reads the registry of the
 organization in the request. Routes, scopes and authentication are unchanged.
+
+### Settings updates (1 January 2027)
+
+`internal/api/system_settings.go` refuses a changed value for a setting that is read
+only at startup instead of reporting success. Who may change settings, the
+environment locks and the telemetry choice are unchanged.
 
 ### Setup keys (27 December 2026)
 
@@ -6674,3 +6687,20 @@ Proof: `internal/telemetry/availability_push_test.go`,
 update when the host module is off. Only the authenticated primary destination counts.
 Privileges, helper checks and the data sent for updates are unchanged.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
+
+### Storage details by resource ID (1 January 2027)
+
+`handleStorage` in `internal/api/router.go` also resolves a pool by its unified resource ID, inside the caller's
+organization. The route keeps its `monitoring:read` scope and its fields.
+Proof: `TestHandleStorageTakesTheResourceID`.
+
+### Settings from the environment cannot be changed through the API (1 January 2027)
+
+An update that changes a setting decided by an environment variable, including `hideLocalLogin`, is a 409
+`env_locked` and saves nothing. The value in effect is never copied into `system.json`. Proof:
+`TestSystemSettingsShowAndProtectEnvironmentValues`.
+
+### The container update switch names its effect (1 January 2027)
+
+Settings confirms the `disableDockerUpdateActions` switch as container updates turned off or on, because it governs
+updates by Patrol and the API as well as the buttons. Proof: `systemSettingsPresentation.test.ts`.

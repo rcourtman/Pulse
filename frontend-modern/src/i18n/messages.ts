@@ -372,8 +372,8 @@ export const EN_MESSAGES = {
     'Control how {sourceLabel} update actions appear across Pulse.',
   'settings.general.docker.section.title': '{sourceLabel} updates',
   'settings.general.docker.toggle.description':
-    'Hides {sourceLabel} "Update" actions. Available updates still show.',
-  'settings.general.docker.toggle.title': 'Hide update buttons',
+    'Hides {sourceLabel} "Update" actions and stops updates by Patrol and the API. Available updates still show.',
+  'settings.general.docker.toggle.title': 'Turn off container updates',
   'settings.general.guestDocker.section.title': 'Docker in Proxmox LXCs',
   'settings.general.guestDocker.section.description':
     'Discover Docker containers running inside Proxmox LXC guests without installing an agent in every guest.',

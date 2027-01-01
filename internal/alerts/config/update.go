@@ -77,7 +77,8 @@ func checkAlertConfigUpdateLists(update AlertConfig) error {
 //
 // An update that names a setting Pulse does not have is refused, so a
 // misspelled key cannot report success. So is one whose custom rules, rule
-// filters or escalation levels outgrow their limits.
+// filters or escalation levels outgrow their limits, or that changes a setting
+// to a value that could never take effect.
 func ApplyAlertConfigUpdate(stored AlertConfig, update []byte) (AlertConfig, error) {
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(update, &object); err != nil {
@@ -124,6 +125,9 @@ func ApplyAlertConfigUpdate(stored AlertConfig, update []byte) (AlertConfig, err
 	keepUnsent(reflect.ValueOf(&result).Elem(), reflect.ValueOf(kept), sent)
 	if clearTrueNASDisk {
 		result.TrueNASDiskDefaults = ThresholdConfig{}
+	}
+	if err := checkAlertConfigUpdateValues(stored, result); err != nil {
+		return AlertConfig{}, err
 	}
 	return result, nil
 }

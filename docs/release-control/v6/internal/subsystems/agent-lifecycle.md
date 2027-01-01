@@ -5933,6 +5933,15 @@ token, install or profile route.
 Role assignment, recovery and lockout validation does not alter agent
 enrollment, reporting or credentials. It affects account administration only.
 
+Agents read a refused `/api` request by its HTTP status. The JSON error body
+added in `internal/api/json_error_writer.go` keeps every status and leaves
+install scripts, downloads, reports and agent success responses unchanged, so an
+older agent needs no update.
+
+Agent action history read from `/api/audit/actions` keeps its fields and order.
+A history with no entries is `[]`, and an unreadable time window returns `400`
+instead of the unfiltered history.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.
@@ -6484,6 +6493,12 @@ the parent.
 
 The address and ID checks in `internal/api/platform_connection_shared.go` apply to
 connections that Pulse polls itself. Agents do not use them.
+
+### Settings updates and discovery (1 January 2027)
+
+The stricter checks in `internal/api/system_settings.go` and
+`internal/api/configapi/config_discovery_handlers.go` do not touch agent settings,
+registration or reports.
 
 ### Node connection requests (1 January 2027)
 
@@ -14088,3 +14103,29 @@ Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
 
 `internal/monitoring/monitor.go` reports the server's own release in the state stats. Agent versions, liveness and
 update targets are unchanged. Proof: `TestStateStatsReportTheRunningVersion`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`GetAlertHistory` in `internal/api/alerting/alerts.go` applies `limit` and `offset` after its other
+filters, and the alert configuration update refuses values that never take effect.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+Resource reads in `internal/api/resourceapi/resources.go` and operator state writes refuse values they cannot
+honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `resources_query_values_test.go`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+Chart and storage reads under `internal/api/` honor or refuse the requested range. Agent enrolment, reports, liveness and commands are unchanged. Proof: `chart_range_test.go`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+Recovery reads in `internal/api/recovery_handlers.go` refuse filters they cannot honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor`.
+
+### Container updates respect the install's switch (1 January 2027)
+
+With `disableDockerUpdateActions` on, Pulse sends no container `update` to an agent, whether the app, the API or
+Patrol asked for it. Lifecycle commands and the agent's own command permission are unchanged. Proof:
+`TestContainerUpdateSwitchStopsUpdatesButNotOtherActions`.

@@ -6723,6 +6723,22 @@ refuses an unknown action and a token `duration` outside 1 to 60 minutes, and
 still accepts 0 as the default. A lockout reset needs a nonblank identifier.
 Verified by `account_request_validation_test.go`.
 
+Refusals under `/api` are JSON. `internal/api/json_error_writer.go` covers
+unknown paths, unserved methods, CSRF, credential and rate limit refusals for
+every route, plus the handler errors of the sign-in, security, role and
+organization routes. It converts only text errors, keeps the status and message,
+and passes JSON, success and streamed responses through unchanged. Other route
+families keep their handler text until their callers stop reading it raw.
+Routes hidden in demo mode answer exactly as unknown paths do, and sign-in
+limits send `Retry-After`. Verified by `json_error_writer_test.go`.
+
+Audit reads refuse a query value they cannot apply. An unknown export `format`,
+a `verify` other than `true` or `false`, a `limit` that is not a positive integer
+and an unreadable `since` or `startTime` return `400` instead of an answer to a
+different question. Empty unified audit histories are `[]`, not `null`, and
+`GET /api/audit/` serves only that exact path, so a mistyped audit path is `404`
+rather than the whole log. Verified by `audit_query_strictness_test.go`.
+
 ## Current State
 
 ### Connections changed at the same time (1 January 2027)
@@ -6755,6 +6771,19 @@ address only when it is new, so an old broken connection can still be renamed or
 disabled. vCenter with all three collections off answers `400`, because a stored
 record like that means all on. Proof:
 `internal/api/platform_connection_validation_test.go`.
+
+### System settings that report what they did (1 January 2027)
+
+`POST /api/system/settings/update` takes back what the two settings reads return.
+`theme` `"system"` or empty clears the saved theme. `discoverySubnet` is `auto` or a
+list of CIDR subnets, and empty means `auto`. `discoveryConfig` takes both the
+camelCase names and the snake_case names that GET returns, with timeouts of at most
+600000 ms. Log level, ports, DNS cache, retention and adaptive polling are read at
+startup: an unchanged value is accepted and a changed one answers `400`. An old bad
+subnet does not block other settings. `POST /api/discover` answers `400` for a bad
+subnet, and with `use_cache` never scans. Proof:
+`internal/api/system_settings_update_fields_test.go` and
+`internal/api/configapi/config_handlers_discovery_test.go`.
 
 ### Node connection requests (1 January 2027)
 
@@ -16904,3 +16933,55 @@ Adding, updating or testing an availability check with a negative `pollIntervalS
 `timeoutMillis`, `failureThreshold` or `push.intervalSeconds` returns `400` `validation_error`.
 These became defaults before. Zero and omitted values still mean the default.
 Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`PUT /api/alerts/config` returns `400` and saves nothing when it changes a usage trigger to more
+than 100, or sets an unknown `activationState`, a negative cooldown, hourly limit or grouping
+window, or enabled quiet hours with an unreadable time, time zone or day. Only changed values are
+checked. In `GET /api/alerts/history`, `limit` and `offset` count the alerts that match the other
+filters. An unreadable `limit`, `offset` or `severity` returns `400`.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+`listQueryProblem` in `internal/api/resourceapi/resources.go` returns 400 for a `type`, `source`,
+`excludeSource`, `status`, `sort` or `order` value outside the documented lists, on the resource list, storage
+summary and storage incidents. A page past the end is an empty page at any page number. `children`, `metrics`
+and `facets` resolve the references the detail route resolves, answer 404 for anything else, and send empty
+collections as arrays. `PUT` operator state refuses a JSON `null`.
+Proof: `resources_query_values_test.go` and `TestHandleResourceOperatorState_PutNullKeepsSavedState`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+`chartRange` in `internal/api/chartapi/service.go` is the one range parser for the chart routes: blank is `1h`
+and an unlisted value is 400. `storageChartRange` takes the same names and 1 to 525600 minutes. Storage chart
+`stats` carry the range, store state, oldest timestamp and point counts of the series returned.
+`GET /api/storage/{id}` accepts a pool's own ID or its unified resource ID.
+Proof: `chart_range_test.go` and `TestHandleStorageTakesTheResourceID`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+`parseRecoveryVerificationAndScope` in `internal/api/recovery_handlers.go` serves points, rollups, series and
+facets. An unknown value is a 400 with `invalid_verification` or `invalid_scope`, and `verified=true` and
+`verified=false` map to `verified` and `unverified`. Page numbers are bounded before the offset is computed.
+Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.
+
+### API reference covers refused values and /ws clients (1 January 2027)
+
+`docs/API.md` states which resource, chart and recovery query values return 400, the chart range names, the
+workload chart `node` ID, and the `Origin` header and message types a WebSocket client outside the browser
+needs. Proof: `frontend-modern/src/utils/__tests__/docsLinks.test.ts`.
+
+### Environment settings are shown and protected (1 January 2027)
+
+`internal/api/system_settings_env_locks.go` lists every system setting that an environment variable can decide.
+`GET /api/system/settings` shows the value in effect for each. An update that changes one is a 409 `env_locked`
+before anything is saved, and an unchanged one is dropped so the value never reaches `system.json`. Proof:
+`TestSystemSettingsShowAndProtectEnvironmentValues`.
+
+### The container update switch stops updates (1 January 2027)
+
+`disableDockerUpdateActions` refuses the container `update` capability with `container_updates_disabled` when
+planning and when running an approved update, and Patrol reports it as the reason it does not update a container. Start,
+stop and restart are unaffected. Proof: `TestContainerUpdateSwitchStopsUpdatesButNotOtherActions`.

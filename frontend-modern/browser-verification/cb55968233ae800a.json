@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "2f5571ba727df90583a6abce03bd063b34906844",
+  "verified_at": "2027-01-01T23:32:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/types/config.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "b13ddd889ad918c342d82ce9998171502cd642acfa19fba63cdcf271f319c3af",
+    "frontend-modern/src/i18n/messages.de.ts": "f9c32de970f510c362c78d2ded8b20d360062e64ba3e272a1abfd2c053d5a45c",
+    "frontend-modern/src/i18n/messages.es.ts": "b418d6ef1089e43c6a5b4634fb3a9b90970d58f7aa64b7c4404678513c7102d8",
+    "frontend-modern/src/i18n/messages.fr.ts": "75bd50db2e7f901103b6512a5db56ad1800a0bedfb600b8f589f02b6a53e6a7c",
+    "frontend-modern/src/i18n/messages.ts": "b110592fd11c1cb32c286cee5a4b23f84e5112178f821334f5aa1112958226b2",
+    "frontend-modern/src/types/config.ts": "fa8527138a39dc5a290869c5040a25c2524603c01393d25a71320f611d0ccf3c"
+  },
+  "routes": [
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "The Docker / Podman updates card in English, German, Spanish and French at both sizes on a mock server with a production bundle of exactly these files, headless Chromium: the new label and description show, nothing overflows sideways, no page or console error",
+    "The same with PULSE_DISABLE_DOCKER_UPDATE_ACTIONS=true: the switch is on, disabled and marked as set by the environment",
+    "Not exercised: Firefox or Safari, and a container with a connected agent, because mock mode plans no actions"
+  ],
+  "interactions": [
+    "English at both sizes: turned the switch on, read the message 'Container updates turned off', reloaded and found it still on, turned it off and read 'Container updates turned on'",
+    "Switched the language with the language setting on the same page"
+  ]
+}

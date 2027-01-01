@@ -61,6 +61,23 @@ type relayRuntimeClient interface {
 	SendPushNotification(relay.PushNotificationPayload) error
 }
 
+// jsonErrorRoutes lists the route families whose handlers still write some
+// errors with http.Error while their siblings answer in JSON. An entry ending
+// in a slash covers everything below it, any other entry covers itself and
+// everything below it.
+var jsonErrorRoutes = []string{
+	"/api/login",
+	"/api/logout",
+	"/api/security/",
+	"/api/admin/roles",
+	"/api/admin/users",
+	"/api/admin/rbac/",
+	"/api/orgs",
+	"/api/org-invitations",
+	"/api/oidc/",
+	"/api/saml/",
+}
+
 // Router handles HTTP routing
 type Router struct {
 	mux                             *http.ServeMux
@@ -2360,7 +2377,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if strings.Contains(req.URL.Path, "..") {
 		// Return 401 for API paths to match expected test behavior
 		if strings.HasPrefix(req.URL.Path, "/api/") {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			writeErrorResponse(w, http.StatusUnauthorized, "unauthorized", "Unauthorized", nil)
 		} else {
 			http.Error(w, "Invalid path", http.StatusBadRequest)
 		}
@@ -2380,6 +2397,18 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 	// Apply security headers with embedding configuration
 	SecurityHeadersWithConfig(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// Refusals written before a handler runs are the same for every API
+		// route, so they are always JSON. handlerWriter is what the route gets.
+		handlerWriter := w
+		if isAPIPath(req.URL.Path) {
+			errorWriter := &jsonErrorWriter{ResponseWriter: w}
+			defer errorWriter.finish()
+			w = errorWriter
+			if routeAnswersErrorsInJSON(req.URL.Path) {
+				handlerWriter = errorWriter
+			}
+		}
+
 		// Prevent caching of API responses that may contain sensitive data
 		// (auth state, infrastructure topology, tokens, settings).
 		// Static assets and HTML have their own cache headers set elsewhere.
@@ -2418,8 +2447,8 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			if allowedOrigin != "" {
 				originHasCORSGrant = true
 				w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Token, X-CSRF-Token, X-Setup-Token")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Token, X-CSRF-Token, X-Setup-Token, X-Pulse-Org-ID")
 				w.Header().Set("Access-Control-Expose-Headers", "X-CSRF-Token, X-Authenticated-User, X-Auth-Method")
 				// Allow credentials when origin is specific (not *)
 				if allowedOrigin != "*" {
@@ -2723,7 +2752,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// Check if this is an API or WebSocket route
 		log.Debug().Str("path", loggablePath(req.URL.Path)).Msg("Routing request")
 
-		if strings.HasPrefix(req.URL.Path, "/api/") ||
+		if isAPIPath(req.URL.Path) ||
 			strings.HasPrefix(req.URL.Path, "/ws") ||
 			strings.HasPrefix(req.URL.Path, "/download/") ||
 			strings.HasPrefix(req.URL.Path, "/auth/") ||
@@ -2732,7 +2761,14 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			path.Clean(req.URL.Path) == "/install.sh" ||
 			path.Clean(req.URL.Path) == "/install.ps1" {
 			// Use the mux for API and special routes
-			r.mux.ServeHTTP(w, req)
+			if isAPIPath(req.URL.Path) {
+				// No route serves this path, or none with this method, so
+				// the mux writes the refusal itself.
+				if _, pattern := r.mux.Handler(req); pattern == "" {
+					handlerWriter = w
+				}
+			}
+			r.mux.ServeHTTP(handlerWriter, req)
 		} else {
 			// Serve frontend for all other paths (including root)
 			handler := serveFrontendHandler()
@@ -3578,10 +3614,19 @@ func (r *Router) handleStorage(w http.ResponseWriter, req *http.Request) {
 		writeErrorResponse(w, http.StatusInternalServerError, "tenant_unavailable", "Tenant monitor is not available", nil)
 		return
 	}
-	// Find the storage by ID
+	// Find the storage by its own ID, or by the ID /api/resources lists.
+	storageID := path
+	if readState := monitor.GetUnifiedReadStateOrSnapshot(); readState != nil {
+		for _, pool := range readState.StoragePools() {
+			if pool != nil && pool.ID() == path && pool.SourceID() != "" {
+				storageID = pool.SourceID()
+				break
+			}
+		}
+	}
 	var storageDetail *models.Storage
 	for _, storage := range monitor.StorageSnapshot() {
-		if storage.ID == path {
+		if storage.ID == storageID {
 			storageDetail = &storage
 			break
 		}

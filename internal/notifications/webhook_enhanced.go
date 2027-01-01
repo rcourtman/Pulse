@@ -15,6 +15,10 @@ type EnhancedWebhookConfig struct {
 	PayloadTemplate string                 `json:"payloadTemplate"` // Go template for payload
 	CustomFields    map[string]interface{} `json:"customFields"`    // For template variables
 	ResponseLogging bool                   `json:"responseLogging"` // Log structured response metadata, never provider text
+
+	// sendsDefaultPayload marks a webhook that has no template, whose real
+	// alerts carry defaultFiringPayload.
+	sendsDefaultPayload bool
 }
 
 // WebhookPayloadData contains all data available for templates
@@ -120,6 +124,11 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 		webhook.Service = basicWebhook.Service
 	}
 
+	if strings.TrimSpace(basicWebhook.Template) == "" {
+		_, hasTemplate := webhookServiceTemplate(webhook.WebhookConfig, webhookRenderModeSingle)
+		webhook.sendsDefaultPayload = !hasTemplate
+	}
+
 	if webhook.PayloadTemplate == "" {
 		templates := GetWebhookTemplates()
 		for _, tmpl := range templates {
@@ -206,6 +215,14 @@ func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig)
 	webhook, payload, err := n.prepareEnhancedWebhookExecution(webhook, testAlert)
 	if err != nil {
 		return 0, "", err
+	}
+
+	if webhook.sendsDefaultPayload {
+		// A receiver set up against the test has to recognise real alerts.
+		tested := []*alerts.Alert{testAlert}
+		if payload, err = defaultFiringPayload(tested, groupReason(tested), n.GetPublicURL()); err != nil {
+			return 0, "", fmt.Errorf("render default webhook payload: %w", err)
+		}
 	}
 
 	result, err := n.executeEnhancedWebhookRequest(webhook, payload, WebhookTestTimeout, "Pulse-Monitoring/2.0 (Test)", webhookEventID(testAlert.ID, "alert"))

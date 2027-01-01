@@ -24,15 +24,7 @@ func (h *ConfigHandlers) handleDiscoverServers(w http.ResponseWriter, r *http.Re
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"servers":     []interface{}{},
-			"errors":      []string{},
-			"environment": nil,
-			"cached":      false,
-			"updated":     int64(0),
-			"age":         float64(0),
-		})
+		writeEmptyDiscoveryResponse(w)
 		return
 
 	case http.MethodPost:
@@ -55,11 +47,19 @@ func (h *ConfigHandlers) handleDiscoverServers(w http.ResponseWriter, r *http.Re
 				h.writeCachedDiscoveryResponse(w, result, updated)
 				return
 			}
+			// Without the background service nothing is cached. The caller asked
+			// not to scan, so answer as GET does.
+			writeEmptyDiscoveryResponse(w)
+			return
 		}
 
 		subnet := strings.TrimSpace(req.Subnet)
 		if subnet == "" {
 			subnet = "auto"
+		}
+		if err := discoveryinternal.ValidateSubnet(subnet); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 
 		log.Info().Str("subnet", subnet).Msg("Starting manual discovery scan")
@@ -102,6 +102,18 @@ func (h *ConfigHandlers) handleDiscoverServers(w http.ResponseWriter, r *http.Re
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+func writeEmptyDiscoveryResponse(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"servers":     []interface{}{},
+		"errors":      []string{},
+		"environment": nil,
+		"cached":      false,
+		"updated":     int64(0),
+		"age":         float64(0),
+	})
 }
 
 func (h *ConfigHandlers) writeCachedDiscoveryResponse(w http.ResponseWriter, result *pkgdiscovery.DiscoveryResult, updated time.Time) {

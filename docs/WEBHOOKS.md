@@ -132,8 +132,8 @@ containing quotes, backslashes or newlines produces invalid or altered JSON.
 
 The message of a grouped notification has several lines. With `jsonString` each
 one arrives as its own line. If a template leaves `jsonString` out and the
-result is not valid JSON, Pulse escapes the message and tries once more, so the
-alert is not lost. Other values are not escaped for you.
+result is not valid JSON, Pulse escapes the alert text and names that caused it,
+so the alert is not lost. Custom field values are not escaped for you.
 
 This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)

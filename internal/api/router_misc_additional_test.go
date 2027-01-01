@@ -505,3 +505,22 @@ func TestLearnBaselines_WithData(t *testing.T) {
 		t.Fatalf("expected baselines to be learned")
 	}
 }
+
+func TestHandleStorageTakesTheResourceID(t *testing.T) {
+	t.Parallel()
+	monitor, state, _ := newTestMonitor(t)
+	state.Storage = []models.Storage{{ID: "store-1", Name: "Store One", Node: "pve1", Instance: "lab"}}
+	syncTestResourceStore(t, monitor, state)
+	pools := monitor.GetUnifiedReadStateOrSnapshot().StoragePools()
+	if len(pools) != 1 || pools[0].ID() == "store-1" {
+		t.Fatalf("fixture has no pool with a separate resource ID: %d pools", len(pools))
+	}
+	router := &Router{monitor: monitor}
+	for _, id := range []string{"store-1", pools[0].ID()} {
+		rec := httptest.NewRecorder()
+		router.handleStorage(rec, httptest.NewRequest(http.MethodGet, "/api/storage/"+id, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"store-1"`) {
+			t.Errorf("storage %s = %d %s", id, rec.Code, rec.Body)
+		}
+	}
+}

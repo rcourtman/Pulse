@@ -2148,7 +2148,7 @@ type SystemSettings struct {
 	// Docker update control - server-wide settings
 	// These allow admins to control Docker update features globally, addressing concerns
 	// about Pulse being a "monitoring-first" tool vs an orchestration tool.
-	DisableDockerUpdateActions bool `json:"disableDockerUpdateActions"` // Hide update buttons while still detecting updates
+	DisableDockerUpdateActions bool `json:"disableDockerUpdateActions"` // Turn off container updates while still detecting them
 
 	// Proxmox guest Docker inventory - server-wide opt-in for discovering Docker
 	// inside LXC guests through a node agent's bounded pct exec probes. Default

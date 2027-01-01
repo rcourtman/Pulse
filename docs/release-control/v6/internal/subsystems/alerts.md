@@ -7545,3 +7545,11 @@ Proof: `internal/ai/patrol_rounds_test.go`.
 Proof: `internal/alerts/silent_recovery_test.go`, `TestBackupAlertFromOverrideAlone`,
 `TestLoadAlertConfigWithoutActivationStateStaysActive`,
 `TestLoadAlertConfigKeepsChosenGuestIOThresholds`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`checkAlertConfigUpdateValues` in `internal/alerts/config/update_validate.go` runs on client updates
+only. It compares with the stored configuration, so a bad value from an older release or an edited
+file stays loadable and does not block other saves. Loading and `UpdateConfig` normalize as before:
+quiet hours with an unknown time zone are still turned off there.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.

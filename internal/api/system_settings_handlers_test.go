@@ -734,7 +734,8 @@ func TestHandleUpdateSystemSettings_RefusesHidingTheOnlySignIn(t *testing.T) {
 		{"SSO enabled", `{"hideLocalLogin":true}`, true, "", false, false, http.StatusOK, true},
 		{"proxy sign-in", `{"hideLocalLogin":true}`, false, "proxy-secret", false, false, http.StatusOK, true},
 		{"already hidden", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", true, false, http.StatusOK, true},
-		{"set by environment", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", false, true, http.StatusOK, true},
+		// The environment hides it without a copy of that in system.json.
+		{"set by environment", `{"hideLocalLogin":true,"theme":"dark"}`, false, "", false, true, http.StatusOK, false},
 		{"showing it again", `{"hideLocalLogin":false}`, false, "", true, false, http.StatusOK, false},
 		{"unrelated change", `{"theme":"dark"}`, false, "", false, false, http.StatusOK, false},
 	} {
@@ -742,7 +743,7 @@ func TestHandleUpdateSystemSettings_RefusesHidingTheOnlySignIn(t *testing.T) {
 			dir := t.TempDir()
 			cfg := &config.Config{DataPath: dir, ConfigPath: dir, AuthUser: "admin", AuthPass: hash, ProxyAuthSecret: tc.proxySecret, EnvOverrides: map[string]bool{}}
 			if tc.envLocked {
-				cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"] = true
+				cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"], cfg.HideLocalLogin = true, true
 			}
 			persistence := config.NewConfigPersistence(dir)
 			settings := config.DefaultSystemSettings()

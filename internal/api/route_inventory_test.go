@@ -659,7 +659,7 @@ var allRouteAllowlist = []string{
 	"DELETE /api/orgs/{id}/shares/incoming/{shareId}",
 	"DELETE /api/orgs/{id}/shares/{shareId}",
 	"GET /api/audit",
-	"GET /api/audit/",
+	"GET /api/audit/{$}",
 	"GET /api/audit/{id}/verify",
 	"GET /api/audit/export",
 	"GET /api/audit/summary",

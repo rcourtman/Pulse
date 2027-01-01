@@ -221,7 +221,7 @@ func UniversalRateLimitMiddlewareWithConfig(cfg *EndpointRateLimitConfig, next h
 			w.Header().Set("X-RateLimit-Remaining", "0")
 			w.Header().Set("X-RateLimit-Reset", time.Now().Add(limiter.window).Format(time.RFC3339))
 
-			http.Error(w, "Rate limit exceeded. Please try again later.", http.StatusTooManyRequests)
+			writeErrorResponse(w, http.StatusTooManyRequests, "rate_limited", "Rate limit exceeded. Please try again later.", nil)
 			return
 		}
 

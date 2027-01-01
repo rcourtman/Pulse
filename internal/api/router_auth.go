@@ -150,7 +150,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 
 	// Apply rate limiting to password change attempts to prevent brute-force
 	clientIP := GetClientIP(req)
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		log.Warn().
 			Str("ip", clientIP).
 			Msg("Rate limit exceeded for password change")
@@ -673,7 +673,7 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// Check rate limiting
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		LogAuditEventForTenant(GetOrgID(req.Context()), "login", loginReq.Username, clientIP, req.URL.Path, false, "Rate limited")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)

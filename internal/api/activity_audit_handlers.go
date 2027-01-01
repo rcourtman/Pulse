@@ -209,6 +209,21 @@ func auditSuccessFilterFromQuery(query url.Values, filter *audit.QueryFilter) *a
 	return nil
 }
 
+// auditVerifyFromQuery reads the verify flag. A spelling Pulse does not know
+// must not return an export whose signatures look checked but were not.
+func auditVerifyFromQuery(query url.Values) (bool, *auditQueryValidationError) {
+	switch query.Get("verify") {
+	case "true":
+		return true, nil
+	case "", "false":
+		return false, nil
+	}
+	return false, &auditQueryValidationError{
+		code:    "invalid_verify",
+		message: "Invalid verify; expected true or false",
+	}
+}
+
 // HandleVerifyAuditEvent handles GET /api/audit/{id}/verify
 func (h *AuditHandlers) HandleVerifyAuditEvent(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -442,8 +457,13 @@ func (h *AuditHandlers) HandleExportAuditEvents(w http.ResponseWriter, r *http.R
 
 	// Parse format
 	format := audit.ExportFormatJSON
-	if query.Get("format") == "csv" {
+	switch query.Get("format") {
+	case "", "json":
+	case "csv":
 		format = audit.ExportFormatCSV
+	default:
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_format", "Invalid format; expected json or csv", nil)
+		return
 	}
 
 	// Parse filter
@@ -462,7 +482,11 @@ func (h *AuditHandlers) HandleExportAuditEvents(w http.ResponseWriter, r *http.R
 	}
 
 	// Parse verification flag
-	includeVerification := query.Get("verify") == "true"
+	includeVerification, validationErr := auditVerifyFromQuery(query)
+	if validationErr != nil {
+		writeErrorResponse(w, http.StatusBadRequest, validationErr.code, validationErr.message, nil)
+		return
+	}
 
 	persistentLogger, ok := logger.(audit.PersistentLogger)
 	if !ok {
@@ -521,7 +545,11 @@ func (h *AuditHandlers) HandleAuditSummary(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Parse verification flag
-	verifySignatures := query.Get("verify") == "true"
+	verifySignatures, validationErr := auditVerifyFromQuery(query)
+	if validationErr != nil {
+		writeErrorResponse(w, http.StatusBadRequest, validationErr.code, validationErr.message, nil)
+		return
+	}
 
 	persistentLogger, ok := logger.(audit.PersistentLogger)
 	if !ok {
@@ -558,8 +586,11 @@ func (h *AuditHandlers) HandleListUnifiedActionAudits(w http.ResponseWriter, r *
 
 	query := r.URL.Query()
 	resourceID := unifiedresources.CanonicalResourceID(query.Get("resourceId"))
-	since := parseAuditSince(query)
-	limit := parseAuditLimit(query.Get("limit"), 100)
+	since, limit, validationErr := unifiedAuditWindowFromQuery(query)
+	if validationErr != nil {
+		writeErrorResponse(w, http.StatusBadRequest, validationErr.code, validationErr.message, nil)
+		return
+	}
 
 	audits, err := store.GetActionAudits(resourceID, since, limit)
 	if err != nil {
@@ -582,7 +613,7 @@ func (h *AuditHandlers) HandleListUnifiedActionAudits(w http.ResponseWriter, r *
 
 func normalizeUnifiedActionAuditResponse(audits []unifiedresources.ActionAuditRecord) []unifiedresources.ActionAuditRecord {
 	if len(audits) == 0 {
-		return audits
+		return []unifiedresources.ActionAuditRecord{}
 	}
 	normalized := make([]unifiedresources.ActionAuditRecord, 0, len(audits))
 	for _, audit := range audits {
@@ -625,14 +656,20 @@ func (h *AuditHandlers) HandleListUnifiedActionLifecycleEvents(w http.ResponseWr
 		return
 	}
 
-	query := r.URL.Query()
-	since := parseAuditSince(query)
-	limit := parseAuditLimit(query.Get("limit"), 100)
+	since, limit, validationErr := unifiedAuditWindowFromQuery(r.URL.Query())
+	if validationErr != nil {
+		writeErrorResponse(w, http.StatusBadRequest, validationErr.code, validationErr.message, nil)
+		return
+	}
 
 	events, err := store.GetActionLifecycleEvents(actionID, since, limit)
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "query_failed", "Failed to query action lifecycle events", nil)
 		return
+	}
+
+	if events == nil {
+		events = []unifiedresources.ActionLifecycleEvent{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -657,14 +694,20 @@ func (h *AuditHandlers) HandleListUnifiedExportAudits(w http.ResponseWriter, r *
 		return
 	}
 
-	query := r.URL.Query()
-	since := parseAuditSince(query)
-	limit := parseAuditLimit(query.Get("limit"), 100)
+	since, limit, validationErr := unifiedAuditWindowFromQuery(r.URL.Query())
+	if validationErr != nil {
+		writeErrorResponse(w, http.StatusBadRequest, validationErr.code, validationErr.message, nil)
+		return
+	}
 
 	records, err := store.GetExportAudits(since, limit)
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "query_failed", "Failed to query export audits", nil)
 		return
+	}
+
+	if records == nil {
+		records = []unifiedresources.ExportAuditRecord{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -674,17 +717,37 @@ func (h *AuditHandlers) HandleListUnifiedExportAudits(w http.ResponseWriter, r *
 	})
 }
 
-func parseAuditSince(query url.Values) time.Time {
+// unifiedAuditWindowFromQuery reads since (or startTime) and limit. A value that
+// cannot be read must not become an unfiltered read, as on the audit log.
+func unifiedAuditWindowFromQuery(query url.Values) (time.Time, int, *auditQueryValidationError) {
+	var since time.Time
 	for _, key := range []string{"since", "startTime"} {
 		raw := strings.TrimSpace(query.Get(key))
 		if raw == "" {
 			continue
 		}
-		if t, err := time.Parse(time.RFC3339, raw); err == nil {
-			return t.UTC()
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return time.Time{}, 0, &auditQueryValidationError{
+				code:    "invalid_start_time",
+				message: fmt.Sprintf("Invalid %s; expected an RFC3339 timestamp", key),
+			}
 		}
+		since = parsed.UTC()
+		break
 	}
-	return time.Time{}
+	limit := defaultAuditEventListLimit
+	if raw := strings.TrimSpace(query.Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 {
+			return time.Time{}, 0, &auditQueryValidationError{
+				code:    "invalid_limit",
+				message: "Invalid limit; expected a positive integer",
+			}
+		}
+		limit = parseAuditLimit(raw, defaultAuditEventListLimit)
+	}
+	return since, limit, nil
 }
 
 func parseAuditLimit(raw string, defaultLimit int) int {

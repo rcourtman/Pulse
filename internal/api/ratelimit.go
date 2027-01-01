@@ -1,7 +1,9 @@
 package api
 
 import (
+	"math"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -88,6 +90,16 @@ func (rl *RateLimiter) Stop() {
 // Returns true if the request is allowed, false if the rate limit is exceeded.
 func (rl *RateLimiter) Allow(ip string) bool {
 	allowed, _ := rl.allowAt(ip, time.Now())
+	return allowed
+}
+
+// allowResponse is Allow for a handler about to refuse the request: it also
+// tells the client, in Retry-After, how many seconds to wait.
+func (rl *RateLimiter) allowResponse(w http.ResponseWriter, ip string) bool {
+	allowed, retryAfter := rl.allowAt(ip, time.Now())
+	if !allowed && w != nil {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
+	}
 	return allowed
 }
 

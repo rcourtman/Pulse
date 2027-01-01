@@ -271,6 +271,22 @@ owner does. Endpoints that serve only the request organization, such as nodes
 and platform connections, agents, install commands, configuration transfer and
 reports, accept tokens bound to that organization with the listed scope.
 
+### Errors
+
+An unknown path under `/api`, a method the path does not serve, a refused
+credential and a rate limit answer in JSON, as do the sign-in, security, role
+and organization endpoints:
+```json
+{ "error": "API endpoint not found", "code": "not_found", "status_code": 404, "timestamp": 1767225600, "details": {} }
+```
+
+Decide on the HTTP status, and show `message` when present, otherwise `error`.
+Some errors carry only `error` and `message`, and some older endpoints still
+answer with plain text. A token without the needed scope gets `403` with
+`error: "missing_scope"` and the scope in `requiredScope`, or `requiredScopes`
+when any one of several is enough. Wait the number of seconds in `Retry-After`
+before repeating a request that got `429`.
+
 ---
 
 ## 📡 Core Endpoints
@@ -441,6 +457,15 @@ Query params:
 - `sort`: `name` (default), `status`, `type`, `lastSeen`
 - `order`: `asc` (default) or `desc`
 
+A `type`, `source`, `excludeSource`, `status`, `sort` or `order` value outside
+these lists returns HTTP `400` naming it. `status` uses the values in this
+list's own `status` field. `/api/state` names some of them differently, such as
+`running` for `online`.
+
+In `metrics`, read `percent` for a memory or disk percentage and `used` and
+`total` for bytes. `percent` is omitted when it is `0`, and `value` carries the
+reading only for CPU and rate metrics.
+
 Note: `GET /api/resources` is optimized for list views. Some large, platform-specific fields may be omitted from the list response and are only returned by `GET /api/resources/{id}`.
 
 Each list resource can include a backend-owned `health` envelope with a
@@ -558,7 +583,7 @@ Returns namespace-level rollups (pods + deployments) for a Kubernetes cluster. R
 Fetch a single resource by ID.
 
 `GET /api/resources/{id}/children`
-Returns child resources for the parent ID.
+Returns child resources for the parent ID, ordered by name, or HTTP `404` when the parent is not found.
 
 `GET /api/resources/{id}/metrics`
 Returns the resource metrics payload.
@@ -1298,7 +1323,7 @@ hostname. Other types return HTTP 400.
 Returns the last cached network discovery result from the background discovery service. It does not scan.
 
 `POST /api/discover` (admin, `settings:write`)
-Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`; `use_cache: true` returns the cached result instead of scanning.
+Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`, and `use_cache: true` returns the cached result instead of scanning. A `subnet` that is not `auto` or a list of CIDR subnets returns `400`.
 
 ### Test Notification
 `POST /api/test-notification` (admin, `settings:write`)
@@ -1311,9 +1336,9 @@ Broadcasts a WebSocket test event.
 ### Chart Data
 `GET /api/charts?range=1h` (`monitoring:read`)
 Returns time-series data for CPU, Memory, and Storage.
-**Ranges**: `5m`, `15m`, `30m`, `1h`, `4h`, `12h`, `24h`, `7d`
+**Ranges**: `5m`, `15m`, `30m`, `1h` (default), `4h`, `8h`, `12h`, `24h`, `7d`, `30d`. Another value returns HTTP `400`, here and on the two endpoints below.
 
-- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (node ID filter), and `maxPoints`.
+- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (the Proxmox node's `proxmox.sourceId` from `/api/resources`, such as `lab-pve1`, while any other value returns every workload), and `maxPoints` (default `180`, from `30` to `500`).
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
@@ -1321,7 +1346,8 @@ Returns time-series data for CPU, Memory, and Storage.
 
 `GET` returns `pools` and `disks` keyed by metric resource ID, plus `stats`.
 Pool series include `usage`, `used` and `avail`. Disk series include `temperature`.
-The optional `range` is in minutes (default `60`).
+The optional `range` is in minutes (default `60`, maximum `525600`) or one of
+the names above, such as `24h`. Another value returns HTTP `400`.
 
 Omit `node` or leave it blank for all storage in the current tenant. Supply a
 unified resource ID or provider node ID to select a host. Pools and disks
@@ -1334,7 +1360,7 @@ cannot resolve to a node name, `GET` returns `200` with `"pools": {}`,
 
 ### Storage Stats
 `GET /api/storage/{storageId}` (`monitoring:read`)
-Returns one storage resource by its `id`, wrapped as `{"data": {...}, "timestamp": 1700000000}`. The `data` object includes `id`, `name`, `node`, `instance`, `type`, `status`, `total`, `used`, `free`, `usage`, `content`, `shared`, `enabled` and `active`. Returns HTTP 404 with code `storage_not_found` for an unknown ID, and HTTP 405 for methods other than GET. A request without an ID (`GET /api/storage/`) returns HTTP 400 with code `missing_storage_id`.
+Returns one storage resource by its storage `id` or its `/api/resources` ID, wrapped as `{"data": {...}, "timestamp": 1700000000}`. The `data` object includes `id`, `name`, `node`, `instance`, `type`, `status`, `total`, `used`, `free`, `usage`, `content`, `shared`, `enabled` and `active`. Returns HTTP 404 with code `storage_not_found` for an unknown ID, and HTTP 405 for methods other than GET. A request without an ID (`GET /api/storage/`) returns HTTP 400 with code `missing_storage_id`.
 
 ### Recovery (formerly Backups / Snapshots)
 Pulse v6 uses the recovery API to provide a platform-agnostic view of backup and snapshot artifacts.
@@ -1346,7 +1372,7 @@ points, rollups, posture, and filter semantics. API tokens need `monitoring:read
     - Core filters: `provider`, `kind`, `mode`, `outcome`, `subjectResourceId`, `rollupId`
     - Time window: `from` (RFC3339), `to` (RFC3339)
     - Paging: `page`, `limit`
-    - Normalized filters: `q`, `cluster`, `node`, `namespace`, `scope=workload`, `verification` (`verified` | `unverified` | `unknown`)
+    - Normalized filters: `q`, `cluster`, `node`, `namespace`, `scope=workload`, `verification` (`verified` | `unverified` | `unknown`). Another `scope` or `verification` value returns HTTP `400`.
 - `GET /api/recovery/rollups`
   - Query params: `provider`, `kind`, `mode`, `outcome`, `subjectResourceId`, `rollupId`, `from` (RFC3339), `to` (RFC3339), `page`, `limit`
 - `GET /api/recovery/postures`
@@ -1650,6 +1676,11 @@ it, use the snooze and unsnooze endpoints below.
   of `0` to turn it off. `overrides`, other maps and all lists are replaced
   whole, so send every entry you want to keep. A name Pulse does not know, such
   as `guestDefaults.memroy`, returns `400` and saves nothing.
+  So does changing a setting to a value that could never take effect: a usage
+  `trigger` over `100`, an unknown `activationState`, a negative `cooldown`,
+  `maxAlertsHour` or `grouping.window`, or enabled `quietHours` with a `start`
+  or `end` that is not `HH:MM`, an unknown `timezone`, or a day other than
+  `monday` to `sunday` in lower case.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
@@ -1718,6 +1749,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/history/durability` (`monitoring:read`) - reports alert event-history completeness separately from retained rows (`healthy` and `durability`). Read access never acknowledges a gap.
 - `POST /api/alerts/history/durability/acknowledgement` (`monitoring:write`) - strict JSON body up to 4 KiB (`{ "revision": <uint64>, "reason": "<1-1024 bytes>" }`) for the exact inspected gap revision. Records acceptance of missing history facts without claiming recovery or reconstructing events, and returns `409` if history changed or obligations remain unsettled.
 - `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence
+  - Newest first. Optional `limit` (default `100`, at most `10000`, `0` for all), `offset`, `severity` (`info`, `warning`, `critical` or `all`), `resourceId`, and RFC 3339 `startTime` and `endTime`. `limit` and `offset` count the alerts that match the other parameters. A value that cannot be read returns `400`.
 - `DELETE /api/alerts/history`
 - `GET /api/alerts/incidents`
 - `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`). Signs the note with the authenticated caller and ignores any client-supplied `user` field.
@@ -2044,19 +2076,19 @@ Response:
 ### Export Audit Events
 `GET /api/audit/export?format=json&verify=true&event=login&startTime=2024-01-01T00:00:00Z&endTime=2024-01-31T23:59:59Z`
 
-Accepts `event`, `user`, `success`, `startTime`, `endTime`, `format` (`json` default or `csv`), and `verify=true`. Ignores list pagination (`limit`/`offset`). Rejects malformed query encoding (`invalid_query`), repeated query parameters (`ambiguous_query`), invalid filters, or selections above `10000` events (`400 export_too_large`). Returns `Content-Disposition: attachment; filename=audit-log-<timestamp>.<ext>` and `X-Event-Count`. JSON is lossless, while CSV prefixes text fields starting with leading spreadsheet formula or control characters with `'`. Returns HTTP 501 (`export_unavailable`) when persistent audit storage is unavailable.
+Accepts `event`, `user`, `success`, `startTime`, `endTime`, `format` (`json` default or `csv`), and `verify` (`true` or `false`, the default). Any other `format` or `verify` returns HTTP 400 (`invalid_format`, `invalid_verify`). Ignores list pagination (`limit`/`offset`). Rejects malformed query encoding (`invalid_query`), repeated query parameters (`ambiguous_query`), invalid filters, or selections above `10000` events (`400 export_too_large`). Returns `Content-Disposition: attachment; filename=audit-log-<timestamp>.<ext>` and `X-Event-Count`. JSON is lossless, while CSV prefixes text fields starting with leading spreadsheet formula or control characters with `'`. Returns HTTP 501 (`export_unavailable`) when persistent audit storage is unavailable.
 
 ### Audit Summary
 `GET /api/audit/summary?verify=true&event=login&startTime=2024-01-01T00:00:00Z&endTime=2024-01-31T23:59:59Z`
 
-Accepts `event`, `user`, `startTime`, `endTime`, and `verify=true` (adds `invalid_signature_count` for signed events whose signature fails verification). Ignores `success` and list pagination, enforces the same `10000`-event cap (`400 export_too_large`), and returns HTTP 501 (`summary_unavailable`) when persistent audit storage is unavailable.
+Accepts `event`, `user`, `startTime`, `endTime`, and `verify` (`true` adds `invalid_signature_count` for signed events whose signature fails verification, and a value other than `true` or `false` returns HTTP 400 `invalid_verify`). Ignores `success` and list pagination, enforces the same `10000`-event cap (`400 export_too_large`), and returns HTTP 501 (`summary_unavailable`) when persistent audit storage is unavailable.
 
 ### Unified Resource Audit History
 - `GET /api/audit/actions` (optional `resourceId`, `since`/`startTime` RFC3339, `limit` default `100`, cap `1000`): lists canonical unified-resource action audits.
 - `GET /api/audit/actions/{id}/events` (`id` matching `[a-zA-Z0-9_-]`, max 64 chars, optional `since`/`startTime`, `limit` default `100`, cap `1000`): lists lifecycle events for one action.
 - `GET /api/audit/exports` (optional `since`/`startTime`, `limit` default `100`, cap `1000`): lists unified-resource export audit records.
 
-These routes return HTTP 503 (`audit_unavailable`) when the unified resource audit store is unavailable. See [Audit Logging](AUDIT_LOGGING.md) for safe querying, storage paths, and signature recovery.
+A `limit` that is not a positive integer returns HTTP 400 (`invalid_limit`), and an unreadable `since` or `startTime` returns HTTP 400 (`invalid_start_time`). These routes return HTTP 503 (`audit_unavailable`) when the unified resource audit store is unavailable. See [Audit Logging](AUDIT_LOGGING.md) for safe querying, storage paths, and signature recovery.
 
 ### Bootstrap Token Validation (Public)
 `POST /api/security/validate-bootstrap-token`
@@ -2104,7 +2136,7 @@ Applies auth changes by restarting the service on systemd deployments (non-syste
 
 ### Get Settings
 `GET /api/system/settings` (instance admin, `settings:read`)
-Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`:
+Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`. A locked setting shows the value in effect, not the one saved in `system.json`:
 - `supported` (boolean) and `previewSupported` (boolean): whether this installation can perform unattended host updates on `stable` and `rc` (Preview) channels.
 - `mechanism`: `"systemd_timer"` on Community systemd/Proxmox VE installs or `"in_app"` on compiled Pulse Pro systemd/Proxmox VE installs. It is also present when `supported` is `false` for `"binary_not_writable"`, `"pro_not_activated"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`, and omitted for `"env_disabled"`, `"source_build"`, `"docker"`, and `"unsupported_deployment"`.
 - `reason` (when `supported` is `false`): `"env_disabled"` (`PULSE_DISABLE_AUTO_UPDATE`), `"source_build"`, `"docker"`, `"pro_not_activated"`, `"binary_not_writable"`, `"unsupported_deployment"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`.
@@ -2119,10 +2151,14 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 `POST /api/system/settings/update` (instance admin, `settings:write`)
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
 - An unknown setting name returns HTTP `400` (`validation_error`) and saves nothing. `envOverrides` and `autoUpdateCapability` from `GET /api/system/settings` are ignored.
+- `theme` is `light`, `dark`, or `system` (the same as empty) to follow the browser.
+- `discoverySubnet` is `auto` or a comma-separated list of CIDR subnets. An empty value means `auto`.
+- `discoveryConfig` takes the names `GET /api/system/settings` returns (`scan_gateways`) as well as `scanGateways`. `dialTimeoutMs` and `httpTimeoutMs` are at most 600000.
+- `logLevel`, `frontendPort`, `sshPort`, `dnsCacheTimeout`, and the `metricsRetention*` and `adaptivePolling*` settings cannot be changed here. Sending the current value is accepted, another one returns HTTP `400`. Use `POST /api/logs/level` for the log level and [the configuration file](CONFIGURATION.md) for the others.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
-  - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
+  - `allowedOrigins` and every other setting that an environment variable sets, such as `pvePollingInterval`, `connectionTimeout`, `publicURL`, `disableDockerUpdateActions` and the fields of `discoveryConfig`, when changed. Unchanged values are accepted without copying into `system.json`. The error names the variable.
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - `addedPages` (object) takes `patrol` and `summary`, each `true` to show that page in the navigation or `false` to leave it out. Pages it does not name keep their value, and an unknown page returns HTTP `400`.
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
@@ -2494,8 +2530,8 @@ OIDC and SAML configuration is managed via SSO providers.
 
 A provider decides who can sign in and which roles its groups receive, so an
 API token may create, update or delete one only if it has full-access scope
-(`*`) and is not bound to a non-default organization. Any other token gets
-`403`. Browser sessions are not limited this way. Updating or deleting a
+(`*`), has no expiry and is not bound to a non-default organization. Any other
+token gets `403`. Browser sessions are not limited this way. Updating or deleting a
 provider managed by `OIDC_*` environment variables returns `409`
 (`provider_managed_by_environment`).
 
@@ -3444,7 +3480,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 ## 🔌 WebSocket Endpoints
 
-- `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).
+- `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds). A client other than a browser must also send an `Origin` header, such as `Origin: http://pulse.example:7655`, or the upgrade returns HTTP `403`. Messages are JSON objects with `type` and `data`: a `welcome`, then `initialState` with the same content as `/api/state`, then `rawData` updates that carry only what changed (`resourceDelta` and the other `*Delta` fields). Send `{"type":"requestData"}` for a complete `rawData` state. Messages from the client are limited to 64 KiB.
 - `GET /api/agent/ws` – Agent WebSocket used for AI command execution.
 - `GET /api/agent/proxmox-proxy/ws` – Dedicated read-only outbound WebSocket for zero-VPN Proxmox VE and PBS API proxying (`GET /api2/json/...` only, without `--enable-commands` or `agent:exec`). Authenticates via agent registration using a non-expired API token with `agent:report` scope. Multi-organization tokens are rejected and existing `bound_agent_id` bindings are enforced.
 

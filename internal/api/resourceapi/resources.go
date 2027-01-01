@@ -288,8 +288,8 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 		filters = defaultListFilters()
 	} else {
 		query := r.URL.Query()
-		if unsupported := unsupportedResourceTypeFilterTokens(query.Get("type")); len(unsupported) > 0 {
-			http.Error(w, "unsupported type filter token(s): "+strings.Join(unsupported, ", "), http.StatusBadRequest)
+		if problem := listQueryProblem(query); problem != "" {
+			http.Error(w, problem, http.StatusBadRequest)
 			return
 		}
 		filters = parseListFiltersFromValues(query)
@@ -398,6 +398,11 @@ func (h *QueryService) HandleStorageSummary(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if problem := listQueryProblem(r.URL.Query()); problem != "" {
+		http.Error(w, problem, http.StatusBadRequest)
+		return
+	}
+
 	orgID := apicontext.OrgID(r.Context())
 	resources, _, err := h.sharedRawResources(orgID)
 	if err != nil {
@@ -425,6 +430,11 @@ func (h *QueryService) HandleStorageSummary(w http.ResponseWriter, r *http.Reque
 func (h *QueryService) HandleStorageIncidents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if problem := listQueryProblem(r.URL.Query()); problem != "" {
+		http.Error(w, problem, http.StatusBadRequest)
 		return
 	}
 
@@ -586,6 +596,24 @@ type resourceFacetBundleResponse struct {
 	Counts        resourceFacetCountsResponse    `json:"counts"`
 }
 
+// registryResource reads a sub-resource owner by its ID, or by any other
+// reference GET /api/resources/{id} accepts, and returns the ID it is stored
+// under. An exact ID wins, so a row the reader named is the row it gets.
+func registryResource(registry *unified.ResourceRegistry, ref string) (*unified.Resource, string, bool) {
+	if resource, ok := registry.Get(ref); ok {
+		return resource, ref, true
+	}
+	return registry.GetByReference(ref)
+}
+
+// nonNilChanges keeps an empty history an empty JSON array, not null.
+func nonNilChanges(changes []unified.ResourceChange) []unified.ResourceChange {
+	if changes == nil {
+		return []unified.ResourceChange{}
+	}
+	return changes
+}
+
 type resourceTimelineQueryOptions struct {
 	since   time.Time
 	limit   int
@@ -688,7 +716,7 @@ func (h *QueryService) HandleGetResourceFacets(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	resource, ok := registry.Get(resourceID)
+	resource, resourceID, ok := registryResource(registry, resourceID)
 	if !ok {
 		http.Error(w, "Resource not found", http.StatusNotFound)
 		return
@@ -734,7 +762,7 @@ func (h *QueryService) HandleGetResourceFacets(w http.ResponseWriter, r *http.Re
 		ResourceID:    resourceID,
 		Capabilities:  append([]unified.ResourceCapability(nil), resource.Capabilities...),
 		Relationships: unified.ResourceRelationshipsWithCanonicalParent(*resource),
-		RecentChanges: recentChanges,
+		RecentChanges: nonNilChanges(recentChanges),
 		Counts: resourceFacetCountsResponse{
 			RecentChanges:              changeCount,
 			RecentChangeKinds:          changeKindCounts,
@@ -767,10 +795,22 @@ func (h *QueryService) HandleGetChildren(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	children := registry.GetChildren(path)
+	_, parentID, ok := registryResource(registry, path)
+	if !ok {
+		http.Error(w, "Resource not found", http.StatusNotFound)
+		return
+	}
+
+	children := registry.GetChildren(parentID)
+	sort.Slice(children, func(i, j int) bool {
+		return unified.CompareResourcesByCanonicalName(children[i], children[j]) < 0
+	})
 	attachDiscoveryTargets(children)
 	children = unified.RefreshCanonicalMetadataSlice(children)
 	applyResourceContractTypes(children)
+	if children == nil {
+		children = []unified.Resource{}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"data":  children,
@@ -801,7 +841,7 @@ func (h *QueryService) HandleGetMetrics(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	resource, ok := registry.Get(path)
+	resource, _, ok := registryResource(registry, path)
 	if !ok {
 		http.Error(w, "Resource not found", http.StatusNotFound)
 		return
@@ -849,7 +889,7 @@ func (h *QueryService) HandleListResourceTimeline(w http.ResponseWriter, r *http
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"resourceId":    resourceID,
-		"recentChanges": changes,
+		"recentChanges": nonNilChanges(changes),
 		"count":         changeCount,
 	})
 }
@@ -900,7 +940,7 @@ func (h *QueryService) HandleGetResourceTimeline(w http.ResponseWriter, r *http.
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"resourceId":    resourceID,
-		"recentChanges": changes,
+		"recentChanges": nonNilChanges(changes),
 		"count":         changeCount,
 	})
 }
@@ -2623,6 +2663,49 @@ func parseListFiltersFromValues(query url.Values) listFilters {
 	return filters
 }
 
+// listQueryProblem describes the first list filter value that cannot be
+// honored, or returns "". An unknown value used to be dropped, which widened
+// the answer: a misspelled status returned every resource as if it matched.
+func listQueryProblem(query url.Values) string {
+	if unsupported := unsupportedResourceTypeFilterTokens(query.Get("type")); len(unsupported) > 0 {
+		return "unsupported type filter token(s): " + strings.Join(unsupported, ", ")
+	}
+	for _, name := range []string{"source", "excludeSource"} {
+		if unsupported := unsupportedFilterTokens(query.Get(name), func(token string) bool {
+			return len(parseSources(token)) > 0
+		}); len(unsupported) > 0 {
+			return "unsupported " + name + " filter token(s): " + strings.Join(unsupported, ", ")
+		}
+	}
+	if unsupported := unsupportedFilterTokens(query.Get("status"), func(token string) bool {
+		return len(parseStatuses(token)) > 0
+	}); len(unsupported) > 0 {
+		return "unsupported status filter token(s): " + strings.Join(unsupported, ", ") +
+			" (use online, offline, warning or unknown)"
+	}
+	switch field := strings.TrimSpace(query.Get("sort")); field {
+	case "", "name", "status", "type", "lastSeen":
+	default:
+		return "unsupported sort field: " + field + " (use name, status, type or lastSeen)"
+	}
+	switch order := strings.TrimSpace(strings.ToLower(query.Get("order"))); order {
+	case "", "asc", "desc":
+	default:
+		return "unsupported sort order: " + order + " (use asc or desc)"
+	}
+	return ""
+}
+
+func unsupportedFilterTokens(raw string, supported func(string) bool) []string {
+	var unsupported []string
+	for _, token := range splitCSV(raw) {
+		if !supported(token) {
+			unsupported = append(unsupported, token)
+		}
+	}
+	return unsupported
+}
+
 func isDefaultNameSort(field string) bool {
 	return field != "status" && field != "type" && field != "lastSeen"
 }
@@ -2679,9 +2762,10 @@ func sortResourceIndices(resources []unified.Resource, indices []int, field, ord
 }
 
 func paginateBounds(total, page, limit int) (int, int, ResourcesMeta) {
-	start := (page - 1) * limit
-	if start > total {
-		start = total
+	// Compare before multiplying: a huge page number would overflow.
+	start := total
+	if page-1 <= total/limit {
+		start = min((page-1)*limit, total)
 	}
 	end := start + limit
 	if end > total {

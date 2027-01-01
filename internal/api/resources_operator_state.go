@@ -144,11 +144,14 @@ func (h *ResourceHandlers) HandleResourceOperatorState(w http.ResponseWriter, r 
 		writeJSON(w, http.StatusOK, toResourceOperatorStateAPI(state))
 
 	case http.MethodPut:
-		var payload resourceOperatorStateAPI
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxOperatorStateRequestBytes)).Decode(&payload); err != nil {
+		// A pointer tells a JSON null from a record: null carries no state
+		// and must not replace the saved one with defaults.
+		var decoded *resourceOperatorStateAPI
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxOperatorStateRequestBytes)).Decode(&decoded); err != nil || decoded == nil {
 			http.Error(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}
+		payload := *decoded
 		// canonical_id from URL wins over body to prevent scope confusion
 		// (operator wrote vm:101 in the URL but vm:102 in the body).
 		state := unified.ResourceOperatorState{

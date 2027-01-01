@@ -150,6 +150,9 @@ func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceI
 	}
 	switch resource.Type {
 	case unified.ResourceTypeAppContainer:
+		if i.resources.containerUpdatesDisabled() {
+			return patrolUpdateTarget{}, "Container updates are turned off in Pulse's settings."
+		}
 		return patrolContainerUpdateTarget(*resource)
 	case unified.ResourceTypeAgent:
 		if registry.runsProxmox(*resource) {
