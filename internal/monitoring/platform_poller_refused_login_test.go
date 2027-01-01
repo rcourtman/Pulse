@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
 type trueNASFetcherFunc func(context.Context) (*truenas.FixtureSnapshot, error)
@@ -133,6 +135,23 @@ func TestTrueNASRefusedLoginExcludesOtherFailures(t *testing.T) {
 	} {
 		if got := trueNASRefusedLogin(tc.err); got != tc.want {
 			t.Errorf("%s: refused = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
+// What the resources say has to fit: a login that was turned away for another
+// reason must not send the user to check the API key.
+func TestTrueNASSourceErrorNamesTheRealReason(t *testing.T) {
+	for want, err := range map[string]error{
+		"TrueNAS refused the sign-in or API key":                          &truenas.RPCAuthError{},
+		"TrueNAS turns away sign-ins for now because there were too many": &truenas.RPCError{Method: "auth.login_ex", Errname: "EBUSY", Message: "Rate Limit Exceeded"},
+		"Pulse does not trust the certificate of TrueNAS":                 fmt.Errorf("dial: %w", &tlsutil.FingerprintMismatchError{Expected: "a", Actual: "b"}),
+		"the last check of TrueNAS failed":                                &truenas.APIError{StatusCode: 500},
+	} {
+		poller := NewTrueNASPoller(nil, 0, nil)
+		poller.recordConnectionFailureLocked("default", "nas", config.TrueNASInstance{ID: "nas"}, err, time.Now())
+		if got := poller.statusByOrg["default"]["nas"].lastError.sourceError(); got != want {
+			t.Errorf("%v: reason = %q, want %q", err, got, want)
 		}
 	}
 }

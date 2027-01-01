@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 )
@@ -183,6 +184,29 @@ func wakePoller(wake chan struct{}) {
 	case wake <- struct{}{}:
 	default:
 	}
+}
+
+// withRecordSourceStatus returns a fresh record slice in which update has
+// changed the sighting of source. It never edits the slice or the maps in it,
+// which concurrent readers may hold.
+func withRecordSourceStatus(
+	records []unifiedresources.IngestRecord,
+	source unifiedresources.DataSource,
+	update func(*unifiedresources.SourceStatus),
+) []unifiedresources.IngestRecord {
+	stamped := make([]unifiedresources.IngestRecord, len(records))
+	for i, record := range records {
+		sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus)+1)
+		for k, v := range record.Resource.SourceStatus {
+			sourceStatus[k] = v
+		}
+		entry := sourceStatus[source]
+		update(&entry)
+		sourceStatus[source] = entry
+		record.Resource.SourceStatus = sourceStatus
+		stamped[i] = record
+	}
+	return stamped
 }
 
 func connectionIDSet[T any](configs map[string]T) map[string]struct{} {

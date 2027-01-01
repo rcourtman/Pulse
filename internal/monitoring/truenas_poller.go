@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -18,6 +19,7 @@ import (
 	truenasmapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -48,6 +50,7 @@ type TrueNASConnectionPollError struct {
 	At       *time.Time `json:"at,omitempty"`
 	Message  string     `json:"message,omitempty"`
 	Category string     `json:"category,omitempty"`
+	reason   string     // sourceError where the category is too coarse for it
 }
 
 // TrueNASConnectionPollStatus summarizes the runtime polling state for one
@@ -842,20 +845,10 @@ func withTrueNASRecordPollState(
 	expectedIntervalSeconds int64,
 	pollError string,
 ) []unifiedresources.IngestRecord {
-	stamped := make([]unifiedresources.IngestRecord, len(records))
-	for i, record := range records {
-		sourceStatus := make(map[unifiedresources.DataSource]unifiedresources.SourceStatus, len(record.Resource.SourceStatus)+1)
-		for k, v := range record.Resource.SourceStatus {
-			sourceStatus[k] = v
-		}
-		entry := sourceStatus[unifiedresources.SourceTrueNAS]
-		entry.ExpectedUpdateIntervalSeconds = expectedIntervalSeconds
-		entry.Error = pollError
-		sourceStatus[unifiedresources.SourceTrueNAS] = entry
-		record.Resource.SourceStatus = sourceStatus
-		stamped[i] = record
-	}
-	return stamped
+	return withRecordSourceStatus(records, unifiedresources.SourceTrueNAS, func(status *unifiedresources.SourceStatus) {
+		status.ExpectedUpdateIntervalSeconds = expectedIntervalSeconds
+		status.Error = pollError
+	})
 }
 
 // sourceError is the reason shown beside the connection's resources. The raw
@@ -864,6 +857,9 @@ func withTrueNASRecordPollState(
 func (e *TrueNASConnectionPollError) sourceError() string {
 	if e == nil {
 		return ""
+	}
+	if e.reason != "" {
+		return e.reason
 	}
 	switch internalerrors.ErrorType(e.Category) {
 	case internalerrors.ErrorTypeAuth:
@@ -931,6 +927,7 @@ func (p *TrueNASPoller) recordConnectionFailureLocked(
 		At:       timePointerIfSet(at),
 		Message:  strings.TrimSpace(err.Error()),
 		Category: category,
+		reason:   trueNASSourceReason(err),
 	}
 	if records := p.cachedRecordsByOrg[orgID][connID]; len(records) > 0 {
 		p.cachedRecordsByOrg[orgID][connID] = withTrueNASRecordPollState(
@@ -1693,6 +1690,20 @@ func trueNASProviderConfigChanged(previous, next config.TrueNASInstance) bool {
 }
 
 // classifyTrueNASError wraps a TrueNAS API error in MonitorError for metrics classification.
+// trueNASSourceReason names failures that their category would misdescribe.
+func trueNASSourceReason(err error) string {
+	var rpcErr *truenas.RPCError
+	if errors.As(err, &rpcErr) && strings.HasPrefix(rpcErr.Method, "auth.") && strings.EqualFold(rpcErr.Errname, "EBUSY") {
+		return "TrueNAS turns away sign-ins for now because there were too many"
+	}
+	var certErr *tls.CertificateVerificationError
+	var pinErr *tlsutil.FingerprintMismatchError
+	if errors.As(err, &certErr) || errors.As(err, &pinErr) {
+		return "Pulse does not trust the certificate of TrueNAS"
+	}
+	return ""
+}
+
 // trueNASRefusedLogin reports that TrueNAS turned down the credentials, so each
 // retry is another failed login. A signed-in account that may not read
 // something is not meant.

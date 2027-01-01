@@ -949,6 +949,27 @@ func (p *VMwarePoller) recordConnectionSuccessLocked(orgID, connID string, at ti
 	return nil
 }
 
+// sourceError is the reason shown beside the connection's resources while they
+// are kept. The raw message stays on the connection, where only administrators
+// read it.
+func (e *VMwareConnectionPollError) sourceError() string {
+	if e == nil {
+		return ""
+	}
+	switch e.Category {
+	case "auth":
+		return "vCenter refused the sign-in"
+	case "permission":
+		return "vCenter does not let Pulse read its inventory"
+	case "tls":
+		return "Pulse does not trust the certificate of vCenter"
+	case "network":
+		return "Pulse could not reach vCenter, or it did not answer in time"
+	default:
+		return "the last check of vCenter failed"
+	}
+}
+
 func (p *VMwarePoller) recordConnectionFailureLocked(orgID, connID string, err error, at time.Time) {
 	if err == nil {
 		return
@@ -967,6 +988,10 @@ func (p *VMwarePoller) recordConnectionFailureLocked(orgID, connID string, err e
 		At:       timePointerIfSet(at),
 		Message:  strings.TrimSpace(err.Error()),
 		Category: classifyVMwarePollError(err),
+	}
+	if records := p.cachedRecordsByOrg[orgID][connID]; len(records) > 0 {
+		p.cachedRecordsByOrg[orgID][connID] = withRecordSourceStatus(records, unifiedresources.SourceVMware,
+			func(source *unifiedresources.SourceStatus) { source.Error = status.lastError.sourceError() })
 	}
 }
 

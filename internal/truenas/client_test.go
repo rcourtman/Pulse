@@ -18,6 +18,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
 type apiResponse struct {
@@ -1951,7 +1952,8 @@ func TestClientTLSFingerprintPinning(t *testing.T) {
 		t.Fatalf("self-signed certificate with its fingerprint was refused: %v", err)
 	}
 	badPinOnly := mustClientForServer(t, tlsServer.URL, ClientConfig{APIKey: "key", Fingerprint: strings.Repeat("0", 64)})
-	if err := badPinOnly.TestConnection(context.Background()); err == nil || !strings.Contains(err.Error(), "fingerprint mismatch") {
+	var mismatch *tlsutil.FingerprintMismatchError
+	if err := badPinOnly.TestConnection(context.Background()); !errors.As(err, &mismatch) {
 		t.Fatalf("wrong certificate error = %v, want a fingerprint mismatch", err)
 	}
 	unpinned := mustClientForServer(t, tlsServer.URL, ClientConfig{APIKey: "key"})

@@ -1003,6 +1003,46 @@ func (p *timedVMwarePollerProvider) Refresh(ctx context.Context) error {
 	}
 }
 
+// retainedVMwareRecords reports that after a failed poll the records are those
+// that were read before, apart from the note of why the poll failed.
+func retainedVMwareRecords(read, retained []unifiedresources.IngestRecord, reason string) bool {
+	return reflect.DeepEqual(retained, withRecordSourceStatus(read, unifiedresources.SourceVMware,
+		func(status *unifiedresources.SourceStatus) { status.Error = reason }))
+}
+
+// A vCenter that fails after Pulse has read it leaves the last readings in
+// place. They go stale with the reason, as for TrueNAS.
+func TestVMwarePollerFailureIsCarriedOnRetainedRecords(t *testing.T) {
+	collectedAt := time.Now().UTC()
+	for category, want := range map[string]string{
+		"auth":     "vCenter refused the sign-in",
+		"network":  "Pulse could not reach vCenter, or it did not answer in time",
+		"endpoint": "the last check of vCenter failed",
+	} {
+		poller := NewVMwarePoller(nil, time.Minute)
+		poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{"vc": {{
+			SourceID: "vc:host:host-1",
+			Resource: unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Name: "esxi-01", LastSeen: collectedAt},
+		}}}
+		before := poller.GetCurrentRecords()
+		handedOut := poller.cachedRecordsByOrg["default"]["vc"]
+		poller.recordConnectionFailureLocked("default", "vc", &vmware.ConnectionError{Category: category, Message: "raw text about vc.example"}, collectedAt.Add(time.Minute))
+		if handedOut[0].Resource.SourceStatus != nil || !retainedVMwareRecords(before, poller.GetCurrentRecords(), want) {
+			t.Fatalf("%s: records = %+v", category, poller.GetCurrentRecords())
+		}
+		registry := unifiedresources.NewRegistry(nil)
+		registry.IngestRecords(unifiedresources.SourceVMware, poller.GetCurrentRecords())
+		registry.MarkStale(collectedAt.Add(10*time.Minute), nil)
+		resources := registry.List()
+		if len(resources) != 1 {
+			t.Fatalf("%s: resources = %d, want 1", category, len(resources))
+		}
+		if status := resources[0].SourceStatus[unifiedresources.SourceVMware]; status.Status != "stale" || status.Error != want {
+			t.Fatalf("%s: source status = %+v, want stale with %q", category, status, want)
+		}
+	}
+}
+
 // A real twenty-one-second refresh crosses the unchanged default twenty-second
 // outer bound under Go's virtual clock. The configured budget admits it, but
 // never lengthens the parent deadline, holds up other connections or drops the last
@@ -1050,7 +1090,7 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 		started := time.Now()
 		poller.pollConnection(context.Background(), entry)
 		failed := poller.ConnectionSummaries("default", []config.VMwareVCenterInstance{connection})[connection.ID]
-		if time.Since(started) != 20*time.Second || failed.Poll.ConsecutiveFailures != 1 || failed.Poll.LastError == nil || !failed.Poll.LastSuccessAt.Equal(*original.Poll.LastSuccessAt) || !reflect.DeepEqual(oldRows, poller.GetCurrentRecords()) {
+		if time.Since(started) != 20*time.Second || failed.Poll.ConsecutiveFailures != 1 || failed.Poll.LastError == nil || !failed.Poll.LastSuccessAt.Equal(*original.Poll.LastSuccessAt) || !retainedVMwareRecords(oldRows, poller.GetCurrentRecords(), "the last check of vCenter failed") {
 			t.Fatalf("default timeout dropped/renewed accepted inventory or lost failure: %+v", failed)
 		}
 		project("default-timeout-retains-inventory")
@@ -1067,7 +1107,7 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 		started = time.Now()
 		poller.pollConnection(parent, entry)
 		cancel()
-		if time.Since(started) != time.Second || !reflect.DeepEqual(acceptedRows, poller.GetCurrentRecords()) {
+		if time.Since(started) != time.Second || !retainedVMwareRecords(acceptedRows, poller.GetCurrentRecords(), "the last check of vCenter failed") {
 			t.Fatal("configured refresh ignored parent or dropped the accepted inventory")
 		}
 		cancelled := poller.ConnectionSummaries("default", []config.VMwareVCenterInstance{connection})[connection.ID]
