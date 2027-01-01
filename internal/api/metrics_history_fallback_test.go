@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -795,5 +796,22 @@ func TestMetricsHistoryStorageLivePointNeedsCurrentCapacity(t *testing.T) {
 		if len(resp.Points) != len(want) || (len(want) > 0 && resp.Points[0].Value != want[0]) {
 			t.Errorf("%s: points = %+v, want %v", id, resp.Points, want)
 		}
+	}
+}
+
+func TestMetricPointsAtTimesOfAlignsSeries(t *testing.T) {
+	base := time.Unix(1_700_000_000, 0)
+	at := func(seconds int, value float64) monitoring.MetricPoint {
+		return monitoring.MetricPoint{Timestamp: base.Add(time.Duration(seconds) * time.Second), Value: value}
+	}
+	series := []monitoring.MetricPoint{at(0, 10), at(10, 11), at(20, 12), at(30, 13)}
+
+	got := metricPointsAtTimesOf(series, []monitoring.MetricPoint{at(-5, 70), at(10, 71), at(25, 72), at(40, 73)})
+	want := []monitoring.MetricPoint{at(-5, 10), at(10, 11), at(25, 12), at(40, 13)}
+	if !slices.Equal(got, want) {
+		t.Fatalf("aligned = %+v, want %+v", got, want)
+	}
+	if got := metricPointsAtTimesOf(series, nil); !slices.Equal(got, series) {
+		t.Fatalf("without a reference = %+v, want the series unchanged", got)
 	}
 }

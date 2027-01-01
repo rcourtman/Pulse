@@ -2,6 +2,13 @@ import { Show, createMemo, createSignal, type Component } from 'solid-js';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 
 import type { HistoryTimeRange } from '@/api/charts';
+import {
+  createHostSensorPreferences,
+  getSensorCurrentMetrics,
+  hasTemperatureSensors,
+  withSensorHistorySeries,
+} from '@/components/Infrastructure/hostSensorPreferences';
+import { buildNativeSensorChipGroups } from '@/components/Infrastructure/resourceDetailMappers';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
@@ -60,8 +67,28 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   const headingId = () => `node-drawer-heading-${props.node.id}`;
   const displayName = createMemo(() => getNodeDisplayName(props.node));
   const historyTarget = createMemo(() => getNodeDrawerHistoryTarget(props.node));
-  const historyGroups = createMemo(() => getNodeDrawerHistoryGroups(props.node));
-  const currentMetrics = createMemo(() => getNodeDrawerCurrentMetrics(props.node));
+  const sensorGroups = createMemo(() => buildNativeSensorChipGroups(props.node.sensors));
+  // Sensor history is stored under the linked agent, which the charts read.
+  const sensorAgentId = createMemo(() => {
+    const target = historyTarget();
+    return target?.resourceType === 'agent' && hasTemperatureSensors(sensorGroups())
+      ? target.resourceId
+      : '';
+  });
+  const sensorPreferences = createHostSensorPreferences(sensorAgentId);
+  const historyGroups = createMemo(() =>
+    withSensorHistorySeries(
+      getNodeDrawerHistoryGroups(props.node),
+      sensorGroups(),
+      sensorPreferences(),
+    ),
+  );
+  const currentMetrics = createMemo(() => ({
+    ...getNodeDrawerCurrentMetrics(props.node),
+    ...(props.node.sensorsStale
+      ? {}
+      : getSensorCurrentMetrics(props.node.sensors, sensorPreferences())),
+  }));
   // The drawer lists alerts for the node's guests too; only the node's own
   // alerts describe the metrics on its charts.
   const ownAlerts = createMemo(() => {
@@ -174,6 +201,8 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
           currentMetrics={currentMetrics()}
           historyEnabled={activeTab() === 'overview'}
           metricAlerts={ownAlerts()}
+          sensorAgentId={sensorAgentId()}
+          sensorPreferences={sensorPreferences()}
         />
       </div>
 

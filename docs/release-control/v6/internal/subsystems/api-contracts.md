@@ -11815,6 +11815,13 @@ control characters and more than 100 characters, and treats an empty value as
 a return to the reported hostname. It is display-only metadata. It must not be
 projected onto the resource's name, display name, aliases or canonical
 identity, or be used to match, alert on or look up a host.
+The agent record also carries `sensorPreferences`: a name (at most 60
+characters, one line) and a `history` choice per native temperature sensor ID.
+A `PUT` that names the field replaces the whole map, refuses fan or malformed
+IDs and more than `config.MaxHostSensorHistory` history choices, and accepts an
+ID the agent does not report now, so an unplugged sensor stays editable. The
+history read returns each chosen sensor as the metric type
+`metrics.SensorMetricType` builds, under the same range rules as other metrics.
 Metadata `PUT` routes are partial-update contracts, not record replacement.
 `internal/api/metadata_handlers_shared.go` must decode a bounded object and
 retain field-presence information so changing or clearing `customUrl` cannot

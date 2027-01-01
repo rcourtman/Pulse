@@ -878,6 +878,12 @@ describe('docsLinks', () => {
     expect(history).toContain('Maximum `365d` (`8760h`) per request');
     expect(history).toContain('Invalid or longer ranges return `400`');
     expect(history).toContain('The same request limit applies on every plan');
+    // A PUT replaces every saved sensor choice, and only six keep history.
+    const sensors = apiReference
+      .split('`PUT` also accepts `sensorPreferences`')[1]
+      .split('\n\n')[0];
+    expect(sensors).toContain('at most 6 sensors per agent');
+    expect(sensors).toContain('replaces all saved sensor preferences');
     // Which health verdicts alerts and old backups change.
     const verdicts = apiReference
       .split('`verdicts` uses the canonical')[1]

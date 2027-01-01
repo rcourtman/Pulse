@@ -25,6 +25,9 @@ import {
   getAgentSensorTemperatureTone,
   HOST_AGENT_STOPPED_REPORTING_REASON,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { withSensorNames } from '@/components/Infrastructure/hostSensorPreferences';
+import { ManageSensorsButton } from '@/components/Infrastructure/ManageSensorsButton';
+import type { SensorPreferences } from '@/api/agentMetadata';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
 import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard';
@@ -89,6 +92,9 @@ interface NodeDrawerOverviewProps {
   historyEnabled?: boolean;
   /** The node's own alerts, without its guests', for the charts' alert lines. */
   metricAlerts?: Alert[];
+  /** The agent whose sensors can be named and kept in history. */
+  sensorAgentId?: string;
+  sensorPreferences?: SensorPreferences;
 }
 
 const getNodeVersionLabel = (node: Node): string => {
@@ -727,11 +733,14 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
         />
         <Show when={nativeSensorGroups().length > 0}>
           <section data-testid="node-drawer-native-sensors" class="space-y-2">
-            <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
-              Hardware sensors
-            </h4>
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Hardware sensors
+              </h4>
+              <ManageSensorsButton agentId={props.sensorAgentId} groups={nativeSensorGroups()} />
+            </div>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <For each={nativeSensorGroups()}>
+              <For each={withSensorNames(nativeSensorGroups(), props.sensorPreferences)}>
                 {(group) => (
                   <InfoCardFrame class="p-2.5">
                     <NativeSensorChipRows group={group} />

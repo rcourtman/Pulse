@@ -11,6 +11,11 @@ vi.mock('@/api/charts', async () => ({
   ...(await vi.importActual<typeof import('@/api/charts')>('@/api/charts')),
   ChartsAPI: { getMetricsHistory: chartsApiMocks.getMetricsHistory },
 }));
+const agentMetadataMocks = vi.hoisted(() => ({ getMetadata: vi.fn(), updateMetadata: vi.fn() }));
+vi.mock('@/api/agentMetadata', async () => ({
+  ...(await vi.importActual<typeof import('@/api/agentMetadata')>('@/api/agentMetadata')),
+  AgentMetadataAPI: agentMetadataMocks,
+}));
 vi.mock('@/stores/license', () => ({
   isRangeLocked: () => false,
   loadRuntimeCapabilities: vi.fn(),
@@ -49,6 +54,7 @@ const makeProxmoxNodeResource = (nativeSensors?: HostNativeSensor[], stale = fal
 });
 
 beforeEach(() => {
+  agentMetadataMocks.getMetadata.mockResolvedValue({ id: 'pve-ryzen' });
   chartsApiMocks.getMetricsHistory.mockResolvedValue({
     resourceType: 'node',
     resourceId: 'node-pve-sensors',
@@ -204,5 +210,39 @@ describe('NodeDrawerOverview native hardware sensors (#7167)', () => {
 
     setNode({ ...node(), sensors: undefined, sensorsStale: false });
     expect(screen.queryByTestId('node-drawer-native-sensors')).toBeNull();
+  });
+
+  it('charts a chosen sensor with the CPU and offers the sensor picker (#3565)', async () => {
+    agentMetadataMocks.getMetadata.mockResolvedValue({
+      id: 'pve-ryzen',
+      sensorPreferences: { 'applesmc-isa-0300/temp1': { name: 'Battery', history: true } },
+    });
+    const node = nodeFromResource(
+      makeProxmoxNodeResource([
+        {
+          id: 'applesmc-isa-0300/temp1',
+          chip: 'applesmc-isa-0300',
+          channel: 'temp1',
+          label: 'TB0T',
+          kind: 'temperature',
+          unit: 'celsius',
+          value: 34.2,
+          status: 'ok',
+        },
+      ]),
+    )!;
+    render(() => <NodeDrawer node={node} />);
+
+    expect(agentMetadataMocks.getMetadata).toHaveBeenCalledWith('pve-ryzen');
+    const charts = within(await screen.findByTestId('guest-history-region'));
+    expect((await charts.findAllByText('Battery')).length).toBeGreaterThan(0);
+
+    (screen.getByTestId('node-technical-details') as HTMLDetailsElement).open = true;
+    const sensors = within(screen.getByTestId('node-drawer-native-sensors'));
+    expect(sensors.getByText('Battery')).toBeVisible();
+    fireEvent.click(sensors.getByRole('button', { name: 'Manage sensors' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Manage sensors' }));
+    expect(await dialog.findByDisplayValue('Battery')).toBeVisible();
+    expect(dialog.getByText('TB0T')).toBeVisible();
   });
 });

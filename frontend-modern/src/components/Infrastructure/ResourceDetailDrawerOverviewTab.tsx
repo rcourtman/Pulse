@@ -39,6 +39,7 @@ import { HardwareCard } from '@/components/shared/cards/HardwareCard';
 import { RootDiskCard } from '@/components/shared/cards/RootDiskCard';
 import { NetworkInterfacesCard } from '@/components/shared/cards/NetworkInterfacesCard';
 import { DisksCard } from '@/components/shared/cards/DisksCard';
+import { ManageSensorsButton } from './ManageSensorsButton';
 import { TemperaturesCard } from '@/components/shared/cards/TemperaturesCard';
 import { RaidCard } from '@/components/shared/cards/RaidCard';
 import { FormSelect } from '@/components/shared/FormSelect';
@@ -186,8 +187,14 @@ const HostDetailsDisclosure: Component<{
             />
             <TemperaturesCard
               rows={props.drawer.temperatureRows()}
-              nativeGroups={props.drawer.nativeSensorGroups()}
+              nativeGroups={props.drawer.namedSensorGroups()}
               title="Thermals"
+              action={
+                <ManageSensorsButton
+                  agentId={props.drawer.sensorAgentId()}
+                  groups={props.drawer.nativeSensorGroups()}
+                />
+              }
             />
             <TemperaturesCard rows={props.drawer.customSensorRows()} title="Custom Metrics" />
           </>

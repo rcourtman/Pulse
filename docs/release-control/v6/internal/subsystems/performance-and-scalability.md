@@ -539,6 +539,12 @@ sensor rows are derived in the existing host-data memo, which parses
 configured sensor IDs once into a per-host map, so composition is linear in
 reported plus configured sensors.
 
+Opening a drawer that charts an agent with temperature sensors reads that
+agent's metadata once for saved sensor names and history choices. Chosen
+sensors add at most `config.MaxHostSensorHistory` series to the drawer's one
+existing all-metrics history request and one buffered store write each per
+accepted report; an agent with no choices adds neither.
+
 ### Unavailable filesystem values share the existing disk model
 
 The filesystem list and guest Overview use the same nullable measured-byte ratio

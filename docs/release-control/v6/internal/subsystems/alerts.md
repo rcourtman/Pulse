@@ -2393,6 +2393,11 @@ the other host child alerts, still resolves under the child ID. Tests in
 `TestHostNativeSensorUsesSensorDelayPolicy`) and
 `TestResourceAlertSpecValidateAllowsAgentSensorMigrationBridgeType` pin this.
 
+A sensor name saved in agent metadata replaces the chip's label in the alert's
+resource name, message and `sensorLabel`. The monitor puts it on the copy of the
+host it passes to `CheckHost`; the resource ID, threshold and `sensorId` keep
+using the sensor ID, so naming or renaming never starts or ends an alert.
+
 Alerts → Thresholds → Machines writes these overrides in its Machine Sensors
 section (`ThresholdsTableAgentSensorsSection`). It lists every usable
 temperature sensor a machine reports, plus every sensor with saved settings,

@@ -119,14 +119,33 @@ that sensor's row. Saving **Off** clears the threshold, saved overrides show as
 **Custom** with a revert action, and a row's delay action opens the alert
 intent editor for that sensor.
 
-The **Thermals** card itself is a reading list, not a sensor picker. It does
-not offer friendly-name editing, fan min/max, a separate History series per
-extra sensor, or selection of a different sensor for the CPU row. CPU
-temperature History and the main CPU temperature alert remain CPU readings. A
-battery or DIMM temperature is not treated as CPU temperature. If a needed
-reading is absent, use the
+Fan min/max and choosing a different sensor for the CPU row are not available.
+CPU temperature History and the main CPU temperature alert remain CPU readings,
+even when other sensors are charted beside them. A battery or DIMM temperature
+is not treated as CPU temperature. If a needed reading is absent, use the
 [existing-reading guidance](#check-existing-linux-readings-safely), not another
 agent install or wider host access.
+
+### Name sensors and keep their history
+
+Choose **Manage sensors** on the **Thermals** card, or beside **Hardware
+sensors** in a Proxmox node's drawer. You can give each temperature sensor a
+name, such as **Battery** for an applesmc `TB0T`, and tick **History** for up
+to six sensors per machine. Saving needs the same access as renaming a machine.
+
+- Chosen sensors are drawn in the **Thermals** history chart beside the CPU.
+  Recording starts when you save. Earlier readings are not available. Retention
+  and ranges are the same as for other [metrics history](METRICS_HISTORY.md).
+- Sensors you do not choose are not recorded, so they use no disk space.
+- An invalid or missing reading leaves a gap, not a zero.
+- A saved sensor that stops reporting is listed under **Not reported now** and
+  keeps its stored history until it expires. It still counts toward the six
+  until you untick it. Settings follow the chip and channel, so if Linux gives
+  the chip a different address, choose the sensor again.
+- Names are also used in new sensor alert messages. **Alerts → Thresholds** and
+  reports still use the chip's own label or ID.
+- Unticking **History** stops recording and removes the line. Points already
+  stored expire as usual, and show again if you tick it before then.
 
 ### Check existing Linux readings safely
 

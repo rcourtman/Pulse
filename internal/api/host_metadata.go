@@ -3,19 +3,59 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
 	"github.com/rs/zerolog/log"
 )
 
 const (
 	hostMetadataAgentBasePath = "/api/agents/metadata"
 	maxHostDisplayNameLength  = 100
+	maxHostSensorNameLength   = 60
+	maxHostSensorIDLength     = 256
 )
+
+// normalizeHostSensorPreferences validates a host's sensor preferences and
+// drops entries that choose nothing. Keys are native temperature sensor IDs.
+// A key need not be reported now: an unplugged sensor keeps its entry.
+func normalizeHostSensorPreferences(incoming map[string]config.HostSensorPreference) (map[string]config.HostSensorPreference, string) {
+	if len(incoming) > sensors.MaxNativeSensors {
+		return nil, fmt.Sprintf("At most %d sensors can have preferences", sensors.MaxNativeSensors)
+	}
+	result := make(map[string]config.HostSensorPreference, len(incoming))
+	history := 0
+	for id, preference := range incoming {
+		chip, channel := "", ""
+		if slash := strings.LastIndexByte(id, '/'); slash > 0 {
+			chip, channel = id[:slash], id[slash+1:]
+		}
+		kind, _ := sensors.NativeSensorChannelKind(channel)
+		if strings.TrimSpace(chip) == "" || kind != sensors.NativeSensorKindTemperature ||
+			len(id) > maxHostSensorIDLength || strings.ContainsFunc(id, unicode.IsControl) {
+			return nil, "Sensor preferences must be keyed by a temperature sensor ID"
+		}
+		preference.Name = strings.TrimSpace(preference.Name)
+		if utf8.RuneCountInString(preference.Name) > maxHostSensorNameLength || strings.ContainsFunc(preference.Name, unicode.IsControl) {
+			return nil, fmt.Sprintf("Sensor name must be one line of at most %d characters", maxHostSensorNameLength)
+		}
+		if preference.History {
+			history++
+		}
+		if preference != (config.HostSensorPreference{}) {
+			result[id] = preference
+		}
+	}
+	if history > config.MaxHostSensorHistory {
+		return nil, fmt.Sprintf("At most %d sensors per machine can keep history", config.MaxHostSensorHistory)
+	}
+	return result, ""
+}
 
 func hostMetadataPathParts(path string) (agentID string, isCollection bool, ok bool) {
 	switch {
@@ -163,6 +203,15 @@ func (h *HostMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *htt
 	}
 	if metadataPatchHasField(fields, "notes") {
 		meta.Notes = cloneStringSlice(incoming.Notes)
+	}
+
+	if metadataPatchHasField(fields, "sensorPreferences") {
+		preferences, errMsg := normalizeHostSensorPreferences(incoming.SensorPreferences)
+		if errMsg != "" {
+			http.Error(w, errMsg, http.StatusBadRequest)
+			return
+		}
+		meta.SensorPreferences = preferences
 	}
 
 	// commandsEnabled lives in this record but is the administrator's command

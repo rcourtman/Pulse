@@ -5202,8 +5202,9 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		}
 	}
 
+	sensorPreferences := m.hostSensorPreferences(host)
 	if m.alertManager != nil {
-		m.alertManager.CheckHost(host)
+		m.alertManager.CheckHost(hostWithSensorNames(host, sensorPreferences))
 	}
 
 	// Record host-agent metrics for sparkline charts.
@@ -5271,6 +5272,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			if hostGPUTemperature != nil {
 				m.metricsStore.Write("agent", host.ID, "gpu_temperature", *hostGPUTemperature, now)
 			}
+			m.writeHostSensorMetrics(host, sensorPreferences, now)
 			m.writeHostSMARTMetrics(host, now)
 			if netInRate >= 0 {
 				m.metricsStore.Write("agent", host.ID, "netin", netInRate, now)

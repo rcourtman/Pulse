@@ -112,8 +112,8 @@ describe('shipped temperature FAQ', () => {
     expect(text).toContain('Thermals');
     expect(text).toContain('Applesmc Tb0t');
     expect(text).toContain('direct sysfs fallback is CPU/SoC-only');
-    expect(text).toContain('not a sensor picker');
-    expect(text).toContain('fan min/max');
+    expect(text).toContain('not treated as CPU temperature');
+    expect(text).toContain('Fan min/max');
     expect(text).toContain('does not mean Pulse will alert on it');
     expect(section.querySelector('pre, table')).toBeNull();
     expect(section.querySelector('a')?.getAttribute('href')).toBe(

@@ -15,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	metricstore "github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/singleflight"
 )
@@ -1392,7 +1393,9 @@ func buildSyntheticMetricHistorySeries(
 			return nil
 		}
 	default:
-		return nil
+		if _, ok := metricstore.SensorIDFromMetricType(metricType); !ok {
+			return nil
+		}
 	}
 
 	numPoints := targetMockSeriesPoints(duration, maxPoints)

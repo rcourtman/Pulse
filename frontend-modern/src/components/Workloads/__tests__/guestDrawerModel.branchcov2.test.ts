@@ -231,6 +231,20 @@ describe('guestDrawerModel (branch coverage)', () => {
         });
       });
 
+      it('keeps a reading below zero instead of drawing it at zero', () => {
+        expect(normalizeGuestDrawerHistoryPoints([pt(1, -18, -20, -15)], 'C')[0]).toMatchObject({
+          value: -18,
+          min: -20,
+          max: -15,
+        });
+        expect(getGuestDrawerHistoryScale([{ points: [pt(1, -18, -18, -18)] }], 'C')).toStrictEqual(
+          {
+            minValue: -23,
+            maxValue: -13,
+          },
+        );
+      });
+
       it('applies 15%% padding around distinct min/max using finite min/max fields', () => {
         // min=50, max=80 -> padding=max(2, 30*0.15=4.5)=4.5 -> {45.5, 84.5}
         expect(getGuestDrawerHistoryScale([{ points: [pt(1, 55, 50, 80)] }], 'C')).toStrictEqual({

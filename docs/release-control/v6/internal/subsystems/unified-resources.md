@@ -9279,6 +9279,10 @@ disk temperature policy, like the TrueNAS storage table:
 Temperature row takes a warning tone only when `isPhysicalDiskRunningHot`
 says the reading reached its disk type's alert trigger. A retained reading
 keeps its muted last-known row, and without a resolver heat is not judged.
+For a machine with native temperature sensors the same hook reads the saved
+sensor names and history choices of the agent its metrics target names, and adds
+the chosen ones to the Thermals history group. They are drawer presentation, not
+resource fields: the resource keeps the sensor labels its agent reported.
 That same infrastructure consumer boundary also owns source selection
 continuity. Settings infrastructure panels and platform/runtime pages must
 keep canonical sources such as `truenas` and `availability` present in their

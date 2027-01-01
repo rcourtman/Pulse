@@ -882,6 +882,8 @@ These routes do not require admin access. Any authenticated browser session can 
 
   `PUT` accepts `customDisplayName`, the name shown on the Machines page: one line of at most 100 characters. An empty value restores the reported hostname. It never changes the agent's identity, hostname, alerts or history.
 
+  `PUT` also accepts `sensorPreferences`, an object keyed by native temperature sensor ID (`<chip>/<channel>`, for example `applesmc-isa-0300/temp1`). Each entry can have `name` (one line of at most 60 characters) and `history` (`true` records the sensor in metrics history, for at most 6 sensors per agent). The object replaces all saved sensor preferences for the agent, and entries with neither field are dropped. Recorded sensors appear in metrics-store history for `resourceType=agent` as `sensor:<hex>`, where `<hex>` is the lower-case hex of the sensor ID's UTF-8 bytes.
+
   The agent record also returns `commandsEnabled`, the administrator's command-execution override. These routes never change it: `PUT` ignores the field and `DELETE` keeps it. Use `PATCH /api/agents/agent/{agent_id}/config`.
 
 - `GET /api/guests/metadata` (`monitoring:read`)
