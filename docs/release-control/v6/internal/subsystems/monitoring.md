@@ -12549,6 +12549,16 @@ file that cannot be read is left alone. Without a usable copy monitoring does no
 empty record would accept agents that were removed.
 Proof: `internal/config/journal_copy_test.go`.
 
+### Storage that failed at startup is opened later (1 January 2027)
+
+Pulse checks every minute whether metrics history, the notification queue or the alert settings
+failed to open at startup. When one can be opened again, it reloads monitoring the way a changed
+connection does, which opens all of them. It opens the files as startup does, after writing a small
+file to rule out a full disk, so nothing is interrupted while they are still unusable. Reloads that
+do not help are spaced out to one an hour. The defaults Pulse saves in place of damaged alert
+settings are not a reason to reload.
+Proof: `internal/monitoring/storage_recovery_test.go`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again

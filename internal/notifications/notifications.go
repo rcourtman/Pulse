@@ -438,7 +438,7 @@ func ConfigurationHoldReason(err error) string {
 // ConfigurationHoldMessage describes the operator action without exposing driver details.
 func ConfigurationHoldMessage(err error) string {
 	if errors.Is(err, ErrNotificationStorageAuthority) {
-		return "Notification delivery storage is unavailable. Check server storage and logs, then restart Pulse."
+		return "Notification delivery storage is unavailable. Check server storage and logs. Pulse tries again by itself."
 	}
 	return "Saved notification configuration is unavailable. Restore a configuration backup and restart Pulse."
 }

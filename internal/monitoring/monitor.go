@@ -1382,7 +1382,8 @@ type Monitor struct {
 	reportedSeries                 reportedSeriesLimiter
 	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
 	metricsStoreErr                error          // why metricsStore could not be opened
-	alertConfigErr                 error          // why the saved alert settings could not be loaded
+	metricsStoreConfig             metrics.StoreConfig
+	alertConfigErr                 error // why the saved alert settings could not be loaded
 	alertManager                   *alerts.Manager
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
 	broadcastActionRefusals        atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
@@ -2168,6 +2169,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		metricsHistory:             NewMetricsHistory(1000, 24*time.Hour), // Keep up to 1000 points (~8h @ 30s)
 		metricsStore:               metricsStore,                          // Persistent SQLite storage
 		metricsStoreErr:            metricsStoreErr,
+		metricsStoreConfig:         metricsStoreConfig,
 		alertManager:               alerts.NewManagerWithDataDir(cfg.DataPath, alertManagerRestoreOptions(builtInMockMode)...),
 		mockModeAligned:            builtInMockMode,
 		mockModeSwitchesSeen:       switchesSeen,

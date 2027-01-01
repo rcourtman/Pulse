@@ -93,9 +93,9 @@ func (m *Monitor) evaluateMetricsPersistence(now time.Time) {
 	})
 }
 
-const metricsStoreUnavailableMessage = "Pulse could not open the metrics history (metrics.db). Charts show only what was collected since Pulse started, and nothing is saved. Check disk space, file ownership and the Pulse logs, then restart Pulse."
+const metricsStoreUnavailableMessage = "Pulse could not open the metrics history (metrics.db). Charts show only what was collected since Pulse started, and nothing is saved. Check disk space, file ownership and the Pulse logs. Pulse tries again by itself."
 
-const alertSettingsUnavailableMessage = "Pulse could not read the saved alert settings (alerts.json). Default thresholds apply and alerts are not sent. Restore the file from a backup and restart Pulse, or review the thresholds and turn alerts on again. A damaged file is kept next to the new one."
+const alertSettingsUnavailableMessage = "Pulse could not read the saved alert settings (alerts.json). Default thresholds apply and alerts are not sent. Restore the file from a backup, or review the thresholds and turn alerts on again. A damaged file is kept next to the new one."
 
 // evaluateAlertSettings shows that the saved alert settings could not be
 // loaded. Nothing else does: alerts still appear, but none are sent. The defaults
@@ -272,7 +272,7 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 		for _, reason := range health.ReasonCodes {
 			switch reason {
 			case notifications.NotificationReasonStorageBootstrapUnavailable:
-				messages = append(messages, "Pulse cannot prepare saved notification delivery records. Check server storage and logs, then restart Pulse. Existing queued notifications are paused. New notifications are not queued.")
+				messages = append(messages, "Pulse cannot prepare saved notification delivery records. Check server storage and logs. Pulse tries again by itself. Existing queued notifications are paused. New notifications are not queued.")
 			case notifications.NotificationReasonConfigurationUnavailable:
 				messages = append(messages, "Pulse could not load saved notification settings. Restore a configuration backup and restart Pulse. Existing queued notifications are paused. New notifications are not queued.")
 			case notifications.NotificationReasonOccurrenceUnavailable:
