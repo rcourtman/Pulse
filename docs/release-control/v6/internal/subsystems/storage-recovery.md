@@ -6936,6 +6936,14 @@ include both the previously persisted subject key and the new subject key so
 obsolete materialized posture rows are removed rather than surviving an
 identity correction.
 
+A posture refresh reads provider observations and recovery points and stores the
+result one batch at a time under one lock, so overlapping polls never replace a
+posture with one built from older evidence. When retained points still name a
+guest under a retired subject key, the posture under its current key is the one
+kept, and the duplicate never fails the batch. Proof:
+`TestStoreProtectionPostureKeepsNewerConcurrentRefresh` and
+`TestStoreProtectionPosturePrefersCurrentKeyOverRetiredOne`.
+
 `GET /api/recovery/postures` is the bounded read boundary for one resource,
 resource-table batches, state-filtered attention lists, policy, evaluation
 time, provider limitations, and evidence references. The Proxmox coverage

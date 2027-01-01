@@ -50,6 +50,11 @@ type Store struct {
 	unsettledMu       sync.RWMutex
 	unsettledSubjects map[string]map[string]struct{}
 	unsettledWriteMu  sync.Mutex
+
+	// postureRefreshMu is held from reading a batch's evidence to storing its
+	// postures, so a refresh never replaces a posture built from newer evidence.
+	// It is the innermost store lock apart from unsettledMu.
+	postureRefreshMu sync.Mutex
 }
 
 type historicalSubjectIdentity struct {

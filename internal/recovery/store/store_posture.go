@@ -613,66 +613,72 @@ func (s *Store) RefreshProtectionPostures(ctx context.Context, subjectKeys []str
 		ctx = context.Background()
 	}
 
-	observations, err := s.listLatestProtectionProviderObservations(ctx)
-	if err != nil {
-		return err
-	}
 	for start := 0; start < len(subjectKeys); start += protectionRefreshChunkSize {
 		end := start + protectionRefreshChunkSize
 		if end > len(subjectKeys) {
 			end = len(subjectKeys)
 		}
-		chunk := subjectKeys[start:end]
-		now := time.Now().UTC()
-		preparedByKey := make(map[string]preparedProtectionPosture, len(chunk))
-		if err := s.forEachProtectionPointGroup(ctx, chunk, func(key string, points []recovery.RecoveryPoint) error {
-			subjectResourceID := ""
-			for _, point := range points {
-				// The bucket's subject key already recognises Proxmox legacy
-				// aliases. Publish that same canonical subject, not whichever
-				// historical representation the newest point happened to carry.
-				if value := recovery.CanonicalSubjectResourceID(point.Provider, point.SubjectResourceID, point.SubjectRef); value != "" {
-					subjectResourceID = value
-					break
-				}
-			}
-			if subjectResourceID == "" {
-				return nil
-			}
-			posture := s.qualifyUnsettledPosture(recovery.BuildProtectionPostureFromPointsAt(
-				subjectResourceID,
-				points,
-				observations,
-				recovery.DefaultProtectionPosturePolicy,
-				now,
-			))
-			if err := posture.Validate(); err != nil {
-				return err
-			}
-			postureJSON, err := marshalStoredPosture(posture)
-			if err != nil {
-				return err
-			}
-			preparedByKey[key] = preparedProtectionPosture{
-				subjectResourceID: subjectResourceID,
-				state:             string(posture.State),
-				postureJSON:       string(postureJSON),
-				evaluatedAtMs:     posture.EvaluatedAt.UTC().UnixMilli(),
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		if err := s.writePreparedProtectionPostures(
-			ctx,
-			chunk,
-			preparedByKey,
-			now.UnixMilli(),
-		); err != nil {
+		if err := s.refreshProtectionPostureChunk(ctx, subjectKeys[start:end]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Store) refreshProtectionPostureChunk(ctx context.Context, chunk []string) error {
+	s.postureRefreshMu.Lock()
+	defer s.postureRefreshMu.Unlock()
+
+	observations, err := s.listLatestProtectionProviderObservations(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	preparedByKey := make(map[string]preparedProtectionPosture, len(chunk))
+	if err := s.forEachProtectionPointGroup(ctx, chunk, func(key string, points []recovery.RecoveryPoint) error {
+		subjectResourceID := ""
+		for _, point := range points {
+			// The bucket's subject key already recognises Proxmox legacy
+			// aliases. Publish that same canonical subject, not whichever
+			// historical representation the newest point happened to carry.
+			if value := recovery.CanonicalSubjectResourceID(point.Provider, point.SubjectResourceID, point.SubjectRef); value != "" {
+				subjectResourceID = value
+				break
+			}
+		}
+		if subjectResourceID == "" {
+			return nil
+		}
+		posture := s.qualifyUnsettledPosture(recovery.BuildProtectionPostureFromPointsAt(
+			subjectResourceID,
+			points,
+			observations,
+			recovery.DefaultProtectionPosturePolicy,
+			now,
+		))
+		if err := posture.Validate(); err != nil {
+			return err
+		}
+		postureJSON, err := marshalStoredPosture(posture)
+		if err != nil {
+			return err
+		}
+		preparedByKey[key] = preparedProtectionPosture{
+			subjectResourceID: subjectResourceID,
+			state:             string(posture.State),
+			postureJSON:       string(postureJSON),
+			evaluatedAtMs:     posture.EvaluatedAt.UTC().UnixMilli(),
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return s.writePreparedProtectionPostures(
+		ctx,
+		chunk,
+		preparedByKey,
+		now.UnixMilli(),
+	)
 }
 
 type postureEvidenceProjection struct {
@@ -968,6 +974,34 @@ func (s *Store) writePreparedProtectionPostures(
 				return err
 			}
 			continue
+		}
+		// Old points can still name the guest under a retired subject key. Each
+		// guest has one posture, and the one under its current key wins.
+		currentKey := recovery.SubjectKey("", prepared.subjectResourceID, nil)
+		if key != currentKey {
+			var held int
+			if err := tx.QueryRowContext(
+				ctx,
+				`SELECT COUNT(*) FROM protection_postures WHERE subject_key = ? AND subject_resource_id = ?`,
+				currentKey,
+				prepared.subjectResourceID,
+			).Scan(&held); err != nil {
+				return err
+			}
+			if held > 0 {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM protection_postures WHERE subject_key = ?`, key); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		if _, err := tx.ExecContext(
+			ctx,
+			`DELETE FROM protection_postures WHERE subject_resource_id = ? AND subject_key <> ?`,
+			prepared.subjectResourceID,
+			key,
+		); err != nil {
+			return err
 		}
 		if _, err := upsert.ExecContext(
 			ctx,
