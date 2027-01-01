@@ -26,6 +26,8 @@ type TriageFlag struct {
 	// under, empty when ResourceID resolves to no runtime resource. The
 	// triage tables show it so a model does not guess one.
 	ReportID string
+	// forecast is true for when a disk will be full, not how full it is.
+	forecast bool
 }
 
 // TriageResult is the output of deterministic triage.
@@ -480,8 +482,9 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			Severity:     severity,
 			Reason: fmt.Sprintf("%s will be full in %d days (%+.1f%%/day)",
 				triageMetricLabel(f.metric), f.daysToFull, f.dailyChange),
-			Metric: f.metric,
-			Value:  triageNormalizePercent(f.current, f.metric),
+			Metric:   f.metric,
+			Value:    triageNormalizePercent(f.current, f.metric),
+			forecast: true,
 		})
 	}
 
@@ -690,9 +693,16 @@ func deduplicateTriageFlags(flags []TriageFlag) []TriageFlag {
 	for _, flag := range flags {
 		key := triageDedupKey(flag)
 		if idx, ok := indexByKey[key]; ok {
-			if triageSeverityRank(flag.Severity) > triageSeverityRank(result[idx].Severity) {
-				result[idx] = flag
+			kept, other := result[idx], flag
+			if triageSeverityRank(flag.Severity) > triageSeverityRank(kept.Severity) {
+				kept, other = flag, kept
 			}
+			if kept.forecast != other.forecast {
+				// How full it is and when it will be full are both worth telling.
+				kept.Reason += "; " + other.Reason
+				kept.forecast = false
+			}
+			result[idx] = kept
 			continue
 		}
 

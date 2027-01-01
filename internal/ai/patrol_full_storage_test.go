@@ -46,3 +46,15 @@ func TestPatrolRoundReportsAFullDatastoreOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestPatrolTriageKeepsTheForecastOfADiskThatIsAlreadyHigh(t *testing.T) {
+	t.Parallel()
+	level := TriageFlag{ResourceID: "nas", Category: "capacity", Metric: "usage", Severity: "critical", Reason: "Usage at 92% (threshold: 90%)"}
+	when := TriageFlag{ResourceID: "nas", Category: "capacity", Metric: "usage", Severity: "watch", Reason: "Usage will be full in 8 days (+1.0%/day)", forecast: true}
+	for _, flags := range [][]TriageFlag{{level, when}, {when, level}} {
+		got := deduplicateTriageFlags(flags)
+		if len(got) != 1 || got[0].Severity != "critical" || got[0].Reason != level.Reason+"; "+when.Reason {
+			t.Fatalf("got %+v", got)
+		}
+	}
+}
