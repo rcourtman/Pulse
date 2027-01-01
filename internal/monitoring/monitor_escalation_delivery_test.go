@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -140,4 +141,75 @@ func TestEscalationScheduleReachesTheDeliveryQueue(t *testing.T) {
 		synctest.Wait()
 		require.Equal(t, map[string][]string{"webhook:oncall": {"escalation"}, "webhook:boss": {"escalation", "escalation-repeat"}}, queued())
 	})
+}
+
+// A powered-off guest's alert is built anew on every poll. What it remembers,
+// that it still has to be sent and which level was already sent, has to move to
+// the new one. Otherwise it is never announced, or escalates every minute.
+func TestEscalationOfARepolledAlert(t *testing.T) {
+	for _, tc := range []struct {
+		name                             string
+		maintenanceEnd, maintenanceStart time.Duration // from the moment the guest goes down
+	}{
+		{"plain", 0, 0},
+		{"raised during maintenance", time.Hour, 0},
+		{"maintenance after the first message", time.Hour, 5 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				nm := notifications.NewNotificationManagerWithDeferredQueue("", t.TempDir())
+				defer nm.Stop()
+				for _, id := range []string{"chat", "oncall"} {
+					nm.AddWebhook(notifications.WebhookConfig{ID: id, Name: id, URL: "https://" + id + ".example.com", Enabled: true})
+				}
+				nm.SetGroupingWindow(0)
+				mgr := alerts.NewManagerWithDataDir(t.TempDir())
+				defer mgr.Stop()
+				cfg := alerts.DefaultAlertConfig()
+				cfg.ActivationState = alerts.ActivationActive
+				cfg.TimeThresholds = map[string]int{"guest": 0}
+				cfg.Schedule.Cooldown = 0
+				cfg.Schedule.Escalation = alerts.EscalationConfig{Enabled: true, Levels: []alerts.EscalationLevel{
+					{After: 15, Notify: "all", DestinationIDs: []string{"webhook:oncall"}},
+				}}
+				mgr.UpdateConfig(cfg)
+				starts, ends := time.Now().Add(tc.maintenanceStart), time.Now().Add(tc.maintenanceEnd)
+				mgr.SetOperatorIntentContextResolver(func(string, time.Time) (alerts.OperatorIntentContext, bool) {
+					return alerts.OperatorIntentContext{MaintenanceStartAt: &starts, MaintenanceEndAt: &ends}, true
+				})
+				(&Monitor{alertManager: mgr, notificationMgr: nm}).wireExternalAlertCallbacks(nil)
+
+				pollFor := func(d time.Duration) {
+					for range int(d / time.Minute) {
+						mgr.CheckGuest(models.VM{ID: "home:pve1:101", VMID: 101, Name: "nas", Node: "pve1", Instance: "home", Type: "qemu",
+							Status: "stopped"}, "home")
+						time.Sleep(time.Minute)
+					}
+					synctest.Wait()
+				}
+				messages := func() map[string]int {
+					t.Helper()
+					rows, err := nm.GetQueue().GetPending(100)
+					require.NoError(t, err)
+					got := map[string]int{}
+					for _, row := range rows {
+						got[strings.TrimSpace(row.DestinationID+" "+row.Alerts[0].NotificationReason)]++
+					}
+					return got
+				}
+				first := map[string]int{"webhook:chat": 1, "webhook:oncall": 1}
+				pollFor(3 * time.Minute)
+				if tc.maintenanceStart == 0 && tc.maintenanceEnd > 0 {
+					require.Empty(t, messages())
+				} else {
+					require.Equal(t, first, messages())
+				}
+				// The level counts from the end of the maintenance.
+				pollFor(tc.maintenanceEnd + 10*time.Minute)
+				require.Equal(t, first, messages())
+				pollFor(30 * time.Minute)
+				require.Equal(t, map[string]int{"webhook:chat": 1, "webhook:oncall": 1, "webhook:oncall escalation": 1}, messages())
+			})
+		})
+	}
 }
