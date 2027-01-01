@@ -12,10 +12,15 @@ import (
 // belongs to an agent that was killed.
 const stagingMaxAge = time.Hour
 
-var stagedNameRE = regexp.MustCompile(`^-[0-9]+\.(tmp|exe)$`)
+var (
+	stagedNameRE = regexp.MustCompile(`^-[0-9]+\.(tmp|exe)$`)
+	// rollbackTempRE matches unfinished rollback copies and update records.
+	rollbackTempRE = regexp.MustCompile(`^\.pulse-(rollback|update-trial\.json|update-failed\.json)-[0-9]+$`)
+)
 
 // removeStaleStaging deletes downloads left behind when an agent was killed
-// part-way through an update. Only names createTempFn makes are considered.
+// part-way through an update. Only the updater's own temporary names are
+// considered.
 func (u *Updater) removeStaleStaging(dir, agentName string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -23,7 +28,8 @@ func (u *Updater) removeStaleStaging(dir, agentName string) {
 	}
 	for _, entry := range entries {
 		suffix, ok := strings.CutPrefix(entry.Name(), agentName)
-		if !ok || !entry.Type().IsRegular() || !stagedNameRE.MatchString(suffix) {
+		staged := ok && stagedNameRE.MatchString(suffix) || rollbackTempRE.MatchString(entry.Name())
+		if !staged || !entry.Type().IsRegular() {
 			continue
 		}
 		info, err := entry.Info()
