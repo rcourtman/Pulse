@@ -931,3 +931,21 @@ func TestParseSMARTOutputIgnoresUntrackedNVMeSpare(t *testing.T) {
 		})
 	}
 }
+
+// smartctl before 7.0 has no JSON, so a failing SAS disk is known only by this
+// line. The wording is that of scsiGetIEString in smartmontools.
+func TestParseSMARTHealthTextSCSI(t *testing.T) {
+	for line, want := range map[string]string{
+		"SMART Health Status: OK": "PASSED",
+		"SMART Health Status: FAILURE PREDICTION THRESHOLD EXCEEDED [asc=5d, ascq=0]":                "FAILED",
+		"SMART Health Status: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH [asc=5d, ascq=12]": "FAILED",
+		"SMART Health Status: FAILURE PREDICTION THRESHOLD EXCEEDED (FALSE) [asc=5d, ascq=ff]":       "",
+		"SMART overall-health self-assessment test result: PASSED":                                   "PASSED",
+		"SMART overall-health self-assessment test result: FAILED!":                                  "FAILED",
+		"SMART overall-health self-assessment test result: UNKNOWN!":                                 "",
+	} {
+		if got := parseSMARTTextFallback(line).Health; got != want {
+			t.Errorf("%q: health = %q, want %q", line, got, want)
+		}
+	}
+}

@@ -2492,6 +2492,10 @@ func parseSMARTHealthText(line string) string {
 		return "PASSED"
 	case strings.Contains(lower, "failed"):
 		return "FAILED"
+	case strings.Contains(lower, "failure") && !strings.Contains(lower, "(false)"):
+		// A SAS disk never says "failed". It names the failure it predicts,
+		// with "(FALSE)" when that is only a test of the warning itself.
+		return "FAILED"
 	default:
 		return ""
 	}
