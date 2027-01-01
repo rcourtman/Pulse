@@ -17,7 +17,10 @@ import type {
 } from '@/types/api';
 import type { AlertConfig } from '@/types/alerts';
 import type { Resource, ResourceMetric, ResourceVMwareMeta } from '@/types/resource';
-import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
+import {
+  agentSensorResourceId,
+  gpuTemperatureSensorId,
+} from '@/features/alerts/agentSensorIdentity';
 import { resolveAgentSensorTemperatureThresholds } from '@/utils/metricThresholds';
 import {
   formatTemperature,
@@ -647,7 +650,19 @@ export const buildTemperatureRows = (
   }
   sensors?.gpu?.forEach((gpu, index) => {
     const value = formatGPUStatsValue(gpu);
-    if (value) rows.push({ label: formatGPUStatsLabel(gpu.id, index), value, valueTitle: value });
+    if (!value) return;
+    const sensorId = gpuTemperatureSensorId(gpu);
+    const temp = gpu.temperatureCelsius;
+    const tone =
+      !lastKnownReason && sensorId && typeof temp === 'number' && Number.isFinite(temp)
+        ? (options.resolveNativeSensorTone?.(sensorId, temp) ?? undefined)
+        : undefined;
+    rows.push({
+      label: formatGPUStatsLabel(gpu.id, index),
+      value,
+      valueTitle: value,
+      ...(tone ? { tone } : {}),
+    });
   });
   for (const [name, temp] of sortedFiniteEntries(sensors?.temperatureCelsius)) {
     // When sensors.native is present, it carries the full non-colliding

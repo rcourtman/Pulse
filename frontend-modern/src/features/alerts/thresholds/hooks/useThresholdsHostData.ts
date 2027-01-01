@@ -3,6 +3,7 @@ import { createMemo } from 'solid-js';
 import {
   parseAgentSensorResourceId,
   agentSensorResourceId,
+  agentTemperatureSensors,
 } from '@/features/alerts/agentSensorIdentity';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
 import { formatTemperature } from '@/utils/temperature';
@@ -415,9 +416,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const agentDisplayName = machineLabel(agentResource, machineQualifiers());
       const hostReporting =
         agentResource.status !== 'offline' && agentResource.agent?.stale !== true;
-      const reported = (agentResource.agent?.sensors?.native ?? []).filter(
-        (sensor) => sensor.kind === 'temperature',
-      );
+      const reported = agentTemperatureSensors(agentResource.agent?.sensors);
       const reportedById = new Map(reported.map((sensor) => [sensor.id, sensor]));
       const labelCounts = new Map<string, number>();
       reported.forEach((sensor) => {

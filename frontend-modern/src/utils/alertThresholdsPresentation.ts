@@ -23,7 +23,7 @@ export const AGENT_DISKS_EMPTY_STATE =
   'No machine disks found. Machines with mounted filesystems will appear here.';
 export const AGENT_DISKS_FILTER_EMPTY_STATE = 'No machine disks match the current filters.';
 export const AGENT_SENSORS_EMPTY_STATE =
-  'No machine sensors found. Linux machines with lm-sensors temperature inputs will appear here.';
+  'No machine sensors found. Linux machines with lm-sensors temperature inputs and machines with NVIDIA GPUs will appear here.';
 export const AGENT_SENSORS_FILTER_EMPTY_STATE = 'No machine sensors match the current filters.';
 export const CONTAINER_RUNTIMES_FILTER_EMPTY_STATE =
   'No container runtimes match the current filters.';

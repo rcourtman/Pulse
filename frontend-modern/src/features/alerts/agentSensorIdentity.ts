@@ -1,3 +1,5 @@
+import type { HostGPUSensor, HostNativeSensor, HostSensorSummary } from '@/types/api';
+
 const AGENT_SENSOR_RESOURCE_ID_PATTERN = /^agent:(.+)\/sensor:((?:[0-9a-f]{2})+)$/;
 
 // The alert resource ID of one native sensor, as the backend builds it
@@ -30,4 +32,43 @@ export const parseAgentSensorResourceId = (
   } catch {
     return null;
   }
+};
+
+// Stands in for the lm-sensors chip name in the sensor ID of a GPU whose
+// temperature the agent reads from nvidia-smi.
+const GPU_SENSOR_CHIP = 'nvidia-smi';
+
+// The sensor ID of one GPU, or null when it reports no ID to tie a limit to.
+export const gpuTemperatureSensorId = (gpu: HostGPUSensor): string | null => {
+  const id = (gpu.id ?? '').trim();
+  return id ? `${GPU_SENSOR_CHIP}/${id}` : null;
+};
+
+const gpuTemperatureStatus = (value: number | undefined): HostNativeSensor['status'] =>
+  typeof value === 'number' && value >= -55 && value <= 150 ? 'ok' : 'invalid';
+
+// Every temperature sensor of a host that can carry its own limit: the
+// lm-sensors temperatures, then each GPU read from nvidia-smi. Matches
+// hostTemperatureSensors in internal/alerts/host_native_sensor.go.
+export const agentTemperatureSensors = (
+  sensors: HostSensorSummary | undefined,
+): HostNativeSensor[] => {
+  const result = (sensors?.native ?? []).filter((sensor) => sensor.kind === 'temperature');
+  (sensors?.gpu ?? []).forEach((gpu) => {
+    const sensorId = gpuTemperatureSensorId(gpu);
+    if (!sensorId) return;
+    const channel = `GPU ${gpu.id?.trim()}`;
+    const name = gpu.name?.trim();
+    result.push({
+      id: sensorId,
+      chip: GPU_SENSOR_CHIP,
+      channel,
+      label: name ? `${name} (${channel})` : channel,
+      kind: 'temperature',
+      unit: 'celsius',
+      value: gpu.temperatureCelsius,
+      status: gpuTemperatureStatus(gpu.temperatureCelsius),
+    });
+  });
+  return result;
 };

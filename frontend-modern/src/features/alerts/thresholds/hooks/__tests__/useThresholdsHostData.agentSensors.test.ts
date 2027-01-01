@@ -214,6 +214,38 @@ describe('useThresholdsHostData machine sensors', () => {
     expect(new Set(rows.map((row) => row.id)).size).toBe(5);
   });
 
+  it('lists NVIDIA GPUs under the key the backend alerts on', () => {
+    const render = {
+      ...machine('agent-res-1', 'host-gpu', 'render', []),
+      agent: {
+        agentId: 'host-gpu',
+        sensors: {
+          native: [sensor('coretemp-isa-0000', 'temp1', 'Package id 0', 50)],
+          gpu: [
+            { id: '0', name: 'NVIDIA RTX A4000', temperatureCelsius: 61 },
+            { id: '1', name: 'NVIDIA RTX A4000', temperatureCelsius: 72 },
+            { id: '2', name: 'NVIDIA RTX A4000', utilizationPercent: 10 },
+            { id: '3', utilizationPercent: 10 },
+            { name: 'No index', temperatureCelsius: 40 },
+          ],
+        },
+      },
+    } as unknown as Resource;
+
+    const { rows } = sensorRows([render], [sensorOverride('host-gpu', 'nvidia-smi/3', 80)]);
+
+    // No temperature means no row, unless a limit is already saved.
+    expect(rows.map((row) => [row.name, row.subtitle, row.readingMessage])).toEqual([
+      ['Package id 0', '50.0°C · coretemp-isa-0000', undefined],
+      ['NVIDIA RTX A4000 (GPU 0)', '61.0°C · nvidia-smi', undefined],
+      ['NVIDIA RTX A4000 (GPU 1)', '72.0°C · nvidia-smi', undefined],
+      ['GPU 3', 'nvidia-smi', 'No valid reading from this sensor.'],
+    ]);
+    // Pinned in internal/alerts/operational_contract_test.go too.
+    expect(rows[2].id).toBe('agent:host-gpu/sensor:6e76696469612d736d692f31');
+    expect(rows[2]).toMatchObject({ hasOverride: false, defaults: { temperature: 0 } });
+  });
+
   it('keeps an override whose machine is gone, and searches by sensor ID', () => {
     const { rows, groups } = sensorRows([], [sensorOverride('ghost', 'chip/temp1', 60)]);
     expect(rows).toHaveLength(1);

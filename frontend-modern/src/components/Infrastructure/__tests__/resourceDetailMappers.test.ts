@@ -779,6 +779,37 @@ describe('resourceDetailMappers', () => {
     });
   });
 
+  describe('GPU temperature tone', () => {
+    it('colours a GPU row by the limit set on that GPU, and not when retained', () => {
+      const config = {
+        enabled: true,
+        overrides: {
+          [agentSensorResourceId('render', 'nvidia-smi/1')]: {
+            temperature: { trigger: 85, clear: 80 },
+          },
+        },
+      } as unknown as AlertConfig;
+      const sensors = {
+        gpu: [
+          { id: '0', name: 'NVIDIA RTX A4000', temperatureCelsius: 90 },
+          { id: '1', name: 'NVIDIA RTX A4000', temperatureCelsius: 90 },
+        ],
+      };
+      const resolveNativeSensorTone = (sensorId: string, celsius: number) =>
+        getAgentSensorTemperatureTone(config, 'render', [], sensorId, celsius);
+
+      const live = buildTemperatureRows(sensors, { resolveNativeSensorTone });
+      expect(live[0].tone).toBeUndefined();
+      expect(live[1].tone).toBeDefined();
+
+      const retained = buildTemperatureRows(sensors, {
+        lastKnownReason: HOST_AGENT_STOPPED_REPORTING_REASON,
+        resolveNativeSensorTone,
+      });
+      expect(retained[1].tone).toBeUndefined();
+    });
+  });
+
   describe('buildCustomSensorRows', () => {
     it('converts °C custom sensors to Fahrenheit when Fahrenheit is active', () => {
       temperatureStore.setUnit('fahrenheit');

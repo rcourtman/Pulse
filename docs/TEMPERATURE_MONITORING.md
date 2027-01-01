@@ -119,6 +119,12 @@ that sensor's row. Saving **Off** clears the threshold, saved overrides show as
 **Custom** with a revert action, and a row's delay action opens the alert
 intent editor for that sensor.
 
+NVIDIA GPUs that the agent reads through `nvidia-smi` are in the same list, on
+Linux and Windows, for example **NVIDIA GeForce RTX 4070 (GPU 0)**. The number
+is the GPU's `nvidia-smi` index, and the limit belongs to that index. If you
+add, remove or reorder cards, check that each limit is still on the right one.
+Only GPU temperature can have a limit. GPU load and video memory cannot.
+
 The **Thermals** card itself is a reading list, not a sensor picker. It does
 not offer friendly-name editing, fan min/max, a separate History series per
 extra sensor, or selection of a different sensor for the CPU row. CPU
