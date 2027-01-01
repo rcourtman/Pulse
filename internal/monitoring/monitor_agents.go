@@ -271,6 +271,12 @@ func advanceHostReportOrder(
 		// when they arrive in the reconnect burst; after a normal report
 		// interval, accept a clock epoch reset so a corrected host clock cannot
 		// freeze telemetry indefinitely.
+		// A receipt well before the last one means that the clock of this server
+		// was set back. Measure from this report then, not from a time that the
+		// clock may not reach for hours.
+		if receivedAt.Sub(order.LastReceivedAt) < -legacyHostReportReorderWindow(intervalSeconds) {
+			order.LastReceivedAt = time.Time{}
+		}
 		if !order.ObservedAt.IsZero() &&
 			authoredAt.Before(order.ObservedAt) &&
 			!order.LastReceivedAt.IsZero() &&
