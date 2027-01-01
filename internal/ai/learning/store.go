@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -148,6 +149,11 @@ func NewLearningStore(cfg LearningStoreConfig) *LearningStore {
 	if cfg.DataDir != "" {
 		if err := store.loadFromDisk(); err != nil {
 			log.Warn().Err(err).Msg("failed to load learning data from disk")
+			// The next feedback saves the whole store over this file.
+			if err := securityutil.SetAsideUnreadableStorageFile(filepath.Join(cfg.DataDir, "ai_learning.json")); err != nil {
+				log.Error().Err(err).Msg("keeping new feedback in memory only, so the saved feedback is not replaced")
+				store.dataDir = ""
+			}
 		} else {
 			log.Info().
 				Int("feedback_records", len(store.feedbackRecords)).
