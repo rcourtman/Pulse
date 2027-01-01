@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -12,8 +13,18 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
+
+// tokenReloadLogLevel keeps an unreadable token inventory an error, except
+// before the first token is created, when there is no file to read yet.
+func tokenReloadLogLevel(err error, liveTokens int) zerolog.Level {
+	if liveTokens == 0 && errors.Is(err, os.ErrNotExist) {
+		return zerolog.DebugLevel
+	}
+	return zerolog.ErrorLevel
+}
 
 // InstallSnapshotCounts holds install-wide resource and alert counts aggregated
 // across tenant monitors.
@@ -333,7 +344,10 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 	importGenBefore, _ := tokenStore.RootTokensImportPending()
 	reloadedTokens, _, tokenReloadErr := tokenStore.LoadAPITokenSnapshotForReload()
 	if tokenReloadErr != nil {
-		log.Error().Err(tokenReloadErr).Msg("failed to re-read API tokens for monitor reload, keeping the live inventory")
+		config.Mu.RLock()
+		liveTokens := len(cfg.APITokens)
+		config.Mu.RUnlock()
+		log.WithLevel(tokenReloadLogLevel(tokenReloadErr, liveTokens)).Err(tokenReloadErr).Msg("failed to re-read API tokens for monitor reload, keeping the live inventory")
 	}
 
 	var optOutReload, optInReload bool
