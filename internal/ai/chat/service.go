@@ -224,8 +224,11 @@ func controlLevelForRequestAutonomousMode(level tools.ControlLevel, requested *b
 	return level
 }
 
-func (s *Service) effectiveControlLevelLocked() tools.ControlLevel {
-	return resolveEffectiveControlLevel(s.controlLevelResolver, s.cfg)
+// effectiveControlLevel must not be called while holding s.mu. The resolver
+// asks the AI service for the licence, and the AI service holds its own lock
+// while it waits for s.mu in SetPatrolProviderFactory.
+func (s *Service) effectiveControlLevel(cfg *config.AIConfig) tools.ControlLevel {
+	return resolveEffectiveControlLevel(s.controlLevelResolver, cfg)
 }
 
 func (s *Service) registerActiveLoop(sessionID string, loop *AgenticLoop) {
@@ -464,6 +467,14 @@ func (s *Service) Stop(ctx context.Context) error {
 
 // Restart restarts the service with new config
 func (s *Service) Restart(ctx context.Context, newCfg *config.AIConfig) error {
+	levelCfg := newCfg
+	if levelCfg == nil {
+		s.mu.RLock()
+		levelCfg = s.cfg
+		s.mu.RUnlock()
+	}
+	controlLevel := s.effectiveControlLevel(levelCfg)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -475,9 +486,10 @@ func (s *Service) Restart(ctx context.Context, newCfg *config.AIConfig) error {
 		s.cfg = newCfg
 	}
 
-	// Update executor settings
-	if s.executor != nil && s.cfg != nil {
-		s.executor.SetControlLevel(s.effectiveControlLevelLocked())
+	// Update executor settings. A config saved since the level was resolved
+	// brought its own level with it.
+	if s.executor != nil && s.cfg != nil && s.cfg == levelCfg {
+		s.executor.SetControlLevel(controlLevel)
 	}
 
 	// Recreate provider with new settings
@@ -605,8 +617,8 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 	configuredProvider = s.provider
 	unifiedResourceProvider := s.unifiedResourceProvider
 	autonomousMode = s.autonomousMode
-	effectiveControlLevel = s.effectiveControlLevelLocked()
 	s.mu.RUnlock()
+	effectiveControlLevel = s.effectiveControlLevel(cfgSnapshot)
 
 	if cfgSnapshot != nil {
 		if resolved, resolveErr := modelresolution.ResolveConfiguredChatModelOffline(cfgSnapshot); resolveErr == nil {
@@ -2763,8 +2775,8 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 	budgetChecker := s.budgetChecker
 	unifiedResourceProvider := s.unifiedResourceProvider
 	cfg := s.cfg
-	effectiveControlLevel := s.effectiveControlLevelLocked()
 	s.mu.RUnlock()
+	effectiveControlLevel := s.effectiveControlLevel(cfg)
 	executor := baseExecutor
 	if baseExecutor != nil {
 		executor = baseExecutor.Clone()
@@ -3071,8 +3083,9 @@ func (s *Service) createPatrolProviderForModel(modelStr string) (providers.Strea
 func (s *Service) ListAvailableTools(ctx context.Context, prompt string) []string {
 	s.mu.RLock()
 	executor := s.executor.Clone()
-	effectiveControlLevel := s.effectiveControlLevelLocked()
+	cfg := s.cfg
 	s.mu.RUnlock()
+	effectiveControlLevel := s.effectiveControlLevel(cfg)
 
 	if executor == nil {
 		return nil
@@ -3598,11 +3611,12 @@ func (s *Service) UpdateControlSettings(cfg *config.AIConfig) {
 	if cfg == nil {
 		return
 	}
+	controlLevel := s.effectiveControlLevel(cfg)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cfg = cfg
 	if s.executor != nil {
-		s.executor.SetControlLevel(s.effectiveControlLevelLocked())
+		s.executor.SetControlLevel(controlLevel)
 	}
 }
 

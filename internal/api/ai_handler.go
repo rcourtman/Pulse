@@ -546,21 +546,28 @@ func (h *AIHandler) GetService(ctx context.Context) AIService {
 		return svc
 	}
 
+	// Create and start the service without holding servicesMu. Starting it asks
+	// for the organization's AI service, and creating that one asks for this
+	// chat service, so a lock held here could never be released.
+	created := h.initTenantService(ctx, orgID)
 	h.servicesMu.Lock()
-	defer h.servicesMu.Unlock()
-
-	// Double check
-	if svc, exists = h.services[orgID]; exists {
-		h.syncServiceConfig(ctx, svc)
-		return svc
+	svc, exists = h.services[orgID]
+	if !exists && created != nil {
+		h.services[orgID] = created
 	}
+	h.servicesMu.Unlock()
 
-	// Create and start service for this tenant
-	svc = h.initTenantService(ctx, orgID)
-	if svc != nil {
-		h.applyServiceInitializer(ctx, svc)
-		h.services[orgID] = svc
+	if !exists {
+		h.applyServiceInitializer(ctx, created)
+		return created
 	}
+	// Another request created it meanwhile. Keep that one.
+	if created != nil {
+		if err := created.Stop(ctx); err != nil {
+			log.Warn().Str("orgID", orgID).Err(err).Msg("Failed to stop unused AI chat service")
+		}
+	}
+	h.applyServiceInitializer(ctx, svc)
 	return svc
 }
 

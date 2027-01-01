@@ -1319,7 +1319,7 @@ func TestAssistantRuntimeProjectsLegacyLevelAfterResolver(t *testing.T) {
 				if selected == config.ControlLevelControlled || selected == config.ControlLevelAutonomous {
 					want = tools.ControlLevelControlled
 				}
-				if got := service.effectiveControlLevelLocked(); got != want {
+				if got := service.effectiveControlLevel(cfg); got != want {
 					t.Fatalf("interactive resolved level %s; want %s", got, want)
 				}
 				if cfg.ControlLevel != saved {
@@ -1330,7 +1330,7 @@ func TestAssistantRuntimeProjectsLegacyLevelAfterResolver(t *testing.T) {
 				}
 				// A request flag may tighten but never widen the projected level.
 				for _, flag := range []*bool{nil, boolPtrProjection(false), boolPtrProjection(true)} {
-					if got := controlLevelForRequestAutonomousMode(service.effectiveControlLevelLocked(), flag); got != want {
+					if got := controlLevelForRequestAutonomousMode(service.effectiveControlLevel(cfg), flag); got != want {
 						t.Fatalf("request flag widened level: %s", got)
 					}
 				}

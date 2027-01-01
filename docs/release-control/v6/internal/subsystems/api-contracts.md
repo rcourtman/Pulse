@@ -16812,6 +16812,15 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### AI services start without waiting for each other (1 January 2027)
+
+The chat service asks for the licence, and with it the AI service, without
+holding its own lock. An organization's AI service and chat service are created
+without holding the lock that lists them, because each asks for the other.
+Proofs: `TestService_ControlLevelIsResolvedWithoutTheServiceLock`,
+`TestChatTurnAndServiceWiringDoNotWaitForEachOther` and
+`TestFirstRequestOfAnOrganizationCreatesBothAIServices`.
+
 ### Availability checks keep every change (1 January 2027)
 
 Adding, editing and removing an availability check, and replacing the token of a

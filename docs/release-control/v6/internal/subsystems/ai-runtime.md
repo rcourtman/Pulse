@@ -9823,6 +9823,15 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### AI services start without waiting for each other (1 January 2027)
+
+The chat service asks for the licence, and with it the AI service, without
+holding its own lock. An organization's AI service and chat service are created
+without holding the lock that lists them, because each asks for the other.
+Proofs: `TestService_ControlLevelIsResolvedWithoutTheServiceLock`,
+`TestChatTurnAndServiceWiringDoNotWaitForEachOther` and
+`TestFirstRequestOfAnOrganizationCreatesBothAIServices`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis

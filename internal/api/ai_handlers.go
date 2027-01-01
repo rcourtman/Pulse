@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -452,30 +453,43 @@ func (h *AISettingsHandler) GetAIService(ctx context.Context) *ai.Service {
 		return svc
 	}
 
+	svc, created := h.createTenantAIService(ctx, orgID, mtPersistence)
+	// The orchestrator needs the organization's chat service, which asks for
+	// this AI service again while it starts. Wire it after aiServicesMu is
+	// released, or the two wait for each other.
+	if created && isAIInvestigationEnabled() {
+		h.setupInvestigationOrchestrator(orgID, svc)
+	}
+	return svc
+}
+
+// createTenantAIService returns the organization's AI service and whether this
+// call created and registered it.
+func (h *AISettingsHandler) createTenantAIService(ctx context.Context, orgID string, mtPersistence *config.MultiTenantPersistence) (*ai.Service, bool) {
 	h.aiServicesMu.Lock()
 	defer h.aiServicesMu.Unlock()
 
 	// Double check
-	if svc, exists = h.aiServices[orgID]; exists {
-		return svc
+	if svc, exists := h.aiServices[orgID]; exists {
+		return svc, false
 	}
 	// A provider factory can be replaced while this service is waiting on
 	// aiServicesMu during monitor reload. Refresh after acquiring the creation
 	// lock so the new service cannot retain the pre-reload metadata store.
-	providers = h.providerSnapshot()
+	providers := h.providerSnapshot()
 
 	// Create new service for this tenant
 	persistence, err := mtPersistence.GetPersistence(orgID)
 	if err != nil {
 		log.Warn().Str("orgID", orgID).Err(err).Msg("Failed to get persistence for AI service")
-		return h.newFailClosedTenantService(orgID)
+		return h.newFailClosedTenantService(orgID), false
 	}
 	if persistence == nil {
 		log.Warn().Str("orgID", orgID).Msg("Tenant persistence unavailable for AI service")
-		return h.newFailClosedTenantService(orgID)
+		return h.newFailClosedTenantService(orgID), false
 	}
 
-	svc = ai.NewService(persistence, tenantAgentServerForOrganization(h.agentServer, orgID))
+	svc := ai.NewService(persistence, tenantAgentServerForOrganization(h.agentServer, orgID))
 	svc.SetOrgID(orgID)
 	h.stateMu.RLock()
 	patrolAutopilotPolicy := h.patrolAutopilotPolicy
@@ -538,13 +552,19 @@ func (h *AISettingsHandler) GetAIService(ctx context.Context) *ai.Service {
 		}
 	}
 
-	// Set up investigation orchestrator if chat handler is available
-	if providers.chatHandler != nil && isAIInvestigationEnabled() {
+	h.aiServices[orgID] = svc
+	return svc, true
+}
+
+// setupTenantInvestigationOrchestrators wires every organization's AI service.
+// It works on a copy of the list, for the reason given in GetAIService.
+func (h *AISettingsHandler) setupTenantInvestigationOrchestrators() {
+	h.aiServicesMu.RLock()
+	services := maps.Clone(h.aiServices)
+	h.aiServicesMu.RUnlock()
+	for orgID, svc := range services {
 		h.setupInvestigationOrchestrator(orgID, svc)
 	}
-
-	h.aiServices[orgID] = svc
-	return svc
 }
 
 // RemoveTenantService removes the AI settings service for a specific tenant.
@@ -674,11 +694,7 @@ func (h *AISettingsHandler) SetStateProvider(sp ai.StateProvider) {
 	// The orchestrator will be wired via WireOrchestratorAfterChatStart() instead.
 	if defaultAIService != nil && isAIInvestigationEnabled() {
 		h.setupInvestigationOrchestrator("default", defaultAIService)
-		h.aiServicesMu.RLock()
-		for orgID, svc := range h.aiServices {
-			h.setupInvestigationOrchestrator(orgID, svc)
-		}
-		h.aiServicesMu.RUnlock()
+		h.setupTenantInvestigationOrchestrators()
 	}
 }
 
@@ -1881,11 +1897,7 @@ func (h *AISettingsHandler) SetChatHandler(chatHandler *AIHandler) {
 
 	// Wire up orchestrator for any existing services
 	if isAIInvestigationEnabled() {
-		h.aiServicesMu.RLock()
-		for orgID, svc := range h.aiServices {
-			h.setupInvestigationOrchestrator(orgID, svc)
-		}
-		h.aiServicesMu.RUnlock()
+		h.setupTenantInvestigationOrchestrators()
 	}
 }
 
@@ -1913,11 +1925,7 @@ func (h *AISettingsHandler) WireOrchestratorAfterChatStart() {
 	}
 
 	// Wire up orchestrator for any existing services
-	h.aiServicesMu.RLock()
-	for orgID, svc := range h.aiServices {
-		h.setupInvestigationOrchestrator(orgID, svc)
-	}
-	h.aiServicesMu.RUnlock()
+	h.setupTenantInvestigationOrchestrators()
 }
 
 // setupInvestigationOrchestrator creates and wires the investigation orchestrator for an AI service
