@@ -2070,6 +2070,11 @@ by `internal/api/licensing_state_race_test.go`.
 License handlers read the public URL that binds a hosted lease to its host
 under the config lock, as a settings save can replace it at any time.
 
+The first license and activation saves of an installation create `.license-key`
+one at a time. Saves that run together use the same key, so the files stay
+readable after a restart. `TestConcurrentFirstSavesStayReadable` pins this. The
+file formats are unchanged.
+
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,
 scheme-relative, backslash-authority, encoded-separator, and control-character
