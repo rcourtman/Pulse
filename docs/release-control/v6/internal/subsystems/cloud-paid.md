@@ -819,6 +819,10 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     copied rather than the size the archive declares for itself, and a restore
     that fails partway must clear the license, control-plane, and tenant state
     it wrote instead of leaving a partial provider identity behind.
+    Verification must refuse every archive entry that restore would refuse,
+    because replace deletes live state before extraction. The links a client
+    runtime leaves when it moves its files into `orgs/default` are restored
+    only when they stay inside that client's own directory.
 14. `internal/cloudcp/provider_msp_recovery.go` shared with `deployment-installability`: provider-hosted MSP failed-workspace recovery is both a cloud-paid license/account/runtime continuity boundary and a deployment-installability recovery artifact boundary.
     Provider-hosted MSP recovery must require the signed provider MSP license
     source by default, preserve the client workspace boundary, refuse to start

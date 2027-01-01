@@ -3296,6 +3296,10 @@ artifact-selection behaviour.
    half-written tree behind hands the operator a control plane that looks
    bootable and forces the retry through the replace gate again; the failure
    must instead clear the restore targets it wrote and say so in the error.
+   `backup verify` applies the same entry rules as restore, so an archive that
+   restore would refuse fails before the replace gate deletes anything. Relative
+   links inside one client's directory are restored after every file is in
+   place; any other link, hard link or device entry is refused.
 6. `internal/cloudcp/provider_msp_recovery.go` shared with `cloud-paid`: provider-hosted MSP failed-workspace recovery is both a cloud-paid license/account/runtime continuity boundary and a deployment-installability recovery artifact boundary.
    `pulse-control-plane provider-msp recover` must offer a dry-run plan and an
    explicit execution path for failed, stuck provisioning, and unhealthy active

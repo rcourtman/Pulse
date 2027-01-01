@@ -384,6 +384,9 @@ func VerifyProviderMSPBackup(ctx context.Context, archivePath string) (*Provider
 	tenantDirs := map[string]bool{}
 	dbFiles := map[string]bool{}
 	var manifestBytes []byte
+	var entryNames []string
+	links := map[string]string{}
+	budget := newProviderMSPRestoreBudget()
 	tr := tar.NewReader(gz)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -399,6 +402,17 @@ func VerifyProviderMSPBackup(ctx context.Context, archivePath string) (*Provider
 		name, err := cleanProviderMSPArchiveName(header.Name)
 		if err != nil {
 			return nil, err
+		}
+		if name != providerMSPBackupManifestName {
+			// Apply the rules restore applies: an archive it would refuse must
+			// not pass here, because replace deletes the live state first.
+			if err := checkProviderMSPArchiveEntry(header, name, budget); err != nil {
+				return nil, err
+			}
+			entryNames = append(entryNames, name)
+			if header.Typeflag == tar.TypeSymlink {
+				links[name] = header.Linkname
+			}
 		}
 		switch {
 		case name == providerMSPBackupManifestName:
@@ -427,6 +441,9 @@ func VerifyProviderMSPBackup(ctx context.Context, archivePath string) (*Provider
 		default:
 			return nil, fmt.Errorf("unexpected top-level backup entry %q", name)
 		}
+	}
+	if err := checkProviderMSPArchiveLinkParents(entryNames, links); err != nil {
+		return nil, err
 	}
 	if len(manifestBytes) == 0 {
 		return nil, fmt.Errorf("backup manifest is missing")
@@ -560,6 +577,7 @@ func extractProviderMSPBackupArchive(ctx context.Context, archivePath, targetDat
 	}
 	defer gz.Close()
 
+	links := map[string]string{}
 	budget := newProviderMSPRestoreBudget()
 	tr := tar.NewReader(gz)
 	for {
@@ -586,7 +604,12 @@ func extractProviderMSPBackupArchive(ctx context.Context, archivePath, targetDat
 			}
 			result.ControlPlaneEntriesRestored++
 		case name == providerMSPBackupTenantsDir || strings.HasPrefix(name, providerMSPBackupTenantsDir+"/"):
-			if err := restoreProviderMSPArchiveEntry(tr, header, targetDataDir, name, budget); err != nil {
+			if header.Typeflag == tar.TypeSymlink {
+				if err := checkProviderMSPArchiveLink(name, header.Linkname); err != nil {
+					return err
+				}
+				links[name] = header.Linkname
+			} else if err := restoreProviderMSPArchiveEntry(tr, header, targetDataDir, name, budget); err != nil {
 				return err
 			}
 			result.TenantEntriesRestored++
@@ -599,6 +622,80 @@ func extractProviderMSPBackupArchive(ctx context.Context, archivePath, targetDat
 			result.LicenseEntriesRestored++
 		default:
 			return fmt.Errorf("unexpected backup entry during restore %q", name)
+		}
+	}
+	return restoreProviderMSPArchiveLinks(targetDataDir, links)
+}
+
+// checkProviderMSPArchiveEntry rejects an entry that restore cannot write.
+func checkProviderMSPArchiveEntry(header *tar.Header, name string, budget *providerMSPRestoreBudget) error {
+	switch header.Typeflag {
+	case tar.TypeDir:
+		return nil
+	case tar.TypeReg, tar.TypeRegA:
+		if header.Size < 0 || header.Size > budget.entryLimit() {
+			return budget.overrunError()
+		}
+		budget.consume(header.Size)
+		return nil
+	case tar.TypeSymlink:
+		return checkProviderMSPArchiveLink(name, header.Linkname)
+	default:
+		return fmt.Errorf("unsupported backup restore entry type for %s", name)
+	}
+}
+
+// checkProviderMSPArchiveLink accepts only a link that stays inside its own
+// client's directory. A client runtime leaves such links behind when it moves
+// its files into orgs/default. The target may climb only at its start: after a
+// name, ".." could climb out through another link.
+func checkProviderMSPArchiveLink(name, target string) error {
+	parts := strings.SplitN(name, "/", 3)
+	if len(parts) < 3 || parts[0] != providerMSPBackupTenantsDir {
+		return fmt.Errorf("unsupported backup restore entry type for %s", name)
+	}
+	clientDir := parts[0] + "/" + parts[1]
+	resolved := path.Join(path.Dir(name), target)
+	if target == "" || path.IsAbs(target) || path.Clean(target) != target ||
+		(resolved != clientDir && !strings.HasPrefix(resolved, clientDir+"/")) {
+		return fmt.Errorf("backup restore link %s points outside its client directory", name)
+	}
+	return nil
+}
+
+// checkProviderMSPArchiveLinkParents rejects entries placed below a link, which
+// would land somewhere other than where their name says.
+func checkProviderMSPArchiveLinkParents(names []string, links map[string]string) error {
+	if len(links) == 0 {
+		return nil
+	}
+	for _, name := range names {
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			if _, ok := links[dir]; ok {
+				return fmt.Errorf("backup restore entry %s is placed below the link %s", name, dir)
+			}
+		}
+	}
+	return nil
+}
+
+// restoreProviderMSPArchiveLinks runs after every file is in place, so nothing
+// from the archive is written through a link.
+func restoreProviderMSPArchiveLinks(targetDataDir string, links map[string]string) error {
+	names := make([]string, 0, len(links))
+	for name := range links {
+		names = append(names, name)
+	}
+	if err := checkProviderMSPArchiveLinkParents(names, links); err != nil {
+		return err
+	}
+	for _, name := range names {
+		destPath := filepath.Join(targetDataDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
+			return fmt.Errorf("create restored link parent %s: %w", destPath, err)
+		}
+		if err := os.Symlink(links[name], destPath); err != nil {
+			return fmt.Errorf("create backup restore link %s: %w", destPath, err)
 		}
 	}
 	return nil
