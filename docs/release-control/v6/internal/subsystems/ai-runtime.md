@@ -40,6 +40,13 @@ timer and waits for admitted writes before saving the final queued snapshot.
 Pausing Patrol leaves storage attached. The shutdown and in-flight save tests
 in `patrol_history_persistence_test.go` cover the ordering.
 
+### Concurrent use of AI stores and services
+
+Findings saves hold one save lock from snapshot to write, so an older snapshot
+cannot replace a newer one. A finding handed out by the store keeps its
+lifecycle rows: a later detection copies them before editing the last one.
+Proof: `internal/ai/findings_concurrency_test.go`.
+
 ### Host filesystem observations in Patrol checks
 
 Patrol counts agent hosts in its scan briefing and reads their current per-mount usage from the unified host view. A mount at or above its configured threshold remains in the briefing even under a reduced model budget. The briefing identifies whether an active disk alert exists for that mount. Scoped filesystem checks stay with their subject. When no higher-priority finding or execution failure determines the result, the run records the measured usage as an observation. A fresh reading below the threshold can produce a healthy control.
