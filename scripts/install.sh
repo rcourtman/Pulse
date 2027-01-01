@@ -4150,6 +4150,36 @@ report_proxmox_registration_outcome() {
     return 0
 }
 
+# Pulse v4 left a timer on Proxmox hosts that reran its sensor-proxy installer
+# every five minutes, downloading a release each time the proxy was not running.
+# Retire only that timer, its service and its script. A working proxy restarts
+# through its own unit, so the proxy, its cleanup units, configuration, LXC
+# mounts and SSH keys stay untouched.
+retire_legacy_sensor_proxy_selfheal() {
+    local systemd_dir="${1:-/etc/systemd/system}"
+    local helper="${2:-/opt/pulse/sensor-proxy/bin/pulse-sensor-proxy-selfheal.sh}"
+    local timer="pulse-sensor-proxy-selfheal.timer"
+    local timer_path="${systemd_dir}/${timer}"
+    local service_path="${systemd_dir}/pulse-sensor-proxy-selfheal.service"
+
+    # A symlinked timer is an administrator's mask, which already stops it.
+    [[ ! -L "$timer_path" ]] || return 0
+    [[ -e "$timer_path" || -e "$service_path" || -e "$helper" ]] || return 0
+
+    # Keep the files if the timer cannot be stopped, so a later run can retry.
+    # A repair already in progress is left to finish rather than cut off midway.
+    if [[ -e "$timer_path" ]] && ! timeout -k 1 60 systemctl disable --now "$timer" >/dev/null 2>&1; then
+        log_warn "Could not stop the old Pulse v4 sensor-proxy timer. As root, run: systemctl disable --now ${timer}"
+        return 0
+    fi
+    if ! rm -f "$timer_path" "$service_path" "$helper" 2>/dev/null; then
+        log_warn "Stopped the old Pulse v4 sensor-proxy timer, but could not remove all of its files."
+    else
+        log_info "Removed the old Pulse v4 sensor-proxy timer. The sensor proxy itself was not changed."
+    fi
+    timeout -k 1 60 systemctl daemon-reload 2>/dev/null || true
+}
+
 complete_installation_flow() {
     local state_dir="$1"
     local install_success_message="$2"
@@ -9527,6 +9557,7 @@ if command -v systemctl >/dev/null 2>&1; then
     elif [[ "$ACTION_RUNNER_ENABLED" == "true" ]]; then
         provision_action_runner
     fi
+    retire_legacy_sensor_proxy_selfheal
     complete_installation_flow "$STATE_DIR" "Installation complete! Agent is running." "Upgrade complete! Agent restarted with new configuration." "journalctl -u ${AGENT_NAME} --no-pager -n 20"
     if [[ "$UPGRADE_MODE" != "true" && -n "$PULSE_TOKEN" ]]; then
         if [[ "$PRIVILEGED_HELPER_ENABLED" == "true" ]]; then
