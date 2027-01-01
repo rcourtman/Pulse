@@ -2419,6 +2419,11 @@ which does not keep out requests. Polls read the discovery settings under `confi
 where a settings save replaces them. Proof: `TestPollConfigWritesAreSafeWithRequestReaders`,
 `TestDiscoverySettingsSaveIsSafeWithPolls`.
 
+Recording polled backups copies the names of the configured PBS connections under both locks
+before it forgets what removed connections reported. Removing a connection shrinks that list
+in place, so a read outside the locks could index past its end. Proof:
+`TestBackupIngestIsSafeWithPBSConnectionRemoval`.
+
 ### Repeatable resource wiring publishes a complete binding once
 
 Router and tenant initialization applies saved notification policy before the
