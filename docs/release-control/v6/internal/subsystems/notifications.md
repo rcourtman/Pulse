@@ -3247,10 +3247,14 @@ Proof: `internal/notifications/group_wording_test.go`.
 
 A grouped `{{.Message}}` holds real line breaks, so `jsonString` no longer shows a
 literal `\n`. When a custom template does not render valid JSON,
-`renderWebhookPayloadJSONForService` renders it again with the message already
-escaped, which keeps templates without `jsonString` working and saves an alert
-whose message holds a quote. ntfy is plain text and is left alone. A line break
-in a templated URL still becomes `\n`. The default JSON payload carries
+`renderEscapedCustomTemplate` renders it again with every printed value passed
+through `jsonString`, except where the template does that itself. If that is no
+JSON either, for example because the template inserts raw JSON, only the message
+is escaped. This keeps templates without `jsonString` working and saves an alert
+whose message or name holds a quote. ntfy is plain text and is left alone. A line break
+in a templated URL still becomes `\n`, and `encodeWebhookURLText`
+percent-encodes spaces and whatever else a URL cannot hold, because a receiver
+answers HTTP 400 to a request line with a space in it. The default JSON payload carries
 `event: "alert"` on a firing, beside its unchanged fields, as it already did
 `event: "resolved"` on a recovery. The last-resort test payload for an unknown
 service escapes its values. Proof: `custom_template_message_test.go`.
@@ -3327,3 +3331,12 @@ Proof: `pkg/secretredact/redact_test.go`,
 Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Awkward names reach every service (1 January 2027)
+
+`internal/notifications/awkward_text_test.go` sends quotes, backslashes, line breaks,
+Markdown, HTML, mentions, emoji, control characters and very long text through every
+built-in webhook, custom templates, the default payload, Apprise and email, as single and
+grouped firings, reminders, escalations and recoveries. It checks each body against the
+receiver's own rules. The Mattermost detail table passes names through `tableText`, so a
+pipe or line break stays inside its cell.

@@ -132,8 +132,14 @@ containing quotes, backslashes or newlines produces invalid or altered JSON.
 
 The message of a grouped notification has several lines. With `jsonString` each
 one arrives as its own line. If a template leaves `jsonString` out and the
-result is not valid JSON, Pulse escapes the message and tries once more, so the
-alert is not lost. Other values are not escaped for you.
+result is not valid JSON, Pulse escapes the values and tries once more, so a
+quote in a name or message does not lose the alert. A template that already
+renders valid JSON is sent as it is.
+
+**Text in the URL:** pass each value through `urlquery` after the `?` and through
+`urlpath` before it, for example `?text={{.Message | urlquery}}`. Pulse encodes
+spaces and other characters a URL cannot hold, but without the helper a `&` or
+`#` in an alert still cuts the text short.
 
 This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)
