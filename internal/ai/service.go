@@ -5139,8 +5139,8 @@ func (s *Service) buildEnrichedResourceContext(resourceID, _ string, currentMetr
 			ratePerDay := change * (24 / hoursSpan)
 
 			// Only report significant trends
-			if metric == "disk" && ratePerDay > 0.5 { // Growing by >0.5GB/day
-				trendInfo = append(trendInfo, fmt.Sprintf("**Disk** growing %.1f GB/day over last %.0fh",
+			if metric == "disk" && ratePerDay > 0.5 { // Growing by >0.5% per day
+				trendInfo = append(trendInfo, fmt.Sprintf("**Disk** growing %.1f%%/day over last %.0fh",
 					ratePerDay, hoursSpan))
 			} else if metric == "memory" && absFloat(ratePerDay) > 2 { // >2% change per day
 				direction := "growing"
