@@ -1379,8 +1379,10 @@ func applyPBSAuthUpdate(updated *config.PBSInstance, req NodeConfigRequest) erro
 		updated.User = ""
 		updated.Password = ""
 	case req.Password != "":
+		if req.User != "" {
+			updated.User = normalizePBSUser(req.User)
+		}
 		updated.Password = req.Password
-		updated.User = normalizePBSUser(req.User)
 		updated.TokenName = ""
 		updated.TokenValue = ""
 	default:
