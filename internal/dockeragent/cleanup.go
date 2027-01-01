@@ -62,7 +62,7 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 
 		// Check age based on the timestamp in the name, not the container's creation date
 		// (Renaming a container does not change its creation date)
-		parts := strings.Split(c.Names[0], backupContainerMarker)
+		parts := strings.Split(listedContainerName(c.Names), backupContainerMarker)
 		if len(parts) < 2 {
 			continue
 		}
@@ -163,7 +163,7 @@ func (a *Agent) backupRetainedReason(ctx context.Context, listed, replacement co
 	if backup.ID != listed.ID {
 		return "identity changed"
 	}
-	listedName := strings.TrimPrefix(strings.TrimSpace(listed.Names[0]), "/")
+	listedName := listedContainerName(listed.Names)
 	if strings.TrimPrefix(strings.TrimSpace(backup.Name), "/") != listedName {
 		return "renamed"
 	}
