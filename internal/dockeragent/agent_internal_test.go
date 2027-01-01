@@ -599,9 +599,9 @@ func TestTrimLeadingSlash(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := trimLeadingSlash(tt.names)
+			got := listedContainerName(tt.names)
 			if got != tt.want {
-				t.Errorf("trimLeadingSlash(%v) = %q, want %q", tt.names, got, tt.want)
+				t.Errorf("listedContainerName(%v) = %q, want %q", tt.names, got, tt.want)
 			}
 		})
 	}

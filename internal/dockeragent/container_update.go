@@ -1363,11 +1363,7 @@ func (a *Agent) sharedNetworkDependents(ctx context.Context, targetID, targetNam
 		if isBackupContainer(sibling.Names) {
 			continue
 		}
-		var name string
-		if len(sibling.Names) > 0 {
-			name = sibling.Names[0]
-		}
-		dependents.Add(sibling.ID, name, sibling.HostConfig.NetworkMode)
+		dependents.Add(sibling.ID, listedContainerName(sibling.Names), sibling.HostConfig.NetworkMode)
 	}
 	return dependents.For(targetID, targetName), nil
 }

@@ -132,15 +132,29 @@ const (
 // created during container updates.
 const backupContainerMarker = "_pulse_backup_"
 
-// isBackupContainer reports whether any of the given container names contains
-// the Pulse backup marker (e.g. "myapp_pulse_backup_20240101_120000").
+// isBackupContainer reports whether the container's name contains the Pulse
+// backup marker (e.g. "myapp_pulse_backup_20240101_120000").
 func isBackupContainer(names []string) bool {
+	return strings.Contains(listedContainerName(names), backupContainerMarker)
+}
+
+// listedContainerName picks a container's own name from a list row. Docker also
+// lists the names other containers link to it by ("/web/db" when "web" has
+// --link to it), in alphabetical order, so the first entry can belong to one of
+// those.
+func listedContainerName(names []string) string {
 	for _, name := range names {
-		if strings.Contains(name, backupContainerMarker) {
-			return true
+		name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+		if name != "" && !strings.Contains(name, "/") {
+			return name
 		}
 	}
-	return false
+	for _, name := range names {
+		if name = strings.TrimPrefix(strings.TrimSpace(name), "/"); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // setAgentHeaders sets the standard authentication and metadata headers for

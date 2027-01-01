@@ -714,7 +714,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		if a.runtime == RuntimeDocker && summary.State == containertypes.StateRestarting &&
 			errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return agentsdocker.Container{
-				ID: summary.ID, Name: trimLeadingSlash(summary.Names),
+				ID: summary.ID, Name: listedContainerName(summary.Names),
 				Image: summary.Image, ImageDigest: summary.ImageID,
 				State: string(summary.State), Status: summary.Status,
 				CreatedAt: time.Unix(summary.Created, 0), Labels: cloneStringMap(summary.Labels),
@@ -899,7 +899,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	oomKilled := inspect.State.OOMKilled
 	container := agentsdocker.Container{
 		ID:                  summary.ID,
-		Name:                trimLeadingSlash(summary.Names),
+		Name:                listedContainerName(summary.Names),
 		Image:               summary.Image,
 		ImageDigest:         summary.ImageID, // sha256:... digest of the image
 		CreatedAt:           createdAt,
@@ -1619,14 +1619,6 @@ func parseTime(value string) time.Time {
 		}
 	}
 	return time.Time{}
-}
-
-func trimLeadingSlash(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	name := names[0]
-	return strings.TrimPrefix(name, "/")
 }
 
 func randomDuration(max time.Duration) time.Duration {
