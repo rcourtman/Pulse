@@ -1970,10 +1970,10 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					labelsCopy[k] = v
 				}
 
-				containers := make([]agentsk8s.PodContainer, 0, len(pod.Status.ContainerStatuses))
+				statuses := runningContainerStatuses(pod)
+				containers := make([]agentsk8s.PodContainer, 0, len(statuses))
 				restarts := 0
-				for _, cs := range pod.Status.ContainerStatuses {
-					restarts += int(cs.RestartCount)
+				for _, cs := range statuses {
 					state, reason, message := summarizeContainerState(cs)
 					containers = append(containers, agentsk8s.PodContainer{
 						Name:         cs.Name,
@@ -1987,6 +1987,9 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				}
 
 				reason, message := podReason(pod)
+				for _, cs := range pod.Status.ContainerStatuses {
+					restarts += int(cs.RestartCount)
+				}
 				// Init history belongs to this pod even after startup. Native
 				// sidecars also report their ongoing restarts in this list.
 				for _, cs := range pod.Status.InitContainerStatuses {
@@ -2047,6 +2050,28 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 	return items, nil
 }
 
+// runningContainerStatuses returns the containers a started pod needs running:
+// the app containers and the native sidecars, which Kubernetes lists with the
+// init containers. Like kubectl, a pod counts as ready only when both are.
+// Sidecars of a pod that hasn't started or has ended are left to podReason.
+func runningContainerStatuses(pod corev1.Pod) []corev1.ContainerStatus {
+	statuses := slices.Clone(pod.Status.ContainerStatuses)
+	if pod.Status.Phase != corev1.PodRunning {
+		return statuses
+	}
+	for _, container := range pod.Spec.InitContainers {
+		if container.RestartPolicy == nil || *container.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+			continue
+		}
+		for _, cs := range pod.Status.InitContainerStatuses {
+			if cs.Name == container.Name {
+				statuses = append(statuses, cs)
+			}
+		}
+	}
+	return statuses
+}
+
 // podReason says why a pod is not running normally when its phase and its app
 // containers do not: it is stuck being deleted, no node can take it, or an init
 // container is stuck. The words are the ones kubectl shows.
@@ -2105,7 +2130,7 @@ func isProblemPod(pod corev1.Pod) bool {
 		}
 	}
 
-	for _, cs := range pod.Status.ContainerStatuses {
+	for _, cs := range runningContainerStatuses(pod) {
 		if cs.State.Waiting != nil || cs.State.Terminated != nil {
 			return true
 		}
