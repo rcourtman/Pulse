@@ -21,7 +21,7 @@ import {
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
 import { AlertHistoryDuration } from './AlertHistoryDuration';
-import { getAlertHistoryRowCopy } from './alertHistoryModel';
+import { getAlertHistoryHostText, getAlertHistoryRowCopy } from './alertHistoryModel';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import { getGroupSummaryLabel } from './AlertHistoryTableGroupRow';
 import {
@@ -335,8 +335,22 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                       <div class="mt-0.5 flex items-baseline gap-2 text-xs">
                         <MobileAlertCopy alert={alert}>
                           {(copy) => (
-                            <span class="min-w-0 flex-1 truncate text-base-content group-open:whitespace-normal">
-                              {copy().text}
+                            <span class="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden group-open:h-auto">
+                              <span class="max-w-full truncate text-base-content group-open:whitespace-normal">
+                                {copy().text}
+                              </span>{' '}
+                              {/* Takes only the width the message leaves, as in
+                                  the table. The open row names it below, in full. */}
+                              <Show when={getAlertHistoryHostText(alert)}>
+                                {(host) => (
+                                  <span
+                                    class="min-w-0 max-w-max flex-1 basis-16 truncate pl-1 text-muted group-open:hidden"
+                                    data-alert-history-cell="host"
+                                  >
+                                    {host()}
+                                  </span>
+                                )}
+                              </Show>
                             </span>
                           )}
                         </MobileAlertCopy>

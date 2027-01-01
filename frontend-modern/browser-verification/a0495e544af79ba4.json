@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "bfa24ceb7d95eb50d431507f20fe66969f787147",
+  "verified_at": "2027-01-01T12:48:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "0459da1e117529f53a1a649bd2ff5e4007ef035bb36dd3b53babe5e2cd25c76b",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx": "9cc655833c152eaa80a6eb11d25fea72f20367959858f8951c32127a8cd1286a",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "1527b3c60e87ff41966ab53f30a62461119383926dc19e932b3eded263dd53a6"
+  },
+  "routes": [
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 820,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Before (base build, mock estate): at 1280-1440px windows the History table hides its Node column and no row names a host; closed cards at 820px and 390px name none either.",
+    "After: the host follows the message in muted text in the table below a 1024px card and on closed cards; an opened card hides it in the summary and names it in the detail as before.",
+    "On the after build, each host row's message box, message overflow and row height were compared with the host shown and removed at 1280, 1366, 1440, 1600, 820 and 390px: no row differed. Hosts shown in full / in part / not at all: 1280px 34/3/43, 1366px 64/11/20, 1440px 70/3/17, 820px 22/1/0, 390px 2/14/7. At 1600px the Node column is shown and the added host is hidden.",
+    "Mock data regenerates between runs, so row sets and counts differ slightly between captures."
+  ],
+  "interactions": [
+    "Loaded Alert History on the before and after builds against the same mock server, scrolled the list to the top of the viewport and compared captures at each listed size.",
+    "Opened a card at 820px (light) and at 390px (light and dark) and confirmed the host leaves the summary and stays in the detail."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}
