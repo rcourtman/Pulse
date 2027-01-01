@@ -12539,6 +12539,16 @@ continue it. Removing a record clears its owner. The package list of a report is
 Proof: `internal/monitoring/agent_record_owner_test.go`,
 `TestConvertHostPackageUpdateStatusLimitsTheList`.
 
+### Records of agents have a last good copy (1 January 2027)
+
+`host_continuity.json`, `docker_report_order.json` and `kubernetes_report_owners.json` are rewritten
+too often to sync every write. Each has a synced copy named `<file>.last-good`. It is written before
+the file when an agent's identity, credentials, links or removal changes, and otherwise at most once
+an hour. A damaged file is set aside as `<file>.corrupt-<time>` and Pulse continues from the copy. A
+file that cannot be read is left alone. Without a usable copy monitoring does not start, because an
+empty record would accept agents that were removed.
+Proof: `internal/config/journal_copy_test.go`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again

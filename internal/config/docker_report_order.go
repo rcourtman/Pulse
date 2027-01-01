@@ -3,8 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -55,6 +54,7 @@ type DockerReportOrderStore struct {
 	fs       FileSystem
 	loadErr  error
 	latest   time.Time
+	copy     journalCopy
 }
 
 func NewDockerReportOrderStore(dataPath string, fs FileSystem) *DockerReportOrderStore {
@@ -118,18 +118,12 @@ func (s *DockerReportOrderStore) LoadError() error {
 }
 
 func (s *DockerReportOrderStore) Load() error {
-	filePath := filepath.Join(s.dataPath, s.fileName)
-	data, err := readLimitedRegularFileFS(s.fs, filePath, maxDockerReportOrderFileSizeBytes)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("failed to read Docker report order journal: %w", err)
-	}
-
-	entries := make(map[string]DockerReportOrderEntry)
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return fmt.Errorf("failed to unmarshal Docker report order journal: %w", err)
+	var entries map[string]DockerReportOrderEntry
+	if err := loadJournal(s.fs, s.dataPath, s.fileName, maxDockerReportOrderFileSizeBytes, func(data []byte) error {
+		entries = nil
+		return json.Unmarshal(data, &entries)
+	}); err != nil {
+		return err
 	}
 	normalized := make(map[string]DockerReportOrderEntry, len(entries))
 	for hostID, entry := range entries {
@@ -164,7 +158,7 @@ func (s *DockerReportOrderStore) LatestAtLoad() time.Time {
 	return s.latest
 }
 
-func (s *DockerReportOrderStore) save() error {
+func (s *DockerReportOrderStore) save(changed bool) error {
 	data, err := json.Marshal(s.entries)
 	if err != nil {
 		return fmt.Errorf("failed to marshal Docker report order journal: %w", err)
@@ -172,7 +166,19 @@ func (s *DockerReportOrderStore) save() error {
 	if err := checkMetadataFileSize(s.fileName, data, maxDockerReportOrderFileSizeBytes); err != nil {
 		return err
 	}
+	if err := s.copy.save(s.fs, s.dataPath, s.fileName, data, changed); err != nil {
+		return err
+	}
 	return persistMetadata(s.fs, s.dataPath, s.fileName, data)
+}
+
+// dockerReportOwnerChanged reports whether two entries differ in more than the
+// fields every report advances.
+func dockerReportOwnerChanged(previous, next DockerReportOrderEntry) bool {
+	for _, entry := range []*DockerReportOrderEntry{&previous, &next} {
+		entry.ObservedAt, entry.LastReceivedAt, entry.Sequence = time.Time{}, time.Time{}, 0
+	}
+	return !reflect.DeepEqual(previous, next)
 }
 
 func (s *DockerReportOrderStore) Get(hostID string) (DockerReportOrderEntry, bool) {
@@ -201,7 +207,7 @@ func (s *DockerReportOrderStore) Upsert(entry DockerReportOrderEntry) error {
 	}
 	previous, existed := s.entries[normalized.HostID]
 	s.entries[normalized.HostID] = normalized
-	if err := s.save(); err != nil {
+	if err := s.save(!existed || dockerReportOwnerChanged(previous, normalized)); err != nil {
 		if existed {
 			s.entries[normalized.HostID] = previous
 		} else {
