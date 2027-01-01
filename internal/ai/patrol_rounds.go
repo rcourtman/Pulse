@@ -1160,6 +1160,12 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 		last = *good
 	}
 	failed := posture.LatestBackupFailed || posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	if failed && last.After(now.Add(patrolBackupClockSkew)) {
+		// A date well ahead of Pulse's clock says nothing about a backup's age.
+		check := says(PatrolRoundAttention, "Its last backup failed. The last good one is dated in the future.")
+		check.Failed = true
+		return check
+	}
 	// A good backup after the failure means that the last one worked.
 	overcome := failed && posture.LatestFailureAt != nil && last.After(*posture.LatestFailureAt)
 	if posture.LatestBackupDamaged() &&
@@ -1182,6 +1188,9 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 	}
 	if last.IsZero() {
 		return says(PatrolRoundNote, "Pulse can't see a backup of it.")
+	}
+	if last.After(now.Add(patrolBackupClockSkew)) {
+		return says(PatrolRoundNote, "Its last backup is dated in the future, so Pulse can't tell how old it is. Check the clocks.")
 	}
 	age := now.Sub(last)
 	if age > patrolRoundBackupAge {

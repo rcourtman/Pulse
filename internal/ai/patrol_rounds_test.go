@@ -1232,3 +1232,18 @@ func TestPatrolRoundDoesNotVouchForASilentAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolRoundDoesNotTrustABackupFromTheFuture(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	look := func(ahead time.Duration) PatrolRoundCheck {
+		h.resources[0].Proxmox.LastBackup = h.now.Add(ahead)
+		h.round(0)
+		return h.check("pihole", PatrolRoundBackup)
+	}
+	if check := look(time.Minute); check.State != PatrolRoundOK || check.Summary != "Just backed up." {
+		t.Errorf("clocks a minute apart: %+v", check)
+	}
+	if check := look(400 * 24 * time.Hour); check.State != PatrolRoundNote || !strings.HasPrefix(check.Summary, "Its last backup is dated in the future") {
+		t.Errorf("a year ahead: %+v", check)
+	}
+}
