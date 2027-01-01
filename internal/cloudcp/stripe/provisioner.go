@@ -1149,6 +1149,10 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 		planVersion = canonicalizeProvisionedPlanVersion(tenant.PlanVersion)
 	}
 	planVersion = canonicalizeProvisionedPlanVersion(planVersion)
+	// Invoice-driven updates carry no items; keep the price already on record.
+	if priceID == "" {
+		priceID = strings.TrimSpace(tenant.StripePriceID)
+	}
 
 	tenant, canGrant, err := p.registry.ApplyTenantBillingGrant(ctx, tenant.AccountID, tenant.ID, strings.TrimSpace(sub.ID), priceID, planVersion)
 	if err != nil {
@@ -1258,18 +1262,56 @@ func withdrawalAccountState(sub Subscription, state pkglicensing.SubscriptionSta
 }
 
 // HandleInvoicePaymentFailed transitions subscription state to grace/past_due.
+// Only the tracked subscription's own invoices count: a failed one-off invoice,
+// or one for another subscription, says nothing about the hosted plan.
 func (p *Provisioner) HandleInvoicePaymentFailed(ctx context.Context, invoice Invoice) error {
 	customerID := strings.TrimSpace(invoice.Customer)
 	if customerID == "" {
 		return fmt.Errorf("invoice missing customer")
 	}
+	ctx, authority, err := p.registry.AcquireBillingAuthority(ctx, customerID)
+	if err != nil {
+		return err
+	}
+	defer authority.Close()
+
+	sa, err := p.registry.GetStripeAccountByCustomerID(customerID)
+	if err != nil {
+		return fmt.Errorf("lookup stripe account by customer: %w", err)
+	}
+	trackedID := ""
+	if sa != nil {
+		trackedID = strings.TrimSpace(sa.StripeSubscriptionID)
+	} else {
+		tenant, err := p.registry.GetByStripeCustomerID(customerID)
+		if err != nil {
+			return fmt.Errorf("lookup tenant by customer: %w", err)
+		}
+		if tenant != nil {
+			trackedID = strings.TrimSpace(tenant.StripeSubscriptionID)
+		}
+	}
+	subscriptionID := invoice.SubscriptionID()
+	if subscriptionID == "" || (trackedID != "" && subscriptionID != trackedID) {
+		log.Info().
+			Str("invoice_id", strings.TrimSpace(invoice.ID)).
+			Str("customer_id", customerID).
+			Str("subscription_id", subscriptionID).
+			Msg("Ignored failed invoice that is not for the tracked subscription")
+		return nil
+	}
+
 	sub := Subscription{
-		ID:       strings.TrimSpace(invoice.Subscription),
+		ID:       subscriptionID,
 		Customer: customerID,
 		Status:   "past_due",
 	}
-	if sa, err := p.registry.GetStripeAccountByCustomerID(customerID); err == nil && sa != nil {
-		if acct, acctErr := p.registry.GetAccount(sa.AccountID); acctErr == nil && acct != nil && acct.Kind == registry.AccountKindMSP {
+	if sa != nil {
+		acct, err := p.registry.GetAccount(sa.AccountID)
+		if err != nil {
+			return fmt.Errorf("lookup account: %w", err)
+		}
+		if acct != nil && acct.Kind == registry.AccountKindMSP {
 			return p.HandleMSPSubscriptionUpdated(ctx, sub)
 		}
 	}

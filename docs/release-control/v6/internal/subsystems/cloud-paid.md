@@ -1058,6 +1058,10 @@ responsive shell appear to ignore an operator.
    statuses such as `trialing`. Raw Stripe status mapping remains limited to
    webhook/provisioner ingress; stored-row reads must use the licensing-owned
    stored-state parser so active trials do not fail closed during lease refresh.
+   A failed invoice moves an account to `past_due` only when it belongs to the
+   account's tracked subscription. One-off invoices and invoices for another
+   subscription change nothing, and the stored subscription and price IDs are
+   never blanked by an invoice that omits them.
 3. Add or change control-plane plan storage through `internal/cloudcp/registry/models.go` and `internal/cloudcp/registry/registry.go`
 4. Add or change MSP account-scoped workspace provisioning entry handlers through `internal/cloudcp/account/tenant_handlers.go`
 5. Add or change public cloud self-serve signup price configuration,

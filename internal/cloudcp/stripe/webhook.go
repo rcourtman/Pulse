@@ -174,7 +174,7 @@ func (h *WebhookHandler) handleEvent(r *http.Request, event *stripelib.Event) er
 		if err := json.Unmarshal(event.Data.Raw, &inv); err != nil {
 			return fmt.Errorf("decode invoice.payment_failed: %w", err)
 		}
-		return h.routeInvoicePaymentFailed(ctx, inv)
+		return h.provisioner.HandleInvoicePaymentFailed(ctx, inv)
 
 	default:
 		log.Info().
@@ -265,19 +265,6 @@ func (h *WebhookHandler) routeSubscriptionDeleted(ctx context.Context, sub Subsc
 	return h.provisioner.HandleSubscriptionDeleted(ctx, sub)
 }
 
-func (h *WebhookHandler) routeInvoicePaymentFailed(ctx context.Context, inv Invoice) error {
-	customerID := strings.TrimSpace(inv.Customer)
-	if customerID == "" {
-		return fmt.Errorf("invoice missing customer")
-	}
-	sub := Subscription{
-		ID:       strings.TrimSpace(inv.Subscription),
-		Customer: customerID,
-		Status:   "past_due",
-	}
-	return h.routeSubscriptionUpdated(ctx, sub)
-}
-
 // CheckoutSession is a minimal representation of a Stripe checkout.session event.
 type CheckoutSession struct {
 	ID              string `json:"id"`
@@ -340,6 +327,23 @@ type Invoice struct {
 	ID           string `json:"id"`
 	Customer     string `json:"customer"`
 	Subscription string `json:"subscription"`
+	Parent       struct {
+		SubscriptionDetails struct {
+			Subscription string `json:"subscription"`
+		} `json:"subscription_details"`
+	} `json:"parent"`
+}
+
+// SubscriptionID returns the subscription that generated the invoice, or "" for
+// a one-off invoice. Stripe API 2025-03-31.basil+ reports it under parent.
+func (i *Invoice) SubscriptionID() string {
+	if i == nil {
+		return ""
+	}
+	if id := strings.TrimSpace(i.Subscription); id != "" {
+		return id
+	}
+	return strings.TrimSpace(i.Parent.SubscriptionDetails.Subscription)
 }
 
 // FirstPriceID returns the price ID from the first subscription item.
