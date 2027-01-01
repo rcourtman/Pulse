@@ -28,7 +28,7 @@ func (f storageFaultFS) ReadFile(name string) ([]byte, error) {
 }
 
 func (f storageFaultFS) Rename(oldpath, newpath string) error {
-	if f.setAsideErr != nil && strings.Contains(newpath, ".corrupt-") {
+	if f.setAsideErr != nil && strings.Contains(newpath, ".corrupt") {
 		return f.setAsideErr
 	}
 	return f.defaultFileSystem.Rename(oldpath, newpath)
@@ -182,4 +182,141 @@ func TestHistoryUnderAnotherKeySurvivesTheNextSave(t *testing.T) {
 			require.Equal(t, original, copies[0])
 		})
 	}
+}
+
+// The server keeps running when a settings file cannot be loaded, showing none
+// of what it holds. Entering one thing again must not destroy the rest.
+func TestSavingOverSettingsThatCouldNotBeRead(t *testing.T) {
+	t.Parallel()
+	for _, store := range savedStores() {
+		if store.keepsGoing || store.name == "api token" || store.name == "organization" || store.name == "AI" {
+			continue // these load what is saved before they write
+		}
+		t.Run(store.name, func(t *testing.T) {
+			t.Parallel()
+			saved := func(t *testing.T) (dir, path string, content []byte) {
+				dir = t.TempDir()
+				require.NoError(t, store.save(NewConfigPersistence(dir), store.base()))
+				entries, err := os.ReadDir(dir)
+				require.NoError(t, err)
+				for _, entry := range entries {
+					if !entry.IsDir() && entry.Name() != ".encryption.key" {
+						path = filepath.Join(dir, entry.Name())
+					}
+				}
+				content, err = os.ReadFile(path)
+				require.NoError(t, err)
+				return dir, path, content
+			}
+
+			t.Run("no access", func(t *testing.T) {
+				dir, path, content := saved(t)
+				c := NewConfigPersistence(dir)
+				c.SetFileSystem(storageFaultFS{readErr: os.ErrPermission})
+				require.ErrorIs(t, store.save(c, store.base()), os.ErrPermission)
+				after, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, content, after)
+			})
+
+			t.Run("damaged", func(t *testing.T) {
+				dir, path, content := saved(t)
+				damaged := content[:len(content)/2]
+				require.NoError(t, os.WriteFile(path, damaged, 0o600))
+				require.NoError(t, store.save(NewConfigPersistence(dir), store.base()))
+				_, err := store.load(NewConfigPersistence(dir))
+				require.NoError(t, err)
+				kept, err := filepath.Glob(path + ".corrupt-*")
+				require.NoError(t, err)
+				require.Len(t, kept, 1)
+				after, err := os.ReadFile(kept[0])
+				require.NoError(t, err)
+				assert.Equal(t, damaged, after)
+			})
+		})
+	}
+}
+
+// Nodes that neither the key nor a backup can read are set aside and Pulse
+// starts empty. If they cannot be set aside, nothing may be written over them.
+func TestUnreadableNodesAreNotReplacedWhenTheyCannotBeSetAside(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nodes.enc")
+	sealed := []byte("sealed with a key that is gone")
+	c := NewConfigPersistence(dir)
+	require.NoError(t, os.WriteFile(path, sealed, 0o600))
+	c.SetFileSystem(storageFaultFS{setAsideErr: errors.New("read-only file system")})
+
+	_, err := c.LoadNodesConfig()
+	require.Error(t, err)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, sealed, after)
+}
+
+// Each save of the connections keeps the previous file. Only the oldest of
+// those copies may go, and nothing the operator named similarly.
+func TestNodesBackupsKeepTheNewest(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	c := NewConfigPersistence(dir)
+	nodes := func(name string) []PVEInstance {
+		return []PVEInstance{{Name: name, Host: "https://" + name + ".test:8006"}}
+	}
+	require.NoError(t, c.SaveNodesConfig(nodes("first"), nil, nil))
+	first, err := os.ReadFile(filepath.Join(dir, "nodes.enc"))
+	require.NoError(t, err)
+
+	start := time.Now().Add(-24 * time.Hour)
+	for day := 1; day <= 12; day++ {
+		// Names run against the dates, so order comes from the time of the copy.
+		path := filepath.Join(dir, "nodes.enc.backup-200001"+[]string{"", "12", "11", "10", "09", "08", "07", "06", "05", "04", "03", "02", "01"}[day]+"-000000")
+		require.NoError(t, os.WriteFile(path, []byte{byte(day)}, 0o600))
+		at := start.Add(time.Duration(day) * time.Minute)
+		require.NoError(t, os.Chtimes(path, at, at))
+	}
+	own := filepath.Join(dir, "nodes.enc.before-upgrade")
+	require.NoError(t, os.WriteFile(own, []byte("mine"), 0o600))
+
+	require.NoError(t, c.SaveNodesConfig(nodes("second"), nil, nil))
+
+	latest, err := os.ReadFile(filepath.Join(dir, "nodes.enc.backup"))
+	require.NoError(t, err)
+	assert.Equal(t, first, latest)
+	assert.FileExists(t, own)
+	copies, err := filepath.Glob(filepath.Join(dir, "nodes.enc.backup-*"))
+	require.NoError(t, err)
+	require.Len(t, copies, 10)
+	kept := map[string]bool{}
+	for _, path := range copies {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		kept[string(data)] = true
+	}
+	assert.True(t, kept[string(first)], "the copy made by this save is gone")
+	for day := 4; day <= 12; day++ {
+		assert.True(t, kept[string([]byte{byte(day)})], "copy %d is gone while older ones remain", day)
+	}
+}
+
+// Saving settings rewrites .env, which may hold the login. Its other lines stay
+// and it must not stay readable to other users.
+func TestSavingSettingsKeepsEnvSecretsPrivate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	require.NoError(t, os.WriteFile(path, []byte("PULSE_AUTH_PASS='hash'\nAUTO_UPDATE_ENABLED=false\n"), 0o600))
+	require.NoError(t, os.Chmod(path, 0o644))
+
+	settings := DefaultSystemSettings()
+	settings.AutoUpdateEnabled = true
+	require.NoError(t, NewConfigPersistence(dir).SaveSystemSettings(*settings))
+
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "PULSE_AUTH_PASS='hash'\nAUTO_UPDATE_ENABLED=true\n", string(content))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
