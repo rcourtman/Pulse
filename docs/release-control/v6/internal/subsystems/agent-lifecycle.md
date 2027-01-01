@@ -14048,3 +14048,9 @@ design. Enrolment, commands and updates are unchanged. Proof: `mdadm_spare_test.
 `internal/hostagent/unraid.go` reads `sbSyncErrs` for the errors of a parity check, because
 `mdResyncCorr` only says whether it corrects them, and adds "paused" to the action while the check
 is paused. Enrolment, commands and updates are unchanged. Proof: `unraid_test.go`.
+
+### The agent on the Swarm leader reports every service (1 January 2027)
+
+`internal/dockeragent/swarm.go` sends all services with cluster-wide counts from the leader, and a
+worker counts a container that never started only until the next task of its slot exists. The agent's
+settings, enrolment and commands are unchanged. Proof: `swarm_services_test.go`.

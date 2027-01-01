@@ -95,9 +95,13 @@ func statusFromDockerState(state string) ResourceStatus {
 func statusFromDockerService(service models.DockerService) ResourceStatus {
 	desired := service.DesiredTasks
 	running := service.RunningTasks
+	// Tasks of a job stop once they have done their work.
+	if strings.HasSuffix(service.Mode, "-job") {
+		running += service.CompletedTasks
+	}
 
 	if desired <= 0 {
-		if running > 0 {
+		if running > 0 || service.CompletedTasks > 0 {
 			return StatusOnline
 		}
 		return StatusUnknown

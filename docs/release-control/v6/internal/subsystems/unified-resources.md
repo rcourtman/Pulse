@@ -9577,6 +9577,10 @@ Swarm dot's verdict reads in its tone: a service's Running count (with
 "/desired" on phones, where Desired is hidden) and its Update words, a task's
 Current state (the dot's own word, Docker's token and error on hover and the
 error in the expansion), a node's Reachability or Availability.
+A job is judged by the tasks that run or have finished, so a finished job reads
+Completed, and a node whose state Docker reports as unknown never reads Ready.
+The registry gives a Swarm worker the cluster of the manager that lists its node
+ID, and for a service prefers the leader's cluster-wide counts.
 The containers table's State cell says what `docker ps` would flag, through
 `dockerContainerStatePresentation.ts` over `mapDockerContainerStatus`, so the
 row dot and the words agree: Unhealthy and Starting for a running container's

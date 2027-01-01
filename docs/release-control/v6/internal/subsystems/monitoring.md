@@ -9171,6 +9171,13 @@ That same monitoring boundary now also owns Docker Swarm runtime truth at the
 collection seam. `internal/dockeragent/swarm.go` is the canonical manager-side
 filter for live Swarm services and tasks, so monitoring consumers do not ingest
 historical shutdown tasks as if they were still part of the active runtime.
+In node scope each agent reports the tasks on its own node, and the agent on the
+Swarm leader also reports every service with its cluster-wide counts, because a
+service with no running task belongs to no node's own view. Only the leader
+does, so several managers do not each raise the same alert. Finished job tasks
+count towards a job's desired tasks, and finished tasks that the restart policy
+leaves stopped are completed, not missing. A worker derives its services from
+containers that are up, never from the stopped containers of earlier tasks.
 Standalone Docker daemons report `Swarm.LocalNodeState=inactive`; that is not
 Swarm capability evidence and must be normalized away before agent reports,
 monitoring ingest, or unified-resource consumers can surface Swarm roles,

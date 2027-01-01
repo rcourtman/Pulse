@@ -13142,3 +13142,9 @@ disruptions and a policy that blocks a direction, which the API leaves out. They
 status dots and detail rows. No shared primitive changed.
 Proof: `KubernetesAutoscalingTable.test.tsx`, `KubernetesPolicyTable.test.tsx`,
 `resourceDetailDrawerKubernetesModel.test.ts`.
+
+### Swarm jobs read as completed (1 January 2027)
+
+The Swarm services table judges a job by the tasks that run or have finished, and the status filter
+agrees with the row's dot. It uses the existing status dots and filter. No shared primitive changed.
+Proof: `frontend-modern/src/features/docker/__tests__/dockerPageModel.test.ts`.

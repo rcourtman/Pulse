@@ -237,11 +237,31 @@ export const dockerServiceUpdateAttention = (resource: Resource): StatusIndicato
   return label ? { variant: 'warning', label } : undefined;
 };
 
+// Tasks of a job stop once they have done their work, so a job is judged by the
+// tasks that run or have finished.
+export const isDockerJobService = (resource: Resource): boolean =>
+  asTrimmedString(resource.docker?.mode).endsWith('-job');
+
 // The service's replica verdict alone: what its Running count says.
 export const dockerServiceReplicaStatus = (resource: Resource): StatusIndicator => {
   const desired = resource.docker?.desiredTasks ?? 0;
   const running = resource.docker?.runningTasks ?? 0;
-  if (desired <= 0) return { variant: 'muted', label: 'Scaled to 0' };
+  const completed = resource.docker?.completedTasks ?? 0;
+  if (desired <= 0) {
+    // Nothing left to run: its one-shot tasks finished, or no node takes a
+    // global service.
+    if (completed > 0) return { variant: 'success', label: 'Completed' };
+    if (asTrimmedString(resource.docker?.mode).startsWith('global')) {
+      return { variant: 'muted', label: 'No tasks' };
+    }
+    return { variant: 'muted', label: 'Scaled to 0' };
+  }
+  if (isDockerJobService(resource)) {
+    if (completed >= desired) return { variant: 'success', label: 'Completed' };
+    if (running + completed >= desired) return { variant: 'success', label: 'Running' };
+    const label = `${running + completed} / ${desired} running or finished`;
+    return { variant: running + completed <= 0 ? 'danger' : 'warning', label };
+  }
   if (running >= desired) return { variant: 'success', label: 'Healthy' };
   if (running <= 0) return { variant: 'danger', label: `0 / ${desired} running` };
   return { variant: 'warning', label: `${running} / ${desired} running` };
@@ -618,7 +638,13 @@ export function mapDockerSwarmNodeStatus(resource: Resource): StatusIndicator {
   if (status === 'degraded' || status === 'warning') {
     return { variant: 'warning', label: 'Degraded' };
   }
-  if (availability === 'active' || status === 'online' || status === 'running') {
+  // Availability is what the operator asked for, not whether the node is up: it
+  // only stands in when no state was reported.
+  if (
+    status === 'online' ||
+    status === 'running' ||
+    (availability === 'active' && !normalizeDockerToken(resource.docker?.currentState))
+  ) {
     return applyDockerSourceFreshness(resource, {
       variant: 'success',
       label: resource.docker?.leader ? 'Leader' : 'Ready',
@@ -687,12 +713,22 @@ const dockerResourceStatusTriad = (
   resource: Resource,
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): Exclude<DockerResourceStatusFilter, 'all'> | 'unknown' => {
-  const triad = mapResourceStatusToTriad(resource.status);
+  // The unified status reads a finished job as down, for want of running tasks.
+  const triad =
+    resource.type === 'docker-service' &&
+    isDockerJobService(resource) &&
+    dockerServiceReplicaStatus(resource).variant === 'success'
+      ? 'online'
+      : mapResourceStatusToTriad(resource.status);
   if ((triad === 'online' || triad === 'unknown') && getNotice(resource)) {
     return 'degraded';
   }
   if (triad === 'online' && resource.type === 'app-container') {
     return mapDockerContainerStatus(resource).variant === 'success' ? triad : 'degraded';
+  }
+  // Every replica can run while an update is paused or rolling back.
+  if (triad === 'online' && resource.type === 'docker-service') {
+    return dockerServiceUpdateAttention(resource) ? 'degraded' : triad;
   }
   return triad;
 };

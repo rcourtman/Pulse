@@ -49,6 +49,7 @@ import type { Resource } from '@/types/resource';
 import {
   compareDockerServices,
   dockerServiceReplicaStatus,
+  isDockerJobService,
   dockerServiceStack,
   dockerServiceUpdateAttention,
   getDockerStaleNotice,
@@ -114,10 +115,17 @@ const formatServiceUpdate = (
 const serviceSummary = (service: Resource): string => {
   const desired = service.docker?.desiredTasks ?? 0;
   const running = service.docker?.runningTasks ?? 0;
-  const replicas =
-    desired <= 0
-      ? 'Scaled to 0 replicas'
-      : `${running} of ${desired} ${desired === 1 ? 'replica' : 'replicas'} running`;
+  const completed = service.docker?.completedTasks ?? 0;
+  const tasks = (count: number) => (count === 1 ? 'task' : 'tasks');
+  const replicas = isDockerJobService(service)
+    ? `${completed} of ${desired} ${tasks(desired)} finished${running > 0 ? `, ${running} running` : ''}`
+    : desired <= 0 && completed > 0
+      ? `${completed} ${tasks(completed)} finished`
+      : desired <= 0
+        ? asTrimmedString(service.docker?.mode) === 'global'
+          ? 'No tasks running'
+          : 'Scaled to 0 replicas'
+        : `${running} of ${desired} ${desired === 1 ? 'replica' : 'replicas'} running`;
   const update = formatServiceUpdate(service.docker?.serviceUpdate);
   const message = asTrimmedString(service.docker?.serviceUpdate?.message);
   if (!asTrimmedString(service.docker?.serviceUpdate?.state)) return replicas;

@@ -410,7 +410,7 @@ func TestSwarmTaskCountsRespectServiceIdentity(t *testing.T) {
 		},
 	}}
 
-	services, tasks, err := agent.collectSwarmDataFromManager(t.Context(), systemtypes.Info{}, swarmScopeNode, nil, true, true)
+	services, tasks, err := agent.collectSwarmDataFromManager(t.Context(), systemtypes.Info{}, swarmScopeNode, false, nil, true, true)
 	if err != nil {
 		t.Fatal(err)
 	}

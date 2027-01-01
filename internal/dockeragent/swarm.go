@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	swarmtypes "github.com/moby/moby/api/types/swarm"
 	systemtypes "github.com/moby/moby/api/types/system"
@@ -142,7 +143,7 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 
 	managerAnswered := false
 	if info.Swarm.ControlAvailable && (includeServices || includeTasks) {
-		managerServices, managerTasks, err := a.collectSwarmDataFromManager(ctx, info, scope, containerIndex, includeServices, includeTasks)
+		managerServices, managerTasks, err := a.collectSwarmDataFromManager(ctx, info, scope, leadsSwarm(nodes, info.Swarm.NodeID), containerIndex, includeServices, includeTasks)
 		if err != nil {
 			a.logger.Warn().Err(err).Msg("failed to collect swarm data from manager; falling back to local inference")
 			swarmInfo.ServicesUnavailable = includeServices
@@ -172,6 +173,8 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 			effectiveScope = swarmScopeNode
 		}
 	}
+
+	nameSwarmTaskNodes(tasks, nodes)
 
 	if includeTasks && len(tasks) > 0 {
 		sort.Slice(tasks, func(i, j int) bool {
@@ -300,7 +303,37 @@ func (a *Agent) collectSwarmConfigs(ctx context.Context) ([]agentsdocker.Config,
 	return configs, nil
 }
 
-func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtypes.Info, scope string, containers map[string]agentsdocker.Container, includeServices, includeTasks bool) ([]agentsdocker.Service, []agentsdocker.Task, error) {
+// leadsSwarm reports whether nodeID is the manager that currently leads the swarm.
+func leadsSwarm(nodes []agentsdocker.Node, nodeID string) bool {
+	for _, node := range nodes {
+		if node.Leader && node.ID != "" && node.ID == nodeID {
+			return true
+		}
+	}
+	return false
+}
+
+// nameSwarmTaskNodes names the node of each task. Docker's task list only
+// carries node IDs.
+func nameSwarmTaskNodes(tasks []agentsdocker.Task, nodes []agentsdocker.Node) {
+	hostnames := make(map[string]string, len(nodes))
+	for _, node := range nodes {
+		hostnames[node.ID] = node.Hostname
+	}
+	for i := range tasks {
+		if tasks[i].NodeName == "" {
+			tasks[i].NodeName = hostnames[tasks[i].NodeID]
+		}
+	}
+}
+
+// collectSwarmDataFromManager reads services and tasks from the manager API.
+// Tasks follow scope. The leader reports every service with its cluster-wide
+// counts whatever the scope: a service with no task running on any node (failed,
+// crash looping, not placeable, scaled to 0) belongs to no node's own view, so
+// nobody would report it. Only the leader does, so that several managers with
+// an agent do not each raise the same alert.
+func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtypes.Info, scope string, leader bool, containers map[string]agentsdocker.Container, includeServices, includeTasks bool) ([]agentsdocker.Service, []agentsdocker.Task, error) {
 	serviceList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Service, error) {
 		return a.docker.ServiceList(callCtx, dockerServiceListOptions{Status: true})
 	})
@@ -319,12 +352,17 @@ func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtype
 		for i := range serviceList {
 			services = append(services, mapSwarmService(&serviceList[i]))
 		}
+		if err := a.discountFinishedSwarmTasks(ctx, serviceList, services); err != nil {
+			return nil, nil, annotateDockerConnectionError(err)
+		}
 	}
 
 	var tasks []agentsdocker.Task
 	if includeTasks {
 		taskFilters := newDockerFilters()
 		taskFilters.Add("desired-state", string(swarmtypes.TaskStateRunning))
+		// Tasks of a job are meant to complete, also while they run.
+		taskFilters.Add("desired-state", string(swarmtypes.TaskStateComplete))
 		if scope != swarmScopeCluster && info.Swarm.NodeID != "" {
 			taskFilters.Add("node", info.Swarm.NodeID)
 		}
@@ -348,7 +386,7 @@ func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtype
 			tasks = append(tasks, mapSwarmTask(&taskList[i], svc, containers))
 		}
 
-		if scope == swarmScopeNode && includeServices && len(services) > 0 {
+		if scope == swarmScopeNode && !leader && includeServices && len(services) > 0 {
 			// Compute node-local task counts from the (already node-filtered) task
 			// list, so a node-scoped view reports this node's task counts rather
 			// than the cluster-wide ServiceStatus, and drops services that have no
@@ -378,6 +416,56 @@ func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtype
 	return services, tasks, nil
 }
 
+// discountFinishedSwarmTasks takes tasks that finished for good off the desired
+// count and records them as completed. A service whose restart policy does not
+// restart a task that ended well (a one-shot or scheduled task) keeps its
+// replica count in Docker, which would read as replicas missing for ever.
+func (a *Agent) discountFinishedSwarmTasks(ctx context.Context, serviceList []swarmtypes.Service, services []agentsdocker.Service) error {
+	taskFilters := newDockerFilters()
+	candidates := make(map[string]*agentsdocker.Service)
+	for i := range serviceList {
+		policy := serviceList[i].Spec.TaskTemplate.RestartPolicy
+		if serviceList[i].Spec.Mode.Replicated == nil || policy == nil ||
+			(policy.Condition != swarmtypes.RestartPolicyConditionNone && policy.Condition != swarmtypes.RestartPolicyConditionOnFailure) ||
+			services[i].RunningTasks >= services[i].DesiredTasks {
+			continue
+		}
+		candidates[serviceList[i].ID] = &services[i]
+		taskFilters.Add("service", serviceList[i].ID)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	taskList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Task, error) {
+		return a.docker.TaskList(callCtx, dockerTaskListOptions{Filters: taskFilters})
+	})
+	if err != nil {
+		return err
+	}
+
+	// Only the newest task of a slot says how the slot stands now.
+	type slotKey struct {
+		serviceID string
+		slot      int
+	}
+	newest := make(map[slotKey]*swarmtypes.Task)
+	for i := range taskList {
+		key := slotKey{taskList[i].ServiceID, taskList[i].Slot}
+		if current, ok := newest[key]; !ok || taskList[i].CreatedAt.After(current.CreatedAt) {
+			newest[key] = &taskList[i]
+		}
+	}
+	for key, task := range newest {
+		service, ok := candidates[key.serviceID]
+		if ok && task.Status.State == swarmtypes.TaskStateComplete && service.DesiredTasks > service.RunningTasks {
+			service.DesiredTasks--
+			service.CompletedTasks++
+		}
+	}
+	return nil
+}
+
 func isRuntimeSwarmTask(task *swarmtypes.Task) bool {
 	if task == nil {
 		return false
@@ -386,8 +474,8 @@ func isRuntimeSwarmTask(task *swarmtypes.Task) bool {
 		return true
 	}
 
-	// Defensive fallback in case the daemon returns an empty desired state for an
-	// otherwise active task. Terminal tasks should never be retained in runtime state.
+	// A job's task wants to complete from the start. An empty desired state is a
+	// defensive fallback for an otherwise active task. Terminal tasks should never be retained in runtime state.
 	switch task.Status.State {
 	case swarmtypes.TaskStateNew,
 		swarmtypes.TaskStateAllocated,
@@ -398,7 +486,7 @@ func isRuntimeSwarmTask(task *swarmtypes.Task) bool {
 		swarmtypes.TaskStateReady,
 		swarmtypes.TaskStateStarting,
 		swarmtypes.TaskStateRunning:
-		return task.DesiredState == ""
+		return task.DesiredState == "" || task.DesiredState == swarmtypes.TaskStateComplete
 	default:
 		return false
 	}
@@ -426,6 +514,7 @@ func mapSwarmService(svc *swarmtypes.Service) agentsdocker.Service {
 		service.DesiredTasks = int(svc.ServiceStatus.DesiredTasks)
 		service.RunningTasks = int(svc.ServiceStatus.RunningTasks)
 		service.CompletedTasks = int(svc.ServiceStatus.CompletedTasks)
+		service.DesiredTasks = swarmJobDesiredTasks(svc.Spec.Mode, service.DesiredTasks, service.CompletedTasks)
 	}
 
 	if svc.UpdateStatus != nil {
@@ -465,6 +554,26 @@ func mapSwarmService(svc *swarmtypes.Service) agentsdocker.Service {
 	}
 
 	return service
+}
+
+// swarmJobDesiredTasks returns how many of a job's tasks should be running or
+// finished by now. For a job Docker's own desired count leaves finished tasks
+// out: it is the allowed concurrency of a replicated job, and the tasks still
+// to finish of a global one. Other services keep Docker's count.
+func swarmJobDesiredTasks(mode swarmtypes.ServiceMode, desired, completed int) int {
+	switch {
+	case mode.GlobalJob != nil:
+		return completed + desired
+	case mode.ReplicatedJob != nil:
+		if total := mode.ReplicatedJob.TotalCompletions; total != nil {
+			desired = min(desired, max(int(*total)-completed, 0))
+		} else {
+			desired = max(desired-completed, 0)
+		}
+		return completed + desired
+	default:
+		return desired
+	}
 }
 
 func mapSwarmTask(task *swarmtypes.Task, svc *swarmtypes.Service, containers map[string]agentsdocker.Container) agentsdocker.Task {
@@ -675,6 +784,13 @@ func deriveSwarmTasksFromContainers(containers []agentsdocker.Container, info sy
 		return nil
 	}
 
+	newestInSlot := make(map[string]time.Time)
+	for _, container := range containers {
+		if slot := swarmContainerSlot(container); slot != "" && container.CreatedAt.After(newestInSlot[slot]) {
+			newestInSlot[slot] = container.CreatedAt
+		}
+	}
+
 	tasks := make([]agentsdocker.Task, 0, len(containers))
 
 	for _, container := range containers {
@@ -688,10 +804,15 @@ func deriveSwarmTasksFromContainers(containers []agentsdocker.Container, info sy
 			continue
 		}
 		// Swarm never restarts a task's container: it starts a new task, and
-		// keeps the stopped ones as history. They are not wanted any more.
+		// keeps the stopped ones as history. They are not wanted any more. One
+		// that never started is history too once its replacement exists.
 		switch strings.ToLower(strings.TrimSpace(container.State)) {
 		case "exited", "dead", "removing":
 			continue
+		case "created":
+			if newest := newestInSlot[swarmContainerSlot(container)]; container.CreatedAt.Before(newest) {
+				continue
+			}
 		}
 
 		taskID := container.Labels["com.docker.swarm.task.id"]
@@ -742,6 +863,18 @@ func deriveSwarmTasksFromContainers(containers []agentsdocker.Container, info sy
 	}
 
 	return tasks
+}
+
+// swarmContainerSlot names the place in a service that a task's container fills,
+// or "" when its labels don't say. A task is named after its service, its slot
+// (or its node, for a global service) and its own ID, as in "web.1.x8k2".
+func swarmContainerSlot(container agentsdocker.Container) string {
+	name := container.Labels["com.docker.swarm.task.name"]
+	end := strings.LastIndexByte(name, '.')
+	if end <= 0 {
+		return ""
+	}
+	return name[:end]
 }
 
 // Managers require a service ID. Locally inferred tasks can use the service name.

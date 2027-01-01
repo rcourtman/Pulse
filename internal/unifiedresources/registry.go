@@ -612,12 +612,14 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	// a full stale threshold of hysteresis; see preferDockerSwarmHost.
 	dockerStaleThreshold := effectiveStaleThresholds(thresholds)[SourceDocker]
 
+	swarmHosts := withDockerSwarmWorkerClusters(snapshot.DockerHosts)
+
 	type dockerSecretCandidate struct {
 		host   models.DockerHost
 		secret models.DockerSecret
 	}
 	secretByID := make(map[string]dockerSecretCandidate)
-	for _, dh := range snapshot.DockerHosts {
+	for _, dh := range swarmHosts {
 		if dh.Swarm == nil {
 			continue
 		}
@@ -651,7 +653,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 		config models.DockerConfig
 	}
 	configByID := make(map[string]dockerConfigCandidate)
-	for _, dh := range snapshot.DockerHosts {
+	for _, dh := range swarmHosts {
 		if dh.Swarm == nil {
 			continue
 		}
@@ -687,7 +689,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 		service models.DockerService
 	}
 	serviceByID := make(map[string]dockerServiceCandidate)
-	for _, dh := range snapshot.DockerHosts {
+	for _, dh := range swarmHosts {
 		if dh.Swarm == nil {
 			continue
 		}
@@ -706,7 +708,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 			if next, cur := dockerServiceRichness(svc), dockerServiceRichness(existing.service); next != cur {
 				replace = next > cur
 			} else {
-				replace = preferDockerSwarmHost(dh, existing.host, dockerStaleThreshold)
+				replace = preferDockerSwarmServiceHost(dh, existing.host, dockerStaleThreshold)
 			}
 			if replace {
 				serviceByID[sourceID] = dockerServiceCandidate{host: dh, service: svc}
@@ -722,7 +724,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 		node models.DockerNode
 	}
 	nodeByID := make(map[string]dockerNodeCandidate)
-	for _, dh := range snapshot.DockerHosts {
+	for _, dh := range swarmHosts {
 		if dh.Swarm == nil {
 			continue
 		}
@@ -751,7 +753,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 		rr.ingestDockerSwarmNode(candidate.node, candidate.host)
 	}
 
-	for _, dh := range snapshot.DockerHosts {
+	for _, dh := range swarmHosts {
 		for _, task := range dh.Tasks {
 			rr.ingestDockerTask(task, dh)
 		}
@@ -7617,6 +7619,69 @@ func preferDockerSwarmHost(next, current models.DockerHost, staleThreshold time.
 		}
 	}
 	return strings.TrimSpace(next.ID) < strings.TrimSpace(current.ID)
+}
+
+// preferDockerSwarmServiceHost is preferDockerSwarmHost for services. The agent
+// on the leader counts a service's tasks across the cluster; other agents only
+// count those on their own node, so among current reports the leader's wins.
+func preferDockerSwarmServiceHost(next, current models.DockerHost, staleThreshold time.Duration) bool {
+	nextLeads, currentLeads := dockerHostLeadsSwarm(next), dockerHostLeadsSwarm(current)
+	if nextLeads != currentLeads {
+		gap := next.LastSeen.Sub(current.LastSeen)
+		if staleThreshold <= 0 || (gap <= staleThreshold && gap >= -staleThreshold) {
+			return nextLeads
+		}
+	}
+	return preferDockerSwarmHost(next, current, staleThreshold)
+}
+
+func dockerHostLeadsSwarm(host models.DockerHost) bool {
+	if host.Swarm == nil || strings.TrimSpace(host.Swarm.NodeID) == "" {
+		return false
+	}
+	for _, node := range host.Nodes {
+		if node.Leader && node.ID == host.Swarm.NodeID {
+			return true
+		}
+	}
+	return false
+}
+
+// withDockerSwarmWorkerClusters names the cluster of Swarm workers. Docker only
+// tells managers the cluster ID, so a worker's own node and tasks would be
+// listed next to the manager's as if they belonged to another swarm. A manager
+// that lists the worker's node ID knows its cluster.
+func withDockerSwarmWorkerClusters(hosts []models.DockerHost) []models.DockerHost {
+	clusterByNodeID := make(map[string]*models.DockerSwarmInfo)
+	for i := range hosts {
+		if dockerSwarmClusterKey(hosts[i]) == "" {
+			continue
+		}
+		for _, node := range hosts[i].Nodes {
+			if nodeID := strings.TrimSpace(node.ID); nodeID != "" {
+				clusterByNodeID[nodeID] = hosts[i].Swarm
+			}
+		}
+	}
+
+	result := hosts
+	for i := range hosts {
+		if hosts[i].Swarm == nil || dockerSwarmClusterKey(hosts[i]) != "" {
+			continue
+		}
+		cluster, ok := clusterByNodeID[strings.TrimSpace(hosts[i].Swarm.NodeID)]
+		if !ok {
+			continue
+		}
+		if &result[0] == &hosts[0] {
+			result = append([]models.DockerHost(nil), hosts...)
+		}
+		swarm := *hosts[i].Swarm
+		swarm.ClusterID = cluster.ClusterID
+		swarm.ClusterName = cluster.ClusterName
+		result[i].Swarm = &swarm
+	}
+	return result
 }
 
 func dockerServiceRichness(service models.DockerService) int {
