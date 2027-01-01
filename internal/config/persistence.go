@@ -621,8 +621,14 @@ func (c *ConfigPersistence) writeConfigBackupLocked(path string, data []byte, pe
 // hold. A missing file means a concurrent loader already moved it aside; that
 // counts as preserved.
 func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
+	return preserveUnreadableFile(c.fs, path)
+}
+
+// preserveUnreadableFile is preserveCorruptConfigFileLocked for stores that
+// keep their own lock. The caller must hold whatever serializes writes to path.
+func preserveUnreadableFile(fs FileSystem, path string) error {
 	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := c.fs.Rename(path, preservedPath); err != nil {
+	if err := fs.Rename(path, preservedPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -4757,6 +4763,14 @@ func loadHistoryData[T any](
 		log.Error().Err(err).Str("file", filePath).Msgf("Failed to parse %s file", logLabel)
 		if len(strictDecode) > 0 && strictDecode[0] {
 			return nil, fmt.Errorf("parse %s: %w", logLabel, err)
+		}
+		// Savers rewrite the file from what this returns, so keep the history
+		// it still holds: the original encryption key may yet read it. A
+		// read-only load passes no rewrite and leaves the file where it is.
+		if rewrite != nil {
+			if preserveErr := preserveUnreadableFile(fs, filePath); preserveErr != nil {
+				return nil, fmt.Errorf("preserve unparseable %s file %s: %w", logLabel, filePath, preserveErr)
+			}
 		}
 		return emptyDataFactory(), nil
 	}

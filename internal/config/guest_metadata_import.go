@@ -51,5 +51,6 @@ func (s *GuestMetadataStore) commitImport(tx *importTransaction, metadata map[st
 	s.revision++
 	s.attemptedRevision = s.revision
 	s.lastWriteErr = nil
+	s.loadErr = nil
 	return nil
 }

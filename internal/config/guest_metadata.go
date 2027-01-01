@@ -79,10 +79,13 @@ type GuestMetadataStore struct {
 	attemptedRevision uint64
 	version           atomic.Uint64
 	lastWriteErr      error
-	writerDone        chan struct{}
-	closed            atomic.Bool
-	closeMu           sync.Mutex
-	closeAttempt      *guestMetadataCloseAttempt
+	// loadErr is set while the file on disk could not be read into metadata.
+	// The next write moves that file aside first. Guarded by writeMu.
+	loadErr      error
+	writerDone   chan struct{}
+	closed       atomic.Bool
+	closeMu      sync.Mutex
+	closeAttempt *guestMetadataCloseAttempt
 }
 
 type guestMetadataCloseAttempt struct {
@@ -214,7 +217,7 @@ func (s *GuestMetadataStore) writePendingSnapshots() {
 			err = checkMetadataFileSize("guest_metadata.json", data, maxGuestMetadataFileSizeBytes)
 		}
 		if err == nil {
-			err = persistMetadata(s.fs, s.dataPath, "guest_metadata.json", data)
+			err = s.persistLocked(data)
 		}
 		s.mu.Lock()
 		s.attemptedRevision = revision
@@ -363,6 +366,34 @@ func (s *GuestMetadataStore) Load() error {
 	if s.revision != s.attemptedRevision || s.lastWriteErr != nil {
 		return fmt.Errorf("cannot reload guest metadata with unpersisted changes")
 	}
+	s.loadErr = s.loadLocked()
+	return s.loadErr
+}
+
+// LoadError returns why the saved metadata could not be read, or nil. While it
+// is set the store does not hold what the operator saved.
+func (s *GuestMetadataStore) LoadError() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.loadErr
+}
+
+// persistLocked writes one snapshot. Callers must hold writeMu.
+func (s *GuestMetadataStore) persistLocked(data []byte) error {
+	if s.loadErr != nil {
+		// The file may still hold every note, link and tag the operator
+		// saved. Monitoring writes names here unprompted, so without this the
+		// first poll after a failed load would replace it.
+		if err := preserveUnreadableFile(s.fs, filepath.Join(s.dataPath, "guest_metadata.json")); err != nil {
+			return fmt.Errorf("preserve unreadable guest metadata: %w", err)
+		}
+		s.loadErr = nil
+	}
+	return persistMetadata(s.fs, s.dataPath, "guest_metadata.json", data)
+}
+
+// loadLocked requires writeMu and mu.
+func (s *GuestMetadataStore) loadLocked() error {
 	filePath := filepath.Join(s.dataPath, "guest_metadata.json")
 
 	log.Debug().Str("path", filePath).Msg("Loading guest metadata from disk")
@@ -400,7 +431,7 @@ func (s *GuestMetadataStore) save() error {
 	s.revision++
 	s.version.Add(1)
 	if err == nil {
-		err = persistMetadata(s.fs, s.dataPath, "guest_metadata.json", data)
+		err = s.persistLocked(data)
 	}
 	s.attemptedRevision = s.revision
 	s.lastWriteErr = err
