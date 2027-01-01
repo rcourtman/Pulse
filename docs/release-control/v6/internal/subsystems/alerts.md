@@ -2999,6 +2999,13 @@ and identity first-seen tracking. Generic threshold reevaluation must not keep
 or resurrect image-update alerts after their owning Docker alert configuration
 has disabled them.
 
+Overrides for Proxmox guests, PBS servers and datastores, and PMG gateways are
+keyed by connection name. When a connection is renamed in Settings,
+`RenameConnectionOverrides` (`internal/alerts/connection_rename.go`) moves the
+keys that can belong to no other resource to the new name. Node and storage
+overrides are not moved. Proof:
+`internal/api/configapi/config_node_rename_test.go`.
+
 Docker container alert overrides key on stable container identity. The
 canonical override key is `docker:{hostID}/{containerName}`; container IDs
 change on every recreate, so runtime-ID keys orphaned each image update and

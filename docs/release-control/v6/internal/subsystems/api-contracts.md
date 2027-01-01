@@ -16797,3 +16797,9 @@ The Proxmox connection editor sends `disableGuestAgentReads` on edits only
 when touched. Saving an unrelated edit in an older form cannot turn reads
 back on. Guided setup omits this option. Verified by `nodes.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
+A new `name` on `PUT /api/config/nodes/{id}` also moves what is stored under the
+connection's old name: guest links, notes and tags for Proxmox VE, and the alert
+overrides of its guests, PBS server or PMG gateway. Nothing moves while another
+connection of that type still has the old name, and a failed move is logged
+without undoing the rename. Verified by `config_node_rename_test.go`.
