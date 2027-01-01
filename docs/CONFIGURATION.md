@@ -605,7 +605,7 @@ These are stored in `system.json` and managed via the UI (**Settings → System 
 
 | Environment Variable | Description | Default |
 | ----- | ------------- | --------- |
-| `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to stop Pulse itself from installing server updates unattended, whatever `system.json` says (`env_disabled` / `env_locked`). On a Community systemd or LXC install the overnight update timer follows the saved setting instead, so turn **Automatic Updates** off first. See [Automatic updates](AUTO_UPDATE.md) | `false` |
+| `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to veto unattended server auto-updates regardless of saved `system.json` settings (`env_disabled` / `env_locked`). In v6.12.0 and earlier the Community overnight timer ignores it, so turn **Automatic Updates** off first there | `false` |
 
 > **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present. Systemd-timer installs keep their schedule in the systemd timer, while Pulse Pro's in-app updater runs in its local maintenance window.
 >

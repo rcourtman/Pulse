@@ -257,7 +257,7 @@ cause as a `reason` in `autoUpdateCapability`.
 Do not use the public installer to repair a private Pro server. It carries the
 Community build, and current installers refuse to put that over Pro.
 
-Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) in the Pulse service environment stops Pulse Pro's built-in updater and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`). On a Community server, switch **Automatic Updates** off before you set it. The overnight timer runs as a separate service and follows the saved setting.
+Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the Pulse service, or in `.env` in its configuration directory, disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`). Restart Pulse afterwards. In v6.12.0 and earlier the Community overnight timer ignores this variable, so switch **Automatic Updates** off before you set it there.
 
 For a failed or uncertain unattended update, use
 [timer-only containment](#pause-further-unattended-attempts-without-stopping-pulse)
@@ -872,7 +872,8 @@ next stable update (or opted-in Preview update). On **Pulse Pro** systemd or
 Proxmox VE installations, which run Pulse Pro's built-in overnight updater
 instead of `pulse-update.timer`, pause further unattended attempts by switching
 **Automatic Updates** off in **Settings → System → Updates** or setting
-`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment. Keep
+`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment (the Community
+timer obeys it after v6.12.0). Keep
 configuration, keys, history and backups private and preserved until recovery is verified.
 
 ### Service won't restart after update
