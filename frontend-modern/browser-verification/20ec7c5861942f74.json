@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "base_sha": "350ec3c768b401f27354778620e1e5d0d22a0707",
+  "verified_at": "2027-01-01T15:31:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/index.css": "ee25bb245ff28bd1fbc5d9c681c7a38f655733e54fca80a7512b47b3387acce2"
+  },
+  "routes": [
+    "/alerts",
+    "/alerts/history",
+    "/alerts/thresholds",
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/patrol",
+    "/map",
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/proxmox/backups",
+    "/proxmox/replication",
+    "/proxmox/mail",
+    "/proxmox/ceph",
+    "/proxmox/updates",
+    "/docker/overview",
+    "/docker/images",
+    "/docker/swarm",
+    "/docker/storage",
+    "/docker/networks",
+    "/docker/updates",
+    "/docker/applications",
+    "/kubernetes/overview",
+    "/kubernetes/nodes",
+    "/kubernetes/workloads",
+    "/kubernetes/services",
+    "/kubernetes/storage",
+    "/kubernetes/events",
+    "/truenas/overview",
+    "/truenas/storage",
+    "/truenas/apps",
+    "/vmware/overview",
+    "/standalone/machines",
+    "/availability",
+    "/patrol/protection",
+    "/settings/infrastructure",
+    "/settings/system-general",
+    "/settings/system-network",
+    "/settings/system-updates",
+    "/settings/system-recovery",
+    "/settings/pulse-intelligence",
+    "/settings/security-overview",
+    "/settings/security-auth",
+    "/settings/security-sso",
+    "/settings/security-users",
+    "/settings/security-audit",
+    "/settings/api",
+    "/settings/support",
+    "/settings/operations",
+    "/docs",
+    "/docs/CONFIGURATION",
+    "/login"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mock estate, 2027-01-01. On each route the stylesheet built before this change and the one built after it were applied in turn to the same page, and 60 computed properties were compared on every element: no element differed and none used a removed class.",
+    "The alert routes and /patrol were compared at both widths in light and dark. The other routes were compared at 1440px light and 390px dark.",
+    "Control: a copy of the new stylesheet without its truncate rule was reported as different on every route at 1440px except the two docs pages, which have no truncated text to break.",
+    "Signed-out /login was compared as 1440px light screenshots of the two builds: byte-identical. Signed in, /login opens /proxmox/overview.",
+    "Alert History with the same replayed data and clock on current main and on this build, in all four viewports: same 82 alerts for today, with host names added after the message. Nothing overflows the page sideways."
+  ],
+  "interactions": [
+    "Opened the first expandable table row or disclosure on a route where one was present before comparing it.",
+    "Loaded Alert History twice per build in alternating order: rows appeared after 1.6-2.4s on both."
+  ]
+}
