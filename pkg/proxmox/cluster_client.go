@@ -44,6 +44,8 @@ const (
 	rateLimitRetryBudget      = 2
 	backgroundRecoveryTimeout = 6 * time.Second
 	unhealthyRecoveryInterval = 10 * time.Second
+	// Well above the 5 seconds the health probes allow for the same read.
+	nodesReadFailoverTimeout = 20 * time.Second
 )
 
 var statusCodePattern = regexp.MustCompile(`(?i)(?:api error|status)\s+(\d{3})`)
@@ -69,6 +71,10 @@ func isEndpointConnectivityError(err error) bool {
 	// Nor can an endpoint whose own sign-in daemon is down serve this session.
 	var login *authHTTPError
 	if errors.As(err, &login) && !login.answered() {
+		return true
+	}
+	var unanswered *unansweredNodesReadError
+	if errors.As(err, &unanswered) {
 		return true
 	}
 
@@ -101,6 +107,52 @@ func isEndpointConnectivityError(err error) bool {
 	}
 
 	return false
+}
+
+// unansweredNodesReadError marks a /nodes read that an endpoint left without a
+// usable answer: it hung, hung up, or sent something that is not a node list.
+type unansweredNodesReadError struct{ cause error }
+
+func (e *unansweredNodesReadError) Error() string { return e.cause.Error() }
+func (e *unansweredNodesReadError) Unwrap() error { return e.cause }
+
+// nodesReadContext limits how long one endpoint may hold up the node list while
+// another could answer it. The last usable endpoint keeps the full timeout.
+func (cc *ClusterClient) nodesReadContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	cc.mu.RLock()
+	healthy := 0
+	for _, ok := range cc.nodeHealth {
+		if ok {
+			healthy++
+		}
+	}
+	cc.mu.RUnlock()
+	if healthy < 2 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, nodesReadFailoverTimeout)
+}
+
+// classifyNodesReadError lets another cluster member take over from one that
+// accepts connections but no longer answers. Every endpoint serves /nodes
+// itself and quickly, and the health probes judge endpoints by it, so unlike a
+// slow storage or guest read this says the endpoint cannot be used. An HTTP
+// error is an answer, and a caller that gave up proves nothing.
+func (cc *ClusterClient) classifyNodesReadError(ctx context.Context, err error) error {
+	if len(cc.endpoints) < 2 || ctx.Err() != nil {
+		return err
+	}
+	var login *authHTTPError
+	var api *apiResponseError
+	if errors.As(err, &login) || errors.As(err, &api) || extractStatusCode(err.Error()) != 0 {
+		return err
+	}
+	var transport *url.Error
+	var body *responseBodyReadError
+	if errors.As(err, &transport) || errors.As(err, &body) || errors.Is(err, errInvalidNodeInventoryResponse) {
+		return &unansweredNodesReadError{cause: err}
+	}
+	return err
 }
 
 // sanitizeEndpointError transforms raw Go errors into user-friendly messages
@@ -1341,9 +1393,11 @@ func (cc *ClusterClient) GetNodes(ctx context.Context) ([]Node, error) {
 
 	var result []Node
 	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		nodes, err := client.GetNodes(ctx)
+		readCtx, cancel := cc.nodesReadContext(ctx)
+		nodes, err := client.GetNodes(readCtx)
+		cancel()
 		if err != nil {
-			return err
+			return cc.classifyNodesReadError(ctx, err)
 		}
 		result = nodes
 		return nil
