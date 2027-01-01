@@ -12116,6 +12116,9 @@ the optional balloon fields onto `models.HostLibvirtDomain`. Verified by
 optional `expectedValue`, default port `53`) using `github.com/miekg/dns`.
 Verified by `internal/config/availability_test.go` and
 `internal/availabilityprobe/dns_test.go`.
+An assigned agent receives the same `dns` settings in its `availabilityTargets`, and the
+server keeps only failure codes `availabilityprobe.IsDNSFailureCode` recognizes from its
+report. Proof: `TestAssignedAgentCanRunDNSCheck`.
 
 ### Inbound push and heartbeat availability checks (Stage 2 Build, 24 November 2026)
 
