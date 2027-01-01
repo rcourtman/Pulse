@@ -1538,6 +1538,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		}
 		return nil, err
 	}
+	data = alerts.MigrateLegacyHostKeys(data)
 
 	var config alerts.AlertConfig
 	if err := json.Unmarshal(data, &config); err != nil {
