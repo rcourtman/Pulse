@@ -598,6 +598,10 @@ func (s *Server) proxmoxProxyReadLoop(ac *agentConn) {
 			return
 		default:
 		}
+		// The agent pings this channel every 30 seconds.
+		if err := s.extendSessionReadDeadline(ac.conn); err != nil {
+			return
+		}
 		_, msgBytes, err := ac.conn.ReadMessage()
 		if err != nil {
 			return
