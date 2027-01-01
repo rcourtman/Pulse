@@ -383,6 +383,10 @@ class ServerUnitCallerAdmission(unittest.TestCase):
             (f / "active").write_text("active\n")
             (f / "tools/systemctl").write_text(CALLER_MANAGER)
             (f / "tools/systemctl").chmod(0o755)
+            # The installer flushes the whole filesystem to disk, which on a busy
+            # machine waits for every other process's writes. Nothing here checks it.
+            (f / "tools/sync").write_text("#!/bin/sh\nexit 0\n")
+            (f / "tools/sync").chmod(0o755)
             target = f / "owned-unit"
             target.write_text("previous externally managed service\n")
             unit = f / "units" / (service + ".service")
