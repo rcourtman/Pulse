@@ -227,7 +227,7 @@ type StalenessSnapshot struct {
 	Type        string    `json:"type"`
 	Score       float64   `json:"score"`
 	LastSuccess time.Time `json:"lastSuccess"`
-	LastError   time.Time `json:"lastError,omitempty"`
+	LastError   time.Time `json:"lastError,omitzero"`
 }
 
 // Snapshot returns a copy of all staleness data for API exposure.
