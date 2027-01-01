@@ -12156,6 +12156,10 @@ body nor JSON parser details enter the rendered error. This is a failed read,
 not an empty-state or a new error surface; full retry, normal status filters,
 phone columns and disclosure interactions retain their existing owners.
 
+The Error column needs a 60rem table. Below that, the row shows the job's error
+under the guest name, clamped to three lines because Proxmox reports whole
+commands. The row details keep the full text at every width.
+
 
 ### By date retains literal restore-point date evidence
 

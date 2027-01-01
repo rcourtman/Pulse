@@ -1526,6 +1526,15 @@ export const ProxmoxReplicationTable: Component<{
                                         {job.instance}
                                       </bdi>
                                     </Show>
+                                    {/* Narrower tables have no Error column. */}
+                                    <Show when={!showError() && errorText()}>
+                                      <div
+                                        class="line-clamp-3 whitespace-normal text-[10px] leading-tight text-red-600 wrap-anywhere dark:text-red-300"
+                                        title={errorText()}
+                                      >
+                                        {errorText()}
+                                      </div>
+                                    </Show>
                                   </div>
                                 </div>
                               </TableCell>

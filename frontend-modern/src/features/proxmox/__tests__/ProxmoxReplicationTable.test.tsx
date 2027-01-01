@@ -372,6 +372,25 @@ describe('ProxmoxReplicationTable', () => {
     expect(container.innerHTML).not.toContain('max-w-[18rem] truncate');
   });
 
+  it.each([390, 620, 820, 1300])('shows why a job failed once in a %ipx table', (width) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[replicationJob({ lastSyncStatus: 'error', error: 'target unreachable' })]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+
+    expect(screen.queryAllByRole('columnheader', { name: 'Error' })).toHaveLength(
+      width < 960 ? 0 : 1,
+    );
+    expect(screen.getByText('target unreachable')).toHaveAttribute('title', 'target unreachable');
+  });
+
   it('matches jobs by their error text', () => {
     renderInRouter(() => (
       <ProxmoxReplicationTable

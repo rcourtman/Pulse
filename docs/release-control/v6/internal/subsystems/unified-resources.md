@@ -2666,11 +2666,12 @@ the complete guest identity and job context are available through an explicit
 detail disclosure rather than hover-only title text. Compact status, route,
 last-sync, and next-sync values must remain fully visible in the scanning row.
 The same disclosure stays available at every container width and leads with
-the job's complete error text: the scanning row keeps the error on one
-truncated line, and the narrower layouts drop the error, schedule, duration,
-and failure columns, so the reason a job failed must never depend on the
-column being present or wide enough. Replication search matches that error
-text.
+the job's complete error text. Wide tables keep the error on one truncated
+line in its own column. Narrower layouts drop the error and schedule columns,
+and the phone projection also drops job, duration and failures, so the scanning
+row shows the error under the guest identity instead, clamped to three lines.
+The reason a job failed must never depend on the column being present or wide
+enough. Replication search matches that error text.
 `ProxmoxCephTable` and `ProxmoxMailGatewayTable` size every visible column
 through `getPlatformTableWeightedColumnWidthStyle` above their phone
 projections. A fixed-layout table that sizes only its always-on columns leaves
