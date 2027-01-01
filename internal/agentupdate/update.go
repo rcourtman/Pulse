@@ -1435,6 +1435,8 @@ func (u *Updater) syncPersistentBinaryCopy(execPath, persistPath, platform strin
 		return
 	}
 
+	u.removeStaleStaging(filepath.Dir(persistPath), filepath.Base(persistPath)+"-persist")
+
 	// Use an owned, exclusive temporary in the destination directory. A fixed
 	// .tmp path can retain old permissions or follow a leftover symlink.
 	tmpFile, err := createTempFn(filepath.Dir(persistPath), filepath.Base(persistPath)+"-persist-*.tmp")
