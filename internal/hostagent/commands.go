@@ -580,6 +580,10 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 		TLSClientConfig:  tlsConfig,
 		HandshakeTimeout: 45 * time.Second,
 	}
+	if !c.actionRunnerOnly {
+		// Reach Pulse the way reports do. The dialer presents wss as https.
+		dialer.Proxy = agentControlPlaneProxy
+	}
 	headers := http.Header{}
 	headers.Set("Origin", origin)
 
