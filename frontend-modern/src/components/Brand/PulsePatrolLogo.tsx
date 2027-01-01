@@ -1,5 +1,8 @@
 import { Show, type Component } from 'solid-js';
 
+export const PULSE_PATROL_ICON_PATH =
+  'M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z';
+
 interface PulsePatrolLogoProps {
   class?: string;
   decorative?: boolean;
@@ -28,7 +31,7 @@ export const PulsePatrolLogo: Component<PulsePatrolLogoProps> = (props) => {
         <title>{title()}</title>
       </Show>
       {/* Infinity loop */}
-      <path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" />
+      <path d={PULSE_PATROL_ICON_PATH} />
     </svg>
   );
 };

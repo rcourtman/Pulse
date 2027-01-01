@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { PULSE_PATROL_ICON_PATH } from '@/components/Brand/PulsePatrolLogo';
 import type { Resource } from '@/types/resource';
 import { temperatureStore } from '@/utils/temperature';
 import {
@@ -888,7 +889,12 @@ describe('layoutServiceDiagram', () => {
     expect(renderMapSceneToSvg(scene, MAP_PALETTES.light)).not.toContain('clipPath');
   });
 
-  it('keeps the Patrol dot inside the hit area of a final empty host header', () => {
+  const patrolBounds = (mark: Element) => ({
+    bottom: Number(mark.getAttribute('y')) + Number(mark.getAttribute('height')),
+    right: Number(mark.getAttribute('x')) + Number(mark.getAttribute('width')),
+  });
+
+  it('keeps the Patrol logo inside the hit area of a final empty host header', () => {
     const hosts = [resource({ id: 'windy', name: 'windy', type: 'agent', status: 'offline' })];
     const diagram = buildServiceDiagram(buildInfrastructureMapModel(hosts));
     const options = { width: 820, density: 'names' } as const;
@@ -901,15 +907,28 @@ describe('layoutServiceDiagram', () => {
     svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
       patrolFor: () => ({ tone: 'attention', label: 'Patrol warning' }),
     });
-    const dots = svg.querySelectorAll('circle[data-map-patrol="attention"]');
-    expect(dots).toHaveLength(1);
+    const marks = svg.querySelectorAll('[data-map-patrol="attention"]');
+    expect(marks).toHaveLength(1);
     const [host] = ofKind(scene, 'hit');
-    const dot = dots[0];
-    const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
-    expect(Number(dot.getAttribute('cy')) + radius).toBeLessThanOrEqual(host.y + host.h);
-    expect(Number(dot.getAttribute('cx')) + radius).toBeLessThanOrEqual(host.x + host.w);
+    const bounds = patrolBounds(marks[0]);
+    expect(bounds.bottom).toBeLessThanOrEqual(host.y + host.h);
+    expect(bounds.right).toBeLessThanOrEqual(host.x + host.w);
     expect(host.y + host.h).toBeLessThan(scene.height);
     expect(host.x + host.w).toBeLessThanOrEqual(scene.width);
+  });
+
+  it('keeps the badge above the number on compact tiles', () => {
+    const scene = sceneOf(estate(), 1400, 'marks');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.light, () => null, {
+      patrolFor: () => ({ tone: 'attention', label: 'Check the disk.' }),
+    });
+    const compact = ofKind(scene, 'hit').filter((node) => node.w === node.h);
+    expect(compact.length).toBeGreaterThan(0);
+    for (const tile of compact) {
+      const mark = svg.querySelector(`[data-map-patrol][data-map-tile="${tile.hit.id}"]`)!;
+      expect(patrolBounds(mark).bottom).toBeLessThanOrEqual(tile.y + tile.h / 2 - 5);
+    }
   });
 
   it.each(['ok', 'idle', 'round'] as const)('keeps %s Patrol state in labels alone', (tone) => {
@@ -939,14 +958,13 @@ describe('layoutServiceDiagram', () => {
         patrolFor: (hit) =>
           hit.id === 'zfs' ? { tone: 'attention', label: 'Check the disk.' } : null,
       });
-      const dot = svg.querySelector('circle[data-map-patrol="attention"]')!;
-      const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
-      expect(Number(dot.getAttribute('cy')) + radius).toBeLessThan(bar.y);
+      const mark = svg.querySelector('[data-map-patrol="attention"]')!;
+      expect(patrolBounds(mark).bottom).toBeLessThan(bar.y);
     },
   );
 
   it.each(['light', 'dark'] as const)(
-    'draws one amber dot per affected tile in %s mode',
+    'draws one solid Patrol logo per affected tile in %s mode',
     (mode) => {
       const scene = sceneOf(estate(), 1400);
       const hits = ofKind(scene, 'hit');
@@ -959,16 +977,16 @@ describe('layoutServiceDiagram', () => {
       expect(markup.hasPatrolAttention).toBe(true);
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       drawMapSceneBody(svg, markup);
-      const dots = svg.querySelectorAll('[data-map-patrol]');
-      expect(dots).toHaveLength(hits.filter((node) => node.hit.id === id).length);
-      for (const dot of dots) {
-        expect(dot.tagName).toBe('circle');
-        expect(dot.getAttribute('data-map-patrol')).toBe('attention');
-        expect(dot.getAttribute(MAP_TILE_NODE_ATTRIBUTE)).toBe(id);
-        expect(dot.getAttribute('fill')).toBe(palette.attention);
-        expect(dot.getAttribute('stroke')).toBe(palette.surface);
-        expect(dot.getAttribute('pointer-events')).toBe('none');
-        expect(dot.closest('[aria-hidden="true"]')).not.toBeNull();
+      const marks = svg.querySelectorAll('[data-map-patrol]');
+      expect(marks).toHaveLength(hits.filter((node) => node.hit.id === id).length);
+      for (const mark of marks) {
+        expect(mark.getAttribute('data-map-patrol')).toBe('attention');
+        expect(mark.getAttribute(MAP_TILE_NODE_ATTRIBUTE)).toBe(id);
+        expect(mark.querySelector('rect')?.hasAttribute('stroke')).toBe(false);
+        expect(mark.querySelector('rect')?.getAttribute('fill')).toBe('var(--color-patrol-text)');
+        expect(mark.querySelector('path')?.getAttribute('d')).toBe(PULSE_PATROL_ICON_PATH);
+        expect(mark.getAttribute('pointer-events')).toBe('none');
+        expect(mark.closest('[aria-hidden="true"]')).not.toBeNull();
       }
       expect(svg.querySelector('[data-map-hit="0"]')?.getAttribute('aria-label')).toContain(
         'Patrol: Check "disk" & backup',

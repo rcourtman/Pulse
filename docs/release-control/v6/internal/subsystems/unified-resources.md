@@ -11875,7 +11875,10 @@ no caller builds its own. Verified by
 ### Patrol is visible on the pages people already use (23 December 2026)
 
 The strip, the Map marks and the Patrol list match instructions to resources by
-canonical resource ID. No resource projection or identity rule changes.
+canonical resource ID. Only a Patrol warning on a tile or one of its members
+draws the Patrol badge. A resource health warning alone does not. The legend
+uses the drawing's `hasPatrolAttention` flag, so a finding outside the current
+view cannot add the key. Routine results stay in the inspector and accessible name.
 
 ### Patrol reads the apps people run (23 December 2026)
 

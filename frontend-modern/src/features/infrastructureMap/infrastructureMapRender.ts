@@ -1,3 +1,4 @@
+import { PULSE_PATROL_ICON_PATH } from '@/components/Brand/PulsePatrolLogo';
 import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
@@ -574,13 +575,38 @@ const LINK_CLASS = 'group outline-none';
  */
 export const MAP_MOTION_MAX_NODES = 5_000;
 
-const patrolDotPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
-  if (iconCorner) return iconCorner;
+// A 16 by 10 badge leaves the centre of a compact tile clear for its VM ID.
+// Use the same artwork for the SVG drawing and the Solid legend.
+export const MAP_PATROL_MARK = {
+  rect: { width: 16, height: 10, rx: 5, fill: 'var(--color-patrol-text)' },
+  path: {
+    d: PULSE_PATROL_ICON_PATH,
+    transform: 'translate(2 -1) scale(.5)',
+    fill: 'none',
+    stroke: 'var(--color-bg-surface)',
+    'stroke-width': 3.5,
+  },
+} as const;
+
+const patrolMarkSvg = Object.entries(MAP_PATROL_MARK)
+  .map(([shape, props]) => {
+    const attributes = Object.entries(props)
+      .map(([key, value]) => `${key}="${escapeXml(String(value))}"`)
+      .join(' ');
+    return `<${shape} ${attributes}/>`;
+  })
+  .join('');
+
+const patrolMarkPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
+  if (iconCorner) {
+    // The smallest storage rows end just below the icon and start text beside it.
+    return { x: iconCorner.x - 4, y: Math.min(iconCorner.y, y + h - 8) };
+  }
   // On compact tiles either bottom corner can hold the hover pin. The health
   // dot occupies the top right, and the load and network strips hug the edges.
-  if (w === h) return { x: x + 9, y: y + 9 };
+  if (w === h) return { x: x + 14, y: y + 10 };
   // Named role tiles have a caption and sometimes a storage bar below the icon.
-  return { x: x + Math.min(w / 2 + 15, w - 5), y: y + Math.min(38, h - 5) };
+  return { x: x + Math.min(w / 2 + 18, w - 8), y: y + Math.min(33, h - 8) };
 };
 
 /** A drawing for the page, in the pieces `drawMapSceneBody` compares one by one. */
@@ -591,7 +617,7 @@ export interface MapSceneMarkup {
   targets: string[];
   /** Nothing in it moves: it is too large, or the reader asked for less motion. */
   still: boolean;
-  /** Only a warning on the current drawing needs a shortcut to Patrol. */
+  /** The legend and Patrol shortcut follow warnings on the current drawing. */
   hasPatrolAttention: boolean;
 }
 
@@ -652,9 +678,9 @@ export function renderMapSceneMarkup(
     const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
     if (patrol?.tone === 'attention') {
       hasPatrolAttention = true;
-      const { x: cx, y: cy } = patrolDotPosition(node);
+      const { x: cx, y: cy } = patrolMarkPosition(node);
       marks.push(
-        `<circle${hitTileAttr} data-map-patrol="attention" cx="${n(cx)}" cy="${n(cy)}" r="4" fill="${palette.attention}" stroke="${palette.surface}" stroke-width="1.5" pointer-events="none"/>`,
+        `<svg${hitTileAttr} data-map-patrol="attention" pointer-events="none" x="${n(cx - 8)}" y="${n(cy - 5)}" width="16" height="10">${patrolMarkSvg}</svg>`,
       );
     }
     // Said only where the tile does lead to the form that adds one.
