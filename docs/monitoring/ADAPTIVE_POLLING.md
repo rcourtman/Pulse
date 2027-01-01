@@ -160,7 +160,7 @@ There is currently no dedicated UI for adaptive polling. Use environment variabl
 | `ADAPTIVE_POLLING_MAX_INTERVAL` | `5m` | Longest interval. Healthy instances approach it. |
 
 ### system.json
-You can also set `adaptivePollingEnabled` (and related interval fields) in `system.json` and restart Pulse.
+You can also set `adaptivePollingEnabled` in `system.json` and restart Pulse. The interval fields are `adaptivePollingBaseInterval`, `adaptivePollingMinInterval` and `adaptivePollingMaxInterval`, each a whole number of seconds (for example `10`, not `"10s"`).
 
 ### What changes when it is on
 Adaptive polling replaces the Proxmox VE, PBS and PMG polling intervals

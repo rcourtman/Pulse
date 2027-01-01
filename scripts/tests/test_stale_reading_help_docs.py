@@ -1487,7 +1487,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             pmg.split("## Read the Mail Gateway view\n", 1)[1].split("\n## ", 1)[0]
         )
         for phrase in (
-            "Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name",
+            "Non-healthy rows name their state (such as **Offline**, or **Needs attention** when an alert is open) as text directly beneath the instance name",
             "only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline**",
             "**Offline** gateways stay under **Offline**",
         ):

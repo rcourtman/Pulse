@@ -26,17 +26,36 @@ Patrol mode sets how far Pulse can go when Patrol finds something that needs att
 |-------|-----|:------:|:-----------:|:------------------------:|:-------------------:|------|
 | **Watch only** | `monitor` | Yes | No | No | No | Community |
 | **Ask first** | `approval` | Yes | Yes | Approval required | Approval required | Pro / Business / Enterprise / legacy Pro+ / Cloud / MSP |
-| **Safe auto-fix** | `assisted` | Yes | Yes | Execute automatically | Approval required | Pro / Business / Enterprise / legacy Pro+ / Cloud / MSP |
-| **Autopilot** | `full` | Yes | Yes | Execute automatically | Execute automatically | Pro / Business / Enterprise / legacy Pro+ / Cloud / MSP |
+| **Safe auto-fix** | `assisted` | Yes | Yes | Low-risk actions run automatically | Approval required | Pro / Business / Enterprise / legacy Pro+ / Cloud / MSP |
+| **Autopilot** | `full` | Yes | Yes | Eligible actions run automatically | Eligible actions run automatically | Pro / Business / Enterprise / legacy Pro+ / Cloud / MSP |
 
 - **Watch only**: Patrol creates findings but takes no action. This is the Community baseline and the default without Pro. Suitable for learning what Patrol detects before enabling investigation or fix execution.
 - **Ask first** (Pro and above): Patrol investigates findings and proposes fixes. All fixes queue for manual approval before execution, and background Patrol plans stay open for approval for 24 hours.
-- **Safe auto-fix** (Pro and above): Warning-level safe fix plans can execute automatically. Critical findings still require approval. This is the recommended starting point for most Pro, Business, MSP, Enterprise, and legacy Pro+ users who enable fix execution.
-- **Autopilot** (Pro and above): Safe fix plans can execute without approval. Activation requires an explicit human-session acknowledgement and a Pro, Business, Enterprise, legacy Pro+, Cloud, or MSP license. Recommended only for environments with thorough alert coverage.
+- **Safe auto-fix** (Pro and above): Low-risk fixes for warnings run automatically. Critical findings still require approval. This is the recommended starting point for most Pro, Business, MSP, Enterprise, and legacy Pro+ users who enable fix execution.
+- **Autopilot** (Pro and above): Eligible actions run without approval, also for critical findings. Activation requires an explicit human-session acknowledgement and a Pro, Business, Enterprise, legacy Pro+, Cloud, or MSP license. Recommended only for environments with thorough alert coverage.
 
 Relay is no longer sold, and Pulse Mobile and Relay retire on 31 March 2027. Continuing Relay subscribers receive Pro entitlements, including Pro Patrol modes, at their current price while their subscription continues.
 
 On Pro, an install that has never chosen a mode runs **Ask first**, so new warning and critical findings are investigated without an extra step. Until you choose, the Patrol page explains this and offers to keep Ask first or switch to Watch only; either choice is saved and the notice goes away. Investigations use your AI provider and count toward the 30-day budget. A mode you have saved, including Watch only, is never changed.
+
+### Actions that may run by themselves
+
+Every other action waits for your approval in every mode. That includes starting,
+stopping or rebooting a VM or LXC container, starting or stopping a Docker
+container, and every TrueNAS app action.
+
+| Action | Safe auto-fix | Autopilot |
+|---|:---:|:---:|
+| Restart a Docker or Podman container | Yes | Yes |
+| Update a Docker or Podman container | Yes | Yes |
+| Clear the APT package cache on a machine that is low on disk space | Yes | Yes |
+| Look for or install APT package updates | No | Yes |
+
+An update always waits for you when it goes through a Compose file or covers a group
+of containers behind a VPN. Patrol also never restarts or updates the container that
+Pulse itself runs in without asking.
+Updates that you let Patrol install on a schedule follow
+[their own rules](AI.md#let-patrol-install-updates), not this table.
 
 ### Configuration
 
@@ -98,7 +117,7 @@ licence and policy enforcement still apply.
 
 Without the `ai_autofix` capability, the effective Patrol mode is clamped to `monitor` at runtime, regardless of the saved configuration. If you previously had a Pro license and downgraded, your saved setting is preserved but enforcement reverts to `monitor`.
 
-Activating a Pro, Business, or MSP licence on the public Community build still leaves `ai_autofix` blocked (`paid_runtime_required`) and effective Patrol mode clamped to `monitor` until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From the **Plan** tab, switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this install to Pulse Pro**), get registry-login-first Docker commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` on deployments the Plan tab cannot switch. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) instead of refusing the switch against an older stable release. Do not buy another licence or reset data to clear the runtime gate. See [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Activating a Pro, Business, or MSP licence on the public Community build still leaves `ai_autofix` blocked (`paid_runtime_required`) and effective Patrol mode clamped to `monitor` until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From the **Plan** tab, switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this install to Pulse Pro**), get registry-login-first Docker commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating (**Switch this container to Pulse Pro**), or select **Open Pulse Pro downloads** (`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot switch. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) instead of refusing the switch against an older stable release. Do not buy another licence or reset data to clear the runtime gate. See [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 ---
 

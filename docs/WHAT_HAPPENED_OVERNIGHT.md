@@ -58,11 +58,11 @@ alert, trimmed:
 }
 ```
 
-A busy night can match more than one read returns (up to 200). The response
-then says `"truncated": true` and gives the full `count`. The agent should
-narrow the read instead of paging: by `kind` (for example
-`restart,state_transition,alert_fired`), by `sourceType`, or by one
-`resourceId`.
+A busy night can match more changes than one read returns (50 by default, up to
+200 with `limit`). The response then says `"truncated": true` and gives the full
+`count`. The agent should narrow the read instead of paging: by a shorter window
+(`since` and `before`), by `kind` (for example
+`restart,state_transition,alert_fired`), by `sourceType`, or by one `resourceId`.
 
 ### 2. How a metric moved: `get_metric_history`
 

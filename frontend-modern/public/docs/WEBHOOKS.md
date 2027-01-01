@@ -96,7 +96,7 @@ for the JSON payload. Clear the template to use **Default JSON** again.
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
   inspect each member's `.Resolution` for its reason and successor)
 
-**Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
+**Template helpers:** `alertType` (turns `{{.Type}}` into a readable name, such as `Backup age` for `backup-age`), `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
 
 **Template limits:** a rendered body or URL can be up to 1 MiB. Pulse also stops a custom template that loops too many times, builds too much text or calls itself, and reports a configuration error instead of sending. Ordinary templates, including loops over `{{.Alerts}}`, stay below these limits.
 
@@ -370,6 +370,8 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   `docker_host_removed`, `agent_removed`, `agent_silent`, `not_checked`,
   `container_recreated`, `container_stopped`, `kubernetes_gone`,
   `kubernetes_cluster_removed` or `no_longer_monitored`, is titled `CLOSED: <resource>`.
+  On resolved alerts, custom `Title`, `Priority` and `Tags` headers replace
+  these values.
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 
@@ -416,8 +418,9 @@ Pulse offers two built-in Microsoft Teams presets in the service picker:
   title `Attention` for critical, `Warning` for warning, and `Good` for info,
   with `Accent` for non-recovery closes and `Good` for recoveries, plus an
   `Action.OpenUrl` **View in Pulse** button on firing alerts. The built-in
-  Adaptive Card template does not render `{{.Mention}}`, so customize the
-  payload template if you need mentions. Its `Current Value` and `Threshold`
+  Adaptive Card template does not render `{{.Mention}}`. If you need mentions,
+  use a **Generic** webhook with the same URL and your own Adaptive Card under
+  **Message format**. The built-in card's `Current Value` and `Threshold`
   facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.
 - **Microsoft Teams** (`teams`): sends the legacy Office 365 Connector
   `MessageCard` format (`"@type": "MessageCard"`), which Microsoft deprecated
@@ -450,6 +453,19 @@ a recovered condition; see [non-recovery closes](#resolved-does-not-always-mean-
 Resolved delivery depends on **Recovery notifications** (Alerts → Schedule, set to Enabled) and a
 successful firing-delivery receipt for that occurrence and destination. Do not
 assume that every configured webhook receives both events.
+
+**Default JSON.** Without a template, a generic webhook sends its alerts as a
+list in `alerts`, even when there is only one.
+
+- **Firing:** `event`, `reason`, `source`, `count`, `grouped`, `timestamp` (Unix
+  seconds) and `alerts`.
+- **Resolved:** `event`, `source`, `count`, `resolvedAt` (Unix seconds),
+  `resolvedAtIso` and `alerts`.
+- **Each alert:** includes `id`, `type`, `level`, `resourceId`, `resourceName`,
+  `node`, `message`, `value`, `threshold` and `startTime`.
+
+`alertUrl` is added when Pulse has a public URL. To send a labelled sample in
+this exact format, use [Rehearse alert delivery](ALERTING.md#rehearse-the-saved-delivery-path).
 
 **Severity.** Metric alerts commonly use `"warning"` or `"critical"`;
 informational conditions can use `"info"`. Event and severity are separate:
@@ -497,12 +513,9 @@ in `X-RateLimit-Reset-After` within the same 1-second to 15-minute cap.
 Alert webhook deliveries time out after **30 seconds** (**10 seconds** for
 **Test** sends), with a **5-second** DNS lookup timeout and **10-second** TCP
 dial timeout. Pulse also limits each webhook URL to **10 requests per minute**.
-Deliveries past that local cap fail with `rate_limited` and retry through the
-queue rather than flooding the receiver. Email/SMTP destinations that hit their
-configured local per-minute rate limit also stop immediately in the transport
-layer with `rate_limited` and hand the queue the one-minute window reset
-(rounded up to a whole second) as the retry delay, so bursts wait for the
-window to reopen instead of burning retry attempts in the same minute.
+Queued deliveries past that local cap wait until the minute resets. Email
+destinations that reach their own per-minute limit wait in the same way. The
+wait is not a failure and does not use up a retry attempt.
 
 | Observed failure | Automatic queue behaviour |
 | --- | --- |
@@ -683,7 +696,7 @@ establishes integrity, not that processing succeeded; retain your receiver's
 normal durable processing and retry handling. Never log the secret or full
 credential-bearing request while diagnosing a rejection.
 
-The secret is write-only through the API: list responses mask it, and an update that echoes the masked placeholder keeps the stored secret.
+The webhook form has no field for the secret, so set it through the API. Editing the webhook in the form afterwards keeps it. List responses mask the secret, and an update that echoes the masked placeholder keeps the stored one.
 
 ```http
 POST /api/notifications/webhooks
@@ -791,7 +804,7 @@ does not enable these hooks (`audit_logging` is blocked with
 its **Switch to Pulse Pro** button to open **Settings → System → Plans &
 Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use
 **Switch this install to Pulse Pro** (systemd or Proxmox VE LXC), **Switch this
-container to Pulse Pro** (Docker), or **Download Pulse Pro**
+container to Pulse Pro** (Docker), or **Open Pulse Pro downloads**
 (`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
 switch (see
 [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).

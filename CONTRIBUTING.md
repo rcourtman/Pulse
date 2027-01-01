@@ -201,7 +201,7 @@ light/dark classes and broken utility chains; use semantic tokens from
 
 - Server and agent installers: `install.sh` and `scripts/install.sh`
 - Agent builds: `make build-agents`
-- Tests: `scripts/tests/run.sh`, `scripts/tests/integration/`, and
+- Tests: `scripts/tests/run.sh` and
   `go test ./scripts/installtests/...`
 
 ---
@@ -238,7 +238,7 @@ claims on the current documentation surface.
 - Adhere to existing formatting tools (`gofmt`, `prettier`, `eslint`).
 - Name Go packages with short, meaningful identifiers (avoid `util`).
 - Keep functions focused; prefer small helpers over large monoliths.
-- Prefer context-aware logging (`logger.Named("component")`) in new Go code.
+- Prefer context-aware logging (zerolog's `log.With().Str("component", "name")`) in new Go code.
 - Ensure secrets never reach logs and redact sensitive fields in API responses.
 
 ---

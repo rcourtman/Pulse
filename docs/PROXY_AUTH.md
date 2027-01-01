@@ -195,7 +195,7 @@ session cookie: those would test a different credential path.
 ```text
 X-Proxy-Secret: <your-real-shared-secret>
 X-Authentik-Username: testuser
-X-Proxy-Roles: none
+X-Authentik-Groups: none
 ```
 
 Run this read-only probe (curl 7.76 or later). It sends no settings changes and

@@ -349,8 +349,7 @@ download failures, and pre-replacement failures leave the current process and
 binary in place and are retried on a later check. The server being current is
 not proof that every installed agent has checked in or converged.
 
-Use the manual path for v5 agents, PVE host agents, agents with auto-update
-disabled, and agents blocked by authentication, missing connection state,
+Use the manual path for v5 agents, agents with auto-update disabled, and agents blocked by authentication, missing connection state,
 download, trust, or self-test failures. For v5-to-v6 upgrades, generate the
 current command from **Settings → Infrastructure → Install on a host** and run it
 on the host with the existing agent service. If that installer stalls on the old

@@ -134,6 +134,8 @@ one-off changes. API calls (`/api/admin/roles*`, `/api/admin/users*`,
 `default`-bound) full-access (`*`) token bound to an authorised administrator.
 API tokens bound to a non-default organization are refused with HTTP `403`, even
 with `*` scope. A monitoring token is not enough. Do not widen an agent's token.
+Changing roles, assignments or users, and `reset-admin`, also needs a token that
+has no expiry. An expiring token can only read, and a write gets HTTP `403`.
 
 Use [API authentication](API.md#-authentication) to prepare a private header
 file and define `pulse_api` **in the same Bash session**. It is example code,
@@ -326,7 +328,12 @@ closed with HTTP `503` (`rbac_store_unavailable`).
   `invalid_token` when invalid or expired), and an optional `org_id` matching
   the authenticated context organization (HTTP `403` `access_denied` otherwise).
   If the request ends before token validation begins, Pulse returns HTTP `408`
-  (`request_cancelled`) without consuming the one-use recovery token.
+  (`request_cancelled`) without consuming the one-use recovery token. To get a
+  token, use `generate_token` in
+  [Recovery sessions](API.md#recovery-sessions-direct-loopback) on the Pulse
+  host, then read it from `.recovery_token` in the Pulse data directory. Send
+  `reset-admin` from the same host too, because the token only works from the
+  address that requested it.
 
 ---
 

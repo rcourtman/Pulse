@@ -133,7 +133,7 @@ For historical v6.2 support release candidate packets, see:
 - `docs/releases/RELEASE_NOTES_v6.2.0-rc.1.md`
 - `docs/releases/V6_CHANGELOG_v6.2.0-rc.1.md`
 
-For the current stable v6 packet, see:
+For the stable v6.1.2 packet, see:
 - `docs/releases/RELEASE_NOTES_v6.1.2.md`
 - `docs/releases/V6_CHANGELOG_v6.1.2.md`
 
@@ -163,7 +163,7 @@ For historical v6.1 support release candidate packets, see:
 - `docs/releases/RELEASE_NOTES_v6.0.5-rc.1.md`
 - `docs/releases/V6_CHANGELOG_v6.0.5-rc.1.md`
 
-For the current stable v6 patch packet, see:
+For the stable v6.0 patch packets, see:
 - `docs/releases/RELEASE_NOTES_v6.0.5.md`
 - `docs/releases/V6_CHANGELOG_v6.0.5.md`
 - `docs/releases/RELEASE_NOTES_v6.0.4.md`
@@ -179,7 +179,7 @@ For the first stable v6 release packet, see:
 - `docs/releases/V6_CHANGELOG.md`
 - `docs/UPGRADE_v6.md`
 
-For the current in-repo v6 `rc.7` draft packet, see:
+For the historical v6 `rc.7` draft packet, see:
 - `docs/releases/RELEASE_NOTES_v6_RC7_DRAFT.md`
 - `docs/releases/V6_CHANGELOG_RC7_DRAFT.md`
 - `docs/releases/V6_RC7_OPERATOR_SUPPORT_PACK_DRAFT.md`

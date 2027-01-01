@@ -175,6 +175,44 @@ Keep the archive, passphrase, configuration files and credentials out of issue
 threads. Use the authenticated settings form rather than a command containing
 a password, API token or session cookie.
 
+### Use the command line
+
+If you cannot open Pulse in a browser, `pulse config export` and `pulse config
+import` transfer the same settings for the default organisation. The
+isolation and handover steps on this page still apply. Each command asks for the
+passphrase. Export asks only once, so type it carefully and use at least 12
+characters.
+
+On a systemd or LXC server, export with:
+
+```bash
+sudo -u pulse pulse config export > pulse-config.enc
+```
+
+With Docker:
+
+```bash
+docker exec -it pulse /app/pulse config export -o /tmp/pulse-config.enc
+docker cp pulse:/tmp/pulse-config.enc .
+docker exec pulse rm /tmp/pulse-config.enc
+```
+
+To import on a systemd or LXC server, stop Pulse and run the import as the
+`pulse` user. Files written by root would be unreadable to Pulse.
+
+```bash
+sudo systemctl stop pulse
+sudo install -o pulse -m 600 pulse-config.enc /tmp/pulse-config.enc
+sudo -u pulse pulse config import -i /tmp/pulse-config.enc
+sudo rm /tmp/pulse-config.enc
+sudo systemctl start pulse
+```
+
+The import replaces the included settings, API-token records and SSO
+configuration after you confirm with `yes`. If Pulse uses a data directory other
+than `/etc/pulse`, add `env PULSE_DATA_DIR=<your data directory>` after
+`sudo -u pulse`.
+
 ### When an import fails or times out
 
 **A failed response is not a rollback.** Keep both installations and the

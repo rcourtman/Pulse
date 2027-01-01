@@ -11,8 +11,11 @@ API. You don't need to install a Pulse agent on them.
 3. [Create an API key](#creating-a-truenas-api-key) in TrueNAS, then enter the
    **Host** (for example `truenas.local`), the **API key owner username** and the
    **API key**. Keep **Use HTTPS** ticked, because without it Pulse may send the
-   API key or password unencrypted. For a self-signed certificate, enter
+   API key or password unencrypted. On TrueNAS 25.04 and later, Pulse refuses
+   to sign in without HTTPS. For a self-signed certificate, enter
    its SHA-256 **TLS fingerprint** after checking it on the TrueNAS system.
+   To sign in with a user's password instead of a key, set **Authentication** to
+   **Username and password**.
 4. Click **Test connection**, then **Add connection**. The test reads system information
    on a separate connection; it does not validate inventory or metric collection.
 5. Leave the saved connection enabled and allow at least one configured polling
@@ -90,7 +93,8 @@ outcome filter to **All**. The **Healthy** filter selects fresh successful
 events. It does not certify that every dataset is protected. The event count is
 not a complete backup inventory: collection is bounded to 500 snapshots and 200
 replication tasks per collection, and retained events can outlive their source
-artifact.
+artifact. The page itself lists at most 200 events across all your TrueNAS
+systems, newest completion first, so older ones can be missing from it.
 
 If a warning banner appears above **Snapshots & Replication**, the rows are from
 the last good poll. Newer runs or failures may be missing:
@@ -671,8 +675,16 @@ default). If it runs out of time, Pulse keeps the last complete inventory and
 leaves `poll.lastSuccessAt` unchanged. It never publishes a partial inventory as
 healthy.
 
-If you edit a connection, Pulse stops the old one straight away. When the new
-settings are valid, the last inventory stays visible until the first full refresh.
+A refresh also fails as a whole if Pulse cannot read system information, pools,
+datasets, disks or alerts. Services, apps, VMs, shares, snapshots and replication
+tasks are optional. If one of those reads fails, the rest still updates and a
+notice on **TrueNAS → Overview** and on the matching tab starts `Pulse could not
+read`, naming the list and the system. If it adds `The account Pulse uses is not
+allowed to read`, TrueNAS refused access to that list for the connection's user.
+
+If you edit a connection, Pulse drops the old one at its next connection check.
+That is within about a minute, or once any refresh already running has finished.
+When the new settings are valid, the last inventory stays visible until the first full refresh.
 When they are not, Pulse clears the old inventory instead of polling the old
 address.
 

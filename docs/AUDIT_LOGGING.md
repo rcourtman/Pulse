@@ -11,7 +11,7 @@ Pro** button to open **Settings → System → Plans & Billing**
 (`/settings/pulse-intelligence/billing/plan`, **Plan** tab), where you can
 switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this
 install to Pulse Pro**), get digest-pinned image commands on Docker (**Switch
-this container to Pulse Pro**), or follow **Download Pulse Pro**
+this container to Pulse Pro**), or follow **Open Pulse Pro downloads**
 (`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
 switch (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
 Your data and settings stay as they are. Do not buy a second licence or reset
@@ -56,6 +56,8 @@ Pulse automatically captures the following events:
 | `action_runner_credential_activation_cancelled` | Pending host-bound typed action-runner credential cancelled | Cancelled pending host-bound typed action runner credential |
 | `action_runner_credential_revoked` | Host-bound typed action-runner credential revoked | Revoked host-bound typed action runner credential |
 | `ai_settings_updated` | AI configuration changes | AI settings updated |
+| `chatgpt_signed_in` | ChatGPT account connected for AI features | Signed in with ChatGPT |
+| `chatgpt_signed_out` | ChatGPT account disconnected | Signed out of ChatGPT: revoked=true |
 | `ai_command_approved` | Manual approval of a gated AI command | Approved AI command |
 | `ai_command_denied` | Denial of a gated AI command | Denied AI command |
 | `patrol_objective_created` | Patrol objective created | Created Patrol objective |
@@ -64,7 +66,10 @@ Pulse automatically captures the following events:
 | `patrol_app_connected` | Patrol connected to an app such as Pi-hole or Radarr, or an attempt that failed | Connect Patrol to an app in a resource |
 | `patrol_app_disconnected` | Patrol app connection removed | Disconnect Patrol from the app in a resource |
 | `patrol_updates_scheduled` | Patrol allowed to install updates on a schedule, or an attempt that failed | Schedule updates for a resource |
+| `patrol_updates_asked` | Patrol asked to install updates on a resource now, or an attempt that failed | Update a resource now |
 | `patrol_updates_unscheduled` | Patrol update schedule removed | Stop scheduled updates for a resource |
+| `patrol_changes_stopped` | All Patrol changes stopped | No action starts until somebody allows it again |
+| `patrol_changes_allowed` | Patrol changes allowed again, or an attempt that failed | Actions may start again |
 | `patrol_round_check_accepted` | A problem Patrol found on its rounds marked as fine, or that mark removed | Accept a Patrol check on a resource |
 | `agent_profile_assigned` | Agent profile assignments | Profile `production` assigned to agent |
 | `agent_profile_unassigned` | Agent profile removals | Profile removed from agent |
@@ -75,7 +80,7 @@ Pulse automatically captures the following events:
 | `role_deleted` | Custom RBAC role deleted | Deleted role `ops-viewer` |
 | `role_delete_failed` | Custom RBAC role deletion failed | Failed to delete role `ops-viewer` |
 | `user_roles_updated` | RBAC role assignments changed | Updated roles for user jane: [operator] |
-| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | Blocked role assignment for user jane: license user limit reached |
+| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | License user seat limit reached while assigning roles to jane |
 | `user_roles_update_failed` | RBAC role assignment update failed | Failed to update roles for user jane |
 | `user_roles_self_modify_denied` | Blocked attempt to modify own RBAC roles | Attempted to modify own role assignments |
 | `user_deprovisioned` | User removed and active sessions revoked | Removed user jane and revoked active sessions |

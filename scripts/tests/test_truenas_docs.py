@@ -441,7 +441,8 @@ class TrueNASDocsTest(unittest.TestCase):
             "Pulse keeps the last complete inventory and leaves poll.lastSuccessAt unchanged.",
             "When they are not, Pulse clears the old inventory instead of polling the old address.",
             "When the new settings are valid, the last inventory stays visible until the first full refresh.",
-            "If you edit a connection, Pulse stops the old one straight away.",
+            "If you edit a connection, Pulse drops the old one at its next connection check. "
+            "That is within about a minute, or once any refresh already running has finished.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)

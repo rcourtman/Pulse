@@ -712,6 +712,8 @@ Do not reset the breaker, change settings or restart Pulse to make a result appe
 | `pulse_diagnostics_cache_misses_total` | Counter | Cache misses. |
 | `pulse_diagnostics_refresh_duration_seconds` | Histogram | Refresh latency. |
 
+These series are absent until diagnostics are first requested after Pulse starts.
+
 ## 🚨 Alert Lifecycle
 
 | Metric | Type | Description |
@@ -720,8 +722,8 @@ Do not reset the breaker, change settings or restart Pulse to make a result appe
 | `pulse_alerts_fired_total` | Counter | Total alerts fired by `level` and `type`. |
 | `pulse_alerts_resolved_total` | Counter | Total alerts resolved by `type`. |
 | `pulse_alerts_acknowledged_total` | Counter | Total alerts acknowledged. |
-| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason` (quiet_hours, rate_limit, duplicate, etc.). |
-| `pulse_alerts_rate_limited_total` | Counter | Alerts suppressed due to rate limiting. |
+| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason`. The only reason recorded is `flapping`. Quiet hours and notification rate limits are not counted here. |
+| `pulse_alerts_rate_limited_total` | Counter | Reserved for alerts held back by rate limiting. Nothing records it yet, so it stays at 0. |
 | `pulse_alert_duration_seconds` | Histogram | Time from alert fire to resolve (by `type`). |
 
 ### Check whether connection-alert checks are waiting

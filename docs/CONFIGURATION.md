@@ -22,6 +22,7 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `sso.enc` | SAML/SSO provider config | 🔒 **Encrypted** |
 | `api_tokens.json` | API token records (hashed) | 🔒 **Sensitive** |
 | `ai.enc` | AI settings and credentials | 🔒 **Encrypted** |
+| `ai_chatgpt.enc` | ChatGPT sign-in used by AI features | 🔒 **Encrypted** |
 | `ai_patrol_apps.enc` | Addresses and credentials of the apps Patrol watches | 🔒 **Encrypted** |
 | `ai_patrol_objectives.enc` | Instructions you gave Patrol | 🔒 **Encrypted** |
 | `ai_patrol_updates.enc` | Schedules on which Patrol installs updates | 🔒 **Encrypted** |
@@ -46,7 +47,7 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `update-history.jsonl` | Update history log (in-app updates) | 📝 Standard |
 | `metrics.db` | Persistent metrics history (SQLite) | 📝 Standard |
 | `alerts/events.db` | Alert event history | 🔒 **Sensitive** |
-| `notifications/notification_queue.db` | Queued, retained and recent deliveries, with the destination settings saved for each one | 🔒 **Sensitive** |
+| `notification_queue.db` | Queued, retained and recent deliveries, with the destination settings saved for each one | 🔒 **Sensitive** |
 | `recovery/recovery.db` | Backup and snapshot history | 🔒 **Sensitive** |
 | `resources/unified_resources.db` | Resource inventory, identity and change history | 🔒 **Sensitive** |
 | `rbac/rbac.db` | Roles and user role assignments | 🔒 **Sensitive** |
@@ -270,16 +271,19 @@ Controls runtime behavior like logging, polling intervals, and UI preferences. L
 
 ```json
 {
-  "pvePollingInterval": 10,       // Seconds
-  "logLevel": "info",             // debug, info, warn, error
-  "autoUpdateEnabled": false,     // Install updates without asking
-  "adaptivePollingEnabled": false, // Smart polling for large clusters
-  "allowedOrigins": "",           // CORS: empty or comma-separated exact origins
-  "allowEmbedding": false,        // Allow iframe embedding
-  "allowedEmbedOrigins": "",      // Comma-separated origins for iframe embedding
-  "webhookAllowedPrivateCIDRs": "" // Allowlist for private webhook targets
+  "pvePollingInterval": 10,
+  "logLevel": "info",
+  "autoUpdateEnabled": false,
+  "adaptivePollingEnabled": false,
+  "allowedOrigins": "",
+  "allowEmbedding": false,
+  "allowedEmbedOrigins": "",
+  "webhookAllowedPrivateCIDRs": ""
 }
 ```
+
+The file must be plain JSON without comments. If Pulse cannot read it, Pulse
+uses default settings and holds notifications until the file is fixed.
 
 > **Note**: `logFormat` is only configurable via the `LOG_FORMAT` environment variable, not in `system.json`.
 </details>
@@ -290,7 +294,7 @@ Numeric intervals are **seconds** unless noted otherwise.
 
 | Key | Description |
 | ----- | ----------- |
-| `pvePollingInterval` | PVE polling interval |
+| `pvePollingInterval` | PVE polling interval (`10` to `3600`). Pulse refuses to start with a value from `1` to `9` |
 | `pbsPollingInterval` | PBS polling interval |
 | `pmgPollingInterval` | PMG polling interval |
 | `backupPollingInterval` | Backup-record polling interval (`0` = auto, not disabled). See [Backup polling and guest safety](#backup-polling-and-guest-safety). |
@@ -326,12 +330,21 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `telemetryEnabled` | Outbound usage telemetry ([details](PRIVACY.md)) |
 
 `discoveryConfig` supports:
-- `environmentOverride`, `subnetAllowlist`, `subnetBlocklist`
-- `maxHostsPerScan`, `maxConcurrent`, `enableReverseDns`, `scanGateways`
-- `dialTimeoutMs`, `httpTimeoutMs`
+- `environment_override`, `subnet_allowlist`, `subnet_blocklist`
+- `max_hosts_per_scan`, `max_concurrent`, `enable_reverse_dns`, `scan_gateways`
+- `dial_timeout_ms`, `http_timeout_ms`
+
+Use these names exactly. Pulse ignores other spellings, such as `maxHostsPerScan`.
 
 ### Common Overrides (Environment Variables)
 Environment variables take precedence over `system.json`.
+
+Pulse also reads these variables from `.env` in its data directory when it
+starts. A value set by Docker, Kubernetes or systemd wins over the same variable
+in that file. In Docker and Kubernetes, set `PULSE_DATA_DIR`, `PULSE_METRICS_PORT`,
+`PULSE_MULTI_TENANT_ENABLED`, `PULSE_ENABLE_TRUENAS`, `PULSE_ENABLE_VMWARE` and the
+`PULSE_INIT_CONFIG_*` settings on the container itself. Pulse reads those before
+it opens `.env`, so they have no effect there.
 
 | Variable | Description | Default |
 | ---------- | ------------- | --------- |
@@ -505,19 +518,23 @@ When `allowEmbedding` is `false`, Pulse sends `X-Frame-Options: DENY` and `frame
 
 ### Monitoring Overrides
 
+Write durations with a unit, such as `30s` or `5m`. The PVE, PBS, PMG and backup
+polling intervals and `CONNECTION_TIMEOUT` also accept a plain number of seconds.
+The other duration settings ignore a number without a unit and log a warning.
+
 | Variable | Description | Default |
 | ---------- | ------------- | --------- |
-| `PVE_POLLING_INTERVAL` | PVE metrics polling frequency | `10s` |
-| `PBS_POLLING_INTERVAL` | PBS metrics polling frequency | `60s` |
-| `PMG_POLLING_INTERVAL` | PMG metrics polling frequency | `60s` |
+| `PVE_POLLING_INTERVAL` | PVE metrics polling frequency (`10s` to `1h`). Pulse ignores a shorter value and refuses to start with a longer one | `10s` |
+| `PBS_POLLING_INTERVAL` | PBS metrics polling frequency (at least `10s`) | `60s` |
+| `PMG_POLLING_INTERVAL` | PMG metrics polling frequency (at least `10s`) | `60s` |
 | `CONNECTION_TIMEOUT` | API connection timeout | `60s` |
-| `BACKUP_POLLING_CYCLES` | Poll cycles between backup checks | `10` |
+| `BACKUP_POLLING_CYCLES` | Poll cycles between backup checks. Used only while the backup polling interval is `0` | `10` |
 | `ENABLE_BACKUP_POLLING` | Enable scheduled backup-record collection, not a guest-agent pause. See [Backup polling and guest safety](#backup-polling-and-guest-safety). | `true` |
 | `BACKUP_POLLING_INTERVAL` | Backup-record polling interval (`0` = auto, not disabled). See [Backup polling and guest safety](#backup-polling-and-guest-safety). | `0` (Auto) |
 | `ENABLE_TEMPERATURE_MONITORING` | Enable temperature monitoring (where supported) | `true` |
 | `SSH_PORT` | SSH port for temperature collection over SSH | `22` |
 | `ADAPTIVE_POLLING_ENABLED` | Enable smart polling for large clusters | `false` |
-| `ADAPTIVE_POLLING_BASE_INTERVAL` | Base interval for adaptive polling | `10s` |
+| `ADAPTIVE_POLLING_BASE_INTERVAL` | Base interval for adaptive polling. Must lie between the minimum and maximum below, or Pulse refuses to start | `10s` |
 | `ADAPTIVE_POLLING_MIN_INTERVAL` | Minimum adaptive polling interval | `5s` |
 | `ADAPTIVE_POLLING_MAX_INTERVAL` | Maximum adaptive polling interval | `5m` |
 | `GUEST_METADATA_MIN_REFRESH_INTERVAL` | Minimum refresh for guest metadata | `2m` |
@@ -527,8 +544,10 @@ When `allowEmbedding` is `false`, Pulse sends `X-Frame-Options: DENY` and `frame
 | `GUEST_AGENT_FSINFO_TIMEOUT` | Timeout for one QEMU Guest Agent filesystem read. Raise it if VM disk usage is missing on slow guests | `15s` |
 | `GUEST_AGENT_NETWORK_TIMEOUT`, `GUEST_AGENT_OSINFO_TIMEOUT`, `GUEST_AGENT_VERSION_TIMEOUT` | Timeouts for the guest agent's network, OS and version reads | `10s` each |
 | `GUEST_AGENT_RETRIES` | Retries after a guest agent read times out (`0` = none) | `1` |
+| `GUEST_AGENT_VM_MAX_CONCURRENT` | How many VMs or containers Pulse reads details for at the same time, including guest agent reads. Lower it if polling loads your Proxmox hosts | `8` |
+| `GUEST_AGENT_VM_BUDGET` | Longest time Pulse spends reading details for one VM or container in a poll, including guest agent retries (`0` = no extra limit) | `0` |
 | `DNS_CACHE_TIMEOUT` | Cache TTL for DNS lookups | `5m` |
-| `MAX_POLL_TIMEOUT` | Maximum time per polling cycle | `3m` |
+| `MAX_POLL_TIMEOUT` | Maximum time per polling cycle (at least `30s`) | `3m` |
 | `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide Docker update buttons (read-only mode) | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_DETECTION` | Allow Proxmox-side LXC Docker socket hinting with `pct exec` | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` | Allow Proxmox-side minimal LXC Docker inventory collection with `pct exec`; collects Docker host/container summary, not inspect/env/mount/process data. Admins can also toggle this in Settings → System → General; setting the env var locks the toggle | `false` |
@@ -586,7 +605,7 @@ These are stored in `system.json` and managed via the UI (**Settings → System 
 
 | Environment Variable | Description | Default |
 | ----- | ------------- | --------- |
-| `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to veto unattended server auto-updates regardless of saved `system.json` settings (`env_disabled` / `env_locked`) | `false` |
+| `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to stop Pulse itself from installing server updates unattended, whatever `system.json` says (`env_disabled` / `env_locked`). On a Community systemd or LXC install the overnight update timer follows the saved setting instead, so turn **Automatic Updates** off first. See [Automatic updates](AUTO_UPDATE.md) | `false` |
 
 > **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present. Systemd-timer installs keep their schedule in the systemd timer, while Pulse Pro's in-app updater runs in its local maintenance window.
 >
@@ -1285,7 +1304,8 @@ instead of switching their listener to HTTPS.
 
 For direct HTTPS, put the server certificate first in `TLS_CERT_FILE`, followed
 by any intermediate certificates. With Certbot, use `fullchain.pem`, not
-`cert.pem` alone. After renewal, refresh any copies of the certificate and
+`cert.pem` alone. If either file setting is missing, Pulse logs a warning and
+serves plain HTTP. After renewal, refresh any copies of the certificate and
 matching key, then restart Pulse in a maintenance window.
 
 ### HTTPS with systemd

@@ -6,6 +6,11 @@ Scope: `pulse` only
 Demand owner: `pulse-pro/FEATURE_REQUESTS.md`, "Cross-system backup task
 timeline and outcomes"
 
+This is a design for a feature that Pulse does not have yet. The **Tasks** view
+and `/api/backups/tasks` described below are not available in v6.13.0. For
+recent PVE backup job results, use **Backup jobs** in
+[Proxmox → Backups](RECOVERY.md#why-proxmox-backup-counts-differ).
+
 ## Decision
 
 Add a read-only **Tasks** view to the canonical Proxmox Backups surface. The

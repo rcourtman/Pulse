@@ -72,8 +72,8 @@ and keep full service environments and container inspections private.
 ### Does updating the Pulse server update every agent immediately?
 
 No. The server and agent have separate update lifecycles. Eligible agents
-check for and apply the server's target version asynchronously. PVE host agents,
-legacy agents, agents with auto-update disabled, and agents with failed or
+check for and apply the server's target version asynchronously. Agents
+from v5, agents with auto-update disabled, and agents with failed or
 missing update prerequisites need a manual command.
 
 Open an outdated-agent notice or **Agent Doctor** at
@@ -239,7 +239,7 @@ Pulse uses platform-shaped top-level pages:
   waiting for approval, and what past ones did, are in **Alerts → Actions**.
 
 Old bookmarks to `/workloads`, `/storage` or `/recovery` no longer work as
-top-level pages. See [Old bookmarks don't work](TROUBLESHOOTING.md#old-bookmarks-dont-work).
+top-level pages and show **Page not found**. See [Old bookmarks don't work](TROUBLESHOOTING.md#old-bookmarks-dont-work).
 
 ### Can I disable alerts for specific metrics?
 
@@ -576,14 +576,11 @@ log separately for real alerts.
   (and literal link-local URLs) stay refused ahead of **Allowed Private IP
   Ranges for Webhooks** whatever the list contains.
 - **Automatic retries and email bursts (`Rate limited`):** **Connectivity
-  failure**, **Rate limited**, **Destination server error**, and **Unclassified
-  failure** stay untagged and retry automatically. Email delivery enforces a
+  failure**, **Rate limited**, **Destination server error**, and **Delivery
+  unconfirmed** stay untagged and retry automatically. Email delivery enforces a
   local SMTP send cap defaulting to **60 emails per minute** when unset. When a
-  burst hits that local cap, Pulse returns `rate_limited`
-  (`local rate limit exceeded`) immediately and hands the queue the one-minute
-  window reset (rounded up to a whole second) as its retry delay, rather than
-  sleeping in the transport loop or dead-lettering the burst before the window
-  reopens. When an external provider returns a rate limit, avoid repeated
+  burst hits that local cap, the remaining emails wait in the queue until the
+  minute is over and then go out. That wait is not a failure and uses no retry. When an external provider returns a rate limit, avoid repeated
   manual tests and retries.
 - **Held and deferred alerts:** Active alert cards in **Alerts → Overview** and
   **Held & deferred** rows in **Alerts → Notifications → Recent delivery

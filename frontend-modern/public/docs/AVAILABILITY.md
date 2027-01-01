@@ -321,7 +321,7 @@ If a test is refused for an untrusted certificate, Pulse reports the **presented
 
 Stored Basic passwords, Bearer tokens, custom header values and request bodies are write-only through the API. Reads report only whether each value is configured. Edits preserve saved values only while the target URL keeps the same scheme, host and port, so changing the target origin requires entering them again rather than replaying stored credentials to another server. Because an assigned observation-location agent receives those values in its signed remote configuration, adding a new observation-location agent to an existing check also requires re-entering the stored request body, credentials and header values (otherwise Pulse refuses the save with HTTP `400` and `http_secrets_reentry_required`).
 
-HTTP response contracts support at most 16 custom request headers. HTTP checks read at most 64 KiB of response headers and truncate stored transport error text to 240 bytes.
+HTTP response contracts support at most 16 custom request headers. HTTP checks read at most 64 KiB of response headers and truncate stored transport error text to 240 bytes. A check for expected text or a JSON value fails if the response body is larger than 64 KiB, so point it at a small health endpoint.
 
 ## Access and tenant outbound boundaries
 

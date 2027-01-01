@@ -179,6 +179,11 @@ turns this one off too, and `pulse-no-alerts` and `pulse-monitor-only` tags
 apply. Pulse does not alert on a job that is late but not failing. See
 [Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
 
+For Kubernetes, Pulse opens a warning alert when a node has been **NotReady**
+for five minutes. It does not alert on a cordoned node, on a machine that
+already has an offline alert, or while the cluster itself has stopped reporting.
+See [a node that isn't ready](KUBERNETES.md#a-node-that-isnt-ready).
+
 For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
 alert when an array is degraded, has failed devices, is missing required active
 members, or enters a faulted, offline, removed, or unavailable state, and a
@@ -354,9 +359,9 @@ admins receive HTTP `403` and should configure Apprise through an HTTP API
 server instead).
 
 Email delivery enforces a local SMTP send rate limit defaulting to **60 emails
-per minute** when unset. When a burst fills that minute, the delivery stops with
-`rate_limited` and the queue sends it again when the next minute starts,
-rather than spending its retries within the same minute. Pulse negotiates `AUTH PLAIN` and falls back to
+per minute** when unset. When a burst fills that minute, queued emails wait and
+are sent when the minute resets, without using up a retry attempt. Pulse
+negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
 `LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
 (the host's FQDN, the configured **From** address domain, or `pulse.local`
@@ -571,12 +576,11 @@ before deciding whether to retry.
   Check the server name, DNS and port from the Pulse server or container.
   If the attempt says **No complete reply**, check for the message before
   retrying. It may have arrived.
-- **Rate limited:** either the destination provider asked Pulse to slow down, or
-  the delivery hit Pulse's own local per-minute send cap (**60 emails per
-  minute** by default for SMTP, or **10 requests per minute** per webhook URL).
-  Queued SMTP bursts past the local cap defer to the one-minute window reset
-  (rounded up to a whole second), and webhooks retry through the queue. Repeated
-  manual tests and retries still make provider throttling worse.
+- **Rate limited:** the destination provider asked Pulse to slow down, or a test
+  email hit Pulse's own send limit. Queued alerts past Pulse's own limit (**60
+  emails per minute** by default, or **10 requests per minute** per webhook URL)
+  are not failures. They are sent when the minute resets. Repeated manual tests
+  and retries make provider throttling worse.
 - **Destination server error:** the destination reported its own fault, such
   as an HTTP 5xx or a temporary SMTP 4xx reply.
 - For **Delivery unconfirmed**, open **Technical details** in **Recent delivery

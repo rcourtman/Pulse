@@ -132,6 +132,7 @@ Pulse is configured via the UI (`system.json`) with optional environment overrid
 | `DISCOVERY_SUBNET` | Custom CIDR to scan | *(auto)* |
 | `ALLOWED_ORIGINS` | CORS allowed origin (`*` or a single origin). Empty = same-origin only. | *(unset)* |
 | `LOG_LEVEL` | Log verbosity (`debug`, `info`, `warn`, `error`) | `info` |
+| `PUID` / `PGID` | User and group ID that Pulse runs as, and that own `/data`. Set them to match the owner of a bind-mounted folder. Ignored if you start the container as a non-root user | `1000` / `1000` |
 | `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Disable container image-update actions; does not disable start/stop/restart | `false` |
 | `PULSE_METRICS_DB_PATH` | Optional path for only `metrics.db`; keep it on persistent storage | `/data/metrics.db` |
 | `PULSE_METRICS_ROLLUP_INTERVAL` | Metrics aggregation cadence; minimum 5 minutes | `15m` |
@@ -157,6 +158,10 @@ Do not restart, recreate the container, clear history or change retention just
 to diagnose it; preserve the original store and current deployment.
 
 ### Healthcheck and resource sizing
+
+The image already has a healthcheck, which uses HTTPS when `HTTPS_ENABLED=true`.
+The example below replaces it with a plain HTTP check, so leave it out if Pulse
+itself serves HTTPS. Otherwise Docker marks a working container unhealthy.
 
 Add this healthcheck to your **existing** `pulse` service; it is not a complete
 Compose file. Preserve the image, persistent data mount, network and other

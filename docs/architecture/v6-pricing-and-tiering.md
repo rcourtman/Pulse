@@ -201,17 +201,18 @@ included with Pro.
 
 Launched for public checkout on **20 August 2026**
 (`docs/release-control/v6/internal/records/business-tier-launch-2026-08-20.md`).
-Business runs the exact same feature set as Pro and never differentiates by
-gating product features.
+Business runs the same feature set as Pro plus custom application and report
+branding (`white_label`).
 
 | Element | Value |
 |---|---|
 | Price | **$399/year** (annual billing only, no monthly plan) |
 | Monitoring scope | **Core self-hosted monitoring included** |
-| Product job | Same product and feature set as Pro, sized for a company team |
+| Product job | Same product as Pro plus custom branding, sized for a company team |
 | Named team seats | **Unlimited named team seats** (`max_users` unset) |
 | Support | **Next-business-day target** (no hard SLA) |
 | Patrol modes, investigation, governed fixes, RBAC, Audit, Reporting, Agent profiles | **Identical to Pro** |
+| Custom application and report branding | Included via `white_label` entitlement |
 | Self-hosted trial acquisition | No |
 
 ### Self-hosted license and support scope
@@ -595,7 +596,8 @@ explain monitored-system identity:
 > client workspaces) is the largest MSP plan today with no larger MSP plan
 > offered.
 
-- MSP Solo ($69/mo or $690/yr, up to 3 client workspaces, live provider-portal Stripe checkout)
+- MSP Solo Monthly: `price_1UJ75UBrHBocJIGHqBDmsXep` ($69/mo, up to 3 client workspaces)
+- MSP Solo Annual: `price_1UJ75UBrHBocJIGHymNZAoSA` ($690/yr, up to 3 client workspaces)
 - MSP Starter Monthly: `price_1T5kgTBrHBocJIGHjOs15LI2` ($149/mo)
 - MSP Starter Annual: `price_1T5kgUBrHBocJIGHT6PiOn6x` ($1,490/yr)
 - MSP Growth Monthly: `price_1T5kgVBrHBocJIGHulNsCTb1` ($249/mo)

@@ -11,7 +11,7 @@ private Pulse Pro runtime. Open **Settings →
 System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan**
 tab) to switch in place on eligible systemd or Proxmox VE LXC installs
 (**Switch this install to Pulse Pro**) or get digest-pinned image commands on
-Docker (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro**
+Docker (**Switch this container to Pulse Pro**), or follow **Open Pulse Pro downloads**
 at `https://pulserelay.pro/download.html`. Do not buy another licence or reset
 data to clear the runtime gate. See
 [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
@@ -114,6 +114,7 @@ for the separate authority checks.
    safety. Use one suitable non-production agent before widening a rollout.
 3. Save the intended profile and assign it using the returned profile `id` and
    the existing agent's canonical Agent ID, not a guessed name or machine ID.
+   The API also accepts an ID that matches no agent, so a typo gives no error.
    Read back both records after saving.
 4. Observe normal config fetches and fresh reports from each affected agent.
    A saved profile, deployment-status row or successful config response is not

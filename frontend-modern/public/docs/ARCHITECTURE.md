@@ -58,7 +58,7 @@ All backend code lives under `cmd/`, `internal/`, and `pkg/`. The binary is asse
    - Central data model that normalises resources from Proxmox, PBS, PMG,
      Docker, machine agents, Kubernetes, TrueNAS, and VMware providers into a
      shared `Resource` contract.
-   - **Canonical v6 resource types**: `agent`, `vm`, `system-container`, `app-container`, `docker-host`, `k8s-cluster`, `k8s-node`, `pod`, `k8s-deployment`, `storage`, `pbs`, `pmg`, `ceph`, `physical_disk`.
+   - **Canonical v6 resource types**: `agent`, `vm`, `system-container`, `app-container`, `docker-host`, `k8s-cluster`, `k8s-node`, `pod`, `k8s-deployment`, `storage`, `pbs`, `pmg`, `ceph`, `physical_disk`, plus service, network and further `docker-*` and `k8s-*` types (see `internal/unifiedresources/types.go`).
    - Identity-matching engine: merges resources across sources using machine IDs, DMI UUIDs, hostnames, IPs, and MAC addresses.
    - Provides typed **views** (`NodeView`, `K8sClusterView`, etc.) for consumer-specific queries.
    - Canonical API endpoint: `GET /api/resources`.
@@ -161,6 +161,7 @@ operational surfaces:
 | `/vmware/*` | vSphere | Early-access vCenter, host, cluster, VM, datastore, and network views |
 | `/standalone/*` | Machines | Agent-backed machines and host telemetry |
 | `/availability/*` | Availability | Website, service, device, and TLS certificate checks |
+| `/map` | Map | Infrastructure map of hosts, guests, containers and their connections |
 | `/alerts/*` | Alerts | Alert rules, active alerts, history |
 | `/actions/*` | Actions | Governed action proposals, approvals, delivery, and audit state |
 | `/patrol/*` | Patrol | What needs you, what Patrol checks, your instructions, findings, investigations, and run history |
@@ -209,6 +210,6 @@ Pulse is distributed as:
 
 1. **Docker Container**: Multi-stage build producing a minimal image with the Go binary + embedded frontend.
 2. **Single Binary**: The frontend is compiled into the Go binary using `go:embed` (`internal/api/frontend_embed.go`), enabling single-file deployment.
-3. **Kubernetes Helm Chart**: For cluster deployments with configurable replicas and persistence.
+3. **Kubernetes Helm Chart**: For cluster deployments with persistence. The chart allows one replica per persistent volume.
 4. **Systemd Service**: For bare-metal or VM installations with `.env`-based configuration and `SIGHUP` reload support.
 5. **Proxmox LXC**: The server installer creates an LXC container when you run it on a Proxmox VE host. See the [installation guide](docs/INSTALL.md).

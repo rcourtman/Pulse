@@ -154,10 +154,10 @@ Expose one `monitoring:read` batch endpoint over target IDs. The exact route
 may follow the existing metrics-history router, but the response contract is:
 
 - at most 200 unique target IDs per request;
-- an allowlisted range bounded by the active history entitlement;
+- an allowlisted range, the same on every plan,
 - at most 120 chronological buckets per target for the fleet view;
 - one summary and one state/latency series per target;
-- per-target `not_found` / `forbidden` results without failing the whole batch;
+- per-target error results, such as `not_found`, without failing the whole batch,
 - no N+1 store query per target.
 
 For a precise read, supply one target ID and a `window` with RFC 3339

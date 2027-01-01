@@ -531,7 +531,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
         prose = " ".join(self.doc.split())
         for phrase in (
             "Returns the saved SMTP configuration with `password` blanked (`\"\"`) and `hasPassword` showing whether a password is stored.",
-            "Accepts up to 32 KiB. Sending an empty `password` keeps the saved password only when the SMTP host, effective port, and encrypted transport stay the same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS` encryption on an encrypted destination requires entering `password` again (`400`).",
+            "Accepts up to 32 KiB. Sending an empty `password` keeps the saved password only when the SMTP host, effective port, and encrypted transport stay the same. Changing `server`, `port`, or turning off `tls`/`startTLS` encryption on an encrypted destination requires entering `password` again (`400`).",
             "Manual SMTP on port `587` uses STARTTLS (`tls: false`, `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).",
             "Organization administrators without instance authority receive `403` for SMTP hosts excluded by tenant outbound policy.",
             "Returns the saved Apprise configuration with `apiKey` blanked (`\"\"`) and `hasApiKey` showing whether a key is stored.",

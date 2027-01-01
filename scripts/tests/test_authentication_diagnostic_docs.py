@@ -281,11 +281,12 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, source)
 
-        signals_go = (ROOT / "internal/ai/patrol_signals.go").read_text(encoding="utf-8")
+        triage_go = (ROOT / "internal/ai/patrol_triage.go").read_text(encoding="utf-8")
         ai_cfg_go = (ROOT / "internal/config/ai.go").read_text(encoding="utf-8")
         findings_go = (ROOT / "internal/ai/findings.go").read_text(encoding="utf-8")
-        self.assertIn('SignalGuestUnreachable SignalType = "guest_unreachable"', signals_go)
-        self.assertIn("| `guest_unreachable` |", source)
+        # Live runs flag a guest in triage. The signal detector is only for offline evaluation.
+        self.assertIn('"Guest unreachable (ping failed)"', triage_go)
+        self.assertIn("| Connections | Pulse lost contact with the system, or a running guest doesn't answer |", source)
         self.assertIn("const DefaultPatrolSubscriptionInvestigationTimeoutSec = 1500", ai_cfg_go)
         self.assertIn("func (c *AIConfig) GetPatrolInvestigationConcurrency() int", ai_cfg_go)
         for outcome in (

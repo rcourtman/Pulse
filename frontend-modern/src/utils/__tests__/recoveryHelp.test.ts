@@ -156,6 +156,12 @@ describe('recovery help', () => {
       'subjectResourceId',
       'rollupId',
       'q',
+      'itemType',
+      'cluster',
+      'node',
+      'namespace',
+      'verification',
+      'scope',
     ]);
     for (const parameter of parameters) {
       expect(handlers).toContain(`qs.Get("${parameter}")`);

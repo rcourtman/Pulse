@@ -9,7 +9,8 @@ help me understand active installations, release uptake, and feature use in
 aggregate.
 
 Commercial activation and license-recovery runtime records stay on the Pulse
-instance where they were created. They are not exported to Pulse infrastructure,
+instance where they were created. Pulse sends its license server only what
+[Licence checks](#licence-checks) lists. The records are not exported to
 third-party analytics, support diagnostics, or ordinary Settings surfaces.
 
 ### Outbound usage telemetry
@@ -46,7 +47,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Install ID | `a1b2c3d4-...` | Distinguish active installations within one rotation window without tying telemetry to an account or person |
 | Version | `6.0.0-rc.1` | Track the canonical release identity currently deployed |
 | Version raw | `v6.0.0-rc.1-45-gabcdef` | Preserve the original build string when it differs so manual/dev builds do not pollute release reporting |
-| Version channel | `stable`, `rc`, `dev` | Distinguish published stable/RC assets from development or prerelease builds |
+| Version channel | `stable`, `rc`, `prerelease`, `dev` | Distinguish published stable/RC assets from development or prerelease builds |
 | Version build | `git.45.gabcdef` | Preserve build metadata for git-describe and other non-release builds |
 | Version is development | `true`/`false` | Mark manual or source-built development installs explicitly |
 | Version is published release | `true`/`false` | Mark whether the running build matches a published stable or RC release asset |
@@ -140,7 +141,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Notification failures server error 7d (schema v15) | `0` | Count terminal failures classified locally as destination server-side or temporary failures (HTTP 5xx responses, the temporary HTTP 423 Locked and 425 Too Early responses, and transient SMTP 4xx replies) without sending response content, destination identity, or provider identity |
 | Notification failures unknown 7d (schema v5) | `0` | Count terminal failures that do not match another fixed class without sending raw errors |
 | Alert AI enabled | `true`/`false` | See whether AI analysis on alert firing is switched on, without sending alert content, resource identifiers, or analysis text |
-| AI provider class | `local` | See one closed bucket for how the Patrol (or default) model is reached: `none`, `local` (Ollama or a private-network OpenAI-compatible endpoint), `cloud_byok` (a hosted provider with your own key), `cloud_subscription` (the Codex or Claude CLI subscription route), or `hosted_legacy` (the retired Pulse-hosted route), without sending the provider, model name, endpoint, or account |
+| AI provider class | `local` | See one closed bucket for how the Patrol (or default) model is reached: `none`, `local` (Ollama or a private-network OpenAI-compatible endpoint), `cloud_byok` (a hosted provider with your own key), `cloud_subscription` (the Codex or Claude CLI subscription route), `hosted_legacy` (the retired Pulse-hosted route), or `unknown` (a provider Pulse does not recognise), without sending the provider, model name, endpoint, or account |
 | Relay enabled | `true`/`false` | See whether remote-access features are being used |
 | SSO enabled | `true`/`false` | See whether single-sign-on support is being used |
 | Multi-tenant | `true`/`false` | See whether multi-tenant/runtime-org features are being used |
@@ -230,7 +231,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Pulse Intelligence Assistant context AI calls 30d | `7` | Count Assistant model calls tied to a governed resource, finding, handoff, or action context in the current 30-day telemetry window without sending prompts, responses, session IDs, resource IDs, finding IDs, or chat text |
 | Pulse Intelligence Assistant tool calls 30d | `11` | Count Assistant tool calls in the current 30-day telemetry window without sending tool names, tool inputs, tool outputs, prompts, responses, session IDs, resource IDs, finding IDs, command text, or chat text |
 | Pulse Intelligence Patrol AI calls 30d | `6` | Count Patrol model calls in the current 30-day telemetry window without sending provider-bound context or findings text |
-| Pulse Intelligence Patrol runs 30d | `12` | Count Patrol investigations in the current 30-day telemetry window |
+| Pulse Intelligence Patrol runs 30d | `12` | Count Patrol runs in the current 30-day telemetry window |
 | Pulse Intelligence Patrol new findings 30d | `5` | Count new findings produced by Patrol in the current 30-day telemetry window without sending finding IDs or details |
 | Pulse Intelligence Patrol investigation telemetry available | `true`/`false` | Whether the independent investigation ledger can be read completely. False means unmeasured, never zero outcomes |
 | Pulse Intelligence Patrol investigation observation days | `0` to `30` | Elapsed age of the independent observation window, capped at 30. Not continuous uptime or historical coverage before upgrade |
@@ -607,7 +608,7 @@ Every change to the payload bumps the schema version, is listed here with its da
 
 #### Source code
 
-The telemetry implementation is in [`internal/telemetry/telemetry.go`](../internal/telemetry/telemetry.go). You can read the `Ping` struct to see every field that is transmitted.
+The telemetry implementation is in `internal/telemetry/telemetry.go` in the public source repository. You can read the `Ping` struct to see every field that is transmitted.
 
 ## No Third-Party Analytics
 
@@ -618,6 +619,13 @@ The telemetry implementation is in [`internal/telemetry/telemetry.go`](../intern
 
 Release builds check for a new version shortly after every start and then about every hour. They ask GitHub for release information, and Pulse Pro builds also ask the Pulse license server. This is separate from usage telemetry, and turning off automatic updates does not stop it.
 
+## Licence checks
+
+An instance with an activated licence contacts the Pulse license server (`license.pulserelay.pro`). This is separate from usage telemetry, and turning telemetry off does not stop it.
+
+- **Activation** sends your activation key or older licence key, the server's hostname, a random ID for this instance, and the Pulse version and build.
+- **Renewal and status checks** send the installation's ID and access token, the instance ID, the current licence grant's ID and version, and the Pulse version and build. By default, renewal runs about every 6 hours and the status check about every 5 minutes. The license server can change both intervals.
+
 ## Optional Outbound Connections (Explicitly Enabled)
 
 Pulse can make outbound connections when you enable specific features:
@@ -626,6 +634,7 @@ Pulse can make outbound connections when you enable specific features:
   and investigation context to the configured endpoint. **BYOK is not local-only
   processing.** See [AI provider data](#ai-provider-data) and the
   [AI privacy guide](AI.md#privacy).
+- **AI model lists**: when Pulse lists models from a hosted AI provider, it can also download the public model catalogue from `https://models.dev/api.json`. The request contains no monitoring data.
 - **Relay / Pulse Mobile**: when Pulse Mobile connections are on, Pulse connects to the configured relay endpoint so paired Pulse Mobile devices can reach this instance and receive push notifications. Relay does not provide remote access to the web UI. See **Settings → Security → Pulse Mobile**. Pulse Mobile is being retired on 31 March 2027.
 
 ### AI provider data

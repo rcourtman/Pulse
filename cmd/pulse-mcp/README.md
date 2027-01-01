@@ -340,7 +340,7 @@ for one resource.
 Example URI:
 
 ```text
-pulse://resource/vm:101
+pulse://resource/vm-24bae4f81cb24f06
 ```
 
 The adapter does not maintain a separate resource registry. The resource
@@ -350,7 +350,7 @@ redaction rules, and error envelope as the tool surface.
 
 ## Stable error envelope
 
-Every Pulse error reaches your agent verbatim, in this shape:
+Pulse errors reach your agent verbatim, normally in this shape:
 
 ```json
 { "error": "<stable_code>", "message": "<human readable>" }
@@ -359,6 +359,11 @@ Every Pulse error reaches your agent verbatim, in this shape:
 The MCP tool result wraps that JSON in a text content block with
 `isError: true`. Branch on `error` (snake_case stable codes); use
 `message` for surfacing to humans, never for branching.
+
+Two refusals have no `message`. A token without the scope a tool needs gets
+`{"error": "missing_scope", "requiredScope": "<scope>"}`, or `requiredScopes`
+with a list when it needs several. A token Pulse does not accept gets HTTP 401
+with the plain text `Invalid API token`.
 
 Capability-specific stable codes are advertised by the manifest:
 
@@ -378,7 +383,7 @@ Capability-specific stable codes are advertised by the manifest:
 <!-- pulse-mcp-errors:end -->
 
 Cross-cutting codes from the auth / multi-tenant middleware
-(`invalid_org`, `org_suspended`, `access_denied`) can apply to any
+(`missing_scope`, `invalid_org`, `org_suspended`, `access_denied`) can apply to any
 authenticated tool call.
 
 ## Known limitations
@@ -404,7 +409,7 @@ The adapter refuses to start without a token. Mint one in Settings and
 make sure your client's `env` block (or shell environment) sets
 `PULSE_API_TOKEN`.
 
-**"manifest GET returned 401" on startup.**
+**"GET /api/agent/capabilities: status 401" on startup.**
 Discovery is supposed to be unauthenticated. If your Pulse instance is
 behind a reverse proxy that adds auth in front of the public paths,
 the proxy may be enforcing its own access policy. Public inside Pulse does not
@@ -414,7 +419,8 @@ backend or copy a browser session cookie into the adapter to bypass that policy.
 The environment API token authenticates Pulse, not an unrelated proxy login.
 
 **Tools work, but a write or action tool returns 403 access_denied.**
-Read the relevant error and live tool metadata privately. A 403 is not by
+Read the relevant error and live tool metadata privately. The code
+`missing_scope` names the scope the token lacks. Any other 403 is not by
 itself proof of a missing scope: permissions, organisation/resource boundaries
 or action policy can also refuse it. If the client is meant to be read-only,
 leave it denied. Do not add `ai:execute`, approval or execution scopes merely to

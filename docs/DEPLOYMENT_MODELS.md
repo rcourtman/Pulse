@@ -86,8 +86,8 @@ failure.
 
 Enterprise/internal multi-org layout:
 - Default org uses the root data dir for backward compatibility.
-- Non-default orgs use `/orgs/<org-id>/`.
-- Migration may create `/orgs/default/` and symlinks in the root data dir.
+- Non-default orgs use `orgs/<org-id>/` inside the data dir, for example `/etc/pulse/orgs/<org-id>/`.
+- Migration may create `orgs/default/` there and symlinks in the root data dir.
 
 Provider-hosted MSP layout:
 - The MSP runs a Stripe-free provider control plane.

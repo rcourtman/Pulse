@@ -98,6 +98,11 @@ location / {
 }
 ```
 
+If browsers reach Nginx on a public port other than 443, such as
+`https://pulse.example.com:8443`, use `$http_host` instead of `$host` in both the
+`Host` and `X-Forwarded-Host` lines. `$host` drops the port, so Pulse refuses live
+updates and saved changes with **403**.
+
 ### Caddy
 
 Caddy handles the WebSocket upgrade and sets forwarded client-IP, host and
@@ -134,8 +139,8 @@ labels:
 
 ### Apache
 
-Inside a TLS-enabled virtual host, with the required proxy, rewrite and headers
-modules enabled:
+Inside a TLS-enabled virtual host, with the `proxy`, `proxy_http`,
+`proxy_wstunnel`, `rewrite` and `headers` modules enabled:
 
 ```apache
 ProxyPreserveHost On
@@ -213,6 +218,7 @@ HTTP/error status, not cookies, proxy secrets or a full network export.
 
   Use the [stalled-dashboard guidance](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled), even if `/api/health` returns 200. Keep authentication, TLS and origin checks enabled, and do not expose the backend to test a bypass.
 - **502 Bad Gateway**: Check Pulse's actual listener and the proxy's upstream address, port and network reachability; this does not by itself prove Pulse is stopped. Container `localhost` refers to that container, not another service.
+- **413 Request Entity Too Large**: Nginx refuses request bodies over 1 MB by default, but Pulse accepts Docker, Podman and Kubernetes agent reports up to 2 MiB. Add `client_max_body_size 2m;` to the Pulse `location`.
 - **403 CSRF origin validation failed**: Pulse blocked a browser write whose origin did not match its expected scheme, host and port, or arrived cross-site through a proxy attaching proxy-auth, Basic or API-token credentials. Check that the proxy preserves the public `Host` header, sends `X-Forwarded-Proto: https` on TLS routes and is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Do not strip browser origin headers in a credential-injecting proxy.
 - **CORS Errors**: Do not add CORS headers in the proxy. Pulse handles them. Set **Settings → System → Network → CORS Allowed Origins** (`/settings/system-network`) or use `ALLOWED_ORIGINS` if needed.
 - **OIDC redirects fail**: [Check the saved callback address](OIDC.md#check-the-callback-address)

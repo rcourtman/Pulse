@@ -432,8 +432,8 @@ Open **Alerts → Thresholds → Proxmox**, then expand **Recovery**. In
 | Control | What it changes |
 | --- | --- |
 | **Fresh Hours** | How long the latest completed backup keeps a green shield. The default is 24 hours. |
-| **Stale Hours** | The end of the next age band, after which the backup is classified as overdue. Keep it at least as large as Fresh Hours. |
-| **Warning Days** / **Critical Days** | Backup-age alert thresholds, not the shield's freshness window. Leave these unchanged unless you intend to change alert policy. |
+| **Stale Hours** | The end of the next age band, after which the backup is classified as overdue. The default is 72 hours. Keep it at least as large as Fresh Hours. |
+| **Warning Days** / **Critical Days** | Backup-age alert thresholds, not the shield's freshness window. The defaults are 7 and 14 days. Backup-age alerts are off until you turn on the switch in the **Global Defaults** row. Leave these unchanged unless you intend to change alert policy. |
 
 For a three-day cycle, **Fresh Hours = 72** keeps a completed backup fresh
 through 72 hours. **Stale Hours = 96**, for example, leaves a further day in
@@ -442,6 +442,12 @@ policy; these are global display settings, not a change to the backup schedule.
 Review the alert-day values before saving, then check the same guest's badge.
 The completed backup's time does not change, and missing or unknown backup
 evidence is not made healthy by a longer freshness window.
+
+These hours do not change the **Backup health** rating or the **Protection**
+column in **Coverage**. When the newest backup is more than seven days old, the
+guest moves to **Attention** and **Backup health** counts it under **No backup in
+7 days**. You cannot change that window, so a guest backed up weekly or less
+often can show **Attention** between backups.
 
 **v6.5.0 caution:** if **Critical Days** is Off while **Warning Days** is
 enabled, do not save threshold edits on that version: its editor can re-enable
@@ -513,7 +519,7 @@ backup or working protection from the strip alone.
 
 | Observation in Pulse | What it does not establish |
 | --- | --- |
-| **With PBS snapshots** or a matching backup row | That Pulse's protection assessment received the same subject-linked backup evidence. A similar name or guest ID alone is not identity proof. |
+| A **targets with PBS backups** count or a matching backup row | That Pulse's protection assessment received the same subject-linked backup evidence. A similar name or guest ID alone is not identity proof. |
 | **Verified** on a PBS backup | That every backup is current, every covered disk is included, or the guest recovered after the backup. Verification is evidence about that backup, not a successful restore. |
 | **Kept** in a restore point's **State** | A verification result or the workload's protection assessment. This point is kept when pruning, but its verification was not reported. Expand its By date row for separate **Verification** and **Prune protection** details. |
 | **Protected**, **Attention**, **Unprotected** or **Unknown** on the workload | An independent check that backups are restorable. These are Pulse's assessment from the backup evidence it can read, not instructions to change backups. |

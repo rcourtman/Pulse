@@ -484,8 +484,7 @@ removes the private runtime hooks.
 
 Eligible agents check the Pulse server for updates and apply them
 asynchronously. A current server version therefore does not prove every agent is
-current. PVE host agents, legacy agents, agents with auto-update disabled, and
-agents whose authentication, connection state, download, trust, or self-test
+current. Agents from v5, agents with auto-update disabled, and agents whose authentication, connection state, download, trust, or self-test
 checks fail require manual handling.
 
 Open an outdated-agent notice, or use **Agent Doctor** at

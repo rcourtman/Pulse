@@ -116,10 +116,13 @@ grow the session file without bound; the canonical forensic log remains the
 
 ## Deterministic signal detection and verification
 
-Deterministic signal detection lives in `DetectSignals` and
-`SignalThresholdsFromPatrol` in `internal/ai/patrol_signals.go`. It scans
-completed tool call output for known problem signals without depending on model
-judgement.
+In a live run, the deterministic part is the triage described above. It compares
+current readings with your alert thresholds before the model starts.
+
+A separate detector, `DetectSignals` in `internal/ai/patrol_signals.go`, scans
+completed tool call output for known problem signals. Only the offline quality
+evaluation in `internal/ai/eval/patrol_quality.go` uses it, to measure whether
+Patrol's findings match what its tools showed.
 
 The signal types are:
 
@@ -133,11 +136,7 @@ The signal types are:
 | `backup_stale` | No backup inside the staleness window |
 | `guest_unreachable` | A guest that failed reachability probing |
 
-Thresholds come from your own alert configuration rather than from a separate
-set of numbers, so detection agrees with what Pulse would alert on.
-`SignalThresholdsFromPatrol` maps your configured alert thresholds onto the
-signal thresholds, falling back per field to these defaults when a value is
-not configured.
+The evaluation uses these fixed thresholds. Your alert settings do not change them.
 
 | Threshold | Default |
 |---|---|
@@ -146,8 +145,6 @@ not configured.
 | High CPU | 70% |
 | High memory | 80% |
 | Backup staleness | 48 hours |
-
-Backup staleness has no user-facing setting and always uses the default.
 
 Fix verification does not use these signals, because finding no signal is not
 evidence that a problem is over. `verifyFixDeterministically` in
@@ -159,9 +156,7 @@ its health check, and `backup-stale`, `cpu-high`, `memory-high`, `disk-high` and
 inconclusive. Both the resolve gate and stale-finding reconciliation consult
 `hasDeterministicVerifierForKey` before accepting a finding as resolved. The model can't close a CPU,
 memory or disk finding while the current reading is still high, but it can when
-there is no usable reading. Offline
-Patrol quality evaluations in `internal/ai/eval/patrol_quality.go` use
-`DetectSignals`.
+there is no usable reading.
 
 ## Investigation
 

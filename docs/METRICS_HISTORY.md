@@ -39,6 +39,12 @@ be busy while the chart is quiet. Stored points do not say which source they
 came from, so read [which readings the VM chart uses](VM_DISK_MONITORING.md#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy)
 before treating that trace as an idle guest.
 
+For a quick look without opening a drawer, use the row itself. On workload
+tables and the Docker tables, hovering a row replaces its current bars with
+small history charts for CPU, memory, disk and I/O. To see the details of each
+reading instead, open **View → Row hover** and choose **Details**. The choice is
+saved in your browser.
+
 Start with the existing chart, not a restart or a storage change. A current
 reading does not prove that it was stored, and a selected time range does not
 prove continuous coverage. **Window start** and **Window end** bound the

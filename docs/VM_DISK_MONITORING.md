@@ -303,14 +303,17 @@ This setting does not establish that a guest has thawed.
 
 To avoid automatic guest-agent requests, edit the Proxmox VE connection in
 **Settings → Infrastructure**. Under **Collection scope**, select **Turn off
-guest agent readings** and save. Do this well before any backup. After the
+guest agent readings** and save. The choice is not offered while you add a
+connection with the setup command, so add the connection first and then edit it.
+Do this well before any backup. After the
 configuration reloads, monitoring and Diagnostics skip the QEMU guest agent
 for every VM on that connection. It does not cancel work in progress, block
 manual commands or affect other connections to the same VM.
 
 Proxmox state and linked Pulse Agent readings continue. Without a linked
 agent, filesystem usage, IP addresses and OS details may be unavailable, and
-memory usage may include cache. Clear the checkbox and save to resume reads.
+memory usage may include cache. The VM's details then say **Turned off** for
+the guest agent. Clear the checkbox and save to resume reads.
 Pulse reads guests by default.
 
 ### Check QEMU guest-agent versions in Workloads
@@ -466,6 +469,9 @@ Where an observation time is shown, keep it with the reading; an unavailable
 time leaves freshness unknown. For a retained Proxmox reading, the explanation
 says how long ago the guest supplied it, such as **read 4 mins ago**. Pulse drops
 a retained reading once it is 10 minutes old.
+
+Pulse asks each VM's guest agent for filesystem usage at most about once a
+minute, even if you poll Proxmox more often. Polls in between reuse the last reply.
 
 | Reading | What it establishes |
 | --- | --- |

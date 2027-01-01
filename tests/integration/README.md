@@ -22,8 +22,8 @@ End-to-end Playwright tests that validate critical user flows against a running 
   - Settings persistence across refresh
   - Add/delete a Proxmox node (test-only)
 - `tests/02-navigation-perf.spec.ts` — route transition performance budgets for:
-  - Infrastructure → Workloads
-  - Workloads → Infrastructure
+  - Proxmox → Docker and back
+  - Proxmox Overview → Proxmox Storage and back
 - `tests/06-theme-visual.spec.ts` — visual regression baselines for light/dark auth surfaces:
   - Logged-out login page (full page + form card)
   - Authenticated Settings → Authentication page
@@ -31,8 +31,8 @@ End-to-end Playwright tests that validate critical user flows against a running 
   - Probe `POST /api/license/trial/start` and verify ordinary self-hosted v6 returns `404`
   - Verify local entitlements remain unchanged after the retired route probe
 - `tests/58-self-hosted-trial-rate-limit-ui.spec.ts` — paid prompt visibility contract:
-  - Open `/settings/system/billing` on the real browser shell with free-tier entitlements
-  - Verify trial CTAs and paid-only navigation stay out of the default self-hosted UI
+  - Open `/settings/security-roles` with free-tier entitlements and verify trial CTAs and paid-only navigation stay out of the default self-hosted UI
+  - Open `/settings/pulse-intelligence/billing/plan` and verify Plans & Billing offers **Upgrade to Pulse Pro**
 - `tests/08-cloud-hosting.spec.ts` — hosted cloud signup contract:
   - Public `/cloud/signup` form creates a real Stripe sandbox checkout session
   - Checkout completes and returns to hosted signup completion page
@@ -46,21 +46,21 @@ End-to-end Playwright tests that validate critical user flows against a running 
   - Restarts the managed backend and proves the browser shell recovers through the proxy
 - `tests/17-proxmox-backups-layout.spec.ts` — desktop Proxmox Backups layout guard:
   - Needs the mock-mode dataset and skips against a real-mode runtime (`npm run mock:on` first)
-  - Proves picking an activity day keeps `/proxmox/backups` and shows an `N of M backups` count
-  - Proves a one-year range keeps the page inside the horizontal viewport and the PBS servers table's trailing column inside its wrapper
+  - Proves the page stays inside the horizontal viewport and the PBS servers table's trailing column stays inside its wrapper
 - `tests/18-patrol-runtime-state.spec.ts` — Patrol runtime-state browser guard:
   - Mocks a blocked Patrol runtime with stale healthy summary payloads
-  - Proves the real `/ai` route shows Patrol as paused and suppresses stale healthy summary copy
+  - Proves the real `/patrol` route shows Patrol as paused and suppresses stale healthy summary copy
+  - Proves `/patrol` and `/settings/pulse-intelligence/patrol` show the server's reason when a run or a settings save is rejected
 - `tests/68-infrastructure-onboarding.spec.ts` — infrastructure onboarding browser proof:
   - Proves `/settings/infrastructure` stays instance-first until the user opens the add flow
   - Verifies the add tile opens a grouped source-type picker, with detect-from-address as a secondary utility inside that modal flow
   - Verifies an explicit discovery run surfaces Proxmox-family candidates in the source-manager table and opens the matching prefilled review dialog
   - Verifies the onboarding funnel emits picker-driven API handoff and no-match-to-agent fallback metrics on the real browser runtime
   - Verifies the mobile landing and picker modal fit the viewport without horizontal overflow
-- `tests/69-diagnostics-onboarding.spec.ts` — diagnostics onboarding analytics browser proof:
-  - Proves the Diagnostics & Health page renders the infrastructure onboarding analytics card after a real diagnostics run
-  - Verifies the shared diagnostics surface shows onboarding path/platform attribution alongside the existing commercial funnel
-  - Verifies the exported full and sanitized diagnostics JSON preserve onboarding analytics while redacting operator-sensitive host/subnet data
+- `tests/69-diagnostics-onboarding.spec.ts`: diagnostics safe collection and local export browser proof:
+  - Proves internal onboarding and commercial analytics stay off the diagnostics page and its safety guidance is linked to the controls
+  - Verifies the full and sanitized downloads make no further live request or upload, and the sanitized file redacts sensitive values
+  - Verifies exports are withdrawn during a refresh or after a failure and return only after a successful fresh check
   - Verifies the populated mobile diagnostics page fits the viewport without horizontal overflow
 
 ## Running Tests
@@ -81,8 +81,9 @@ promotion/demotion rule (10 consecutive green main runs promotes a
 probation spec; one failure or retry-flake demotes it back) are
 documented next to `PROBATION_SPECS` and `QUARANTINED_SPECS` in
 `e2e-tiering.mjs`. Quarantined specs are rotted and do not run at
-all; probation specs run on every push but cannot fail the
-`e2e-verdict` job in `.github/workflows/test-e2e.yml`.
+all. Probation specs run twice a day on a schedule, not on pull requests
+or pushes to `main`, and cannot fail the `e2e-verdict` job in
+`.github/workflows/test-e2e.yml`.
 
 Validate the ledger and Playwright's complete per-project split with:
 
@@ -97,7 +98,7 @@ stale/duplicate/overlapping ledger entries, and protects a minimum stable-tier
 signal floor.
 
 ### Eval Packs (No Manual Steps)
-Run the curated scenario pack (multi-tenant, retired-trial-acquisition, cloud-hosting, cloud-billing-lifecycle) and emit a report:
+Run every scenario in `evals/scenarios.json` and emit a report:
 ```bash
 cd tests/integration
 npm run evals
@@ -204,7 +205,7 @@ npm test -- tests/30-setup-platform-connections-handoff.spec.ts --project=chromi
 
 If the managed runtime is not already running, the harness starts it. If you need the harness to reclaim existing unmanaged `5173`/`7655` listeners first, add `PULSE_E2E_HOT_DEV_TAKEOVER=1`.
 
-The managed proof pack bounces the real backend through `npm run dev:backend-restart`, kills the supervised `hot-dev.sh` owner process to prove full runtime recovery, verifies that the browser shell reports those outages and then recovers through the proxy, and keeps a desktop Recovery layout guard on the same canonical browser entrypoint. When the harness attaches to an already-running managed dev session, `posttest` leaves that runtime running.
+The managed proof pack bounces the real backend through `npm run dev:backend-restart`, kills the supervised `hot-dev.sh` owner process to prove full runtime recovery, verifies that the browser shell reports those outages and then recovers through the proxy, and keeps the desktop Proxmox Backups layout guard on the same canonical browser entrypoint. When the harness attaches to an already-running managed dev session, `posttest` leaves that runtime running.
 
 For deterministic paid-feature runs against an existing instance, provide one of:
 - `PULSE_E2E_BILLING_STATE_PATH=/absolute/path/to/billing.json` to let the harness write the billing state file directly.
@@ -222,8 +223,9 @@ For retired self-hosted trial-start validation against a fresh LXC each run:
   - Exercises `POST /api/license/trial/start` from a clean snapshot and proves
     ordinary self-hosted v6 returns `404` without mutating entitlements
 - Pulse Pro browser proof: `tests/58-self-hosted-trial-rate-limit-ui.spec.ts`
-  - Exercises `/settings/system/billing` on the real browser shell and proves
-    trial CTAs and paid-only navigation stay out of the default self-hosted UI
+  - Exercises `/settings/security-roles` and Plans & Billing on the real
+    browser shell and proves trial CTAs and paid-only navigation stay out of
+    the default self-hosted UI
 - Full sandbox orchestration (multi-tenant + retired trial acquisition + cloud, with per-scenario snapshot reset):
   - `tests/integration/scripts/run-lxc-sandbox-evals.sh`
   - Includes retired self-hosted trial-start validation and cloud subscription cancellation lifecycle verification
@@ -274,8 +276,9 @@ PULSE_E2E_INSECURE_TLS=1 PULSE_E2E_SKIP_DOCKER=1 PULSE_BASE_URL='https://...' np
 ## Test Data (Update Flow Only)
 
 The mock GitHub server (`mock-github-server/`) provides controllable responses:
-- `/api/releases` - List all releases
-- `/api/releases/latest` - Latest stable release
+- `/repos/rcourtman/Pulse/releases` - List all releases
+- `/repos/rcourtman/Pulse/releases/latest` - Latest stable release
+- `/health` - Health check
 - `/download/{version}/pulse-{version}-linux-amd64.tar.gz` - Release tarballs
 - `/download/{version}/checksums.txt` - Checksum files
 

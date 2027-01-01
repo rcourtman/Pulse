@@ -7,17 +7,15 @@ This dev container provides a complete, reproducible development environment for
 ### Development Tools
 - **Go 1.26.12** - Backend development
 - **Node.js 24** - Frontend development
-- **gopls v0.17.0** - Go language server
-- **Delve** - Go debugger
+- **VS Code Go extension** - Offers to install gopls and Delve when it needs them
 - **inotify-tools** - File watching for hot reload
 - **lsof** - Port management
-- **Gemini CLI** - AI-assisted coding
 
 ### Features
 - ✅ Hot reload for both frontend (Vite) and backend (Go)
 - ✅ VS Code debugging with breakpoints
 - ✅ Test Explorer integration
-- ✅ Pre-commit hooks (formatting, linting)
+- ✅ Pre-commit hooks (formatting, linting), once you run `npm ci` in the repository root
 - ✅ Persistent build caches (fast rebuilds)
 - ✅ Mock data mode for safe development
 
@@ -38,8 +36,7 @@ This dev container provides a complete, reproducible development environment for
 3. **Wait for build** (first time takes ~5 minutes):
    - Downloads base image
    - Installs Node.js
-   - Installs Go tools
-   - Runs npm install
+   - Runs npm install in `frontend-modern`
 
 ### Daily Development
 
@@ -48,12 +45,13 @@ This dev container provides a complete, reproducible development environment for
 pd  # Alias for ./scripts/hot-dev.sh
 ```
 
-Or use VS Code task: `Cmd+Shift+P` → "Tasks: Run Task" → "Start Pulse Dev Server"
-
 **Access the app:**
-- Frontend: <http://localhost:7655>
-- Backend API: <http://localhost:7656>
+- Frontend: <http://localhost:5173>
+- Backend API: <http://localhost:7655>
 - Metrics: <http://localhost:9091>
+
+`devcontainer.json` does not list ports 5173 and 9091. If VS Code does not
+forward one automatically, add it in the **Ports** panel.
 
 ## Development Workflows
 
@@ -76,13 +74,13 @@ Or use VS Code task: `Cmd+Shift+P` → "Tasks: Run Task" → "Start Pulse Dev Se
 
 **Debug backend:**
 1. Set breakpoints in Go files (click left of line number)
-2. Press `F5` or click "Run and Debug" → "Debug Pulse Backend"
-3. App starts in debug mode
+2. Stop the dev server so port 7655 is free
+3. The repository has no `launch.json`. Create a Go launch configuration for `./cmd/pulse` and set `PULSE_DATA_DIR` to a writable folder such as `tmp/dev-config`, then press `F5`
 4. Execution pauses at breakpoints
 
 **Debug tests:**
 1. Open a test file
-2. Press `F5` → "Debug Current Go Test"
+2. Click **debug test** above the test function
 3. Or use Test Explorer sidebar (beaker icon)
 
 ### Testing
@@ -105,7 +103,7 @@ go tool cover -html=coverage.out
 
 ### Mock vs Real Data
 
-**Mock mode (default):**
+**Mock mode:**
 ```bash
 mock-on   # Enable mock data
 mock-edit # Configure number of nodes/VMs
@@ -114,7 +112,7 @@ pd        # Restart dev server
 
 Mock mode creates fake Proxmox nodes/VMs/containers for safe testing without touching real infrastructure.
 
-**Real infrastructure mode:**
+**Real infrastructure mode (default):**
 ```bash
 mock-off  # Connect to real Proxmox/PBS
 pd        # Restart dev server
@@ -126,8 +124,11 @@ pd        # Restart dev server
 
 **Pre-commit hooks automatically run:**
 - Go code formatting (`gofmt`)
-- Go linting (`golangci-lint`)
+- Go linting (`golangci-lint`, if installed)
 - Frontend linting (ESLint)
+- Secret, docs and governance checks
+
+The hooks are set up by `npm ci` in the repository root.
 
 **Make a commit:**
 ```bash
@@ -144,9 +145,9 @@ If hooks fail, fix the issues and commit again.
 |-------|---------|-------------|
 | `pd` | `./scripts/hot-dev.sh` | Start dev server |
 | `ptest` | `go test ./...` | Run all tests |
-| `plint` | `golangci-lint run` | Run linter |
+| `plint` | `golangci-lint run ./...` | Run linter (install `golangci-lint` first) |
 | `pfmt` | `gofmt -w -s .` | Format Go code |
-| `plog` | `tail -f /tmp/pulse-dev.log` | View logs |
+| `plog` | `tail -f /tmp/pulse-dev.log` | View logs when started with `.devcontainer/start-pulse-dev.sh` (`pd` logs to its own terminal) |
 | `mock-on` | Toggle mock mode | Enable mock data |
 | `mock-off` | Toggle mock mode | Use real infrastructure |
 | `ll` | `ls -lah` | List files |
@@ -157,7 +158,7 @@ If hooks fail, fix the issues and commit again.
 ### What Persists
 - ✅ Your code (on VM disk at `/root/pulse`)
 - ✅ Git commits and branches
-- ✅ Go build cache (Docker volume)
+- ✅ Go module cache (Docker volume)
 - ✅ npm cache (Docker volume)
 - ✅ VS Code extensions
 
@@ -177,7 +178,7 @@ If hooks fail, fix the issues and commit again.
 `Cmd+Shift+P` → "Dev Containers: Rebuild Container"
 
 **Rebuilds are fast** (~30 seconds) thanks to:
-- Persistent Go build cache
+- Persistent Go module cache
 - Persistent npm cache
 - Docker layer caching
 
@@ -185,8 +186,8 @@ If hooks fail, fix the issues and commit again.
 
 ### Port already in use
 ```bash
-# Kill processes on ports 7655, 7656
-lsof -ti:7655,7656 | xargs kill -9
+# Kill processes on ports 5173, 7655
+lsof -ti:5173,7655 | xargs kill -9
 pd  # Restart
 ```
 
@@ -199,7 +200,7 @@ docker system prune -af --volumes
 ### gopls not working
 ```bash
 # Reinstall Go tools
-go install golang.org/x/tools/gopls@v0.17.0
+go install golang.org/x/tools/gopls@latest
 ```
 
 ### Hot reload not working
@@ -220,8 +221,6 @@ Set in `devcontainer.json` → `containerEnv`:
 | `FRONTEND_DEV_HOST` | `0.0.0.0` | Frontend bind address |
 | `LAN_IP` | `localhost` | LAN IP for URLs |
 
-Custom overrides: Create `.env.devcontainer` (gitignored)
-
 ## Resources
 
 - **VM Specs**: 8GB RAM, 30GB disk, 2 CPU cores
@@ -235,7 +234,7 @@ Custom overrides: Create `.env.devcontainer` (gitignored)
 3. **Go to definition**: Cmd+click on function/type
 4. **Find references**: Right-click → "Find All References"
 5. **Refactor**: Right-click → "Rename Symbol" (renames everywhere)
-6. **Format on save**: Already enabled for Go and frontend files
+6. **Format on save**: VS Code does this for Go by default. Turn on `editor.formatOnSave` for frontend files
 7. **Problems panel**: See all errors/warnings in one place
 8. **Git sidebar**: View changes, stage, commit without terminal
 
