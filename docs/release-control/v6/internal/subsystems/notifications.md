@@ -2314,7 +2314,8 @@ notification failure class. Terminal rejections must not become connectivity
 retries merely because the diagnostic body is truncated. Response headers,
 including Retry-After, and the read error remain available without the
 body text. A failed 2xx body read normally leaves delivery unconfirmed.
-HTTP Apprise firing, recovery and Test must retain that failure.
+An interrupted Apprise response without a complete receipt must keep
+that failure for firing, recovery and Test.
 
 An HTTP 200 can contain a complete application receipt even when the
 connection ends before Content-Length. Accept only an unexpected EOF
@@ -2322,9 +2323,14 @@ on an uncompressed response when all bytes read fit in the 4 KiB verdict
 buffer. Require the configured service's success reply. Slack returns
 `ok`. Pushover returns status 1. Telegram requires `ok` and a positive
 message ID in the result. ntfy returns a message event and ID. Gotify
-returns a positive ID. Reject partial or conflicting JSON and error
-fields. Keep the incomplete read flag and byte count without retaining
-the reply. A confirmed post is not proof that the user saw it.
+returns a positive ID. [Discord](https://docs.discord.com/developers/resources/webhook#execute-webhook)
+can return the posted message with a message ID, channel ID and the
+matching webhook and author IDs. The [Apprise notify response](https://github.com/caronc/apprise-api/blob/d946c99b9f19b7bef3ed4bd35fa22a1f8baa5eda/apprise_api/api/views.py#L826-L844)
+has an explicit null error and an array of log entries. A log message
+alone cannot confirm a post.
+Reject partial or conflicting JSON, error replies and an empty HTTP 200.
+Keep the incomplete read flag and byte count without retaining the reply.
+A confirmed post is not proof that the user saw it.
 
 `TestWebhookRetryKeepsCompleteServiceReceipt` checks actual HTTP calls
 and history. `TestWebhookShortResponseNeedsACompleteServiceReceipt`

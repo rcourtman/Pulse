@@ -555,6 +555,7 @@ func TestWebhookRetryKeepsCompleteServiceReceipt(t *testing.T) {
 		{"ntfy", `{"event":"message","id":"message-id","topic":"ops"}`},
 		{"gotify", `{"id":78,"message":"down"}`},
 		{"slack", "ok\n"},
+		{"discord", `{"id":"321","channel_id":"654","webhook_id":"987","author":{"id":"987"},"type":0}`},
 	} {
 		t.Run(tc.service, func(t *testing.T) {
 			var requests atomic.Int32

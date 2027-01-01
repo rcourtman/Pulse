@@ -41,6 +41,32 @@ func TestAppriseInterruptedResponseRetainsVerdict(t *testing.T) {
 	}
 }
 
+func TestAppriseShortResponseConfirmsDelivery(t *testing.T) {
+	for _, kind := range []string{"firing", "resolved", "test"} {
+		t.Run(kind, func(t *testing.T) {
+			captured := captureAppriseLogs(t)
+			var requests atomic.Int32
+			body := fmt.Sprintf(`{"error":null,"details":[["INFO","2026-12-31 18:05:31,000",%q]]}`, appriseSecret)
+			if kind == "resolved" {
+				body = `{"error":null,"details":[]}`
+			}
+			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Content-Length", strconv.Itoa(len(body)+8))
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+			manager := &NotificationManager{}
+			require.NoError(t, manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+			cfg := AppriseConfig{Enabled: true, Mode: AppriseModeHTTP, ServerURL: server.URL}
+			require.NoError(t, sendAppriseForConfidentiality(manager, cfg, kind))
+			require.Equal(t, int32(1), requests.Load())
+			assertAppriseConfidential(t, captured.String())
+		})
+	}
+}
+
 func TestQueuedAppriseInterruptedResponseDoesNotInventReceipt(t *testing.T) {
 	t.Parallel()
 	for _, complete := range []bool{false, true} {
