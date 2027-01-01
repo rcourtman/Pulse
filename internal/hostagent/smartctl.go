@@ -216,7 +216,11 @@ type smartctlJSON struct {
 	} `json:"power_on_time"`
 	SCSIGrownDefectList                  *int64 `json:"scsi_grown_defect_list"`
 	SCSIPercentageUsedEnduranceIndicator *int   `json:"scsi_percentage_used_endurance_indicator"`
-	Temperature                          struct {
+	// smartctl 7.4 and later report the SCSI endurance figure here instead.
+	EnduranceUsed struct {
+		CurrentPercent *int `json:"current_percent"`
+	} `json:"endurance_used"`
+	Temperature struct {
 		Current int `json:"current"`
 	} `json:"temperature"`
 	ATASmartAttributes struct {
@@ -914,6 +918,14 @@ func listBlockDevicesLinuxFromSysfs(diskExclude []string) ([]string, error) {
 				Str("device", devicePath).
 				Msg("Skipping excluded device for SMART collection")
 			continue
+		}
+		if disk, ok := fsfilters.NVMeMultipathDisk(name); ok {
+			// The path shows that the disk is a local one. The disk's own
+			// entry was skipped above, because its sysfs node is virtual.
+			devicePath = "/dev/" + disk
+			if slices.Contains(devices, devicePath) || matchesDeviceExclude(disk, devicePath, diskExclude) {
+				continue
+			}
 		}
 		devices = append(devices, devicePath)
 	}
@@ -2485,6 +2497,10 @@ func parseSMARTHealthText(line string) string {
 		return "PASSED"
 	case strings.Contains(lower, "failed"):
 		return "FAILED"
+	case strings.Contains(lower, "failure") && !strings.Contains(lower, "(false)"):
+		// A SAS disk never says "failed". It names the failure it predicts,
+		// with "(FALSE)" when that is only a test of the warning itself.
+		return "FAILED"
 	default:
 		return ""
 	}
@@ -2536,9 +2552,13 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 			defects := *data.SCSIGrownDefectList
 			attrs.ReallocatedSectors = &defects
 		}
-		if data.SCSIPercentageUsedEnduranceIndicator != nil {
+		enduranceUsed := data.SCSIPercentageUsedEnduranceIndicator
+		if enduranceUsed == nil {
+			enduranceUsed = data.EnduranceUsed.CurrentPercent
+		}
+		if enduranceUsed != nil {
 			hasData = true
-			used := *data.SCSIPercentageUsedEnduranceIndicator
+			used := *enduranceUsed
 			attrs.PercentageUsed = &used
 		}
 	} else {

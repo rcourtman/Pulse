@@ -5101,25 +5101,27 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	now := receivedAt
 	counterSampled := agentIOCounterSampleTime(report)
 
-	// The agent does not count an interface while it has no address, so a port
-	// that gets one back adds everything it moved since boot. Totals over
-	// different interfaces are not comparable, so each set has its own series.
-	var totalRXBytes, totalTXBytes uint64
-	countedNICs := make([]string, 0, len(host.NetworkInterfaces))
+	// Each interface has its own rate series. A cable, Wi-Fi or DHCP loss takes
+	// an interface or its counters out of some reports, and its whole count
+	// since boot must not enter as one interval's traffic when it returns.
+	netInRate, netOutRate := -1.0, -1.0
 	for _, nic := range host.NetworkInterfaces {
-		totalRXBytes += nic.RXBytes
-		totalTXBytes += nic.TXBytes
-		if len(nic.Addresses) > 0 && !isUncountedContainerLink(nic) {
-			countedNICs = append(countedNICs, nic.Name)
+		// A port without an address is listed as hardware, without its counters.
+		if nic.LinkUp != nil && len(nic.Addresses) == 0 && nic.RXBytes == 0 && nic.TXBytes == 0 {
+			continue
+		}
+		_, _, _, in, out := m.rateTracker.calculateSampledRates(fmt.Sprintf("agent-nic:%s:%s", host.ID, nic.Name), IOMetrics{
+			NetworkIn:  int64(nic.RXBytes),
+			NetworkOut: int64(nic.TXBytes),
+			Timestamp:  now,
+		}, counterSampled)
+		if in >= 0 {
+			netInRate = max(netInRate, 0) + in
+		}
+		if out >= 0 {
+			netOutRate = max(netOutRate, 0) + out
 		}
 	}
-	slices.Sort(countedNICs)
-	hostRateKey := fmt.Sprintf("agent:%s:%s", host.ID, strings.Join(countedNICs, ","))
-	_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, IOMetrics{
-		NetworkIn:  int64(totalRXBytes),
-		NetworkOut: int64(totalTXBytes),
-		Timestamp:  now,
-	}, counterSampled)
 
 	// An md array's I/O is already counted on its members, so the total leaves
 	// out arrays built on reported disks. raid, unlike host.RAID, still holds
@@ -5134,12 +5136,16 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		totalDiskReadBytes += d.ReadBytes
 		totalDiskWriteBytes += d.WriteBytes
 	}
-	diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
-	diskReadRate, diskWriteRate, _, _, _ := m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
-		DiskRead:  int64(totalDiskReadBytes),
-		DiskWrite: int64(totalDiskWriteBytes),
-		Timestamp: now,
-	}, counterSampled)
+	diskReadRate, diskWriteRate := -1.0, -1.0
+	// A report whose disk counters could not be read says nothing about them.
+	if len(host.DiskIO) > 0 {
+		diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
+		diskReadRate, diskWriteRate, _, _, _ = m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
+			DiskRead:  int64(totalDiskReadBytes),
+			DiskWrite: int64(totalDiskWriteBytes),
+			Timestamp: now,
+		}, counterSampled)
+	}
 
 	// Store computed rates on the host model so they flow through to unified resources
 	if netInRate >= 0 {
@@ -7072,15 +7078,6 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
-}
-
-// isUncountedContainerLink reports an interface that comes and goes with
-// containers and adds nothing that matters to the host's total, so that starting
-// one does not interrupt the host's network rate. Current agents send no
-// counters for these. Older ones do, and a new veth starts from zero.
-func isUncountedContainerLink(nic models.HostNetworkInterface) bool {
-	return strings.HasPrefix(nic.Name, "veth") ||
-		strings.HasPrefix(nic.Name, "br-") && nic.RXBytes == 0 && nic.TXBytes == 0
 }
 
 func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {
