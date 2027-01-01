@@ -175,6 +175,11 @@
       "incomplete_commit": "5717b8e683d58a0c73fab46492fdb17b7a3be57e",
       "completion_commit": "4c11f8c77ad5e26a54926557d9af3631b6f7a7cf",
       "reason": "Evaluate the event-timestamp AI cost history export and patrol ResponseModel adapter correction together with the follow-up commit that records its ai-runtime, api-contracts, agent-lifecycle, and storage-recovery subsystem contracts, as one reviewed completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "3a14ce609036d812313074f5bba4b1839cf0b42d",
+      "completion_commit": "203e94055980340e5a94f272c2ba7dc5c5c22e15",
+      "reason": "Evaluate the shipped API guide update for unreadable alert history together with the follow-up commit that records it in the api-contracts contract and its guide test, as one completion unit. No contract or proof gate is waived."
     }
   ]
 }
