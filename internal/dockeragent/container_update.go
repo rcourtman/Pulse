@@ -1270,7 +1270,8 @@ func (a *Agent) replacementReadyForBackupCleanup(ctx context.Context, newContain
 // stopping or recreating the container in place cannot be done safely:
 // AutoRemove containers vanish on stop before backup, anonymous volumes would
 // be replaced by empty volumes, and containers sharing this container's network
-// namespace (network_mode: container:<id|name>) would be orphaned.
+// namespace (network_mode: container:<id|name>) or linked to it (--link) would
+// be orphaned.
 func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containertypes.InspectResponse) error {
 	name := strings.TrimPrefix(strings.TrimSpace(inspect.Name), "/")
 	if name == "" {
@@ -1359,13 +1360,33 @@ func (a *Agent) sharedNetworkDependents(ctx context.Context, targetID, targetNam
 		return nil, err
 	}
 	dependents := make(agentsdocker.NetworkDependents)
+	var linked []string
 	for _, sibling := range list {
+		if sibling.ID == targetID {
+			linked = linkingContainers(sibling.Names)
+		}
 		if isBackupContainer(sibling.Names) {
 			continue
 		}
 		dependents.Add(sibling.ID, listedContainerName(sibling.Names), sibling.HostConfig.NetworkMode)
 	}
-	return dependents.For(targetID, targetName), nil
+	names := append(dependents.For(targetID, targetName), linked...)
+	sort.Strings(names)
+	return slices.Compact(names), nil
+}
+
+// linkingContainers returns the containers started with --link to the one
+// listed under names. Docker binds a link to the container, not to its name, so
+// they would follow the stopped original and not start again.
+func linkingContainers(names []string) []string {
+	var linking []string
+	for _, name := range names {
+		parent, _, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(name), "/"), "/")
+		if ok && parent != "" && !strings.Contains(parent, backupContainerMarker) {
+			linking = append(linking, parent)
+		}
+	}
+	return linking
 }
 
 func shortDigest(digest string) string {
