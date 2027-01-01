@@ -289,5 +289,9 @@ func monitorDiscoveryConfig(m *Monitor) config.DiscoveryConfig {
 	if m == nil || m.config == nil {
 		return config.DiscoveryConfig{}
 	}
+	// A settings save replaces this under config.Mu. It never edits the lists
+	// of an earlier value, so the copy needs no deep clone.
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	return m.config.Discovery
 }

@@ -2413,6 +2413,12 @@ monitor first, because building one takes `config.Mu`. It normalises and saves c
 and writes the file after releasing both locks. Proof:
 `TestEditConfigIsSafeWithPollReaders`, `TestClusterDetectionSurvivesMonitorReload`.
 
+A poll's own changes go through `Monitor.EditConfig` too: node status after every cluster
+poll, cluster membership, merged duplicates and a working port. They took `m.mu` alone,
+which does not keep out requests. Polls read the discovery settings under `config.Mu`,
+where a settings save replaces them. Proof: `TestPollConfigWritesAreSafeWithRequestReaders`,
+`TestDiscoverySettingsSaveIsSafeWithPolls`.
+
 ### Repeatable resource wiring publishes a complete binding once
 
 Router and tenant initialization applies saved notification policy before the
