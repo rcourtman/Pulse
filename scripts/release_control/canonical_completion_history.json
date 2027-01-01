@@ -32,6 +32,11 @@
       "reason": "Evaluate the TrueNAS legacy-REST memory telemetry runtime change together with the follow-up commit that records its monitoring contract section and moves the regression proof into the registry-accepted internal/truenas/client_test.go proof file, as one reviewed completion unit."
     },
     {
+      "incomplete_commit": "66bc80571c501ba9c8e38759748cfee10766d889",
+      "completion_commit": "d7dea9345fb357ac918a5b3b602111e0c2fc602a",
+      "reason": "Evaluate agent profile authorship, limits and audit events together with the follow-up commit that records them in the api-contracts, agent-lifecycle and storage-recovery contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
       "incomplete_commit": "f43a7a3e62956fa066c8417a8b67b04e7e435cda",
       "completion_commit": "a23ba2f5dc575da4ece2ddb6a46261c594a5f968",
       "reason": "Evaluate the create-release private Pro source-pair preflight together with the follow-up commit that records its deployment-installability contract section and the release-promotion policy proof guarding the step and its ordering ahead of create_release, as one reviewed completion unit."
