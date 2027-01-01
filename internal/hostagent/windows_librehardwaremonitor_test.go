@@ -3,6 +3,7 @@ package hostagent
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,5 +166,35 @@ func TestCollectLibreHardwareMonitorTemperaturesUsesBoundedNoRedirectHTTP(t *tes
 		oversized.URL,
 	); err == nil {
 		t.Fatal("expected oversized response rejection")
+	}
+}
+
+// Each body follows GenerateJsonForNode in that version's HttpServer.cs.
+func TestParseLibreHardwareMonitorTemperaturesAcrossReleases(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, hardware, sensor, load string
+		want                         float64
+	}{
+		{"after 0.9.6", `"HardwareId": "/amdcpu/0",`, `"Value": "62,8 °C", "RawValue": 62.75`, `"Value": "3,1 %", "RawValue": 3.1`, 62.75},
+		{"0.9.6", `"HardwareId": "/amdcpu/0",`, `"Value": "62.8 °C", "RawValue": "62.8 °C"`, `"Value": "3.1 %", "RawValue": "3.1 %"`, 62.8},
+		{"0.9.6 decimal comma", `"HardwareId": "/amdcpu/0",`, `"Value": "62,8 °C", "RawValue": "62,8 °C"`, `"Value": "3,1 %", "RawValue": "3,1 %"`, 62.8},
+		{"0.9.6 shown in Fahrenheit", `"HardwareId": "/amdcpu/0",`, `"Value": "145.0 °F", "RawValue": "62.8 °C"`, `"Value": "3.1 %", "RawValue": "3.1 %"`, 62.8},
+		{"0.9.4", ``, `"Value": "62,8 °C"`, `"Value": "3,1 %"`, 62.8},
+		{"0.9.4 shown in Fahrenheit", ``, `"Value": "149.0 °F"`, `"Value": "3.1 %"`, 65},
+		{"no reading yet", `"HardwareId": "/amdcpu/0",`, `"Value": "-", "RawValue": null`, `"Value": "-", "RawValue": " %"`, 0},
+	} {
+		body := `{"id": 0, "Text": "Sensor", "Value": "", "Children": [{"Text": "PC", "Value": "", "Children": [{` +
+			tc.hardware + ` "Text": "AMD Ryzen 9", "Value": "", "Children": [{"Text": "Temperatures", "Value": "", "Children": [
+			{"SensorId": "/amdcpu/0/load/0", "Type": "Load", ` + tc.load + `},
+			{"SensorId": "/amdcpu/0/temperature/2", "Type": "Temperature", ` + tc.sensor + `}]}]}]}]}`
+		got, err := parseLibreHardwareMonitorTemperatures([]byte(body))
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if value := got["cpu_lhm_amdcpu_0_temperature_2"]; math.Abs(value-tc.want) > 0.001 {
+			t.Errorf("%s: temperatures = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
