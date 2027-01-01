@@ -3,6 +3,8 @@ package auth
 import (
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestGenerateAPIToken(t *testing.T) {
@@ -177,6 +179,11 @@ func TestHashPassword(t *testing.T) {
 		t.Errorf("HashPassword() length = %d, want 60", len(hash))
 	}
 
+	// The product never hashes more cheaply than the documented cost.
+	if cost, err := bcrypt.Cost([]byte(hash)); err != nil || cost != BcryptCost {
+		t.Errorf("HashPassword() cost = %d (%v), want %d", cost, err, BcryptCost)
+	}
+
 	// Same password should produce different hashes (due to salt)
 	hash2, err := HashPassword(password)
 	if err != nil {
@@ -190,10 +197,12 @@ func TestHashPassword(t *testing.T) {
 func TestCheckPasswordHash(t *testing.T) {
 	t.Parallel()
 	password := "testpassword456"
-	hash, err := HashPassword(password)
+	// Comparing is the subject here; TestHashPassword covers the product cost.
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	if err != nil {
-		t.Fatalf("HashPassword() error: %v", err)
+		t.Fatalf("GenerateFromPassword() error: %v", err)
 	}
+	hash := string(hashed)
 
 	// Correct password should verify
 	if !CheckPasswordHash(password, hash) {
