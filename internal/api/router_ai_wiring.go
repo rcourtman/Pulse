@@ -1755,6 +1755,11 @@ func (r *Router) startBaselineLearning(ctx context.Context, orgID string, store 
 	}
 }
 
+// goneBaselineRetention is how long a baseline outlives its resource, so that a
+// guest that is restored or a host that is away for a while keeps its normal
+// range.
+const goneBaselineRetention = 30 * 24 * time.Hour
+
 // learnBaselines updates baselines for all of monitor's resources from its
 // metrics history. Uses ReadState typed views — the legacy GetState fallback
 // was removed after ReadState became the sole state access mechanism (SRC-03e+).
@@ -1771,6 +1776,7 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 
 	learningWindow := 7 * 24 * time.Hour // Learn from 7 days of data
 	var learned int
+	present := make(map[string]bool)
 
 	// Use SourceID() for all ID lookups — metrics history is keyed by legacy
 	// source IDs (e.g. "node/pve", "qemu/100"), not unified registry IDs.
@@ -1780,6 +1786,7 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 		if id == "" {
 			continue
 		}
+		present[id] = true
 		for _, metric := range []string{"cpu", "memory"} {
 			points := metricsHistory.GetNodeMetrics(id, metric, learningWindow)
 			if len(points) > 0 {
@@ -1802,6 +1809,7 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 		if id == "" {
 			continue
 		}
+		present[id] = true
 		for _, metric := range []string{"cpu", "memory", "disk"} {
 			points := metricsHistory.GetGuestMetrics(id, metric, learningWindow)
 			if len(points) > 0 {
@@ -1824,6 +1832,7 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 		if id == "" {
 			continue
 		}
+		present[id] = true
 		for _, metric := range []string{"cpu", "memory", "disk"} {
 			points := metricsHistory.GetGuestMetrics(id, metric, learningWindow)
 			if len(points) > 0 {
@@ -1836,6 +1845,12 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 				}
 			}
 		}
+	}
+
+	// Guests that were deleted are never learned again. Without any readings the
+	// inventory may still be loading, so nothing is judged gone then.
+	if learned > 0 {
+		store.Prune(goneBaselineRetention, func(id string) bool { return present[id] })
 	}
 
 	// Save after learning

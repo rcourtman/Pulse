@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -503,5 +506,44 @@ func TestLearnBaselines_WithData(t *testing.T) {
 
 	if store.ResourceCount() == 0 {
 		t.Fatalf("expected baselines to be learned")
+	}
+}
+
+func TestLearnBaselinesForgetsGuestsThatAreLongGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	saved := map[string]*baseline.ResourceBaseline{}
+	for id, days := range map[string]int{"vm-1": 40, "deleted-long-ago": 40, "deleted-recently": 20} {
+		saved[id] = &baseline.ResourceBaseline{
+			ResourceID: id, LastUpdated: time.Now().AddDate(0, 0, -days),
+			Metrics: map[string]*baseline.MetricBaseline{"cpu": {Mean: 10, SampleCount: 100}},
+		}
+	}
+	data, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "baselines.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := ai.NewBaselineStore(ai.BaselineConfig{MinSamples: 50, DataDir: dir})
+	router := &Router{}
+
+	// Nothing has been polled yet, so nothing can be judged gone.
+	empty, _, _ := newTestMonitor(t)
+	syncTestResourceStore(t, empty, models.NewState())
+	router.learnBaselines(store, empty)
+	if got := store.ResourceCount(); got != 3 {
+		t.Fatalf("%d baselines left before the first poll, want 3", got)
+	}
+
+	monitor, state, history := newTestMonitor(t)
+	state.VMs = []models.VM{{ID: "vm-1", Name: "vm", Status: "stopped"}}
+	syncTestResourceStore(t, monitor, state)
+	history.AddGuestMetric("vm-1", "cpu", 0.2, time.Now())
+	router.learnBaselines(store, monitor)
+	if !store.HasBaseline("vm-1") || !store.HasBaseline("deleted-recently") || store.HasBaseline("deleted-long-ago") {
+		t.Errorf("vm-1 %v, deleted recently %v, deleted long ago %v; want true, true, false",
+			store.HasBaseline("vm-1"), store.HasBaseline("deleted-recently"), store.HasBaseline("deleted-long-ago"))
 	}
 }

@@ -249,6 +249,24 @@ func (s *Store) Learn(resourceID, resourceType, metric string, points []MetricPo
 	return nil
 }
 
+// Prune forgets resources that are no longer present and had nothing learned for
+// longer than maxAge, and returns how many.
+func (s *Store) Prune(maxAge time.Duration, present func(resourceID string) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cutoff := time.Now().Add(-maxAge)
+	removed := 0
+	for id, rb := range s.baselines {
+		if present(id) || (rb != nil && !rb.LastUpdated.Before(cutoff)) {
+			continue
+		}
+		delete(s.baselines, id)
+		removed++
+	}
+	return removed
+}
+
 // HasBaseline reports whether the store holds at least one learned metric baseline for resourceID.
 func (s *Store) HasBaseline(resourceID string) bool {
 	if resourceID == "" {
