@@ -419,8 +419,15 @@ type Store struct {
 	// retentionCheckedAt is when the clock was last compared by retentionPass,
 	// and retentionCheckedWall what it then said, without a monotonic reading.
 	// Only the maintenance worker uses them.
-	retentionCheckedAt     time.Time
-	retentionCheckedWall   time.Time
+	retentionCheckedAt   time.Time
+	retentionCheckedWall time.Time
+	// The same for dropSupersededSamples: when it last compared the clock, since
+	// when the clock has run evenly, and the newest sample that lay ahead of it
+	// then (negative before that is known). Only the maintenance worker uses them.
+	clockSeenAt            time.Time
+	clockSeenWall          time.Time
+	clockSteadySince       time.Time
+	samplesAheadUntil      int64
 	clusteredMigrationHook func(string)
 }
 
@@ -3427,6 +3434,7 @@ func (s *Store) Flush() {
 // runRollup aggregates raw data into higher tiers
 func (s *Store) runRollup() {
 	start := time.Now()
+	s.dropSupersededSamples(start)
 
 	// Rollup raw -> minute (for data older than 5 minutes)
 	okRaw := s.rollupTier(TierRaw, TierMinute, time.Minute, rawRollupMinAge)
@@ -3442,6 +3450,65 @@ func (s *Store) runRollup() {
 	}
 
 	log.Debug().Dur("duration", time.Since(start)).Msg("Metrics rollup completed")
+}
+
+const (
+	// clockSteadyFor is how long the clock has to run evenly before samples
+	// ahead of it are taken for leftovers. A clock that is behind after a start
+	// is normally put right well within it.
+	clockSteadyFor = time.Hour
+	// clockStepTolerance is the change of the clock that restarts that wait.
+	clockStepTolerance = time.Minute
+)
+
+// dropSupersededSamples removes samples stored while the clock ran ahead, just
+// before the time they claim really comes. They would be averaged with the
+// real samples of those minutes, and their summaries would keep the real ones
+// out. Only the time until after the next run is cleared, so that a clock that
+// is wrong now costs no more history than it overwrites anyway.
+func (s *Store) dropSupersededSamples(now time.Time) {
+	step := now.Round(0).Sub(s.clockSeenWall) - now.Sub(s.clockSeenAt)
+	s.clockSeenAt, s.clockSeenWall = now, now.Round(0)
+	if s.clockSteadySince.IsZero() || step.Abs() > clockStepTolerance {
+		s.clockSteadySince, s.samplesAheadUntil = now, -1
+	}
+	if now.Sub(s.clockSteadySince) < clockSteadyFor {
+		return
+	}
+	tiers := []Tier{TierRaw, TierMinute, TierHourly, TierDaily}
+	if s.samplesAheadUntil < 0 {
+		s.samplesAheadUntil = 0
+		for _, tier := range tiers {
+			if at, ok := s.getMaxTimestampForTier(tier); ok {
+				s.samplesAheadUntil = max(s.samplesAheadUntil, at)
+			}
+		}
+	}
+	from, until := now.Add(time.Minute).Unix(), now.Add(2*s.config.RollupInterval).Unix()
+	if s.samplesAheadUntil < from {
+		return
+	}
+	var deleted int64
+	for _, tier := range tiers {
+		query := "DELETE FROM metrics WHERE tier = ? AND timestamp BETWEEN ? AND ?"
+		params := []any{string(tier), from, until}
+		if s.metricsLayout() == metricsByTimeBlock {
+			query += " AND time_block BETWEEN ? AND ?"
+			params = append(params, metricBlock(tier, from), metricBlock(tier, until))
+		}
+		ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
+		result, err := s.db.ExecContext(ctx, query, params...)
+		cancel()
+		if err != nil {
+			log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to remove metrics dated ahead of the clock")
+			return
+		}
+		count, _ := result.RowsAffected()
+		deleted += count
+	}
+	if deleted > 0 {
+		log.Info().Int64("deleted", deleted).Msg("Removed metrics that were stored while the clock ran ahead")
+	}
 }
 
 // rollupTier aggregates data from one tier to another.
