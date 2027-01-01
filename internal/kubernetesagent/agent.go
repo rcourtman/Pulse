@@ -2,6 +2,7 @@ package kubernetesagent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -145,6 +146,8 @@ const (
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
 	maxEventPages                      = 20
+	recoveryPageSize                   = 200
+	maxRecoveryPages                   = 20
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
@@ -806,11 +809,6 @@ func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport,
 }
 
 func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VolumeSnapshot, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vsError struct {
 		Message string `json:"message"`
 	}
@@ -836,21 +834,17 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 			Error                          *vsError   `json:"error"`
 		} `json:"status"`
 	}
-	type vsList struct {
-		Items []vsItem `json:"items"`
+	items, err := listRecoveryItems[vsItem](ctx, a, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vsList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse volumesnapshots: %w", err)
-	}
-
-	out := make([]agentsk8s.VolumeSnapshot, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VolumeSnapshot, 0, len(items))
+	for _, item := range items {
 		createdAt := item.Metadata.CreationTimestamp.UTC()
 		name := strings.TrimSpace(item.Metadata.Name)
 		namespace := strings.TrimSpace(item.Metadata.Namespace)
-		if name == "" || namespace == "" {
+		if name == "" || namespace == "" || !a.namespaceAllowed(namespace) {
 			continue
 		}
 
@@ -887,20 +881,10 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 		})
 	}
 
-	// Sort newest-first to keep payload stable.
+	// Sort newest-first to keep payload stable. CSI snapshots carry only a
+	// creation time.
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletionTime
-		b := out[j].CompletionTime
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return recoveryItemNewer(out[i].CompletionTime, out[i].CreationTime, out[i].Name, out[j].CompletionTime, out[j].CreationTime, out[j].Name)
 	})
 
 	const maxItems = 200
@@ -911,11 +895,6 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 }
 
 func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VeleroBackup, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list velero backups", "/apis/velero.io/v1/backups?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vbItem struct {
 		Metadata struct {
 			UID       string    `json:"uid"`
@@ -933,17 +912,13 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			Expiration          *time.Time `json:"expiration"`
 		} `json:"status"`
 	}
-	type vbList struct {
-		Items []vbItem `json:"items"`
+	items, err := listRecoveryItems[vbItem](ctx, a, restClient, "list velero backups", "/apis/velero.io/v1/backups")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vbList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse velero backups: %w", err)
-	}
-
-	out := make([]agentsk8s.VeleroBackup, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VeleroBackup, 0, len(items))
+	for _, item := range items {
 		name := strings.TrimSpace(item.Metadata.Name)
 		if name == "" {
 			continue
@@ -967,18 +942,7 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 	}
 
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletedAt
-		b := out[j].CompletedAt
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return recoveryItemNewer(out[i].CompletedAt, out[i].StartedAt, out[i].Name, out[j].CompletedAt, out[j].StartedAt, out[j].Name)
 	})
 	const maxItems = 200
 	if len(out) > maxItems {
@@ -987,13 +951,73 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 	return out, nil
 }
 
-func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path string) ([]byte, bool, error) {
+// recoveryItemNewer orders recovery items newest first. An item that hasn't
+// completed is placed by when it started.
+func recoveryItemNewer(aDone, aStart *time.Time, aName string, bDone, bStart *time.Time, bName string) bool {
+	a, b := cmp.Or(aDone, aStart), cmp.Or(bDone, bStart)
+	switch {
+	case a == nil && b == nil:
+		return aName > bName
+	case a == nil || b == nil:
+		return b == nil
+	case a.Equal(*b):
+		return aName > bName
+	}
+	return a.After(*b)
+}
+
+// listRecoveryItems reads a recovery list page by page. The API lists by
+// namespace and name, not by time, so the newest items can be on any page.
+// maxRecoveryPages bounds the work, and pages already read are kept when a
+// later one fails.
+func listRecoveryItems[T any](ctx context.Context, a *Agent, restClient rest.Interface, action, path string) ([]T, error) {
+	var items []T
+	next := ""
+	for page := 0; page < maxRecoveryPages; page++ {
+		raw, ok, err := a.doOptionalRawPath(ctx, restClient, action, path, next)
+		if err == nil && (!ok || len(raw) == 0) {
+			break
+		}
+		var list struct {
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+			Items []T `json:"items"`
+		}
+		if err == nil {
+			if err = json.Unmarshal(raw, &list); err != nil {
+				err = fmt.Errorf("%s: parse response: %w", action, err)
+			}
+		}
+		if err != nil {
+			a.logger.Debug().Err(err).Int("page", page).Msg("Stopped reading Kubernetes recovery items early")
+			if page > 0 {
+				break
+			}
+			return nil, err
+		}
+		items = append(items, list.Items...)
+		next = list.Metadata.Continue
+		if next == "" {
+			break
+		}
+	}
+	return items, nil
+}
+
+func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path, next string) ([]byte, bool, error) {
 	if restClient == nil {
 		return nil, false, nil
 	}
 
+	// A query must be set with Param. AbsPath escapes a "?" into the path, and
+	// the API server answers that with the 404 of an API that isn't installed.
+	request := restClient.Get().AbsPath(path).Param("limit", fmt.Sprint(recoveryPageSize))
+	if next != "" {
+		request = request.Param("continue", next)
+	}
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	payload, err := readKubernetesResponseBody(callCtx, restClient, path, maxRecoveryResponseBodyBytes)
+	payload, err := readKubernetesResponse(callCtx, request, path, maxRecoveryResponseBodyBytes)
 	cancel()
 	if err == nil {
 		return payload, true, nil
@@ -1227,7 +1251,11 @@ dispatchLoop:
 }
 
 func readKubernetesResponseBody(ctx context.Context, restClient rest.Interface, path string, maxBytes int64) ([]byte, error) {
-	stream, err := restClient.Get().AbsPath(path).Stream(ctx)
+	return readKubernetesResponse(ctx, restClient.Get().AbsPath(path), path, maxBytes)
+}
+
+func readKubernetesResponse(ctx context.Context, request *rest.Request, path string, maxBytes int64) ([]byte, error) {
+	stream, err := request.Stream(ctx)
 	if err != nil {
 		return nil, err
 	}
