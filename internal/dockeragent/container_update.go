@@ -18,6 +18,7 @@ import (
 	"github.com/moby/moby/api/types/jsonstream"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -562,7 +563,8 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	reportProgress(fmt.Sprintf("Pulling image %s...", imageName))
 	a.logger.Info().Str("image", imageName).Msg("Pulling latest image")
 
-	if err := a.pullUpdateImage(ctx, imageName, reportProgress); err != nil {
+	platform := a.emulatedPlatform(ctx, inspect, oldImage)
+	if err := a.pullPlatformImage(ctx, imageName, platform, reportProgress); err != nil {
 		result.Error = fmt.Sprintf("Failed to pull image %s: %v", imageName, annotateDockerConnectionError(err))
 		result.ReasonCode = agentexec.ActionRefusalImagePullFailed
 		a.logger.Error().Err(err).Str("image", imageName).Msg("Failed to pull latest image")
@@ -703,7 +705,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 			recreatePlan.config,
 			recreatePlan.hostConfig,
 			recreatePlan.networkingConfig,
-			nil, // Platform
+			platform,
 			result.ContainerName,
 		)
 	})
@@ -977,13 +979,19 @@ func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) 
 // A pull is the long part of most updates, so progress, when given, hears how
 // many layers are done. Runtimes that do not report finished layers say nothing.
 func (a *Agent) pullUpdateImage(ctx context.Context, imageName string, progress func(string)) error {
+	return a.pullPlatformImage(ctx, imageName, nil, progress)
+}
+
+// pullPlatformImage is pullUpdateImage for a given platform, or for the one the
+// daemon picks when that is nil.
+func (a *Agent) pullPlatformImage(ctx context.Context, imageName string, platform *v1.Platform, progress func(string)) error {
 	pullCtx, cancel := context.WithTimeout(ctx, dockerImagePullTimeout)
 	defer cancel()
 	registryAuth := ""
 	if a.registryChecker != nil {
 		registryAuth = a.registryChecker.PullRegistryAuth(pullCtx, imageName)
 	}
-	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth})
+	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth, Platform: platform})
 	if err != nil {
 		return err
 	}
@@ -1037,6 +1045,48 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string, progress 
 			progress(fmt.Sprintf("Pulling image %s: %d of %d layers done", imageName, done, len(layers)))
 		}
 	}
+}
+
+// emulatedPlatform returns the platform of a container that runs under
+// emulation, which means it was asked for by name (--platform). Left to itself,
+// the daemon would pull the image for its own processor. It returns nil for a
+// container the processor can run, because the daemon may have picked that.
+func (a *Agent) emulatedPlatform(ctx context.Context, inspect containertypes.InspectResponse, oldImage *image.InspectResponse) *v1.Platform {
+	platform := &v1.Platform{}
+	if descriptor := inspect.ImageManifestDescriptor; descriptor != nil && descriptor.Platform != nil {
+		// The image itself can hold several platforms here.
+		platform.OS, platform.Architecture = descriptor.Platform.OS, descriptor.Platform.Architecture
+	} else if oldImage != nil {
+		platform.OS, platform.Architecture = oldImage.Os, oldImage.Architecture
+	}
+	if platform.OS == "" || platform.Architecture == "" {
+		return nil
+	}
+	info, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, a.docker.Info)
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Could not read the daemon's platform")
+		return nil
+	}
+	var native []string
+	switch machine := strings.ToLower(strings.TrimSpace(info.Architecture)); machine {
+	case "x86_64", "amd64":
+		native = []string{"amd64", "386"}
+	case "aarch64", "arm64":
+		native = []string{"arm64", "arm"}
+	case "armv7l", "armv6l", "armv8l", "armhf", "arm":
+		native = []string{"arm"}
+	case "i386", "i586", "i686", "386":
+		native = []string{"386"}
+	case "riscv64", "ppc64le", "s390x":
+		native = []string{machine}
+	default:
+		return nil
+	}
+	if slices.Contains(native, platform.Architecture) {
+		return nil
+	}
+	// The variant is left out: images often state one that their list does not.
+	return platform
 }
 
 func (a *Agent) inspectOldContainerImage(ctx context.Context, imageID string) *image.InspectResponse {
