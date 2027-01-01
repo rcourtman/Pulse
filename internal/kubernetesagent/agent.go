@@ -544,6 +544,12 @@ func (a *Agent) runOnce(ctx context.Context) {
 	for _, target := range a.targets {
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
 			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
+			if errors.Is(err, errReportTooLarge) {
+				a.logger.Error().Err(err).
+					Str("destination", target.config.Name).
+					Msg("Kubernetes report was refused as too large and is not buffered for this destination")
+				continue
+			}
 			target.buffer.Push(report)
 			a.logger.Warn().Err(err).
 				Str("destination", target.config.Name).
@@ -559,7 +565,7 @@ func (a *Agent) runOnce(ctx context.Context) {
 		a.flushTargetReports(ctx, target)
 	}
 	if len(a.targets) == 0 {
-		if err := a.sendReport(ctx, report); err != nil {
+		if err := a.sendReport(ctx, report); err != nil && !errors.Is(err, errReportTooLarge) {
 			a.reportBuffer.Push(report)
 		}
 	}
@@ -576,7 +582,10 @@ func (a *Agent) flushReports(ctx context.Context) {
 	if len(a.targets) == 0 {
 		for {
 			report, ok := a.reportBuffer.Peek()
-			if !ok || a.sendReport(ctx, report) != nil {
+			if !ok {
+				return
+			}
+			if err := a.sendReport(ctx, report); err != nil && !errors.Is(err, errReportTooLarge) {
 				return
 			}
 			a.reportBuffer.Pop()
@@ -595,6 +604,13 @@ func (a *Agent) flushTargetReports(ctx context.Context, target *reportTarget) {
 		}
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
 			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
+			if errors.Is(err, errReportTooLarge) {
+				a.logger.Error().Err(err).
+					Str("destination", target.config.Name).
+					Msg("Dropped a buffered Kubernetes report that this destination refuses as too large")
+				target.buffer.Pop()
+				continue
+			}
 			a.logger.Warn().
 				Err(err).
 				Str("destination", target.config.Name).
@@ -4040,6 +4056,10 @@ func conditionReason(reason, fallback string) string {
 	return fallback
 }
 
+// errReportTooLarge marks a report that a destination refused for its size.
+// Sending the same report again gets the same answer, so it is never replayed.
+var errReportTooLarge = errors.New("report exceeds the size the destination accepts")
+
 func (a *Agent) sendReport(ctx context.Context, report agentsk8s.Report) (retErr error) {
 	for _, target := range a.targets {
 		if target.config.Authoritative {
@@ -4101,6 +4121,9 @@ func (a *Agent) sendReportToTarget(ctx context.Context, report agentsk8s.Report,
 			return fmt.Errorf("read error response body for status %s: %w", resp.Status, readErr)
 		}
 		msg := strings.TrimSpace(string(body))
+		if resp.StatusCode == http.StatusRequestEntityTooLarge {
+			return fmt.Errorf("%w: pulse responded with status %s for %s: %s", errReportTooLarge, resp.Status, reportURL, msg)
+		}
 		if msg != "" {
 			return fmt.Errorf("pulse responded with status %s for %s: %s", resp.Status, reportURL, msg)
 		}
