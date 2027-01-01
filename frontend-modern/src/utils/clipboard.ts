@@ -23,9 +23,7 @@ export function copyToClipboardFallback(text: string): boolean {
   } finally {
     document.body.removeChild(textArea);
     // Selecting the text took focus from the button that was pressed.
-    if (focused instanceof HTMLElement && focused !== document.body) {
-      focused.focus({ preventScroll: true });
-    }
+    (focused as HTMLElement | null)?.focus?.({ preventScroll: true });
   }
 }
 

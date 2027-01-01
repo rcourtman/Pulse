@@ -355,8 +355,7 @@ export const Login: Component<LoginProps> = (props) => {
     <div
       ref={accessEntry}
       // Setup brings its own main landmark.
-      role={showFirstRunSetup() ? undefined : 'main'}
-      aria-label={showFirstRunSetup() ? undefined : 'Pulse access'}
+      {...(showFirstRunSetup() ? {} : { role: 'main', 'aria-label': 'Pulse access' })}
       tabIndex={-1}
     >
       <Show

@@ -3,7 +3,13 @@ import { createSignal, For, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rescueFocus, showRest } from '../focusRescue';
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+// The first tick lets the change be noticed, which starts the timer that moves
+// focus. The second starts after that timer, so it always ends later.
+const settle = async () => {
+  await tick();
+  await tick();
+};
 
 describe('rescueFocus', () => {
   afterEach(cleanup);
