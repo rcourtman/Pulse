@@ -639,7 +639,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
     const email = rows.find((row) => row.includes('\nEmail\n'));
     assert(email, 'missing unconfirmed email');
     if (email.startsWith('Sent later\n')) {
-      assert.match(email, /Earlier attempt unconfirmed/);
+      assert.match(email, /Possible duplicate/);
       assert.doesNotMatch(email, /Check the inbox/);
     } else {
       assert.match(email, /^Retrying\n/);
@@ -657,7 +657,12 @@ function checkReadback(stage, rows, steps, label, scenario) {
     } else {
       assert.equal(http.length, 8);
     }
-    for (const row of http) assert.match(row, /No complete reply/);
+    for (const row of http) {
+      assert.match(
+        row,
+        row.startsWith('Sent later\n') ? /Possible duplicate/ : /No complete reply/,
+      );
+    }
   }
   const shown = new Set();
   for (const [index, row] of rows.entries()) {

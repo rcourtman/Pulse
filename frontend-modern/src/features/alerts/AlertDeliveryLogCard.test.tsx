@@ -283,7 +283,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText(error).closest('details')).not.toHaveAttribute('open');
     setSentLater(true);
     expect(screen.getByText('Sent later')).toBeVisible();
-    expect(screen.getByText('Earlier attempt unconfirmed')).toBeVisible();
+    expect(screen.getByText('Possible duplicate')).toBeVisible();
     expect(screen.queryByText('Delivery unconfirmed')).toBeNull();
     expect(screen.queryByTestId('delivery-log-next-step')).toBeNull();
     fireEvent.click(screen.getByText('Technical details'));
@@ -495,9 +495,9 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText(/Tests aren’t listed/)).toBeVisible();
     const about = screen.getByTestId('delivery-log-about');
     expect(about).not.toHaveAttribute('open');
-    expect(screen.getByText(/Test messages bypass the queue/)).not.toBeVisible();
+    expect(screen.getByText(/A retry after a lost reply can send a second copy/)).not.toBeVisible();
     fireEvent.click(screen.getByText(/Tests aren’t listed/));
-    expect(screen.getByText(/Test messages bypass the queue/)).toBeVisible();
+    expect(screen.getByText(/A retry after a lost reply can send a second copy/)).toBeVisible();
   });
 
   it.each([
@@ -1456,7 +1456,11 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText(/running on the configured port/)).toBeVisible();
     expect(screen.getByText('Timed out')).toBeVisible();
     expect(screen.getByText(/how quickly the service responds/)).toBeVisible();
-    expect(screen.getAllByText('No complete reply')).toHaveLength(2);
+    expect(screen.getByText('No complete reply')).toBeVisible();
+    const earlier = screen.getByText('Possible duplicate');
+    expect(earlier).toBeVisible();
+    expect(earlier.closest('li')).toHaveTextContent('Sent later');
+    expect(earlier.closest('li')).not.toHaveTextContent('Check for the message');
     expect(screen.getByText('Check for the message before retrying.')).toBeVisible();
     expect(screen.getByText('Sent later')).toBeVisible();
     expect(screen.queryByText(/DNS, a firewall/)).toBeNull();

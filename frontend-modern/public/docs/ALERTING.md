@@ -572,8 +572,8 @@ before deciding whether to retry.
   as an HTTP 5xx or a temporary SMTP 4xx reply.
 - For **Delivery unconfirmed**, open **Technical details** in **Recent delivery
   activity**. A mail server can accept an email and lose the reply. Check the
-  inbox before retrying. **Sent later** with **Earlier attempt unconfirmed**
-  means the retry succeeded. You may receive two copies.
+  inbox before retrying. For any destination, **Sent later** with
+  **Possible duplicate** means the retry succeeded. You may receive two copies.
 
 ### Read inline destination test results
 
