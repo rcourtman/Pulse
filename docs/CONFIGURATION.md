@@ -338,7 +338,7 @@ Environment variables take precedence over `system.json`.
 | `FRONTEND_PORT` | Public listening port (web UI, API, and agent ingest) | `7655` |
 | `PORT` | **Deprecated** legacy alias for `FRONTEND_PORT`, honored only when `FRONTEND_PORT` is unset. Logs a deprecation warning at startup; switch to `FRONTEND_PORT`. | *(unset)* |
 | `PULSE_AGENT_INGEST_PORT` | Optional dedicated port for the complete agent control plane: reports/config (`/api/agents/*`), command admission (`/api/agent/ws`), Proxmox registration and read-only relaying, version checks, and bootstrap downloads. The web UI and management API stay isolated. `0` = disabled (single port). See [Split-Port Agent Ingest](#split-port-agent-ingest-network-isolation). | `0` |
-| `BIND_ADDRESS` | Address the web, API and agent ports listen on. Set `127.0.0.1` to accept connections from this host only, for example behind a local reverse proxy | `0.0.0.0` |
+| `BIND_ADDRESS` | Address the web, API and agent ports listen on. Set `127.0.0.1` to accept connections from this host only, for example behind a local reverse proxy. After an upgrade from v5, the old name `BACKEND_HOST` is used when this is not set | `0.0.0.0` |
 | `HTTP_REDIRECT_PORT` | Optional plain-HTTP port that redirects to HTTPS on `FRONTEND_PORT`. Requires `HTTPS_ENABLED=true` with `TLS_CERT_FILE` and `TLS_KEY_FILE`. Must differ from `FRONTEND_PORT`. `0` = disabled. | `0` |
 | `LOG_LEVEL` | Log verbosity (see below) | `info` |
 | `LOG_FORMAT` | Log output format (`auto`, `json`, `console`) | `auto` |

@@ -6359,6 +6359,12 @@ answer. Audit webhooks stay with administrators.
 - A token may acknowledge a Docker command only when the command's host reports with it.
 - While `sso.enc` cannot be read, an installation without another sign-in method no
   longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
+- A v5 `oidc.enc` written after `sso.enc` decides the legacy provider once: its secret,
+  its limits and whether it is on. The `OIDC_*` variables v5 applied over that file are
+  applied during this move. When `sso.enc` is newer and still holds v5's own copy, only
+  the `OIDC_ALLOWED_*` limits are added to it. Every v6 save sets `legacyOidcImported` in `sso.enc`, and a
+  marked file is never changed from `oidc.enc`. Proof:
+  `internal/config/sso_newer_legacy_oidc_test.go`.
 
 Proofs: `internal/api/token_and_role_checks_test.go`,
 `TestSSOLoadFailureRequiresSignInFromLoopback` in

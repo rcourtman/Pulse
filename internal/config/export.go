@@ -221,6 +221,9 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	if err := notifications.ValidateWebhookInventory(exportData.Webhooks); err != nil {
 		return fmt.Errorf("invalid imported webhook inventory: %w", err)
 	}
+	if err := adoptLegacyImportedOIDC(decrypted, &exportData); err != nil {
+		return err
+	}
 	if opts.Validate != nil {
 		if err := opts.Validate(&exportData); err != nil {
 			return err
@@ -236,7 +239,7 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	case "4.2":
 		log.Info().Msg("Config was exported from version 4.2. Alert intent policies were not included in that format.")
 	case "4.1":
-		log.Info().Msg("Config was exported from version 4.1. SSO settings were not included in that format.")
+		log.Info().Msg("Config was exported from version 4.1. Only single OIDC sign-in settings were included in that format.")
 	case "4.0":
 		log.Info().Msg("Config was exported from version 4.0. API tokens were not included in that format.")
 	default:
@@ -494,6 +497,32 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	}
 	c.cleanupOldBackups(c.nodesFile + ".backup-*")
 
+	return nil
+}
+
+// adoptLegacyImportedOIDC turns the one OIDC provider that v4 and v5 exported as
+// "oidc" into the SSO settings of this release. A backup that has SSO settings
+// keeps them. Limits set through OIDC_* variables are not part of a backup, so
+// those set here are applied as they are to a saved oidc.enc.
+func adoptLegacyImportedOIDC(raw []byte, exportData *ExportData) error {
+	if exportData.SSO != nil {
+		return nil
+	}
+	var legacy struct {
+		OIDC *OIDCConfig `json:"oidc"`
+	}
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		return fmt.Errorf("failed to unmarshal imported OIDC config: %w", err)
+	}
+	if legacy.OIDC == nil {
+		return nil
+	}
+	applyLegacyOIDCEnvOverrides(legacy.OIDC)
+	if settings, ok := LegacyOIDCConfigToSSOConfig(legacy.OIDC, ""); ok {
+		exportData.SSO = settings
+	} else if legacy.OIDC.Enabled {
+		log.Warn().Msg("OIDC settings in the imported backup are enabled but incomplete; skipping them")
+	}
 	return nil
 }
 

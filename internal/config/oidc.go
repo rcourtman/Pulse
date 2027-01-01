@@ -222,6 +222,44 @@ func LegacyOIDCConfigFromEnv(publicURL string) (*OIDCConfig, bool) {
 	return cfg, true
 }
 
+// applyLegacyOIDCEnvOverrides layers the OIDC_* variables over an enabled
+// oidc.enc the way v5 did on every start, so migration keeps the settings v5
+// was really enforcing. A provider that only the environment enables is left to
+// LegacyOIDCEnvProvider.
+func applyLegacyOIDCEnvOverrides(c *OIDCConfig) {
+	if c == nil || !c.Enabled {
+		return
+	}
+	if raw, ok := envValue("OIDC_ENABLED"); ok && raw != "" {
+		c.Enabled = truthyEnv(raw)
+	}
+	for name, field := range map[string]*string{
+		"OIDC_ISSUER_URL":     &c.IssuerURL,
+		"OIDC_CLIENT_ID":      &c.ClientID,
+		"OIDC_CLIENT_SECRET":  &c.ClientSecret,
+		"OIDC_REDIRECT_URL":   &c.RedirectURL,
+		"OIDC_LOGOUT_URL":     &c.LogoutURL,
+		"OIDC_USERNAME_CLAIM": &c.UsernameClaim,
+		"OIDC_EMAIL_CLAIM":    &c.EmailClaim,
+		"OIDC_GROUPS_CLAIM":   &c.GroupsClaim,
+		"OIDC_CA_BUNDLE":      &c.CABundle,
+	} {
+		if value := envTrim(name); value != "" {
+			*field = value
+		}
+	}
+	for name, field := range map[string]*[]string{
+		"OIDC_SCOPES":          &c.Scopes,
+		"OIDC_ALLOWED_GROUPS":  &c.AllowedGroups,
+		"OIDC_ALLOWED_DOMAINS": &c.AllowedDomains,
+		"OIDC_ALLOWED_EMAILS":  &c.AllowedEmails,
+	} {
+		if value := envTrim(name); value != "" {
+			*field = splitOIDCEnvList(value)
+		}
+	}
+}
+
 // Validate performs sanity checks and returns the first error encountered.
 func (c *OIDCConfig) Validate() error {
 	if c == nil {
