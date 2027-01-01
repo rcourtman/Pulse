@@ -2854,6 +2854,9 @@ type Storage struct {
 	LastSeen  time.Time `json:"lastSeen,omitzero"` // when the owning poller last delivered this entry; zero = never seen
 	ZFSPool   *ZFSPool  `json:"zfsPool,omitempty"` // ZFS pool details if this is ZFS storage
 	ZFSUnread bool      `json:"-"`                 // the node's ZFS pools could not be read, so ZFSPool says nothing about their health
+	// CephSource is the CephCluster.Source of a Ceph pool, empty for any other
+	// storage. An agent's pool has a hostname in Instance, not a connection.
+	CephSource string `json:"-"`
 }
 
 func CephPoolStorageID(instanceName, poolName string) string {
@@ -2930,6 +2933,8 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Enabled:  true,
 		Active:   true,
 		LastSeen: cluster.LastUpdated,
+
+		CephSource: normalizeCephClusterSource(cluster.Source, cluster.Instance, ""),
 	}
 }
 

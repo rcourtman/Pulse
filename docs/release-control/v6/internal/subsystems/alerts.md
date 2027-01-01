@@ -3715,7 +3715,9 @@ server raises its open problems again under the new name.
 or PMG server raises about itself it is the exact resource ID, because a datastore resource can
 have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
 `Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
-connection's name or its cluster's. Package, requested and provider incident alerts have their
+connection's name or its cluster's. A Ceph pool read by a host agent holds the agent's hostname
+there instead, so a pool alert counts as PVE's only when its `cephSource` metadata says
+`proxmox-api`; one saved before that key existed stays open. Package, requested and provider incident alerts have their
 own owners and are left alone, as is anything read from another platform.
 
 Only PVE and PBS polls check the age of backups. A backup-age alert about a backup read from
