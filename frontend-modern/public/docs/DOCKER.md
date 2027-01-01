@@ -823,7 +823,7 @@ Pulse provides granular control over update features via environment variables o
 
 | Variable | Description |
 |----------|-------------|
-| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Disables image-update actions while still detecting updates. Start/stop/restart have separate controls. |
+| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Disables image updates from the app, Patrol and the API while still detecting updates. Start/stop/restart have separate controls. |
 
 **Example - Disable image updates** (continue detecting updates):
 ```yaml
@@ -842,7 +842,7 @@ not grant command execution permission to monitoring tokens. See
 
 To disable registry checks entirely, set `PULSE_DISABLE_DOCKER_UPDATE_CHECKS=true` on the **agent**.
 
-You can also toggle **Hide update buttons** from the UI in **Settings → System → General** under **Docker / Podman updates**.
+You can also toggle **Turn off container updates** from the UI in **Settings → System → General** under **Docker / Podman updates**.
 
 ---
 

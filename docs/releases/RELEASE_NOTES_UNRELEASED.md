@@ -51,6 +51,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 #### Docker and Kubernetes
 
 - **Docker memory may read higher, and new memory alerts may appear.** On hosts that use cgroup v1, which includes older Linux versions and some NAS systems, Pulse left out shared memory. A container at 89% of its limit could read 1%. The new reading is the correct one, so a new alert means the container really is close to its limit. Raise the limit, or change the threshold in **Alerts → Thresholds**. This starts once the agent on that host has updated.
+- **Hiding the container update buttons now also stops the updates.** With **Hide update buttons** or `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` on, Patrol and the API could still update a container. They no longer can, and the setting is now called **Turn off container updates**. If you hid the buttons but want Patrol to keep containers updated, turn it off.
 - **Restart loop alerts may appear for containers that never raised one.** Pulse missed a loop that began after someone restarted the container by hand.
 - **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
 

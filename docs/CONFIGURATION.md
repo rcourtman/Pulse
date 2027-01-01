@@ -321,7 +321,7 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `metricsRetentionMinuteHours` | Minute metrics retention (hours) |
 | `metricsRetentionHourlyDays` | Hourly metrics retention (days) |
 | `metricsRetentionDailyDays` | Daily metrics retention (days) |
-| `disableDockerUpdateActions` | Hide Docker update actions in UI |
+| `disableDockerUpdateActions` | Turn off container updates from the app, Patrol and the API. Available updates still show |
 | `enableProxmoxGuestDockerInventory` | Collect a minimal Docker inventory from Proxmox LXC containers |
 | `telemetryEnabled` | Outbound usage telemetry ([details](PRIVACY.md)) |
 
@@ -529,7 +529,7 @@ When `allowEmbedding` is `false`, Pulse sends `X-Frame-Options: DENY` and `frame
 | `GUEST_AGENT_RETRIES` | Retries after a guest agent read times out (`0` = none) | `1` |
 | `DNS_CACHE_TIMEOUT` | Cache TTL for DNS lookups | `5m` |
 | `MAX_POLL_TIMEOUT` | Maximum time per polling cycle | `3m` |
-| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide Docker update buttons (read-only mode) | `false` |
+| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Turn off container updates from the app, Patrol and the API. Available updates still show | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_DETECTION` | Allow Proxmox-side LXC Docker socket hinting with `pct exec` | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` | Allow Proxmox-side minimal LXC Docker inventory collection with `pct exec`; collects Docker host/container summary, not inspect/env/mount/process data. Admins can also toggle this in Settings → System → General; setting the env var locks the toggle | `false` |
 | `PULSE_PROXMOX_GUEST_DOCKER_INVENTORY_VMIDS` | Optional comma-separated VMID allowlist for Proxmox-side LXC Docker discovery; when set, only these guests are socket-probed and inventoried. Empty means all running LXCs are eligible when detection or inventory is enabled | *(unset)* |
