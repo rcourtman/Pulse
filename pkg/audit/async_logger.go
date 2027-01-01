@@ -2,7 +2,6 @@ package audit
 
 import (
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -19,7 +18,10 @@ type AsyncLogger struct {
 	queue   chan Event
 	stop    chan struct{}
 	wg      sync.WaitGroup
-	closed  atomic.Bool
+
+	// closeMu keeps an event from entering the queue after the worker's last drain.
+	closeMu sync.RWMutex
+	closed  bool
 }
 
 // NewAsyncLogger wraps the provided logger with an async worker.
@@ -50,16 +52,24 @@ func (l *AsyncLogger) Record(event Event) error {
 	}
 	// Bound the event here as well: the queue holds it until the backend does.
 	event = boundEvent(event)
-	if l.closed.Load() {
-		return l.backend.Record(event)
+	if l.enqueue(event) {
+		return nil
 	}
+	// Queue full or closed; fall back to synchronous logging to avoid dropping events.
+	return l.backend.Record(event)
+}
 
+func (l *AsyncLogger) enqueue(event Event) bool {
+	l.closeMu.RLock()
+	defer l.closeMu.RUnlock()
+	if l.closed {
+		return false
+	}
 	select {
 	case l.queue <- event:
-		return nil
+		return true
 	default:
-		// Queue full; fall back to synchronous logging to avoid dropping events.
-		return l.backend.Record(event)
+		return false
 	}
 }
 
@@ -112,7 +122,11 @@ func (l *AsyncLogger) Close() error {
 	if l == nil {
 		return nil
 	}
-	if l.closed.Swap(true) {
+	l.closeMu.Lock()
+	alreadyClosed := l.closed
+	l.closed = true
+	l.closeMu.Unlock()
+	if alreadyClosed {
 		return nil
 	}
 
