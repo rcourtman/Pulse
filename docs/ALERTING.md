@@ -189,6 +189,13 @@ vendor-managed internal system arrays
 [RAID array is degraded with a spare](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)
 when verifying required versus total device counts.
 
+For ZFS pools on a Linux or FreeBSD machine with just a host agent, Pulse raises
+one alert per pool when the pool or one of its disks is degraded, faulted or
+missing, when it counts read, write, checksum or data errors, and, as a warning,
+while it resilvers. A scrub raises nothing. Error counts stay until you run
+`zpool clear`, and so does their alert. Pools of a machine that Pulse also
+monitors through Proxmox or TrueNAS are reported by that connection instead.
+
 When you retire a Linux `md` array from a still-reporting host, Pulse clears
 its active RAID alert (whether acknowledged or not) once the host agent sends
 three consecutive complete `/proc/mdstat` inventories that omit that array. An
