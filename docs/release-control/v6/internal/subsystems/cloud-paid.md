@@ -2067,6 +2067,9 @@ removed or replaced meanwhile. License handlers change a saved billing state
 under one lock, and removing a license also ends a pending v5 migration. Pinned
 by `internal/api/licensing_state_race_test.go`.
 
+License handlers read the public URL that binds a hosted lease to its host
+under the config lock, as a settings save can replace it at any time.
+
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,
 scheme-relative, backslash-authority, encoded-separator, and control-character

@@ -11130,6 +11130,10 @@ The lock that `internal/api/licensing_handlers.go` takes around billing-state
 changes, and its wait for a v5 migration in flight when a license is removed,
 touch no agent enrollment, report or command path.
 
+Requests read the allowed CORS origins, and the security status handler reads
+the login name, under the config lock. Agent enrollment, reports and install
+addresses are unchanged.
+
 ### Generic host onboarding preserves API-first Proxmox setup
 
 `frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx`

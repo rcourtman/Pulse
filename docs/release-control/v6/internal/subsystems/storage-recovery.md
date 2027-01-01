@@ -8832,6 +8832,9 @@ public-demo bootstrap signal instead of inferring demo posture from headers,
 A lease refresh that finishes after the license was removed or replaced is
 dropped. This changes no backup, restore or recovery-token route.
 
+Opening a recovery session reads the login name under the config lock. Who may
+open one is unchanged.
+
 ### Adjacent Proxmox registration authorization neutrality
 
 The shared `internal/api/configapi/config_setup_handlers.go` Proxmox registration fix is

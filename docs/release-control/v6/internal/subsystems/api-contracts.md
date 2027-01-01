@@ -14009,6 +14009,10 @@ Demo, sample-data and hosted installs are left out, and so is any data directory
 that was there before. `TestStartsWithoutSetup` pins this. No route or payload
 changes.
 
+Every request reads the allowed CORS origins, the license and SSO handlers read
+the public URL, and the security status handler reads the login name, under the
+config lock that settings saves hold. Answers and headers are unchanged.
+
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
 guard protects the complete system settings object, including origin, public

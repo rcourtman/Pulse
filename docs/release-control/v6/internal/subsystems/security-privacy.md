@@ -4736,6 +4736,12 @@ Enabling the dedicated port is additive: the main listener keeps serving the
 agent control plane too, so the default single-port deployment and existing
 agents are unaffected.
 
+The CORS middleware, the license and SSO handlers and the security status and
+recovery handlers read the allowed origins, the public URL and the login name
+under `config.Mu` too, because a settings save, a setup or an `.env` reload
+replaces them while requests are being served.
+`TestRequestsReadLiveSettingsUnderTheConfigLock` pins this.
+
 Command admission is a separate security fact from report health. A live
 session is owned by one organization, one token identity, one runtime agent ID,
 and one hostname. Multi-organization exec tokens are ambiguous and must be

@@ -170,11 +170,20 @@ func (h *LicenseHandlers) StopAllBackgroundLoops() {
 	})
 }
 
-func publicBaseURLForRequest(r *http.Request, cfg *config.Config) string {
-	baseURL := ""
-	if cfg != nil {
-		baseURL = strings.TrimSpace(cfg.PublicURL)
+// configuredPublicURL reads the public URL, which a settings save or the first
+// request can set while requests are being served. The caller must not hold
+// config.Mu.
+func configuredPublicURL(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
 	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	return strings.TrimSpace(cfg.PublicURL)
+}
+
+func publicBaseURLForRequest(r *http.Request, cfg *config.Config) string {
+	baseURL := configuredPublicURL(cfg)
 	if baseURL == "" && r != nil {
 		scheme := "http"
 		if xfProto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xfProto != "" {
@@ -222,8 +231,8 @@ func licensePurchaseCallbackURLForRequest(r *http.Request, cfg *config.Config) s
 }
 
 func purchaseReturnExpectedHost(r *http.Request, cfg *config.Config) string {
-	if cfg != nil && strings.TrimSpace(cfg.PublicURL) != "" {
-		return normalizeHostForTrial(cfg.PublicURL)
+	if publicURL := configuredPublicURL(cfg); publicURL != "" {
+		return normalizeHostForTrial(publicURL)
 	}
 	return normalizeHostForTrial(publicBaseURLForRequest(r, nil))
 }
@@ -802,10 +811,7 @@ func hostedEntitlementRefreshURLFromConfig(cfg *config.Config) string {
 }
 
 func entitlementExpectedInstanceHost(cfg *config.Config) string {
-	if cfg == nil {
-		return ""
-	}
-	return normalizeHostForTrial(cfg.PublicURL)
+	return normalizeHostForTrial(configuredPublicURL(cfg))
 }
 
 // HandleLicenseStatus handles GET /api/license/status

@@ -2389,15 +2389,19 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// Add CORS headers if configured
 		originMayUseCredentials := false
 		originHasCORSGrant := false
-		if r.config.AllowedOrigins != "" {
+		// A settings save can replace the list while requests are being served.
+		config.Mu.RLock()
+		allowedOrigins := r.config.AllowedOrigins
+		config.Mu.RUnlock()
+		if allowedOrigins != "" {
 			reqOrigin := req.Header.Get("Origin")
 			allowedOrigin := ""
 
-			if r.config.AllowedOrigins == "*" {
+			if allowedOrigins == "*" {
 				allowedOrigin = "*"
 			} else if reqOrigin != "" {
 				// Parse comma-separated origins and check for match
-				origins := strings.Split(r.config.AllowedOrigins, ",")
+				origins := strings.Split(allowedOrigins, ",")
 				for _, o := range origins {
 					o = strings.TrimSpace(o)
 					if o == "" {
