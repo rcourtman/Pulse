@@ -147,7 +147,7 @@ func TestStorageRiskSemantics_UnraidCodes(t *testing.T) {
 	t.Parallel()
 	unraidProtectionCodes := []string{
 		"unraid_invalid_disks", "unraid_disabled_disks",
-		"unraid_missing_disks", "unraid_parity_unavailable", "unraid_no_parity",
+		"unraid_missing_disks", "unraid_wrong_disks", "unraid_parity_unavailable", "unraid_no_parity",
 	}
 	for _, code := range unraidProtectionCodes {
 		risk := &StorageRisk{

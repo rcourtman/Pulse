@@ -117,7 +117,7 @@ func StorageRiskSemantics(risk *StorageRisk) ([]string, bool, bool, string, stri
 			codes = append(codes, code)
 		}
 		switch code {
-		case "raid_degraded", "raid_unavailable", "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks", "unraid_parity_unavailable", "unraid_no_parity", "zfs_pool_state", "zfs_device_state", "zfs_device_missing":
+		case "raid_degraded", "raid_unavailable", "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks", "unraid_wrong_disks", "unraid_parity_unavailable", "unraid_no_parity", "zfs_pool_state", "zfs_device_state", "zfs_device_missing":
 			protectionReduced = true
 			if priority := protectionSummaryPriority(code); protectionSummary == "" || priority > protectionPriority {
 				protectionSummary = strings.TrimSpace(reason.Summary)
@@ -144,7 +144,7 @@ func protectionSummaryPriority(code string) int {
 		return 80
 	case "raid_degraded", "zfs_pool_state":
 		return 70
-	case "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks":
+	case "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks", "unraid_wrong_disks":
 		return 60
 	default:
 		return 0

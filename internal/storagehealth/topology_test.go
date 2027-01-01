@@ -301,6 +301,34 @@ func TestAssessUnraidStorageSyncInProgress(t *testing.T) {
 	}
 }
 
+func TestAssessUnraidStoragePausedSyncIsNotInProgress(t *testing.T) {
+	assessment := AssessUnraidStorage(models.HostUnraidStorage{
+		ArrayStarted: true,
+		SyncAction:   "check p paused",
+		SyncProgress: 65,
+		Disks: []models.HostUnraidDisk{
+			{Name: "parity", Role: "parity", Status: "online"},
+			{Name: "disk1", Role: "data", Status: "online"},
+		},
+	})
+	if len(assessment.Reasons) != 1 || assessment.Reasons[0].Summary != "array check p paused (65%)" {
+		t.Fatalf("unexpected reasons %+v", assessment.Reasons)
+	}
+}
+
+func TestAssessUnraidStorageReportsWrongDisk(t *testing.T) {
+	assessment := AssessUnraidStorage(models.HostUnraidStorage{
+		ArrayState: "STOPPED",
+		Disks: []models.HostUnraidDisk{
+			{Name: "parity", Role: "parity", Status: "online", RawStatus: "DISK_OK"},
+			{Name: "disk1", Role: "data", Status: "wrong", RawStatus: "DISK_WRONG", Device: "/dev/sdb"},
+		},
+	})
+	if assessment.Level != RiskCritical || len(assessment.Reasons) != 1 || assessment.Reasons[0].Code != "unraid_wrong_disks" {
+		t.Fatalf("wrong disk was not reported: %+v", assessment)
+	}
+}
+
 func TestAssessUnraidStorageTreatsEmptyNoPresentSlotsAsUnprotected(t *testing.T) {
 	assessment := AssessUnraidStorage(models.HostUnraidStorage{
 		ArrayStarted: true,

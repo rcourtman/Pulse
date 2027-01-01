@@ -2,6 +2,10 @@ package unraid
 
 import "strings"
 
+// PausedSyncActionSuffix ends the sync action of a parity check, rebuild or
+// clear that is paused, for example "check P paused".
+const PausedSyncActionSuffix = " paused"
+
 // NormalizeNativeIdentity removes transport-only sentinel values emitted by
 // Unraid for slots that have never had a device assigned. These values are not
 // disk identities and must not turn DISK_NP placeholders into missing members.

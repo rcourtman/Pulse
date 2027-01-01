@@ -20,7 +20,7 @@ func IncidentCategoryForResource(resource *Resource, incident ResourceIncident) 
 
 	code := strings.TrimSpace(incident.Code)
 	switch code {
-	case "raid_degraded", "raid_unavailable", "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks", "unraid_parity_unavailable", "unraid_no_parity", "zfs_pool_state", "zfs_device_state", "zfs_device_missing":
+	case "raid_degraded", "raid_unavailable", "unraid_invalid_disks", "unraid_disabled_disks", "unraid_missing_disks", "unraid_wrong_disks", "unraid_parity_unavailable", "unraid_no_parity", "zfs_pool_state", "zfs_device_state", "zfs_device_missing":
 		return IncidentCategoryProtection
 	case "raid_rebuilding", "unraid_sync_active", "zfs_resilver_active", "zfs_scrub_active":
 		return IncidentCategoryRebuild

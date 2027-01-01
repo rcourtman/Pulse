@@ -12355,3 +12355,10 @@ Proof: `TestApplyDockerReportWithoutInventoryLeavesContainersStale`,
 `resourceFromHost` leaves an array out of a machine's storage risk only when
 `storagehealth.IsVendorManagedSystemRAIDArray` says its vendor manages it, not for every array named
 md0 or md1. Proof: `TestDegradedMD0ReachesGenericHostStatus`.
+
+### An Unraid pool is one resource (1 January 2027)
+
+Unraid numbers the further disks of a pool, as in `cache` and `cache2`. They join the pool of the
+first one, and the pool is a warning when any of them failed. The array's size is that of
+`/mnt/user0`, which leaves the pools out, before `/mnt/user`.
+Proof: `internal/unifiedresources/registry_test.go`, `adapters_test.go`.

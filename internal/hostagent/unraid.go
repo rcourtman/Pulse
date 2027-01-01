@@ -179,7 +179,8 @@ func parseUnraidRuntime(output string, emptyParity2 bool) (*agentshost.UnraidSto
 		ArrayStarted: strings.EqualFold(strings.TrimSpace(fields["mdState"]), "STARTED"),
 		SyncAction:   syncAction,
 		SyncProgress: unraidSyncProgress(fields, syncAction),
-		SyncErrors:   parseUnraidInt64Field(fields, "mdResyncCorr"),
+		// mdResyncCorr only says whether the operation corrects parity.
+		SyncErrors:   parseUnraidInt64Field(fields, "sbSyncErrs"),
 		NumProtected: parseUnraidIntField(fields, "mdNumProtected"),
 		NumDisabled:  parseUnraidIntField(fields, "mdNumDisabled"),
 		NumInvalid:   parseUnraidIntField(fields, "mdNumInvalid"),
@@ -597,7 +598,13 @@ func unraidSyncAction(fields map[string]string) string {
 	if pos <= 0 {
 		return ""
 	}
-	return normalizeUnraidSyncAction(fields["mdResyncAction"])
+	action := normalizeUnraidSyncAction(fields["mdResyncAction"])
+	// While an operation is paused, mdResyncPos keeps its position and mdResync
+	// drops from the total size to 0.
+	if total, err := strconv.ParseInt(strings.TrimSpace(fields["mdResync"]), 10, 64); err == nil && total == 0 && action != "" {
+		return action + unraidstatus.PausedSyncActionSuffix
+	}
+	return action
 }
 
 func unraidSyncProgress(fields map[string]string, syncAction string) float64 {

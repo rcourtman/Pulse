@@ -3266,6 +3266,60 @@ func TestResourceRegistry_IngestSnapshotCreatesUnraidDisksWithoutSMART(t *testin
 	}
 }
 
+func TestResourceRegistry_UnraidPoolWithTwoDisksIsOnePool(t *testing.T) {
+	t.Parallel()
+	pool := func(secondStatus string) (storage, disks []Resource) {
+		rr := NewRegistry(nil)
+		rr.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{{
+			ID: "host-tower", Hostname: "tower", Status: "online", LastSeen: time.Now().UTC(),
+			Unraid: &models.HostUnraidStorage{
+				ArrayStarted: true,
+				ArrayState:   "STARTED",
+				Disks: []models.HostUnraidDisk{
+					{Name: "cache", Device: "/dev/sdc", Role: "cache", Status: "online", Serial: "CACHE-1", Filesystem: "btrfs", SizeBytes: 1000, UsedBytes: 200, FreeBytes: 800, Slot: 30},
+					{Name: "cache2", Device: "/dev/sdd", Role: "cache", Status: secondStatus, Serial: "CACHE-2", Filesystem: "btrfs", SizeBytes: 1000, Slot: 31},
+					{Name: "fast1", Device: "/dev/sde", Role: "cache", Status: "online", Serial: "FAST-1", Filesystem: "xfs", SizeBytes: 500, Slot: 32},
+				},
+			},
+		}}})
+		for _, resource := range rr.ListByType(ResourceTypeStorage) {
+			if resource.Storage != nil && resource.Storage.Type == "unraid-cache-pool" {
+				storage = append(storage, resource)
+			}
+		}
+		return storage, rr.ListByType(ResourceTypePhysicalDisk)
+	}
+
+	storage, disks := pool("online")
+	byName := map[string]Resource{}
+	for _, resource := range storage {
+		byName[resource.Name] = resource
+	}
+	cache, ok := byName["cache"]
+	if _, found := byName["fast1"]; len(storage) != 2 || !ok || !found {
+		t.Fatalf("want pools cache and fast1, got %+v", storage)
+	}
+	if cache.Status != StatusOnline || cache.Metrics == nil || cache.Metrics.Disk == nil || cache.Metrics.Disk.Percent != 20 {
+		t.Fatalf("unexpected cache pool: %+v", cache)
+	}
+	for _, disk := range disks {
+		if disk.PhysicalDisk == nil || disk.PhysicalDisk.Serial != "CACHE-2" {
+			continue
+		}
+		if disk.PhysicalDisk.StorageGroup != "cache" || disk.PhysicalDisk.Used != "/mnt/cache" ||
+			disk.ParentID == nil || *disk.ParentID != cache.ID {
+			t.Fatalf("second pool disk does not belong to its pool: %+v", disk)
+		}
+	}
+
+	storage, _ = pool("missing")
+	for _, resource := range storage {
+		if resource.Name == "cache" && resource.Status != StatusWarning {
+			t.Fatalf("pool with a missing disk is %q, want %q", resource.Status, StatusWarning)
+		}
+	}
+}
+
 func TestHostDiskTemperatureReadingsMatchTheDisksTheRegistryShows(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)

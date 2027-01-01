@@ -879,9 +879,13 @@ func resourceFromHostUnraidStorage(host models.Host) (Resource, ResourceIdentity
 }
 
 func resourceFromHostUnraidCacheStorage(host models.Host, disk models.HostUnraidDisk) (Resource, ResourceIdentity) {
-	name := unraidCachePoolName(disk)
+	name := unraidCachePoolName(host.Unraid, disk)
 	if name == "" {
 		name = "cache"
+	}
+	status := statusFromString(firstNonEmpty(disk.Status, host.Status))
+	if status == StatusOnline && unraidPoolHasFaultyMember(host.Unraid, name) {
+		status = StatusWarning
 	}
 	total, used, _, percent := unraidDiskCapacityForHost(host, disk)
 	resource := Resource{
@@ -889,7 +893,7 @@ func resourceFromHostUnraidCacheStorage(host models.Host, disk models.HostUnraid
 		Type:         ResourceTypeStorage,
 		Technology:   "unraid",
 		Name:         name,
-		Status:       statusFromString(firstNonEmpty(disk.Status, host.Status)),
+		Status:       status,
 		LastSeen:     host.LastSeen,
 		UpdatedAt:    time.Now().UTC(),
 		Metrics:      metricsFromUnraidDiskCapacity(total, used, percent),
@@ -947,9 +951,9 @@ func resourceFromHostUnraidPhysicalDisk(host models.Host, disk models.HostUnraid
 			Health:       health,
 			Wearout:      -1,
 			Temperature:  temperature,
-			Used:         unraidDiskMountPath(disk),
+			Used:         unraidDiskMountPath(host.Unraid, disk),
 			StorageRole:  unraidDiskRole(&disk),
-			StorageGroup: unraidDiskGroup(&disk),
+			StorageGroup: unraidDiskGroup(host.Unraid, &disk),
 			StorageState: strings.TrimSpace(disk.Status),
 			SpunDown:     disk.SpunDown,
 			ReadCount:    disk.ReadCount,
@@ -1091,7 +1095,7 @@ func resourceFromHostSMARTDisk(host models.Host, disk models.HostDiskSMART) (Res
 	}
 	wearout := physicalDiskWearoutFromSMARTAttributes(disk.Attributes)
 
-	storageGroup := unraidDiskGroup(unraidDisk)
+	storageGroup := unraidDiskGroup(host.Unraid, unraidDisk)
 	if storageGroup == "" {
 		storageGroup = strings.TrimSpace(disk.Pool)
 	}
@@ -1168,7 +1172,7 @@ func hostUnraidStorageSourceID(host models.Host) string {
 }
 
 func hostUnraidCacheStorageIdentity(host models.Host, disk models.HostUnraidDisk) string {
-	pool := unraidCachePoolName(disk)
+	pool := unraidCachePoolName(host.Unraid, disk)
 	if pool == "" {
 		return ""
 	}
@@ -1183,15 +1187,48 @@ func hostUnraidCacheStorageIdentity(host models.Host, disk models.HostUnraidDisk
 
 func hostUnraidCacheStorageSourceID(host models.Host, disk models.HostUnraidDisk) string {
 	hostID := strings.TrimSpace(host.ID)
-	pool := unraidCachePoolName(disk)
+	pool := unraidCachePoolName(host.Unraid, disk)
 	if hostID == "" || pool == "" {
 		return ""
 	}
 	return hostID + "/storage:unraid-cache:" + pool
 }
 
-func unraidCachePoolName(disk models.HostUnraidDisk) string {
-	return strings.TrimSpace(firstNonEmpty(disk.Name, strings.TrimPrefix(disk.Device, "/dev/")))
+// unraidCachePoolName returns the pool a pool disk belongs to. Unraid names the
+// first disk after the pool and numbers the others, as in cache, cache2 and
+// cache3, and does not let a pool's own name end in a digit.
+func unraidCachePoolName(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) string {
+	name := strings.TrimSpace(firstNonEmpty(disk.Name, strings.TrimPrefix(disk.Device, "/dev/")))
+	pool := strings.TrimRight(name, "0123456789")
+	if unraid == nil || pool == "" || pool == name {
+		return name
+	}
+	for i := range unraid.Disks {
+		if unraidDiskRole(&unraid.Disks[i]) == "cache" && strings.TrimSpace(unraid.Disks[i].Name) == pool {
+			return pool
+		}
+	}
+	return name
+}
+
+// isUnraidPoolMember reports whether a pool disk is one of its pool's further
+// disks, which carry no filesystem reading of their own.
+func isUnraidPoolMember(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) bool {
+	name := strings.TrimSpace(disk.Name)
+	return name != "" && unraidCachePoolName(unraid, disk) != name
+}
+
+func unraidPoolHasFaultyMember(unraid *models.HostUnraidStorage, pool string) bool {
+	if unraid == nil {
+		return false
+	}
+	for _, disk := range unraid.Disks {
+		if unraidDiskRole(&disk) == "cache" && unraidCachePoolName(unraid, disk) == pool &&
+			unraidPhysicalDiskHealth(disk) == "FAILED" {
+			return true
+		}
+	}
+	return false
 }
 
 func unraidStoragePath(host models.Host) string {
@@ -1205,7 +1242,7 @@ func unraidStoragePath(host models.Host) string {
 	return "/mnt/user"
 }
 
-func unraidDiskMountPath(disk models.HostUnraidDisk) string {
+func unraidDiskMountPath(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) string {
 	name := strings.TrimSpace(disk.Name)
 	switch unraidDiskRole(&disk) {
 	case "data":
@@ -1214,17 +1251,21 @@ func unraidDiskMountPath(disk models.HostUnraidDisk) string {
 		}
 	case "cache":
 		if name != "" {
-			return "/mnt/" + name
+			return "/mnt/" + unraidCachePoolName(unraid, disk)
 		}
 	}
 	return ""
 }
 
 func unraidStorageCapacity(host models.Host) (int64, int64, int64, float64) {
-	for _, disk := range host.Disks {
-		mount := strings.TrimSpace(disk.Mountpoint)
-		if mount == "/mnt/user" || mount == "/mnt/user0" {
-			return disk.Total, disk.Used, disk.Free, percentFromReportedPercent(disk.Usage)
+	// /mnt/user0 covers the array disks alone. /mnt/user can add the pools,
+	// which are storage of their own; the agent drops /mnt/user0 when both
+	// have the same size.
+	for _, shareMount := range []string{"/mnt/user0", "/mnt/user"} {
+		for _, disk := range host.Disks {
+			if strings.TrimSpace(disk.Mountpoint) == shareMount {
+				return disk.Total, disk.Used, disk.Free, percentFromReportedPercent(disk.Usage)
+			}
 		}
 	}
 
@@ -1355,7 +1396,7 @@ func unraidArrayMountTotal(host models.Host) int64 {
 }
 
 func unraidDiskMountTotal(host models.Host, disk models.HostUnraidDisk) int64 {
-	mountPath := unraidDiskMountPath(disk)
+	mountPath := unraidDiskMountPath(host.Unraid, disk)
 	if mountPath == "" {
 		return 0
 	}
@@ -1421,7 +1462,7 @@ func unraidDiskRole(disk *models.HostUnraidDisk) string {
 	}
 }
 
-func unraidDiskGroup(disk *models.HostUnraidDisk) string {
+func unraidDiskGroup(unraid *models.HostUnraidStorage, disk *models.HostUnraidDisk) string {
 	if disk == nil {
 		return ""
 	}
@@ -1430,7 +1471,7 @@ func unraidDiskGroup(disk *models.HostUnraidDisk) string {
 	case "parity", "data":
 		return "unraid-array"
 	case "cache":
-		return unraidCachePoolName(*disk)
+		return unraidCachePoolName(unraid, *disk)
 	default:
 		return ""
 	}

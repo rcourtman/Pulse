@@ -12656,3 +12656,9 @@ writes no VM history. Proof: `TestApplyHostReportUnreadLibvirtWritesNoHistory`.
 md state, so "clean, FAILED" and "inactive" are critical. A firmware RAID container stays quiet. A
 short vendor name in a host name counts only as a word of its own, so md0 and md1 are watched on a
 host named woodsman. Proof: `internal/storagehealth/topology_test.go`.
+
+### A wrong Unraid disk is critical (1 January 2027)
+
+`AssessUnraidStorage` in `internal/storagehealth/topology.go` adds `unraid_wrong_disks` for a slot
+that holds another disk than the array recorded, which keeps the array stopped.
+Proof: `internal/storagehealth/topology_test.go`.

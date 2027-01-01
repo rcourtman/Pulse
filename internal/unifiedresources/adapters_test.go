@@ -1503,6 +1503,24 @@ func TestResourceFromHostUnraidStorageIncludesTopologyMetadata(t *testing.T) {
 	}
 }
 
+// Sizes as df -H printed them on a real server with a 481G cache.
+func TestResourceFromHostUnraidStorageCountsArrayDisksOnly(t *testing.T) {
+	t.Parallel()
+	const gb = int64(1_000_000_000)
+	resource, _ := resourceFromHostUnraidStorage(models.Host{
+		ID: "tower-host", Hostname: "tower", Status: "online",
+		Disks: []models.Disk{
+			{Device: "/dev/sdt1", Mountpoint: "/mnt/cache", Total: 481 * gb, Used: 147 * gb, Free: 331 * gb, Usage: 31},
+			{Device: "shfs", Mountpoint: "/mnt/user", Total: 83_000 * gb, Used: 80_000 * gb, Free: 3_300 * gb, Usage: 97},
+			{Device: "shfs", Mountpoint: "/mnt/user0", Total: 82_000 * gb, Used: 80_000 * gb, Free: 3_000 * gb, Usage: 97},
+		},
+		Unraid: &models.HostUnraidStorage{ArrayStarted: true, ArrayState: "STARTED"},
+	})
+	if got := *resource.Metrics.Disk.Total; got != 82_000*gb {
+		t.Fatalf("array total = %d, want the 82T of the array disks", got)
+	}
+}
+
 func TestResourceFromHostUnraidStorageKeepsReportedDiskPercent(t *testing.T) {
 	t.Parallel()
 	host := models.Host{

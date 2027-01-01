@@ -2382,7 +2382,7 @@ func (rr *ResourceRegistry) ingestHostUnraidStorage(host models.Host) {
 	rr.ingest(SourceAgent, hostUnraidStorageSourceID(host), resource, identity)
 
 	for _, disk := range host.Unraid.Disks {
-		if unraidDiskRole(&disk) != "cache" {
+		if unraidDiskRole(&disk) != "cache" || isUnraidPoolMember(host.Unraid, disk) {
 			continue
 		}
 		resource, identity := resourceFromHostUnraidCacheStorage(host, disk)
@@ -2412,7 +2412,7 @@ func (rr *ResourceRegistry) ingestHostUnraidPhysicalDisks(host models.Host) {
 			continue
 		}
 		if resourceID := rr.sourceResourceID(SourceAgent, sourceID); resourceID != "" {
-			cacheStorageIDs[unraidCachePoolName(disk)] = resourceID
+			cacheStorageIDs[unraidCachePoolName(host.Unraid, disk)] = resourceID
 		}
 	}
 
@@ -2425,13 +2425,13 @@ func (rr *ResourceRegistry) ingestHostUnraidPhysicalDisks(host models.Host) {
 			continue
 		}
 		parentID := hostParentID
-		switch unraidDiskGroup(&disk) {
+		switch unraidDiskGroup(host.Unraid, &disk) {
 		case "unraid-array":
 			if unraidStorageID != "" {
 				parentID = unraidStorageID
 			}
 		default:
-			if cacheID := cacheStorageIDs[unraidCachePoolName(disk)]; cacheID != "" {
+			if cacheID := cacheStorageIDs[unraidCachePoolName(host.Unraid, disk)]; cacheID != "" {
 				parentID = cacheID
 			}
 		}
@@ -2467,7 +2467,7 @@ func (rr *ResourceRegistry) ingestHostSMARTDisks(host models.Host) {
 		}
 		parentID := hostParentID
 		if matched := matchUnraidDisk(host.Unraid, disk); matched != nil {
-			switch unraidDiskGroup(matched) {
+			switch unraidDiskGroup(host.Unraid, matched) {
 			case "unraid-array":
 				if unraidStorageID != "" {
 					parentID = unraidStorageID

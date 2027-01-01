@@ -324,6 +324,18 @@ func AssessUnraidStorage(storage models.HostUnraidStorage) Assessment {
 		addReason("unraid_missing_disks", RiskCritical, fmt.Sprintf("Unraid array reports %d missing disk(s)", missingCount))
 	}
 
+	// Unraid marks a slot wrong when it holds another disk than the one the
+	// array recorded, and leaves the array stopped.
+	wrongCount := 0
+	for _, disk := range storage.Disks {
+		if strings.EqualFold(strings.TrimSpace(disk.Status), "wrong") {
+			wrongCount++
+		}
+	}
+	if wrongCount > 0 {
+		addReason("unraid_wrong_disks", RiskCritical, fmt.Sprintf("Unraid array reports %d wrong disk(s)", wrongCount))
+	}
+
 	parityConfigured := false
 	parityHealthy := false
 	for _, disk := range storage.Disks {
@@ -356,8 +368,11 @@ func AssessUnraidStorage(storage models.HostUnraidStorage) Assessment {
 
 	if action := strings.TrimSpace(storage.SyncAction); action != "" {
 		summary := fmt.Sprintf("array %s in progress", action)
+		if strings.HasSuffix(action, unraidstatus.PausedSyncActionSuffix) {
+			summary = fmt.Sprintf("array %s", action)
+		}
 		if storage.SyncProgress > 0 {
-			summary = fmt.Sprintf("array %s in progress (%.0f%%)", action, storage.SyncProgress)
+			summary = fmt.Sprintf("%s (%.0f%%)", summary, storage.SyncProgress)
 		}
 		addReason("unraid_sync_active", RiskWarning, summary)
 	}

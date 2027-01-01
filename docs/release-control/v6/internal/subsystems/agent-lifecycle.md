@@ -14042,3 +14042,9 @@ Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADom
 `internal/hostagent/mdadm.go` reads Synology's E mark for a member with drive errors as a failed
 member, and gives a firmware RAID container the level `container`, because it is always inactive by
 design. Enrolment, commands and updates are unchanged. Proof: `mdadm_spare_test.go`.
+
+### Unraid parity checks carry their real error count (1 January 2027)
+
+`internal/hostagent/unraid.go` reads `sbSyncErrs` for the errors of a parity check, because
+`mdResyncCorr` only says whether it corrects them, and adds "paused" to the action while the check
+is paused. Enrolment, commands and updates are unchanged. Proof: `unraid_test.go`.
