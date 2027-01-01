@@ -77,6 +77,13 @@ points, so a pruned one would otherwise stay away until a restart. Task records,
 snapshots, other providers and connections that are no longer read keep the
 plain 90-day limit. Proof: `internal/recovery/store/retention_test.go`.
 
+### Activity series cover the caller's local days (1 January 2027)
+
+Recovery series group points by the caller's local day, so the first and last
+bucket come from the requested window moved by the same offset. The stored and
+in-memory builders agree. Proof: `internal/recovery/store/store_series_test.go`
+and `internal/api/recovery_series_window_test.go`.
+
 ### Indexed recovery point history
 
 Each subject can have many retained backups and a few frequently updated
