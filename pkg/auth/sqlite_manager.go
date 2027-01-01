@@ -1296,13 +1296,13 @@ func (m *SQLiteManager) collectInheritedPermissions(roleID string, visited map[s
 // checkCircularInheritanceUnsafe checks if setting parentID on roleID would create a cycle.
 // Must be called with lock held.
 func (m *SQLiteManager) checkCircularInheritanceUnsafe(roleID, parentID string) error {
-	const maxDepth = 10
 	visited := make(map[string]bool)
 	visited[roleID] = true // The role we're updating
 
-	// Walk up the parent chain from parentID
+	// Walk up the parent chain from parentID. The visited set ends
+	// the walk, so a cycle of any length is found.
 	current := parentID
-	for depth := 0; depth < maxDepth && current != ""; depth++ {
+	for current != "" {
 		if visited[current] {
 			return fmt.Errorf("circular inheritance detected: %s -> %s creates a cycle", roleID, parentID)
 		}
