@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -1293,10 +1294,7 @@ func triageUniqueFlaggedByType(flags []TriageFlag, resourceType string) int {
 		if flag.ResourceType != resourceType {
 			continue
 		}
-		id := flag.ResourceID
-		if id == "" {
-			id = flag.ResourceName
-		}
+		id := cmp.Or(flag.ReportID, flag.ResourceID, flag.ResourceName)
 		if id != "" {
 			unique[id] = true
 		}
@@ -1314,10 +1312,7 @@ func triageUniqueFlaggedByTypes(flags []TriageFlag, resourceTypes ...string) int
 		if !allowed[flag.ResourceType] {
 			continue
 		}
-		id := flag.ResourceID
-		if id == "" {
-			id = flag.ResourceName
-		}
+		id := cmp.Or(flag.ReportID, flag.ResourceID, flag.ResourceName)
 		if id != "" {
 			unique[id] = true
 		}
