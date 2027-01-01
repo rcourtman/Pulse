@@ -6760,6 +6760,12 @@ on add, because monitoring keys its clients by name. `POST /api/config/import`
 accepts 32 MiB and answers `413` above that. Proof:
 `internal/api/configapi/config_node_requests_test.go`.
 
+### Field names in action request errors (1 January 2027)
+
+When a plan, decision, execute or force-fail body has an unknown field or a value
+of the wrong type, `details.body` names that field. The error code, the status and
+the fields that are accepted are unchanged.
+
 ### Agent read errors (1 January 2027)
 
 The agent context, fleet, capabilities, changes, metric history, topology and

@@ -5501,6 +5501,11 @@ an address or ID that `internal/api/vmware_handlers.go` or
 export of a large installation exceeds, so such a backup could not be restored. A
 larger one answers `413` and nothing is imported.
 
+### Field names in action request errors (1 January 2027)
+
+Action request errors name the field that was wrong, also for actions on storage.
+Which actions storage resources offer is unchanged.
+
 ### Agent read errors (1 January 2027)
 
 The agent context reads answer errors in the shared JSON envelope, also for storage

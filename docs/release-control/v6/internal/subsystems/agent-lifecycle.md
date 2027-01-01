@@ -6489,6 +6489,11 @@ not change agent registration. Auto-register still names a connection through
 `disambiguateNodeNameInSlices`, which now also adds the port when the address alone
 does not tell two connections apart.
 
+### Field names in action request errors (1 January 2027)
+
+Action request errors name the field that was wrong. Nothing is sent to an agent for
+a body that is refused.
+
 ### Agent read errors (1 January 2027)
 
 The `agent_*.go` context reads send their errors through
