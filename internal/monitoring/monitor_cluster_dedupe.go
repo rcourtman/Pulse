@@ -88,6 +88,10 @@ func (m *Monitor) retirePVEInstanceRuntime(instanceName string) {
 		return
 	}
 	m.removePVEInstanceRuntimeState(instanceName)
+	if m.alertManager != nil {
+		// The connection that now polls the cluster raises its own.
+		m.alertManager.CheckReplicationJobs(instanceName, nil, nil)
+	}
 
 	// The publication fence orders state removal, not diagnostic I/O.
 	// A blocked sink here must not stall guest or backup work on other PVE connections.

@@ -94,6 +94,7 @@ func TestGenerateImpact_AuthorsConsequenceForKnownAlertTypes(t *testing.T) {
 		{"networkOut", "latency"},
 		{"backup-age", "cannot be recovered"},
 		{"snapshot-age", "stale"},
+		{"replication-failed", "last good sync"},
 		{"snapshotSize", "capacity"},
 		{"oom", "terminate"},
 		{"docker-container-oom-kill", "terminate"},

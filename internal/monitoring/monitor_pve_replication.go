@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
 	"github.com/rs/zerolog/log"
@@ -60,13 +61,13 @@ func (m *Monitor) pollReplicationStatusAsync(instanceName string, client PVEClie
 		if state := m.GetUnifiedReadStateOrSnapshot(); state != nil {
 			for _, vm := range state.VMs() {
 				if vm != nil && vm.Instance() == instanceName {
-					guestSnapshot = append(guestSnapshot, models.VM{VMID: vm.VMID(), Name: vm.Name(), Type: "qemu", Node: vm.Node()})
+					guestSnapshot = append(guestSnapshot, models.VM{VMID: vm.VMID(), Name: vm.Name(), Type: "qemu", Node: vm.Node(), Tags: vm.Tags()})
 				}
 			}
 			// Proxmox replicates containers too, under the same VMID space.
 			for _, ct := range state.Containers() {
 				if ct != nil && ct.Instance() == instanceName {
-					guestSnapshot = append(guestSnapshot, models.VM{VMID: ct.VMID(), Name: ct.Name(), Type: "lxc", Node: ct.Node()})
+					guestSnapshot = append(guestSnapshot, models.VM{VMID: ct.VMID(), Name: ct.Name(), Type: "lxc", Node: ct.Node(), Tags: ct.Tags()})
 				}
 			}
 		}
@@ -88,16 +89,18 @@ func (m *Monitor) pollReplicationStatusAsync(instanceName string, client PVEClie
 
 // publishReplicationJobs never treats an interrupted observation as an empty
 // inventory, and never lets an old client overwrite its replacement's result.
-func (m *Monitor) publishReplicationJobs(ctx context.Context, instanceName string, jobs []models.ReplicationJob, owner *pveReplicationPoll) {
+// It reports whether the jobs were published.
+func (m *Monitor) publishReplicationJobs(ctx context.Context, instanceName string, jobs []models.ReplicationJob, owner *pveReplicationPoll) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	if owner != nil && (m.pveReplicationPolls[instanceName] != owner || m.pveClients[instanceName] != owner.client) {
-		return
+		return false
 	}
 	m.state.UpdateReplicationJobsForInstance(instanceName, jobs)
+	return true
 }
 
 // pollReplicationStatusOwned polls storage replication jobs for a PVE instance.
@@ -105,6 +108,7 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 	if ctx.Err() != nil {
 		return
 	}
+	scope := m.mockModeFence.begin()
 	log.Debug().Str("instance", instanceName).Msg("polling replication status")
 
 	jobs, err := client.GetReplicationStatus(ctx)
@@ -130,11 +134,6 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 	if ctx.Err() != nil {
 		return
 	}
-	if len(jobs) == 0 {
-		m.publishReplicationJobs(ctx, instanceName, []models.ReplicationJob{}, owner)
-		return
-	}
-
 	vmByID := make(map[int]models.VM, len(vms))
 	for _, vm := range vms {
 		vmByID[vm.VMID] = vm
@@ -259,7 +258,15 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 		})
 	}
 
-	m.publishReplicationJobs(ctx, instanceName, converted, owner)
+	if !m.publishReplicationJobs(ctx, instanceName, converted, owner) || m.alertManager == nil {
+		return
+	}
+	guests := make(map[string]alerts.GuestLookup, len(vms))
+	for _, vm := range vms {
+		key := alerts.BuildGuestKey(instanceName, vm.Node, vm.VMID)
+		guests[key] = alerts.GuestLookup{ResourceID: key, Name: vm.Name, Instance: instanceName, Node: vm.Node, Type: vm.Type, VMID: vm.VMID, Tags: vm.Tags}
+	}
+	scope.run(func() { m.alertManager.CheckReplicationJobs(instanceName, converted, guests) })
 }
 
 func formatSeconds(total int) string {
