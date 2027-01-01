@@ -594,6 +594,11 @@ func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 		ioMap[stat.Name] = stat
 	}
 
+	addressed := make(map[string]bool, len(ifaces))
+	for _, iface := range ifaces {
+		addressed[iface.Name] = len(iface.Addrs) > 0
+	}
+
 	interfaces := make([]agentshost.NetworkInterface, 0, len(ifaces))
 
 	for _, iface := range ifaces {
@@ -621,6 +626,10 @@ func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 			ifaceEntry.SpeedMbps = &speed
 		}
 		switch {
+		case len(addresses) > 0 && addressed[link.master]:
+			// A port can have an address too: Docker leaves an IPv6
+			// link-local one on every container's veth. Its traffic is
+			// counted on the bridge, as for a port without an address.
 		case len(addresses) > 0:
 			counter := ioMap[iface.Name]
 			ifaceEntry.RXBytes = counter.BytesRecv
@@ -656,6 +665,8 @@ type linkInfo struct {
 	speedMbps int64
 	// linkUp is nil when link state was not observed.
 	linkUp *bool
+	// master is the bridge, bond or other interface this one is a port of.
+	master string
 }
 
 // readPhysicalLinkInfo reads an interface's link facts from Linux sysfs;
@@ -672,10 +683,14 @@ func readPhysicalLinkInfoFrom(root, name string) linkInfo {
 		return linkInfo{}
 	}
 	dir := filepath.Join(root, name)
-	if _, err := os.Stat(filepath.Join(dir, "device")); err != nil {
-		return linkInfo{}
+	var info linkInfo
+	if master, err := os.Readlink(filepath.Join(dir, "master")); err == nil {
+		info.master = filepath.Base(master)
 	}
-	info := linkInfo{physical: true}
+	if _, err := os.Stat(filepath.Join(dir, "device")); err != nil {
+		return info
+	}
+	info.physical = true
 	// Only the two carrier values establish link state. A read error can
 	// also be a missing file, a permission issue or a driver limitation.
 	if raw, err := os.ReadFile(filepath.Join(dir, "carrier")); err == nil {
