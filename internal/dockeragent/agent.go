@@ -222,6 +222,7 @@ type Agent struct {
 	registryLookupCap   time.Duration                                      // test seam; per-cycle registry lookup budget (zero = dockerRegistryCheckCycleBudget)
 	registryLookupMax   time.Duration                                      // test seam; per-lookup cap (zero = dockerRegistryCheckTimeout)
 	unreadContainers    []string                                           // listed containers the latest cycle could not read
+	hungContainerReads  int                                                // container reads that ran out of time in the latest cycle
 	registryDeferred    atomic.Int64                                       // registry lookups the latest cycle deferred to the next
 	backgroundMu        sync.Mutex                                         // protects updateCheckRunning, cleanupTaskRunning
 	updateCheckRunning  bool

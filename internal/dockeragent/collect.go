@@ -351,6 +351,7 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 	active := make(map[string]struct{}, len(list))
 	activeImages := make(map[string]struct{}, len(list))
 	registryBudget := a.newCycleRegistryCheckBudget()
+	a.hungContainerReads = 0
 	var unread []string
 	defer func() { a.unreadContainers = unread }()
 	for _, summary := range list {
@@ -738,17 +739,32 @@ func (a *Agent) collectContainer(ctx context.Context, summary containertypes.Sum
 	return a.collectContainerWithSource(ctx, summary, false, nil)
 }
 
+// One dead network share can hang every container that uses it. After a few
+// that did not answer, the rest get less time, so that the cycle still ends
+// with a report for all the others.
+const (
+	containerReadTimeout        = 15 * time.Second
+	maxPatientContainerReads    = 4
+	hurriedContainerReadTimeout = 2 * time.Second
+)
+
 // collectContainerWithSource collects one container. registryBudget meters the
 // cycle's registry update lookups; nil leaves the lookup on ctx alone.
 func (a *Agent) collectContainerWithSource(ctx context.Context, summary containertypes.Summary, sourceRegistered bool, registryBudget *registryCheckBudget) (agentsdocker.Container, error) {
-	const perContainerTimeout = 15 * time.Second
-
-	containerCtx, cancel := context.WithTimeout(ctx, perContainerTimeout)
+	timeout := containerReadTimeout
+	if a.hungContainerReads >= maxPatientContainerReads {
+		timeout = hurriedContainerReadTimeout
+	}
+	began := time.Now()
+	containerCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	requestSize := a.cfg.CollectDiskMetrics
 	inspect, err := a.inspectContainer(containerCtx, summary, requestSize)
 	if err != nil {
+		if time.Since(began) >= timeout {
+			a.hungContainerReads++
+		}
 		// Docker can hold the inspect lock throughout the runtime's start
 		// check. Keep the listed client and its network dependency visible
 		// without inferring health, a refusal or permission to retry.
@@ -795,6 +811,9 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 			// about it is, so it still belongs in the inventory.
 			a.logger.Debug().Err(err).Str("container", summary.ID).Msg("Container has no cgroup to read usage from")
 		default:
+			if time.Since(began) >= timeout {
+				a.hungContainerReads++
+			}
 			return agentsdocker.Container{}, err
 		}
 	} else {
