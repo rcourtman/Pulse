@@ -1931,6 +1931,10 @@ func checkContainerizedTempMonitoring() {
 // not continue without the record, because it would then accept reports from
 // agents that were removed or replaced.
 func logUnreadableAgentRecord(path string, err error) {
+	// Every request tries to start monitoring again.
+	if !logging.FirstWithin(repeatedFailureLogInterval, "monitoring not started "+path+err.Error()) {
+		return
+	}
 	log.Error().Err(err).Str("file", path).Msg("Nothing is being monitored and no alerts are sent, because a file Pulse needs to recognize its agents is damaged or unreadable. Restore the file from a backup. Without a backup, move it and its .last-good copy, if there is one, out of the data folder; agents you removed earlier can then report again. Restart Pulse afterwards")
 }
 

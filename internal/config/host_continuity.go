@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -100,7 +101,9 @@ func NewHostContinuityStore(dataPath string, fs FileSystem) *HostContinuityStore
 		store.mu.Lock()
 		store.loadErr = err
 		store.mu.Unlock()
-		log.Warn().Err(err).Msg("Failed to load host continuity state")
+		if logging.FirstWithin(repeatedLoadFailureInterval, filepath.Join(dataPath, "host_continuity.json")+err.Error()) {
+			log.Warn().Err(err).Msg("Failed to load host continuity state")
+		}
 	}
 	return store
 }

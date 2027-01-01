@@ -3,12 +3,14 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rs/zerolog/log"
 )
 
@@ -79,7 +81,9 @@ func newReportOrderStore(dataPath, fileName string, fs FileSystem) *DockerReport
 	}
 	if err := store.Load(); err != nil {
 		store.loadErr = err
-		log.Warn().Err(err).Str("file", fileName).Msg("Failed to load the saved report order")
+		if logging.FirstWithin(repeatedLoadFailureInterval, filepath.Join(dataPath, fileName)+err.Error()) {
+			log.Warn().Err(err).Str("file", fileName).Msg("Failed to load the saved report order")
+		}
 	}
 	return store
 }

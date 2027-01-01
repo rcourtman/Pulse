@@ -22,10 +22,14 @@ func TestUnreadableAgentRecordNamesTheFile(t *testing.T) {
 		var logs syncTestLogBuffer
 		restore := setPackageTestLogOutput(t, &logs, zerolog.ErrorLevel)
 		_, err := New(&config.Config{DataPath: dir, ConfigPath: dir})
+		first := logs.String()
+		// Every request tries again while monitoring has not started.
+		_, _ = New(&config.Config{DataPath: dir, ConfigPath: dir})
 		restore()
 
 		require.Error(t, err)
 		require.Contains(t, logs.String(), path)
 		require.Contains(t, logs.String(), "Nothing is being monitored")
+		require.Equal(t, first, logs.String(), "the same problem was logged again")
 	}
 }

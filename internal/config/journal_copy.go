@@ -23,6 +23,10 @@ type journalCopy struct {
 	written time.Time
 }
 
+// repeatedLoadFailureInterval spaces the message about a record of agents that
+// cannot be loaded. Every request tries again while monitoring has not started.
+const repeatedLoadFailureInterval = 10 * time.Minute
+
 // save writes the copy when it is due. It runs before the record itself is
 // written: a removal must not be in the record and missing from the copy.
 func (c *journalCopy) save(fs FileSystem, dataPath, fileName string, data []byte, changed bool) error {
