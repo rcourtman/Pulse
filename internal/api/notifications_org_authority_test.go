@@ -20,6 +20,11 @@ import (
 
 func notificationAuthorityRouter(t *testing.T) *Router {
 	t.Helper()
+	return notificationAuthorityRouterAt(t, t.TempDir())
+}
+
+func notificationAuthorityRouterAt(t *testing.T, dataDir string) *Router {
+	t.Helper()
 	SetMultiTenantEnabled(true)
 	t.Cleanup(func() { SetMultiTenantEnabled(false) })
 	t.Setenv("PULSE_DEV", "true")
@@ -28,7 +33,6 @@ func notificationAuthorityRouter(t *testing.T) *Router {
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
-	dataDir := t.TempDir()
 	t.Setenv("PULSE_DATA_DIR", dataDir)
 	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(dataDir, "absent-legacy-key"))
 	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, AuthUser: "platform-admin", AuthPass: hashed}

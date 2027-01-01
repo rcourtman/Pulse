@@ -196,6 +196,8 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 ### Hosting Pulse for your clients in v6.13.0
 
 - **Update your control plane to v6.13.0 soon.** This only matters if you run Pulse for clients on your own server. The update includes a security fix for how team member changes reach client workspaces. Follow [Upgrading to a new release](https://github.com/rcourtman/Pulse/blob/v6.12.0/docs/MSP.md#upgrading-to-a-new-release). For this fix, updating the control plane is enough, and client workspaces keep running.
+- **Only the person who runs the service can suspend an organization or lift a suspension.** This only matters if you host Pulse for other organizations. Organization owners and API tokens can no longer do either, and owners can't delete an organization while it is suspended. If a script uses a token for this, have it sign in with the administrator's user name and password. Open live pages of a suspended organization now stop updating within about 15 seconds.
+- **Check for existing suspensions before you update client workspaces.** An owner who suspended their own organization can't lift that any more. First run `upgrade.sh` without `--rollout-tenants`. Then run the new `suspension list` command, and lift any suspension you don't want to keep with `suspension lift`. After that, run `upgrade.sh --rollout-tenants`. `docs/MSP.md` in this release lists the commands.
 
 ### Alerts that may start in v6.13.0
 

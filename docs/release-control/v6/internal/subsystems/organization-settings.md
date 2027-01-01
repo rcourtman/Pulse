@@ -40,8 +40,18 @@ EOF sentinel permits defaults; a wrapped read error is not absence. Rejection
 returns the existing generic 400 invalid_request without persisting selected or
 peer organization changes or echoing supplied values. Method/hosted/persistence,
 default-organization and lookup checks retain their ordering. Unsuspend has no
-parameter body and is unchanged, as are authentication, authorization, conflict
-checks and the 30-day deletion default.
+parameter body and is unchanged, as are authentication, conflict checks and the
+30-day deletion default. Suspend and unsuspend are for the platform admin:
+`requireOrgSuspensionAuthority` in `internal/api/cloud_org_admin_auth.go` refuses
+organization owners and every API token with a message naming who can help, so an
+owner can neither lift a suspension nor start one they could not undo. While
+an organization is suspended, `DELETE /api/orgs/{id}` refuses everyone and soft
+deletion refuses all but the platform admin, because deleting and recreating it would
+drop the suspension. That holds through a deletion the admin schedules. The admin
+deletes one with their password or proxy sign-in, not a browser session. Otherwise soft deletion stays with the owner. The billing-state routes and the control plane's own
+workspace state are separate and unchanged. `billing_state_authz_test.go` proves
+owners, tokens and the admin on these routes, and
+`org_suspension_escape_test.go` proves deletion through the full router.
 
 Registered org_lifecycle_handlers_test.go exercises real selected/peer saved
 metadata, damaged/duplicate/oversized/read-failed bodies, supported defaults and
@@ -1620,6 +1630,14 @@ Organization panels are unchanged. Proof: `TestOrgSoftDeleteRefusesAPITokens`.
 `useOrganizationOverviewPanelState.ts` registers the name draft with the shared
 Settings leave guard while it differs from the loaded name. Permissions, the
 rename request and its failure handling are unchanged.
+
+### Suspension ends open streams (27 December 2026)
+
+`orgOpenRevalidator` in `internal/api/org_access_policy.go` ends live reads (WebSocket,
+event streams and live container logs) of an organization that becomes suspended or
+pending deletion, for signed-in users and API tokens, within the usual recheck interval.
+New requests were already refused. The default organization and finished responses are
+unchanged. Proof: `TestSuspendingAnOrganizationEndsItsStreams` in `org_access_policy_test.go`.
 
 ### Landing organization first in the list (14 November 2026)
 

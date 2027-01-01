@@ -26,6 +26,7 @@ func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, ad
 	return func(w http.ResponseWriter, r *http.Request) {
 		revalidate := tokenStreamSnapshotRevalidator(cfg, r, scopes...)
 		sessionAllowed := combineAuthorization(signedInReadRevalidator(cfg, r), adminRoleRevalidator(cfg, r, admin), orgAccessRevalidator(r))
+		orgOpen := orgOpenRevalidator(r)
 		allowed := func() bool {
 			if revalidate == nil {
 				// Proxy and bypass admission stays with the route. A session
@@ -35,7 +36,7 @@ func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, ad
 				return sessionAllowed == nil || sessionAllowed()
 			}
 			current, ok := revalidate()
-			return ok && (admin != streamForInstanceAdmin || tokenActsForInstance(current))
+			return ok && (admin != streamForInstanceAdmin || tokenActsForInstance(current)) && (orgOpen == nil || orgOpen())
 		}
 		if !allowed() {
 			http.Error(w, "Authentication required", http.StatusUnauthorized)

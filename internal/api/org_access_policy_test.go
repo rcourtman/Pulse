@@ -442,6 +442,71 @@ func TestOrgAccessRevalidatorEndsStreamsWhenAccessIsRevoked(t *testing.T) {
 	}
 }
 
+// New requests to a suspended organization are refused, so its open streams end
+// too, whoever reads them.
+func TestSuspendingAnOrganizationEndsItsStreams(t *testing.T) {
+	previousInterval := orgAccessRecheckInterval
+	orgAccessRecheckInterval = 0
+	t.Cleanup(func() { orgAccessRecheckInterval = previousInterval })
+	const raw = "suspension-stream-token-123.12345678"
+	router := notificationAuthorityRouter(t)
+	record := newTokenRecord(t, raw, []string{config.ScopeMonitoringRead}, nil)
+	record.OrgID = "org-a"
+	router.config.APITokens = []config.APITokenRecord{record}
+	setStatus := func(status models.OrgStatus) {
+		org, err := router.multiTenant.LoadOrganizationStrict("org-a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		org.Status = status
+		if err := router.multiTenant.SaveOrganization(org); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := func() *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/api/stream", nil)
+		ctx := context.WithValue(req.Context(), OrgIDContextKey, "org-a")
+		return req.WithContext(withOrgAccessChecker(ctx, router.orgAccess))
+	}
+	withToken := func() *http.Request {
+		req := request()
+		req.Header.Set("X-API-Token", raw)
+		return req.WithContext(internalauth.WithAPIToken(req.Context(), &record))
+	}
+	user := request()
+	user = user.WithContext(internalauth.WithUser(user.Context(), "org-a-owner"))
+
+	for _, status := range []models.OrgStatus{models.OrgStatusSuspended, models.OrgStatusPendingDeletion} {
+		setStatus(models.OrgStatusActive)
+		streams := map[string]func() bool{
+			"signed-in user":     orgAccessRevalidator(user),
+			"token on WebSocket": orgAccessRevalidator(withToken()),
+			"token on events":    agentEventTokenRevalidator(router.config, withToken()),
+		}
+		for name, allowed := range streams {
+			if allowed == nil || !allowed() {
+				t.Fatalf("%s: stream must start allowed", name)
+			}
+		}
+		response := orgResponseAccessRevalidator(user)
+		setStatus(status)
+		// Pulse's own log has a separate stream with its own check.
+		logs := httptest.NewRecorder()
+		NewLogHandlers(router.config, nil).HandleStreamLogs(logs, user)
+		if logs.Code != http.StatusUnauthorized {
+			t.Fatalf("log stream of status %s answered %d", status, logs.Code)
+		}
+		for name, allowed := range streams {
+			if allowed() {
+				t.Fatalf("%s: stream outlived status %s", name, status)
+			}
+		}
+		if !response() {
+			t.Fatalf("the request that set status %s lost its answer", status)
+		}
+	}
+}
+
 func TestOrgHandlers_DefaultOrgMembersInSharedMultiOrgMode(t *testing.T) {
 	installTestRBACManager(t)
 	enableSharedMultiOrgForTest(t)

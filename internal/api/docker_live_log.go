@@ -129,6 +129,7 @@ func (h *DockerAgentHandlers) HandleLogTail(w http.ResponseWriter, r *http.Reque
 	defer h.liveLogs.remove(slot.request.ID)
 	tokenCheck := tokenStreamSnapshotRevalidator(h.config, r, config.ScopeDockerManage)
 	sessionCheck := combineAuthorization(signedInReadRevalidator(h.config, r), orgAccessRevalidator(r))
+	orgOpen := orgOpenRevalidator(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	select {
@@ -139,7 +140,7 @@ func (h *DockerAgentHandlers) HandleLogTail(w http.ResponseWriter, r *http.Reque
 	case result := <-slot.result:
 		if tokenCheck != nil {
 			token, valid := tokenCheck()
-			if !valid {
+			if !valid || (orgOpen != nil && !orgOpen()) {
 				http.Error(w, "Access expired", http.StatusForbidden)
 				return
 			}

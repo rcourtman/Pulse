@@ -510,7 +510,7 @@ func (c *ConfigPersistence) LoadOrganization() (*models.Organization, error) {
 // SaveOrganization publishes organization metadata only if the snapshot it
 // loaded is still current. New objects create metadata, never overwrite it.
 func (c *ConfigPersistence) SaveOrganization(org *models.Organization) error {
-	unlock := lockOrganizationFile(c.orgFile)
+	unlock := lockOrganizationFileForWrite(c.orgFile)
 	defer unlock()
 	return c.saveOrganization(org)
 }

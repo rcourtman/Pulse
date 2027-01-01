@@ -1,4 +1,4 @@
-// Package workspaceorg changes the organization file inside a hosted workspace's
+// Package workspaceorg reads and changes the organization files inside a hosted workspace's
 // directory from the control plane.
 //
 // The workspace may be running and saving the same file. So every file is opened,
@@ -35,8 +35,8 @@ const (
 )
 
 var (
-	// lockWait bounds the wait for another change to finish.
-	lockWait = 5 * time.Second
+	// LockWait bounds the wait for another change to finish.
+	LockWait = 5 * time.Second
 
 	// ErrChanged means the workspace saved the organization at the same moment.
 	ErrChanged = errors.New("the workspace keeps saving this organization, try again")
@@ -66,11 +66,43 @@ func Open(dataDir string) (*Workspace, error) {
 // Close releases the directory.
 func (w *Workspace) Close() error { return w.root.Close() }
 
+// Names lists every entry where organizations are kept, including ones that Read
+// refuses, so that a caller can report them.
+func (w *Workspace) Names() ([]string, error) {
+	info, err := w.root.Lstat("orgs")
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, errors.New("orgs is not a directory")
+	}
+	dir, err := w.root.OpenFile("orgs", openDirectoryFlags, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	return dir.Readdirnames(-1)
+}
+
+// Read loads one organization. The error matches os.ErrNotExist if there is none.
+func (w *Workspace) Read(orgID string) (*models.Organization, error) {
+	dir, err := w.openOrg(orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	stored, err := load(dir, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return &stored.Organization, nil
+}
+
 // Update saves what change does to an organization, unless it returns false. It
 // may run change again, on a fresh copy, if the workspace saves at the same moment.
 func (w *Workspace) Update(ctx context.Context, orgID string, change func(*models.Organization) (bool, error)) error {
 	// One wait covers every attempt.
-	lockBy := time.Now().Add(lockWait)
+	lockBy := time.Now().Add(LockWait)
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err

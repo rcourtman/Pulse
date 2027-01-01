@@ -99,11 +99,47 @@ var orgAccessRecheckInterval = 10 * time.Second
 // orgAccessRevalidator re-applies the organization access policy to a
 // signed-in user's long-lived read (WebSocket or SSE). Membership removal,
 // default-organization revocation and losing instance administration end the
-// stream within orgAccessRecheckInterval. Token readers keep their own
-// credential revalidation, which rechecks the token against this policy.
-// It returns nil when the request has no user to recheck.
+// stream within orgAccessRecheckInterval, and so does suspending the
+// organization, for every reader. Token readers keep their own credential
+// revalidation, which rechecks the token against this policy.
+// It returns nil when there is nothing to recheck.
 func orgAccessRevalidator(req *http.Request) func() bool {
-	return orgAccessRevalidatorWithInterval(req, orgAccessRecheckInterval)
+	return combineAuthorization(orgAccessRevalidatorWithInterval(req, orgAccessRecheckInterval), orgOpenRevalidator(req))
+}
+
+// orgOpenRevalidator ends a live read of an organization that is suspended or
+// waiting to be deleted, as TenantMiddleware refuses its new requests. An
+// organization that cannot be read counts as open there, and so it does here. It
+// is not for finished responses: the request that suspends an organization still
+// gets its answer.
+func orgOpenRevalidator(req *http.Request) func() bool {
+	if req == nil {
+		return nil
+	}
+	orgID := strings.TrimSpace(GetOrgID(req.Context()))
+	checker, ok := req.Context().Value(orgAccessCheckerContextKey{}).(*DefaultAuthorizationChecker)
+	if !ok || checker == nil || checker.orgLoader == nil || orgID == "" || orgID == "default" {
+		return nil
+	}
+	var (
+		mu        sync.Mutex
+		checkedAt time.Time
+	)
+	return func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if !checkedAt.IsZero() && time.Since(checkedAt) < orgAccessRecheckInterval {
+			return true
+		}
+		if org, err := checker.loadOrganizationForAccess(orgID); err == nil && org != nil {
+			switch models.NormalizeOrgStatus(org.Status) {
+			case models.OrgStatusSuspended, models.OrgStatusPendingDeletion:
+				return false
+			}
+		}
+		checkedAt = time.Now()
+		return true
+	}
 }
 
 // orgResponseAccessRevalidator follows the same admitted user and organization

@@ -426,6 +426,7 @@ func TestOrgLifecycleSoftDeleteAlreadyPendingDeletionConflict(t *testing.T) {
 func TestOrgLifecycleSuspendThenSoftDelete(t *testing.T) {
 	persistence := config.NewMultiTenantPersistence(t.TempDir())
 	h := NewOrgLifecycleHandlers(persistence, true)
+	h.overridesSuspension = func(*http.Request) bool { return true }
 
 	seedOrg := &models.Organization{
 		ID:          "acme",

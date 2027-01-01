@@ -296,6 +296,9 @@ func isAuthWrapper(name string) bool {
 	switch name {
 	case "RequireAuth", "RequireAdmin", "RequireOrgAdmin", "RequireOrgManager", "RequirePermission", "RequireOrgOwnerOrPlatformAdmin", "RequirePlatformAdmin":
 		return true
+	case "requireOrgSuspensionAuthority":
+		// Shares RequirePlatformAdmin's check and only words the refusal.
+		return true
 	case "requireSSOManagementPermission":
 		// This Router wrapper delegates to RequirePermission for admin/users
 		// and retains the request's pre-authentication recovery state. The
