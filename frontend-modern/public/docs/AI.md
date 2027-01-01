@@ -841,7 +841,8 @@ supported runtime authentication method and does not make Anthropic configured.
 
 Changing an OpenAI, Z.ai, or Ollama provider's base URL to a different server
 origin requires re-entering its saved API key or password so Pulse never
-replays a write-only credential to another server.
+replays a write-only credential to another server. The same applies to the
+values of saved OpenAI request headers.
 
 Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`,
 `zai_base_url`) base URLs are validated and normalized at save time without a
@@ -993,11 +994,20 @@ URL by replacing `/chat/completions` with `/models` (or falling back to
 response. Pulse lists every non-empty model ID returned by the endpoint,
 including IDs without a known vendor prefix, and binds them to the configured
 `openai` provider instead of guessing from the ID. Pulse omits empty
-`Authorization` headers, uses the portable `max_tokens` request field, omits
-optional OpenAI stream extensions on custom endpoints, and does not send
-arbitrary custom HTTP headers (such as gateway-specific routing headers).
-Gateways that require extra request headers, or that answer the model-list
-request in another format, will fail model discovery and connection testing.
+`Authorization` headers, uses the portable `max_tokens` request field, and omits
+optional OpenAI stream extensions on custom endpoints. Gateways that answer the
+model-list request in another format will fail model discovery and connection
+testing.
+
+Some gateways need an extra request header, such as the gateway ID for
+Cloudflare AI Gateway. In the **OpenAI** card, enter the **Custom Base URL**,
+open **Request headers** and add it, for example `cf-aig-gateway-id` with the
+name of your gateway. Pulse sends the headers with every request to that address,
+and refuses a redirect to another server while any are set. It stores them
+encrypted and never shows a saved value again. Leave a saved value blank to keep
+it. You can add up to 16 headers, 8 KB in total. Pulse sets `Authorization`,
+`Host`, `Accept`, `Content-*`, `Proxy-*` and connection headers itself, so put
+the API key in the API key field. Clearing the Custom Base URL removes the headers.
 
 Some gateways serve chat completions but have no model list, and answer that
 request with HTTP 404, 405 or 501. Enter the model ID yourself for these. Pulse

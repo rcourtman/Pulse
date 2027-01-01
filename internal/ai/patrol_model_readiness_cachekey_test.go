@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -120,5 +121,28 @@ func TestPatrolModelReadinessCacheKeyWorksWithoutPersistence(t *testing.T) {
 	}
 	if again := service.patrolModelReadinessCacheKey(cfg, config.AIProviderOllama, "test-model"); again != key {
 		t.Fatalf("cache key unstable within a process: %q -> %q", key, again)
+	}
+}
+
+func TestCacheKeysTrackOpenAIHeaderChanges(t *testing.T) {
+	t.Parallel()
+	service := NewService(config.NewConfigPersistence(t.TempDir()), nil)
+	cfg := &config.AIConfig{OpenAIBaseURL: "https://gateway.example/v1"}
+	keys := func() [2]string {
+		return [2]string{service.patrolModelReadinessCacheKey(cfg, config.AIProviderOpenAI, "router"), buildModelsCacheKey(cfg)}
+	}
+
+	without := keys()
+	cfg.OpenAIHeaders = map[string]string{"x-token": "header-secret"}
+	with := keys()
+	cfg.OpenAIHeaders = map[string]string{"x-token": "other-secret"}
+	changed := keys()
+	for i := range without {
+		if without[i] == with[i] || with[i] == changed[i] {
+			t.Fatalf("key %d must change with the request headers", i)
+		}
+		if strings.Contains(with[i], "header-secret") {
+			t.Fatalf("key %d holds a header value", i)
+		}
 	}
 }

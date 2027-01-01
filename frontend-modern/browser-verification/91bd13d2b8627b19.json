@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "670adee3cfe793fe9158f0dc65f2ce9eb464eebd",
+  "verified_at": "2027-01-01T20:21:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx",
+    "frontend-modern/src/components/Settings/AIRequestHeaders.tsx",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/types/ai.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx": "35960012c3c32f41d04d7ed5b49ab9c0ee6b20ba00a913687fefccc69c33564f",
+    "frontend-modern/src/components/Settings/AIRequestHeaders.tsx": "93b035bbb081aaa236e922a5b7bd4df04bef6a42168884e11eda6f5d6d01561c",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts": "86d84d4c013d4c78f998b6e0c60df11b900c2fb3ffc3d75dc634c097ab2fd3d0",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "ad6150142918dcc4f053eca20d463dbe952b73ca7727fc86357b769565c0f7a5",
+    "frontend-modern/src/types/ai.ts": "fa6b62bc3b9d407a0dbfb285f0dd7a8033673ede78118463d842a0bf959fce8b"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/provider"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "OpenAI card with a custom base URL: request headers closed and open, two and three saved headers, a base URL on another server, and a successful connection test. Light at both sizes, dark at 1440 by 900."
+  ],
+  "interactions": [
+    "Opened Request headers, added a third header and saved. The request kept the saved headers without sending their values. Reloaded and confirmed that the names returned with blank values.",
+    "Tested the connection against a local gateway that requires the header and has no model list.",
+    "Changed the base URL to another server and checked the warning. Checked for horizontal overflow in every state."
+  ]
+}

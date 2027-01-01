@@ -60,6 +60,9 @@ type AIConfig struct {
 	OllamaPassword            string `json:"ollama_password,omitempty"`             // Optional Basic Auth password for Ollama
 	OllamaKeepAlive           string `json:"ollama_keep_alive"`                     // Ollama keep_alive value; empty uses the server default
 	OpenAIBaseURL             string `json:"openai_base_url,omitempty"`             // Custom OpenAI-compatible base URL (optional)
+	// OpenAIHeaders are extra request headers for OpenAIBaseURL. Their values can
+	// be secrets, so they are handled like the API keys above.
+	OpenAIHeaders map[string]string `json:"openai_headers,omitempty"`
 
 	// DataDir is where this config was loaded from. Provider sign-ins that
 	// refresh themselves keep their tokens there, so that saving settings can
@@ -580,6 +583,7 @@ func (c *AIConfig) RemoveProvider(provider string) error {
 	case AIProviderOpenAI:
 		c.OpenAIAPIKey = ""
 		c.OpenAIBaseURL = ""
+		c.OpenAIHeaders = nil
 	case AIProviderOpenRouter:
 		c.OpenRouterAPIKey = ""
 	case AIProviderDeepSeek:

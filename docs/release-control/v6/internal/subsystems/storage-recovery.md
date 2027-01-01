@@ -3090,7 +3090,8 @@ evidence. They do not expand recovery inventory, restore authority, or storage
 mutation permissions; provider-requested operations still cross the existing
 governed tool and verification boundaries. CLI authentication state must not be
 included in recovery exports, snapshots, or support bundles, and must not be
-interpreted as recovery readiness.
+interpreted as recovery readiness. The same applies to saved `openai_headers`
+values, which stay in the encrypted AI settings.
 
 Patrol investigation evidence copied by
 `internal/api/patrol_action_broker.go` into broker-owned action origin is

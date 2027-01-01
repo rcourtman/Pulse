@@ -2704,6 +2704,8 @@ Returns current AI configuration (providers, models, patrol status). Requires ad
 `PUT /api/settings/ai/update` (or `POST /api/settings/ai/update`)
 Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server. Non-empty `ollama_base_url`, `openai_base_url`, and `zai_base_url` overrides are normalized at save time with trailing slashes removed. A non-HTTP(S) scheme, embedded credentials, query string, or fragment returns `400` naming the field and leaves the saved value untouched, and an empty value resets the override to its default.
 
+`openai_headers` sets extra request headers for `openai_base_url`, and replaces the whole list: `[{"name": "cf-aig-gateway-id", "value": "pulse"}]`. Leave out `value` to keep the saved one, send `[]` to remove them all, or leave out the field to change nothing. Responses list each header as `{"name": "...", "value_set": true}` and never return a value. An invalid or reserved header, a line break, more than 16 headers or 8192 bytes in total, or a list without a base URL returns `400`. So does a different origin, unless every kept header's value is entered again. Clearing `openai_base_url` removes the headers.
+
 ### List Models
 `GET /api/ai/models` (`ai:chat`)
 Lists models available to the configured providers (queried live from provider APIs).

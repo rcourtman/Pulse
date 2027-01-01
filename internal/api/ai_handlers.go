@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1730,6 +1731,7 @@ func aiSettingsUpdateTouchesProviderConfig(req AISettingsUpdateRequest) bool {
 		req.OllamaPassword != nil ||
 		req.OllamaKeepAlive != nil ||
 		req.OpenAIBaseURL != nil ||
+		req.OpenAIHeaders != nil ||
 		req.ZaiBaseURL != nil ||
 		req.ClearAnthropicKey != nil ||
 		req.ClearOpenAIKey != nil ||
@@ -1790,6 +1792,68 @@ func aiProviderWithSecretFollowingAddress(previous, next *config.AIConfig, req A
 	return ""
 }
 
+// resolveOpenAIHeaders applies the update to the saved extra headers. They
+// belong to the custom base URL: clearing it drops them, and a value entered for
+// one server is never carried to another.
+func resolveOpenAIHeaders(previous, next *config.AIConfig, req AISettingsUpdateRequest) (map[string]string, error) {
+	if next.OpenAIBaseURL == "" {
+		if req.OpenAIHeaders != nil && len(*req.OpenAIHeaders) > 0 {
+			return nil, errors.New("openai_headers needs openai_base_url")
+		}
+		return nil, nil
+	}
+	sameServer := previous.OpenAIBaseURL == next.OpenAIBaseURL || sameOrigin(previous.OpenAIBaseURL, next.OpenAIBaseURL)
+	reentry := errors.New("Changing the OpenAI base URL to a different server requires entering its request header values again")
+	if req.OpenAIHeaders == nil {
+		if len(next.OpenAIHeaders) > 0 && !sameServer {
+			return nil, reentry
+		}
+		return next.OpenAIHeaders, nil
+	}
+
+	headers := make(map[string]string, len(*req.OpenAIHeaders))
+	for _, header := range *req.OpenAIHeaders {
+		name := strings.TrimSpace(header.Name)
+		if _, duplicate := headers[name]; duplicate {
+			return nil, fmt.Errorf("openai_headers lists %s more than once", name)
+		}
+		if header.Value != nil {
+			headers[name] = *header.Value
+			continue
+		}
+		saved, found := "", false
+		for savedName, value := range previous.OpenAIHeaders {
+			if strings.EqualFold(savedName, name) {
+				saved, found = value, true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("openai_headers needs a value for %s", name)
+		}
+		if !sameServer {
+			return nil, reentry
+		}
+		headers[name] = saved
+	}
+	normalized, err := config.NormalizeAIProviderHeaders(headers)
+	if err != nil {
+		return nil, fmt.Errorf("openai_headers %w", err)
+	}
+	return normalized, nil
+}
+
+// openAIHeaderResponses lists the saved extra headers by name. Values are
+// write-only, like API keys.
+func openAIHeaderResponses(settings *config.AIConfig) []OpenAIHeaderResponse {
+	headers := make([]OpenAIHeaderResponse, 0, len(settings.OpenAIHeaders))
+	for name, value := range settings.OpenAIHeaders {
+		headers = append(headers, OpenAIHeaderResponse{Name: name, ValueSet: value != ""})
+	}
+	sort.Slice(headers, func(i, j int) bool { return headers[i].Name < headers[j].Name })
+	return headers
+}
+
 func shouldRestartAIChat(req AISettingsUpdateRequest) bool {
 	return aiSettingsUpdateTouchesProviderConfig(req) ||
 		req.AutoFixModel != nil
@@ -1839,6 +1903,9 @@ func aiSettingsUpdateRequiresPatrolPreflight(oldCfg, newCfg *config.AIConfig) bo
 	}
 	if provider == config.AIProviderClaudeSubscription {
 		return oldCfg.ClaudeSubscriptionEnabled != newCfg.ClaudeSubscriptionEnabled
+	}
+	if provider == config.AIProviderOpenAI && oldCfg.OpenAIHeaderMaterial() != newCfg.OpenAIHeaderMaterial() {
+		return true
 	}
 	return oldCfg.GetAPIKeyForProvider(provider) != newCfg.GetAPIKeyForProvider(provider)
 }
@@ -2461,6 +2528,7 @@ type AISettingsResponse struct {
 	OllamaPasswordSet         bool                           `json:"ollama_password_set"`       // true if an Ollama password is stored
 	OllamaKeepAlive           string                         `json:"ollama_keep_alive"`         // Ollama keep_alive value; empty uses server default
 	OpenAIBaseURL             string                         `json:"openai_base_url,omitempty"` // Custom OpenAI base URL
+	OpenAIHeaders             []OpenAIHeaderResponse         `json:"openai_headers,omitempty"`  // Extra request headers for that URL, without their values
 	ZaiBaseURL                string                         `json:"zai_base_url,omitempty"`    // Custom Z.ai base URL (e.g. coding endpoint)
 	ChatGPTConnected          bool                           `json:"chatgpt_connected,omitempty"`
 	CodexSubscriptionEnabled  bool                           `json:"codex_subscription_enabled,omitempty"`
@@ -2484,6 +2552,19 @@ type AISettingsResponse struct {
 	// separate from the lightweight startup preflight and persists across
 	// restarts while the provider/model configuration remains unchanged.
 	PatrolModelReadiness *PatrolModelReadinessSnapshot `json:"patrol_model_readiness,omitempty"`
+}
+
+// OpenAIHeaderResponse names a saved extra request header.
+type OpenAIHeaderResponse struct {
+	Name     string `json:"name"`
+	ValueSet bool   `json:"value_set"`
+}
+
+// OpenAIHeaderUpdate sets an extra request header. Leaving the value out keeps
+// the saved one.
+type OpenAIHeaderUpdate struct {
+	Name  string  `json:"name"`
+	Value *string `json:"value,omitempty"`
 }
 
 // AIProviderDefinitionResponse exposes provider metadata without credentials.
@@ -2615,25 +2696,26 @@ type AISettingsUpdateRequest struct {
 	PatrolFindingNotifyMinSeverity    *string `json:"patrol_finding_notify_min_severity,omitempty"`   // "warning" | "critical"
 	UseProactiveThresholds            *bool   `json:"use_proactive_thresholds,omitempty"`             // true if patrol warns before thresholds (default: false = exact thresholds)
 	// Multi-provider credentials
-	AnthropicAPIKey           *string `json:"anthropic_api_key,omitempty"`  // Set Anthropic API key
-	OpenAIAPIKey              *string `json:"openai_api_key,omitempty"`     // Set OpenAI API key
-	OpenRouterAPIKey          *string `json:"openrouter_api_key,omitempty"` // Set OpenRouter API key
-	DeepSeekAPIKey            *string `json:"deepseek_api_key,omitempty"`   // Set DeepSeek API key
-	GeminiAPIKey              *string `json:"gemini_api_key,omitempty"`     // Set Gemini API key
-	ZaiAPIKey                 *string `json:"zai_api_key,omitempty"`        // Set Z.ai (Zhipu) API key
-	GroqAPIKey                *string `json:"groq_api_key,omitempty"`       // Set Groq API key
-	MistralAPIKey             *string `json:"mistral_api_key,omitempty"`    // Set Mistral API key
-	CerebrasAPIKey            *string `json:"cerebras_api_key,omitempty"`   // Set Cerebras API key
-	TogetherAPIKey            *string `json:"together_api_key,omitempty"`   // Set Together AI API key
-	FireworksAPIKey           *string `json:"fireworks_api_key,omitempty"`  // Set Fireworks AI API key
-	OllamaBaseURL             *string `json:"ollama_base_url,omitempty"`    // Set Ollama server URL
-	OllamaUsername            *string `json:"ollama_username,omitempty"`    // Set Ollama Basic Auth username
-	OllamaPassword            *string `json:"ollama_password,omitempty"`    // Set Ollama Basic Auth password
-	OllamaKeepAlive           *string `json:"ollama_keep_alive,omitempty"`  // Set Ollama keep_alive; empty uses server default
-	OpenAIBaseURL             *string `json:"openai_base_url,omitempty"`    // Set custom OpenAI base URL
-	ZaiBaseURL                *string `json:"zai_base_url,omitempty"`       // Set custom Z.ai base URL (e.g. coding endpoint)
-	CodexSubscriptionEnabled  *bool   `json:"codex_subscription_enabled,omitempty"`
-	ClaudeSubscriptionEnabled *bool   `json:"claude_subscription_enabled,omitempty"`
+	AnthropicAPIKey           *string               `json:"anthropic_api_key,omitempty"`  // Set Anthropic API key
+	OpenAIAPIKey              *string               `json:"openai_api_key,omitempty"`     // Set OpenAI API key
+	OpenRouterAPIKey          *string               `json:"openrouter_api_key,omitempty"` // Set OpenRouter API key
+	DeepSeekAPIKey            *string               `json:"deepseek_api_key,omitempty"`   // Set DeepSeek API key
+	GeminiAPIKey              *string               `json:"gemini_api_key,omitempty"`     // Set Gemini API key
+	ZaiAPIKey                 *string               `json:"zai_api_key,omitempty"`        // Set Z.ai (Zhipu) API key
+	GroqAPIKey                *string               `json:"groq_api_key,omitempty"`       // Set Groq API key
+	MistralAPIKey             *string               `json:"mistral_api_key,omitempty"`    // Set Mistral API key
+	CerebrasAPIKey            *string               `json:"cerebras_api_key,omitempty"`   // Set Cerebras API key
+	TogetherAPIKey            *string               `json:"together_api_key,omitempty"`   // Set Together AI API key
+	FireworksAPIKey           *string               `json:"fireworks_api_key,omitempty"`  // Set Fireworks AI API key
+	OllamaBaseURL             *string               `json:"ollama_base_url,omitempty"`    // Set Ollama server URL
+	OllamaUsername            *string               `json:"ollama_username,omitempty"`    // Set Ollama Basic Auth username
+	OllamaPassword            *string               `json:"ollama_password,omitempty"`    // Set Ollama Basic Auth password
+	OllamaKeepAlive           *string               `json:"ollama_keep_alive,omitempty"`  // Set Ollama keep_alive; empty uses server default
+	OpenAIBaseURL             *string               `json:"openai_base_url,omitempty"`    // Set custom OpenAI base URL
+	OpenAIHeaders             *[]OpenAIHeaderUpdate `json:"openai_headers,omitempty"`     // Replace the extra request headers for that URL
+	ZaiBaseURL                *string               `json:"zai_base_url,omitempty"`       // Set custom Z.ai base URL (e.g. coding endpoint)
+	CodexSubscriptionEnabled  *bool                 `json:"codex_subscription_enabled,omitempty"`
+	ClaudeSubscriptionEnabled *bool                 `json:"claude_subscription_enabled,omitempty"`
 	// Clear flags for removing credentials
 	ClearAnthropicKey   *bool `json:"clear_anthropic_key,omitempty"`   // Clear Anthropic API key
 	ClearOpenAIKey      *bool `json:"clear_openai_key,omitempty"`      // Clear OpenAI API key
@@ -2788,6 +2870,7 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 		OllamaPasswordSet:         settings.OllamaPassword != "",
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
+		OpenAIHeaders:             openAIHeaderResponses(settings),
 		ZaiBaseURL:                settings.ZaiBaseURL,
 		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,
@@ -3050,6 +3133,13 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		http.Error(w, "Changing the "+config.AIProviderDisplayName(provider)+" base URL to a different server requires entering its credential again", http.StatusBadRequest)
 		return
 	}
+
+	headers, err := resolveOpenAIHeaders(&originalSettings, settings, req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	settings.OpenAIHeaders = headers
 
 	if req.Enabled != nil {
 		// Only allow enabling if at least one BYOK/local provider is configured.
@@ -3366,6 +3456,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		OllamaPasswordSet:         settings.OllamaPassword != "",
 		OllamaKeepAlive:           settings.GetOllamaKeepAlive(),
 		OpenAIBaseURL:             settings.OpenAIBaseURL,
+		OpenAIHeaders:             openAIHeaderResponses(settings),
 		ZaiBaseURL:                settings.ZaiBaseURL,
 		ChatGPTConnected:          settings.ChatGPTConnected,
 		CodexSubscriptionEnabled:  settings.CodexSubscriptionEnabled,

@@ -3,6 +3,7 @@ import type { SetStoreFunction } from 'solid-js/store';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
+import { AIRequestHeaders } from '@/components/Settings/AIRequestHeaders';
 import { ChatGPTSignIn } from '@/components/Settings/ChatGPTSignIn';
 import { HelpIcon } from '@/components/shared/HelpIcon';
 import { controlClass } from '@/components/shared/Form';
@@ -287,6 +288,25 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                           />
                           <Show when={extraField.helperText}>
                             <p class="text-xs text-muted">{extraField.helperText}</p>
+                          </Show>
+                          <Show
+                            when={
+                              String(props.form[extraField.inputField]).trim()
+                                ? extraField.headersField
+                                : undefined
+                            }
+                            keyed
+                          >
+                            {(headersField) => (
+                              <AIRequestHeaders
+                                provider={getAIProviderDisplayName(config.provider)}
+                                headers={props.form[headersField]}
+                                url={String(props.form[extraField.inputField])}
+                                savedUrl={props.settings()?.openai_base_url ?? ''}
+                                disabled={props.saving()}
+                                onChange={(headers) => props.setForm(headersField, headers)}
+                              />
+                            )}
                           </Show>
                         </div>
                       )}

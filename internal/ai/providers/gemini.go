@@ -48,15 +48,15 @@ func NewGeminiClient(apiKey, model, baseURL string, timeout time.Duration) *Gemi
 		baseURL: baseURL,
 		client: maskKeysInErrors(&http.Client{
 			Timeout:       timeout,
-			CheckRedirect: geminiSameOriginRedirectPolicy,
+			CheckRedirect: sameOriginRedirectPolicy,
 		}),
 	}
 }
 
-// geminiSameOriginRedirectPolicy keeps redirects on the configured API origin.
+// sameOriginRedirectPolicy keeps redirects on the configured API origin.
 // net/http replays custom request headers on every redirect hop, so without
 // this a redirect would hand the API key header to another host.
-func geminiSameOriginRedirectPolicy(req *http.Request, via []*http.Request) error {
+func sameOriginRedirectPolicy(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}

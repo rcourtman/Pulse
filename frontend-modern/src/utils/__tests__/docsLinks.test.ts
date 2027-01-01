@@ -78,6 +78,12 @@ describe('docsLinks', () => {
     );
   });
 
+  it('documents that request header values are kept by omission and never returned', () => {
+    const settings = shippedGuide('API.md').split('### Update AI Settings\n')[1].split('\n### ')[0];
+    expect(settings).toContain('Leave out `value` to keep the saved one');
+    expect(settings).toContain('never return a value');
+  });
+
   it('links Docker storage warnings to the running-container instructions', () => {
     const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
     const article = document.createElement('article');
