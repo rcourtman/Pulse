@@ -21,6 +21,15 @@ test("the bug form stays short enough to read before reporting", () => {
   assert.doesNotMatch(form, /<details/);
 });
 
+test("the feature form requires only the problem and the wanted result", () => {
+  const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE/feature_request.yml"), "utf8");
+  // When more was required, people pasted one answer into several fields.
+  const required = form.split(/(?=^  - type: textarea)/m).slice(1)
+    .filter(field => /^    validations:\n      required: true$/m.test(field))
+    .map(field => field.match(/^    id: (\S+)$/m)[1]);
+  assert.deepEqual(required, ["problem", "desired_outcome"]);
+});
+
 function createGithub({
   latestVersion = "6.0.1",
   existingLabels = new Set(),
@@ -1332,7 +1341,7 @@ test("copied topic headings outside genuine fields cannot become later declarati
 function topicBoundaryFields() {
   const fields = new Set(["Additional context",
     // Headings from retired forms and fields, still present in their reports.
-    "Installer or helper source", "Upgrade attempt and recovery",
+    "Installer or helper source", "Upgrade attempt and recovery", "Alternatives considered",
     "Feedback type", "Running Pulse container image tag or digest", "Install path", "License tier",
     "What happened?", "Steps or original sequence / usage context", "What did you expect instead?"]);
   const directory = path.resolve(__dirname, "../ISSUE_TEMPLATE");
@@ -1861,6 +1870,7 @@ test("every actionable issue form exposes the decomposition signal", () => {
     const form = fs.readFileSync(path.join(templateDir, name), "utf8");
     assert.match(form, /id: additional_topics/);
     assert.match(form, /label: Additional actionable topics/);
+    if (name === "feature_request.yml") continue; // Optional there; blank means none.
     assert.match(
       form,
       /id: additional_topics[\s\S]*?validations:\s*\n\s+required: true/
