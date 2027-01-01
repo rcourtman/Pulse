@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base_sha": "670adee3cfe793fe9158f0dc65f2ce9eb464eebd",
-  "verified_at": "2027-01-01T20:21:00Z",
+  "base_sha": "e397872672dd2bec90f0cb289091508de0a71961",
+  "verified_at": "2027-01-01T22:32:30Z",
   "result": "passed",
   "changed_paths": [
     "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx",
@@ -31,7 +31,7 @@
     }
   ],
   "states": [
-    "OpenAI card with a custom base URL: request headers closed and open, two and three saved headers, a base URL on another server, and a successful connection test. Light at both sizes, dark at 1440 by 900."
+    "OpenAI card with a custom base URL at 1440 by 900, light: request headers closed and open, two and three saved headers, a successful connection test, and a base URL on another server. Three saved headers open at 390 by 844 light and at 1440 by 900 dark."
   ],
   "interactions": [
     "Opened Request headers, added a third header and saved. The request kept the saved headers without sending their values. Reloaded and confirmed that the names returned with blank values.",
