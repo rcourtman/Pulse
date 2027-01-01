@@ -333,6 +333,11 @@ const buildProtectionDetailSections = (
       layout: 'stacked',
       wrap: true,
     }),
+    detailRow('Warning', detailStringList(point, 'warnings').join(' '), {
+      tone: 'warning',
+      layout: 'stacked',
+      wrap: true,
+    }),
     detailRow('Started', detailDateTime(startTimestamp(point))),
     detailRow('Completed', detailDateTime(completionTimestamp(point))),
     detailRow('Size', sizeLabel(point)),

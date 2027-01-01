@@ -797,3 +797,39 @@ func TestMetricsHistoryStorageLivePointNeedsCurrentCapacity(t *testing.T) {
 		}
 	}
 }
+
+// PBS counts root-reserved blocks in total but not in avail, so a datastore
+// with 900 of 1000 used and 50 available is 94.7% full with 50 free.
+func TestMetricsHistoryPBSDatastoreLivePointUsesReportedCapacity(t *testing.T) {
+	setMockModeForTest(t, false)
+	now := time.Now().UTC()
+	usage := 900.0 / 950 * 100
+	state := models.NewState()
+	state.UpdatePBSInstances([]models.PBSInstance{{
+		ID: "pbs-live", Name: "pbs-live", Status: "online", LastSeen: now,
+		Datastores: []models.PBSDatastore{{Name: "backups", Status: "available", Total: 1000, Used: 900, Free: 50, Usage: usage}},
+	}})
+	monitor := &monitoring.Monitor{}
+	setUnexportedField(t, monitor, "state", state)
+	setUnexportedField(t, monitor, "metricsHistory", monitoring.NewMetricsHistory(10, time.Hour))
+	store, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	setUnexportedField(t, monitor, "metricsStore", store)
+	router := &Router{monitor: monitor}
+
+	for metric, want := range map[string]float64{"usage": usage, "disk": usage, "avail": 50, "used": 900, "total": 1000} {
+		req := httptest.NewRequest(http.MethodGet, "/api/metrics-store/history?resourceType=storage&resourceId=pbs-live/backups&metric="+metric+"&range=1h", nil)
+		rec := httptest.NewRecorder()
+		router.handleMetricsHistory(rec, req)
+		var resp metricsHistoryResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("%s: %v: %s", metric, err, rec.Body.String())
+		}
+		if len(resp.Points) != 1 || math.Abs(resp.Points[0].Value-want) > 0.01 {
+			t.Errorf("%s: points = %+v, want %v", metric, resp.Points, want)
+		}
+	}
+}

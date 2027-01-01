@@ -225,8 +225,17 @@ export function buildTrueNASPageModel(resources: Resource[]): TrueNASPageModel {
 type TrueNASUnreadKind = ResourceTrueNASUnreadMeta['kind'];
 
 const TRUENAS_UNREAD_KINDS_BY_TAB: Record<TrueNASPageTabId, readonly TrueNASUnreadKind[]> = {
-  overview: ['services', 'apps', 'vms', 'smb-shares', 'nfs-shares', 'snapshots', 'replication'],
-  storage: [],
+  overview: [
+    'boot-pool',
+    'services',
+    'apps',
+    'vms',
+    'smb-shares',
+    'nfs-shares',
+    'snapshots',
+    'replication',
+  ],
+  storage: ['boot-pool'],
   services: ['services'],
   apps: ['apps'],
   vms: ['vms'],
@@ -235,6 +244,7 @@ const TRUENAS_UNREAD_KINDS_BY_TAB: Record<TrueNASPageTabId, readonly TrueNASUnre
 };
 
 const TRUENAS_UNREAD_LABELS: Record<TrueNASUnreadKind, string> = {
+  'boot-pool': 'boot pool details',
   services: 'services',
   apps: 'apps',
   vms: 'VMs',

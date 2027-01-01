@@ -123,20 +123,6 @@ func outcomeFromTaskStatus(status string) recovery.Outcome {
 	}
 }
 
-// failedPBSVerification reports that PBS read the snapshot back and found
-// missing or corrupt data. The backup finished, but it is not a good copy to
-// count on, and PBS itself will not build the next backup on it. A snapshot
-// nobody has verified yet carries no state and is not a failure.
-func failedPBSVerification(verification any) bool {
-	switch v := verification.(type) {
-	case string:
-		return v == "failed"
-	case map[string]interface{}:
-		return v["state"] == "failed"
-	}
-	return false
-}
-
 func resourceTypeFromGuestType(guestType string) unifiedresources.ResourceType {
 	switch strings.ToLower(strings.TrimSpace(guestType)) {
 	case "qemu", "vm":
@@ -301,7 +287,7 @@ func FromPVEStorageBackups(backups []models.StorageBackup, guestInfoByKey map[st
 			outcome = recovery.OutcomeRunning
 			completedAt = nil
 			verifiedPtr = nil
-		} else if b.IsPBS && failedPBSVerification(b.Verification) {
+		} else if b.IsPBS && models.PBSVerificationFailed(b.Verification) {
 			outcome = recovery.OutcomeWarning
 		}
 
@@ -620,7 +606,7 @@ func fromPBSBackups(backups []models.PBSBackup, candidatesByKey map[string][]Gue
 				outcome = recovery.OutcomeRunning
 			}
 			verifiedPtr = nil
-		} else if failedPBSVerification(b.VerificationRaw) {
+		} else if models.PBSVerificationFailed(b.VerificationRaw) {
 			outcome = recovery.OutcomeWarning
 		}
 

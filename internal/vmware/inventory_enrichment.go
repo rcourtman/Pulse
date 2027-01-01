@@ -25,6 +25,14 @@ func classifyInventoryEnrichmentIssue(stage, entityType, entityID string, err er
 	}, true
 }
 
+// isOptionalReadError reports whether an optional read may fail with err without
+// failing the whole refresh.
+func isOptionalReadError(err error) bool {
+	var connectionErr *ConnectionError
+	return errors.As(err, &connectionErr) && connectionErr != nil &&
+		isNonFatalInventoryEnrichmentCategory(connectionErr.Category)
+}
+
 func isNonFatalInventoryEnrichmentCategory(category string) bool {
 	switch strings.ToLower(strings.TrimSpace(category)) {
 	case "permission", "not_found", "unavailable", "endpoint":

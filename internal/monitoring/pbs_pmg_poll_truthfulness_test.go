@@ -245,13 +245,16 @@ func (*pmgPanicClient) GetQueueStatus(context.Context, string) (*pmg.QueueStatus
 func (*pmgPanicClient) ListBackups(context.Context, string) ([]pmg.BackupEntry, error) {
 	return nil, nil
 }
-func (*pmgPanicClient) GetMailStatistics(context.Context, string) (*pmg.MailStatistics, error) {
+func (*pmgPanicClient) GetToday(context.Context) (int64, int64, error) {
+	return 0, 0, nil
+}
+func (*pmgPanicClient) GetMailStatistics(context.Context, int64, int64) (*pmg.MailStatistics, error) {
 	return nil, nil
 }
 func (*pmgPanicClient) GetMailCount(context.Context, int) ([]pmg.MailCountEntry, error) {
 	return nil, nil
 }
-func (*pmgPanicClient) GetSpamScores(context.Context) ([]pmg.SpamScore, error) {
+func (*pmgPanicClient) GetSpamScores(context.Context, int64, int64) ([]pmg.SpamScore, error) {
 	return nil, nil
 }
 func (*pmgPanicClient) GetQuarantineStatus(context.Context, string) (*pmg.QuarantineStatus, error) {

@@ -42,6 +42,15 @@ afterEach(() => {
   cleanup();
 });
 
+it('says the figures of an S3 datastore are its local cache', () => {
+  const { container } = render(() => (
+    <EnhancedStorageBar used={50} free={50} total={100} localCache />
+  ));
+  expect(container).toHaveTextContent('50% (50 B/100 B local cache)');
+  fireEvent.mouseEnter(container.querySelector('[data-usage-reading] > *')!);
+  expect(screen.getByText('Local cache, not the S3 bucket')).toBeInTheDocument();
+});
+
 // A mirror whose disk was pulled is DEGRADED with every error counter at 0.
 describe('EnhancedStorageBar ZFS state', () => {
   it.each([

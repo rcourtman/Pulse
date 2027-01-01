@@ -1741,6 +1741,7 @@ func resourceFromPBSInstance(instance models.PBSInstance) (Resource, ResourceIde
 				Status:              ds.Status,
 				Error:               ds.Error,
 				DeduplicationFactor: ds.DeduplicationFactor,
+				BackendType:         ds.BackendType,
 			}
 		}
 		resource.PBS.Datastores = datastores
@@ -1753,6 +1754,15 @@ func resourceFromPBSInstance(instance models.PBSInstance) (Resource, ResourceIde
 		}),
 	}
 	return resource, identity
+}
+
+// closedPBSDatastoreState names why PBS refuses to read a datastore, if it does.
+func closedPBSDatastoreState(status string) string {
+	switch status {
+	case "not_mounted", "maintenance":
+		return status
+	}
+	return ""
 }
 
 func resourceFromPBSDatastore(instance models.PBSInstance, datastore models.PBSDatastore) (Resource, ResourceIdentity) {
@@ -1785,6 +1795,9 @@ func resourceFromPBSDatastore(instance models.PBSInstance, datastore models.PBSD
 			Enabled:      true,
 			Active:       true,
 			Risk:         risk,
+
+			DatastoreState: closedPBSDatastoreState(datastore.Status),
+			BackendType:    datastore.BackendType,
 		},
 		Incidents: incidents,
 		Tags: []string{
@@ -1816,7 +1829,7 @@ func resourceFromPMGInstance(instance models.PMGInstance) (Resource, ResourceIde
 		Status:    statusFromPMGInstance(instance),
 		LastSeen:  instance.LastSeen,
 		UpdatedAt: time.Now().UTC(),
-		Metrics:   metricsFromPMGInstance(instance),
+		Metrics:   PMGUsage(instance),
 		Uptime:    uptime,
 		CustomURL: instance.GuestURL,
 		PMG: &PMGData{

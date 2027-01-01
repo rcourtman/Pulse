@@ -21,6 +21,12 @@
 
 ## Purpose
 
+### Datastore, zvol and replication meaning (1 January 2027)
+
+A thick zvol shows written over its full size, counting its reservation once. A dataset with a reference quota is
+measured against it. Each replication run keeps its own history entry. A failed verification never
+counts as a successful backup, and a closed datastore keeps its last-read backups.
+
 ### One percentage for a storage row everywhere (1 January 2027)
 
 A storage row's bar, details, sorting and group use the percentage the platform

@@ -291,7 +291,9 @@ const buildMailGatewayMailFlowSections = (instance: PMGInstance): DetailSection[
   const relayDomains = (instance.relayDomains ?? []).filter((domain) =>
     asTrimmedString(domain.domain),
   );
-  const timeframe = asTrimmedString(stats?.timeframe);
+  // "day" is the gateway's calendar day so far, not the last 24 hours.
+  const reported = asTrimmedString(stats?.timeframe);
+  const timeframe = reported === 'day' ? 'today' : reported;
   return compactDetailSections([
     stats
       ? {

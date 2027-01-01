@@ -1250,7 +1250,11 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 		warnings := []string{}
 
 		// Test mail statistics endpoint (core PMG functionality)
-		if _, err := tempClient.GetMailStatistics(ctx, "day"); err != nil {
+		start, end, err := tempClient.GetToday(ctx)
+		if err == nil {
+			_, err = tempClient.GetMailStatistics(ctx, start, end)
+		}
+		if err != nil {
 			warnings = append(warnings, "Mail statistics endpoint unavailable - check user permissions")
 			log.Warn().Err(err).Msg("PMG connection test: mail statistics check failed")
 		}

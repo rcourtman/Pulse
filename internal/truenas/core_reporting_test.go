@@ -49,8 +49,9 @@ func TestCORE13NativeResultControls(t *testing.T) {
 		if history == nil {
 			t.Fatal("native CPU rows produced no history")
 		}
-		want := (0.033358538468 + 4.4805217137 + 7.8754519386 + 7.8754519386) / (100 + 0.033358538468 + 4.4805217137 + 7.8754519386 + 7.8754519386) * 100
-		assertCOREPoint(t, history.CPUPercent, 0, start, want)
+		// CORE stacks the states, so "nice" already holds every busy state and
+		// "idle" the total of 100.
+		assertCOREPoint(t, history.CPUPercent, 0, start, 7.8754519386)
 		if len(history.CPUPercent) != 1 {
 			t.Fatal("all-zero state buckets became CPU measurements")
 		}
@@ -168,7 +169,7 @@ func TestCORE13CPUAndMemoryEmptyBuckets(t *testing.T) {
 	}{
 		{[]any{0., 0., 0., 0., 100.}, true, 0}, {[]any{0., 0., 0., 0., 0.}, false, 0},
 		{[]any{nil, 0., 0., 0., 100.}, false, 0}, {[]any{-1., 0., 0., 0., 100.}, false, 0},
-		{[]any{10., 10., 10., 10., 160.}, true, 20},
+		{[]any{10., 20., 30., 40., 200.}, true, 20},
 	} {
 		response := trueNASReportingGetDataResponse{Name: "cpu", Legend: coreCPUStates, Start: 1789000000, End: 1789000000, Step: 10, Data: []any{tc.row}}
 		history := parseSystemMetricHistory([]trueNASReportingGetDataResponse{response})

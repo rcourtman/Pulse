@@ -2661,6 +2661,15 @@ func (v StoragePoolView) DiskTotal() int64 {
 	return viewMetricTotal(v.r, selectMetricsDisk)
 }
 
+// DiskFree is the space the platform reports as available, which can be less
+// than total minus used.
+func (v StoragePoolView) DiskFree() int64 {
+	if v.r != nil && v.r.Metrics != nil && v.r.Metrics.Disk != nil && v.r.Metrics.Disk.Free != nil {
+		return *v.r.Metrics.Disk.Free
+	}
+	return v.DiskTotal() - v.DiskUsed()
+}
+
 func (v StoragePoolView) DiskPercent() float64 {
 	return viewMetricPercent(v.r, selectMetricsDisk)
 }

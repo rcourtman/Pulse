@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -759,6 +760,9 @@ type Datastore struct {
 	GCStatus            string  `json:"gc-status,omitempty"`
 	DeduplicationFactor float64 `json:"deduplication_factor,omitempty"`
 	Error               string  `json:"error,omitempty"`
+	// BackendType is "s3" when the figures describe the local cache of a
+	// bucket. PBS before 4.2 does not say.
+	BackendType string `json:"backend-type,omitempty"`
 }
 
 // GetVersion returns PBS version information
@@ -988,6 +992,30 @@ func maintenanceType(maintenance string) string {
 	return ""
 }
 
+// Datastores PBS lists but refuses every read of, because their removable disk
+// is not mounted or an administrator closed them for maintenance.
+const (
+	DatastoreStatusNotMounted  = "not_mounted"
+	DatastoreStatusMaintenance = "maintenance"
+)
+
+// Closed reports that PBS said the datastore cannot be read for now, so its
+// figures and contents are unknown rather than failed.
+func (d Datastore) Closed() bool {
+	return d.Status == DatastoreStatusNotMounted || d.Status == DatastoreStatusMaintenance
+}
+
+func closedDatastoreStatus(maintenance, mountStatus string) string {
+	switch maintenanceType(maintenance) {
+	case "offline", "unmount", "s3-refresh", "delete":
+		return DatastoreStatusMaintenance
+	}
+	if mountStatus == "notmounted" {
+		return DatastoreStatusNotMounted
+	}
+	return ""
+}
+
 // Release each detail response before decoding or issuing another request.
 // After a read error the body may not be at EOF. Do not retain that transport
 // work until the entire scan returns. As before, only the read result governs
@@ -1027,6 +1055,7 @@ func (c *Client) GetDatastoresFiltered(
 		Store       string `json:"store"`
 		Comment     string `json:"comment,omitempty"`
 		Maintenance string `json:"maintenance,omitempty"`
+		MountStatus string `json:"mount-status,omitempty"` // PBS 3.3 and later
 	}
 	datastoreList, err := decodeBackupInventory[datastoreEntry](body)
 	if err != nil {
@@ -1049,6 +1078,10 @@ func (c *Client) GetDatastoresFiltered(
 	var datastores []Datastore
 	for _, ds := range datastoreList {
 		if include != nil && !include(ds.Store) {
+			continue
+		}
+		if status := closedDatastoreStatus(ds.Maintenance, ds.MountStatus); status != "" {
+			datastores = append(datastores, Datastore{Store: ds.Store, Status: status})
 			continue
 		}
 
@@ -1144,6 +1177,7 @@ func (c *Client) GetDatastoresFiltered(
 			status = "read_only"
 		}
 		gcStatus, _ := statusResult.Data["gc-status"].(string)
+		backendType, _ := statusResult.Data["backend-type"].(string)
 
 		// If still no dedup factor, try gc-status endpoint
 		if dedupFactor == 0 {
@@ -1190,6 +1224,7 @@ func (c *Client) GetDatastoresFiltered(
 			Status:              status,
 			GCStatus:            strings.TrimSpace(gcStatus),
 			DeduplicationFactor: dedupFactor,
+			BackendType:         backendType,
 		}
 
 		// Routine polls must not write the whole provider payload to the log.
@@ -1235,7 +1270,7 @@ type KSMInfo struct {
 type FSInfo struct {
 	Total int64 `json:"total"` // Total space in bytes
 	Used  int64 `json:"used"`  // Used space in bytes
-	Free  int64 `json:"free"`  // Free space in bytes
+	Avail int64 `json:"avail"` // Space available in bytes
 }
 
 // Namespace represents a PBS namespace
@@ -1354,6 +1389,9 @@ type JobHealthOptions struct {
 	MonitorVerifyJobs  bool
 	MonitorPruneJobs   bool
 	MonitorGarbageJobs bool
+	// ClosedDatastores are listed by PBS but refuse reads for now. Their task
+	// history is still readable; their garbage collection status is not.
+	ClosedDatastores []string
 }
 
 const (
@@ -1506,7 +1544,13 @@ func (c *Client) GetJobHealthEvidence(ctx context.Context, datastores []string, 
 				continue
 			}
 			path := fmt.Sprintf("/admin/datastore/%s/gc", url.PathEscape(datastore))
-			cfg, err := c.getJobConfigMap(ctx, path)
+			// A closed datastore refuses this read. List its job without a
+			// result, so an earlier failure is kept rather than cleared.
+			cfg := map[string]interface{}{"store": datastore}
+			var err error
+			if !slices.Contains(opts.ClosedDatastores, datastore) {
+				cfg, err = c.getJobConfigMap(ctx, path)
+			}
 			if err != nil {
 				if isPBSNotFoundError(err) {
 					continue

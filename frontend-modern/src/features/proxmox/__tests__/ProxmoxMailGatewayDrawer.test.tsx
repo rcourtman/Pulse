@@ -132,7 +132,7 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       '/api/pmg/instances?id=pmg-main',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
-    expect(flow.getByText('Mail flow (day)')).toBeInTheDocument();
+    expect(flow.getByText('Mail flow (today)')).toBeInTheDocument();
     expect(flow.getByText('1,200 / 300')).toBeInTheDocument();
     expect(flow.getByText('140 / 2')).toBeInTheDocument();
     expect(flow.getByText('412ms')).toBeInTheDocument();

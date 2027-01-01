@@ -614,10 +614,10 @@ func UnifiedResourceInputFromResource(resource unifiedresources.Resource) (*Unif
 		input.CPU = unifiedResourceMetric(metrics.CPU)
 		input.Memory = unifiedResourceMetric(metrics.Memory)
 		input.Disk = unifiedResourceMetric(metrics.Disk)
-		input.DiskRead = unifiedResourceMetric(metrics.DiskRead)
-		input.DiskWrite = unifiedResourceMetric(metrics.DiskWrite)
-		input.NetworkIn = unifiedResourceMetric(metrics.NetIn)
-		input.NetworkOut = unifiedResourceMetric(metrics.NetOut)
+		input.DiskRead = unifiedResourceRateMetric(metrics.DiskRead)
+		input.DiskWrite = unifiedResourceRateMetric(metrics.DiskWrite)
+		input.NetworkIn = unifiedResourceRateMetric(metrics.NetIn)
+		input.NetworkOut = unifiedResourceRateMetric(metrics.NetOut)
 	}
 	if resource.Temperature != nil {
 		input.Temperature = &UnifiedResourceMetric{Value: *resource.Temperature, Percent: *resource.Temperature}
@@ -720,6 +720,15 @@ func unifiedResourceMetric(metric *unifiedresources.MetricValue) *UnifiedResourc
 		return nil
 	}
 	return &UnifiedResourceMetric{Value: metric.Value, Percent: metric.Percent}
+}
+
+// unifiedResourceRateMetric converts a resource's bytes per second to the MB/s
+// that disk and network thresholds and alert messages use.
+func unifiedResourceRateMetric(metric *unifiedresources.MetricValue) *UnifiedResourceMetric {
+	if metric == nil {
+		return nil
+	}
+	return &UnifiedResourceMetric{Value: metric.Value / 1024 / 1024}
 }
 
 func unifiedResourceAlertName(resource unifiedresources.Resource) string {

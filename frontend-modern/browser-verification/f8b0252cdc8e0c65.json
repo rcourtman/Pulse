@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "base_sha": "a4468c0bd98da7cbe17b66bcf8ae800275c58e4c",
+  "verified_at": "2027-01-01T22:37:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts",
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/components/Storage/useEnhancedStorageBarModel.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/storageBackups/recordPresentation.ts",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/pbsDatastoreState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts": "45a13b0b919b95287fb30aa4330a47c4a7c9b198b19cc46646bef10265ef80f3",
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "d15d1033a35056a78defaff9d526aa218868059840778fac35393fe3db06dd8b",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "20085ed4ccb6d9918ed3a6b313382e57f08b72866e63b055948db0e10ab29e79",
+    "frontend-modern/src/components/Storage/useEnhancedStorageBarModel.ts": "442b4590ec43bcf925710a0d90ae8efb1eee41b6509feb73f8ee3bc5a427c437",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "f914e7571dd6feac380dcac272dce321bd0ecb8c339968912ba3f9a247b6f870",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "5b02c7c8e8273db60385aa9162a97cb7e5902642818931b905b4e5bc2f78dfd1",
+    "frontend-modern/src/features/storageBackups/recordPresentation.ts": "4144a221c1aa7203249f9164cf53143375ea7b044ae43537388e59dd2aaddb07",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "c2023749a9fa1003c9ed32346fc0a534f958ae39ff483bb462e6bed2e4116ce9",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "425b5b6501d72e252459b77670be24c2e1ffae32ea381a9342ead595e0699f58",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts": "ece5e6bafb0d41a724fe9e91767931b74b505f65145b20a3b3cdef4f8409aed2",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "ea54ab1393bce6a750ef7a227710fdfc742867a262a8269ff4398d3dd3ddef59",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "c1c1bb5e8d871eee3345ea7c369e6e11ddb7ae1caf1d080e7d106f7e2681cda3",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "f7db3d0bd4bb3e424b06403eb07dc1333a611dcb5f3bc3e993edd53cc82875eb",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "8743696e9eac3d0dc54ce54364f592e6427dde76a43142a8851cbf6e50ffde8d",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "fd6a8814b58630f82528387fe7c959a895af35cb0ea86b442445a08a097341da",
+    "frontend-modern/src/types/resource.ts": "f69bee51ef18bc777c95bce5e9eaf85b372e3ab072ade9ddbf533a520e659fdc",
+    "frontend-modern/src/utils/pbsDatastoreState.ts": "8795117a360ab3c58e3e7cef4301cec43879149b85b0cd11d3394d3bc3d497af"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/vms",
+    "/truenas/shares",
+    "/truenas/services",
+    "/truenas/protection",
+    "/truenas/storage",
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/proxmox/backups",
+    "/proxmox/mail",
+    "/alerts/overview",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A local build of this source with simulated data, Chromium.",
+    "Proxmox Backups, Storage and Mail Gateway render. The primary-vault drawer's usage chart ends on its 24.9% reading beside a 25% bar.",
+    "The degraded gateway's drawer charts CPU, memory and disk.",
+    "TrueNAS Storage lists pools and its tank drawer charts 57.8% used beside a 58% bar. Protection lists a finished replication with its completion time.",
+    "Alerts, Map and Proxmox Overview render. No page errors and no horizontal overflow at either width.",
+    "Not in the simulated data, tested by component tests only: Not mounted and In maintenance datastores, the S3 local cache label, free space below total minus used, and a replication with warnings."
+  ],
+  "interactions": [
+    "Opened every route at both widths.",
+    "Opened the drawers of windows-lab, the Media share, primary-vault, mail-gateway-us and the tank pool at both widths.",
+    "Opened the details of the replicate-tank-media replication at 1440 px."
+  ]
+}

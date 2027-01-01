@@ -17,6 +17,7 @@ import {
   getStorageRecordHostLabel,
   getStorageRecordShared,
   getStorageRecordTopologyLabel,
+  storageRecordCapacityIsLocalCache,
 } from '@/features/storageBackups/recordPresentation';
 import {
   getStoragePoolStaleDetail,
@@ -387,11 +388,12 @@ export function getStoragePoolDrawerFacts(record: StorageRecord): string[] {
   const total = observed(record.capacity.totalBytes);
   const used = observed(record.capacity.usedBytes);
   // A stale pool states its size only, not a used amount that reads as live.
+  const cache = storageRecordCapacityIsLocalCache(record) ? ' local cache' : '';
   const capacity =
     total !== null && total > 0
       ? used !== null && record.freshness !== 'stale'
-        ? `${formatBytes(used)} of ${formatBytes(total)} used`
-        : `${formatBytes(total)} total`
+        ? `${formatBytes(used)} of ${formatBytes(total)}${cache} used`
+        : `${formatBytes(total)}${cache} total`
       : '';
   const host = getStorageRecordHostLabel(record);
   const content = getStorageRecordContent(record);

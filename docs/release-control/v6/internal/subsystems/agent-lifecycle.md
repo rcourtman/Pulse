@@ -17,6 +17,11 @@
 
 ## Purpose
 
+### Setup script turns on garbage collection monitoring (1 January 2027)
+
+A Backup Server added by the setup script monitors garbage collection jobs, like
+its other jobs. Saved connections keep their setting. No agent report or command changes.
+
 ### Hourly Mail Gateway greylist count is optional (1 January 2027)
 
 `PMGMailCountPoint.Greylist` is omitted when a gateway does not report it. No

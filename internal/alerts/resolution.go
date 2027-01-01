@@ -46,7 +46,8 @@ const (
 	// container, and it is not running any more.
 	AlertResolutionContainerStopped AlertResolutionReason = "container_stopped"
 	// AlertResolutionNoLongerMonitored means the connection, node or availability
-	// check the alert was read from is gone, so nothing checks the condition any more.
+	// check the alert was read from is gone, or its TrueNAS system no longer lists
+	// the resource, so nothing checks the condition any more.
 	AlertResolutionNoLongerMonitored AlertResolutionReason = "no_longer_monitored"
 )
 

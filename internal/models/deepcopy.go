@@ -1274,6 +1274,10 @@ func clonePMGNodeStatus(src []PMGNodeStatus) []PMGNodeStatus {
 			queueCopy := *node.QueueStatus
 			nodeCopy.QueueStatus = &queueCopy
 		}
+		if node.Usage != nil {
+			usageCopy := *node.Usage
+			nodeCopy.Usage = &usageCopy
+		}
 		dest[i] = nodeCopy
 	}
 	return dest

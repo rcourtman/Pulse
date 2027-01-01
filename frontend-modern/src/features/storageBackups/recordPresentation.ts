@@ -60,6 +60,10 @@ export const getStorageRecordStatus = (record: StorageRecord): string => {
   return 'unknown';
 };
 
+/** An S3 PBS datastore reports its local cache disk, not the bucket. */
+export const storageRecordCapacityIsLocalCache = (record: StorageRecord): boolean =>
+  (record.details as Record<string, unknown> | undefined)?.capacityIsLocalCache === true;
+
 export const getStorageRecordPlatformLabel = (record: StorageRecord): string =>
   record.platformLabel?.trim() || getSourcePlatformLabel(record.source.platform);
 

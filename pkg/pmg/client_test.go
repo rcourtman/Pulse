@@ -279,7 +279,7 @@ func TestClientUsesTokenAuthorizationHeader(t *testing.T) {
 		t.Fatalf("unexpected error creating token client: %v", err)
 	}
 
-	stats, err := client.GetMailStatistics(context.Background(), "")
+	stats, err := client.GetMailStatistics(context.Background(), 0, 0)
 	if err != nil {
 		t.Fatalf("get mail statistics failed: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestMailEndpointsHandleNullAndStringValues(t *testing.T) {
 
 	ctx := context.Background()
 
-	stats, err := client.GetMailStatistics(ctx, "")
+	stats, err := client.GetMailStatistics(ctx, 0, 0)
 	if err != nil {
 		t.Fatalf("GetMailStatistics failed: %v", err)
 	}
@@ -517,7 +517,7 @@ func TestClientTokenNameIncludesUserAndRealm(t *testing.T) {
 		t.Fatalf("unexpected error creating client: %v", err)
 	}
 
-	stats, err := client.GetMailStatistics(context.Background(), "")
+	stats, err := client.GetMailStatistics(context.Background(), 0, 0)
 	if err != nil {
 		t.Fatalf("get mail statistics failed: %v", err)
 	}
@@ -555,7 +555,7 @@ func TestClientRequestAuthError(t *testing.T) {
 		t.Fatalf("unexpected error creating client: %v", err)
 	}
 
-	_, err = client.GetMailStatistics(context.Background(), "")
+	_, err = client.GetMailStatistics(context.Background(), 0, 0)
 	if err == nil || !strings.Contains(err.Error(), "authentication error") {
 		t.Fatalf("expected authentication error, got %v", err)
 	}
@@ -585,7 +585,7 @@ func TestClientRequestNonAuthError(t *testing.T) {
 		t.Fatalf("unexpected error creating client: %v", err)
 	}
 
-	_, err = client.GetMailStatistics(context.Background(), "")
+	_, err = client.GetMailStatistics(context.Background(), 0, 0)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -784,7 +784,7 @@ func TestClientGetSpamScores(t *testing.T) {
 				t.Fatalf("unexpected error creating client: %v", err)
 			}
 
-			scores, err := client.GetSpamScores(context.Background())
+			scores, err := client.GetSpamScores(context.Background(), 0, 0)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected an error, got %+v", scores)
@@ -877,7 +877,7 @@ func TestPMGCollectionMissingObjectData(t *testing.T) {
 			if v, err := client.GetVersion(context.Background()); err == nil || v != nil {
 				t.Fatalf("version=%+v err=%v", v, err)
 			}
-			if v, err := client.GetMailStatistics(context.Background(), ""); err == nil || v != nil {
+			if v, err := client.GetMailStatistics(context.Background(), 0, 0); err == nil || v != nil {
 				t.Fatalf("mail=%+v err=%v", v, err)
 			}
 			if v, err := client.GetQueueStatus(context.Background(), "one"); err == nil || v != nil {
@@ -897,7 +897,7 @@ func TestPMGCollectionObservedZeroData(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})}}
-	if v, err := client.GetMailStatistics(context.Background(), ""); err != nil || v == nil || v.Count.Float64() != 0 {
+	if v, err := client.GetMailStatistics(context.Background(), 0, 0); err != nil || v == nil || v.Count.Float64() != 0 {
 		t.Fatalf("mail=%+v err=%v", v, err)
 	}
 	if v, err := client.GetQueueStatus(context.Background(), "one"); err != nil || v == nil || v.Active.Int64() != 0 {
@@ -956,6 +956,42 @@ func TestPMGQueueAgeBounds(t *testing.T) {
 				// Only the one observed held entry can contribute, even if
 				// the numeric projection contains a rounded or negative value.
 				t.Fatalf("subtotal=%d; unobserved count contributed to the one held entry", subtotal)
+			}
+		})
+	}
+}
+
+func TestClientGetToday(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body  string
+		start int64
+	}{
+		"gateway ahead of UTC":       {`{"data":{"timezone":"Europe/Vienna","time":1781050830,"localtime":1781058030}}`, 1781042400},
+		"clocks read a second apart": {`{"data":{"timezone":"Europe/Vienna","time":"1781050831","localtime":"1781058030"}}`, 1781042400},
+		"no clock":                   {`{"data":{"timezone":"Europe/Vienna"}}`, 0},
+		"no data":                    {`{"data":null}`, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api2/json/nodes/localhost/time" {
+					t.Errorf("unexpected path: %s", r.URL.Path)
+				}
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			client, err := NewClient(ClientConfig{Host: server.URL, User: "a@pmg", TokenName: "t", TokenValue: "s"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			start, end, err := client.GetToday(context.Background())
+			if tc.start == 0 {
+				if err == nil {
+					t.Fatalf("missing clock read as %d to %d", start, end)
+				}
+				return
+			}
+			if err != nil || start != tc.start || end != tc.start+86400 {
+				t.Fatalf("today = %d to %d (%v), want %d", start, end, err, tc.start)
 			}
 		})
 	}

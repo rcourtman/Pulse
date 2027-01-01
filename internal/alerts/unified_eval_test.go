@@ -493,6 +493,49 @@ func TestCheckUnifiedResourceUsesKubernetesTrueNASAndVMwareOverrides(t *testing.
 	}
 }
 
+// The thresholds page sets disk and network limits in MB/s, while unified
+// resources publish bytes per second.
+func TestTrueNASSystemIOAlertsCompareMegabytesPerSecond(t *testing.T) {
+	t.Parallel()
+	rate := func(value float64) *unifiedresources.MetricValue {
+		return &unifiedresources.MetricValue{Value: value, Unit: "bytes/s", Source: unifiedresources.SourceTrueNAS}
+	}
+	evaluate := func(bytesPerSecond float64) []Alert {
+		m := newTestManager(t)
+		cfg := unifiedEvalBaseConfig()
+		limit := &HysteresisThreshold{Trigger: 100, Clear: 90}
+		cfg.TrueNASDefaults.DiskRead, cfg.TrueNASDefaults.DiskWrite = limit, limit
+		cfg.TrueNASDefaults.NetworkIn, cfg.TrueNASDefaults.NetworkOut = limit, limit
+		configureUnifiedEvalManager(t, m, cfg)
+		input, ok := UnifiedResourceInputFromResource(unifiedresources.Resource{
+			ID: "agent:nas-a", Type: unifiedresources.ResourceTypeAgent, Name: "nas-a", Status: unifiedresources.StatusOnline,
+			Sources: []unifiedresources.DataSource{unifiedresources.SourceTrueNAS},
+			TrueNAS: &unifiedresources.TrueNASData{Hostname: "nas-a"},
+			Metrics: &unifiedresources.ResourceMetrics{
+				DiskRead: rate(bytesPerSecond), DiskWrite: rate(bytesPerSecond),
+				NetIn: rate(bytesPerSecond), NetOut: rate(bytesPerSecond),
+			},
+		})
+		if !ok {
+			t.Fatal("expected a TrueNAS system to become unified alert input")
+		}
+		m.CheckUnifiedResource(input)
+		return m.GetActiveAlerts()
+	}
+	if alerts := evaluate(11 << 20); len(alerts) != 0 {
+		t.Errorf("11 MB/s raised %d alerts against a 100 MB/s limit, first: %s", len(alerts), alerts[0].Message)
+	}
+	alerts := evaluate(200 << 20)
+	if len(alerts) != 4 {
+		t.Fatalf("200 MB/s raised %d alerts against a 100 MB/s limit, want 4", len(alerts))
+	}
+	for _, alert := range alerts {
+		if alert.Value != 200 || !strings.Contains(alert.Message, "200.0 MB/s") {
+			t.Errorf("alert says %q with value %v, want 200.0 MB/s", alert.Message, alert.Value)
+		}
+	}
+}
+
 func TestUnifiedResourceInputFromKubernetesTrueNASAndVMwareResources(t *testing.T) {
 	t.Parallel()
 	pod := unifiedresources.Resource{

@@ -75,7 +75,7 @@ func NewRESTFixture(t *testing.T) *RESTFixture {
 				}
 				switch graph.Name {
 				case "cpu":
-					legend, values = []string{"user", "nice", "system", "interrupt", "idle"}, []any{8, 0, 3, 1, 88}
+					legend, values = []string{"user", "nice", "system", "interrupt", "idle"}, []any{12, 12, 4, 1, 100} // stacked, as CORE sends them
 					if zero {
 						values = []any{0, 0, 0, 0, 100}
 					}

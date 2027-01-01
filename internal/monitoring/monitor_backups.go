@@ -2096,6 +2096,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 	datastoreCount := len(datastores) // Number of datastores to query
 	datastoreFetches := 0             // Number of successful datastore fetches
 	datastoreErrors := 0              // Datastores with incomplete history
+	closedDatastores := 0             // Datastores PBS keeps closed, left unread
 	datastoreTerminalFailures := 0    // Number of datastores that failed only with terminal errors
 	collectionTerminalFailures := 0   // Datastores with any rejected namespace or snapshot request
 
@@ -2128,6 +2129,13 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 				Storage:      ds.Name,
 				AccessDenied: pbsReadDenied(err),
 			})
+			if stderrors.Is(err, errPBSDatastoreClosed) {
+				// PBS refuses every read until it is mounted or reopened. Keep
+				// what was last read without asking.
+				datastoreErrors++
+				closedDatastores++
+				continue
+			}
 		}
 		groupsReused := 0
 		groupsRequested := 0
@@ -2442,6 +2450,10 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 			Int("errors", datastoreErrors).
 			Int("terminal_failures", datastoreTerminalFailures).
 			Msg("All PBS datastore queries failed; keeping previous backup list")
+		if closedDatastores > 0 && ctx.Err() == nil {
+			// A datastore can stay closed for weeks. Its backups keep ageing.
+			m.checkBackupAlerts(ctx)
+		}
 		return
 	}
 

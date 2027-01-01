@@ -63,7 +63,9 @@ func TestPMGPollReportsClusterNodeState(t *testing.T) {
 				t.Fatalf("unexpected PMG publication: %+v", instances)
 			}
 			for i, want := range tc.want {
-				if got := instances[0].Nodes[i]; got != want {
+				got := instances[0].Nodes[i]
+				got.Usage = nil // TestBackupServerAndMailGatewayChartsHaveHistory checks it.
+				if got != want {
 					t.Errorf("node %s = %+v; want %+v", want.Name, got, want)
 				}
 			}

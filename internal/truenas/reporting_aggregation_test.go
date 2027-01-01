@@ -72,6 +72,20 @@ func aggregatedReportingFixture(name string, end int64, count int) map[string]an
 	}
 }
 
+// answerDeviceGraphListing names one interface and one disk, and returns the
+// request that follows.
+func answerDeviceGraphListing(t *testing.T, conn *websocket.Conn, request trueNASRPCRequest) trueNASRPCRequest {
+	t.Helper()
+	if request.Method != "reporting.netdata_graphs" {
+		t.Fatalf("unexpected method: %s", request.Method)
+	}
+	writeRPCResult(t, conn, request.ID, []map[string]any{
+		{"name": "interface", "identifiers": []string{"eno1"}},
+		{"name": "disk", "identifiers": []string{"sda"}},
+	})
+	return readRPCRequest(t, conn)
+}
+
 func assertReportingRange(t *testing.T, query map[string]any, seconds int64) int64 {
 	t.Helper()
 	start, startOK := query["start"].(float64)
@@ -115,33 +129,42 @@ func TestReportingHistorySupportsSCALE2504Aggregations(t *testing.T) {
 				auth := readRPCRequest(t, conn)
 				writeRPCResult(t, conn, auth.ID, true)
 				request := readRPCRequest(t, conn)
-				if request.Method != "reporting.get_data" {
-					t.Fatalf("unexpected method: %s", request.Method)
+				if !test.disk {
+					request = answerDeviceGraphListing(t, conn, request)
 				}
-				params := request.Params.([]any)
-				query := params[1].(map[string]any)
-				if query["aggregate"] != true {
-					writeReportingRPCFailure(t, conn, request.ID, -32001, "EINVAL", scale2504ReportingValidationError)
-					return
-				}
-				end := assertReportingRange(t, query, test.seconds)
-				responseEnd.Store(end)
-				graphs := params[0].([]any)
-				wantGraphs := 5
+				// The host's own graphs come first, the device graphs in a later call.
+				wantCalls := []int{3, 2}
 				if test.disk {
-					wantGraphs = 1
+					wantCalls = []int{1}
 				}
-				if len(graphs) != wantGraphs {
-					t.Fatalf("graphs = %#v, want %d", graphs, wantGraphs)
+				for call, wantGraphs := range wantCalls {
+					if call > 0 {
+						request = readRPCRequest(t, conn)
+					}
+					if request.Method != "reporting.get_data" {
+						t.Fatalf("unexpected method: %s", request.Method)
+					}
+					params := request.Params.([]any)
+					query := params[1].(map[string]any)
+					if query["aggregate"] != true {
+						writeReportingRPCFailure(t, conn, request.ID, -32001, "EINVAL", scale2504ReportingValidationError)
+						return
+					}
+					end := assertReportingRange(t, query, test.seconds)
+					responseEnd.Store(end)
+					graphs := params[0].([]any)
+					if len(graphs) != wantGraphs {
+						t.Fatalf("graphs = %#v, want %d", graphs, wantGraphs)
+					}
+					var result []map[string]any
+					for _, raw := range graphs {
+						graph := raw.(map[string]any)
+						entry := aggregatedReportingFixture(graph["name"].(string), end, 3600)
+						entry["identifier"] = graph["identifier"]
+						result = append(result, entry)
+					}
+					writeRPCResult(t, conn, request.ID, result)
 				}
-				var result []map[string]any
-				for _, raw := range graphs {
-					graph := raw.(map[string]any)
-					entry := aggregatedReportingFixture(graph["name"].(string), end, 3600)
-					entry["identifier"] = graph["identifier"]
-					result = append(result, entry)
-				}
-				writeRPCResult(t, conn, request.ID, result)
 			})
 			t.Cleanup(server.Close)
 			client := mustClientForServer(t, server.URL, ClientConfig{APIKey: "fixture-key"})
@@ -191,7 +214,7 @@ func TestReportingAggregationsPreserveRPCFailures(t *testing.T) {
 			server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 				auth := readRPCRequest(t, conn)
 				writeRPCResult(t, conn, auth.ID, true)
-				request := readRPCRequest(t, conn)
+				request := answerDeviceGraphListing(t, conn, readRPCRequest(t, conn))
 				calls.Add(1)
 				writeReportingRPCFailure(t, conn, request.ID, test.code, test.errname, test.message)
 			})

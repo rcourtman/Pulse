@@ -21,6 +21,12 @@
 
 ## Purpose
 
+### Mail Gateway test reads the gateway clock (1 January 2027)
+
+The Mail Gateway connection test reads the gateway's time before today's mail
+statistics, so an account that cannot read the clock fails the test by name.
+Metrics history serves Backup Server and Mail Gateway CPU, memory and root disk.
+
 ### Optional hourly greylist and reported free space (1 January 2027)
 
 The Mail Gateway hourly `greylist` field is optional and absent for live

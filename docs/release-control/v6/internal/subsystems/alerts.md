@@ -15,6 +15,12 @@
 
 ## Purpose
 
+### Appliance alerts name their source and close with it (1 January 2027)
+
+A TrueNAS alert's identity includes its source, so an open alert without one
+closes and opens once after the upgrade. Throughput limits are compared in MB/s, the
+unit the settings show. Disk temperature limits follow the drive type, SATA, SAS or NVMe.
+
 ### Alert wording matches what was measured (1 January 2027)
 
 Mail Gateway queue alerts count recipients, because one mail to many people is

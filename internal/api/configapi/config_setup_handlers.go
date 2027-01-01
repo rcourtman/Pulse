@@ -3521,19 +3521,20 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	} else if req.Type == "pbs" {
 		pbsDisplayName := disambiguateNodeNameInSlices(stagedPVE, stagedPBS, connectionName, host, "pbs")
 		pbsNode := config.PBSInstance{
-			Name:              pbsDisplayName,
-			Host:              host,
-			TokenName:         fullTokenID,
-			TokenValue:        tokenValue,
-			Fingerprint:       fingerprint,
-			VerifySSL:         verifySSL,
-			MonitorBackups:    true,
-			MonitorDatastores: true,
-			MonitorSyncJobs:   true,
-			MonitorVerifyJobs: true,
-			MonitorPruneJobs:  true,
-			Source:            registrationSource,
-			ProxyAgentID:      effectiveProxyAgentID,
+			Name:               pbsDisplayName,
+			Host:               host,
+			TokenName:          fullTokenID,
+			TokenValue:         tokenValue,
+			Fingerprint:        fingerprint,
+			VerifySSL:          verifySSL,
+			MonitorBackups:     true,
+			MonitorDatastores:  true,
+			MonitorSyncJobs:    true,
+			MonitorVerifyJobs:  true,
+			MonitorPruneJobs:   true,
+			MonitorGarbageJobs: true,
+			Source:             registrationSource,
+			ProxyAgentID:       effectiveProxyAgentID,
 		}
 		setupNodeSettingsFromContext(r.Context()).applyToPBS(&pbsNode)
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.

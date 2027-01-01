@@ -181,7 +181,22 @@ func metricsFromPBSInstance(instance models.PBSInstance) *ResourceMetrics {
 			Source:  SourcePBS,
 		}
 	}
+	metrics.Disk = serviceCapacityMetric(instance.RootDiskUsed, instance.RootDiskTotal, SourcePBS)
 	return metrics
+}
+
+// serviceCapacityMetric returns a used/total reading, or nil without a total.
+func serviceCapacityMetric(used, total int64, source DataSource) *MetricValue {
+	if total <= 0 {
+		return nil
+	}
+	return &MetricValue{
+		Used:    &used,
+		Total:   &total,
+		Percent: clampMetricValue(float64(used)/float64(total)*100, 0, 100),
+		Unit:    "bytes",
+		Source:  source,
+	}
 }
 
 func metricsFromPBSDatastore(datastore models.PBSDatastore) *ResourceMetrics {
@@ -210,11 +225,35 @@ func metricsFromPBSDatastore(datastore models.PBSDatastore) *ResourceMetrics {
 	return metrics
 }
 
-func metricsFromPMGInstance(instance models.PMGInstance) *ResourceMetrics {
-	// PMG currently exposes aggregate queue/mail counters, not point-in-time
-	// throughput rates. Return an empty metrics object to avoid mislabeling
-	// aggregate totals as realtime I/O.
-	return &ResourceMetrics{}
+// PMGUsage is the CPU, memory and root disk usage of a Mail Gateway. For a
+// cluster it is the average CPU and the combined memory and disk of the
+// members that reported. Queue and mail counters are totals, not rates, so
+// they are not published as network or disk activity.
+func PMGUsage(instance models.PMGInstance) *ResourceMetrics {
+	metrics := &ResourceMetrics{}
+	var cpuSum float64
+	var cpuCount int
+	var memoryUsed, memoryTotal, diskUsed, diskTotal int64
+	for _, node := range instance.Nodes {
+		if node.Usage == nil {
+			continue
+		}
+		if node.Usage.CPU != nil {
+			cpuSum += *node.Usage.CPU * 100
+			cpuCount++
+		}
+		memoryUsed += node.Usage.MemoryUsed
+		memoryTotal += node.Usage.MemoryTotal
+		diskUsed += node.Usage.DiskUsed
+		diskTotal += node.Usage.DiskTotal
+	}
+	if cpuCount > 0 {
+		cpuPercent := clampMetricValue(cpuSum/float64(cpuCount), 0, 100)
+		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourcePMG}
+	}
+	metrics.Memory = serviceCapacityMetric(memoryUsed, memoryTotal, SourcePMG)
+	metrics.Disk = serviceCapacityMetric(diskUsed, diskTotal, SourcePMG)
+	return metrics
 }
 
 func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {

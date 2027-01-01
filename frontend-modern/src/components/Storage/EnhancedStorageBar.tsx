@@ -41,6 +41,8 @@ interface EnhancedStorageBarProps {
   total: number;
   free: number;
   reportedPercent?: number | null;
+  /** The figures are an S3 datastore's local cache disk, not its bucket. */
+  localCache?: boolean;
   zfsPool?: ZFSPool;
   reading?: StorageUsageReading;
   staleDetail?: string;
@@ -57,6 +59,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       total: () => props.total,
       free: () => props.free,
       reportedPercent: () => props.reportedPercent,
+      localCache: () => props.localCache,
       zfsPool: () => props.zfsPool,
       thresholds: () =>
         alertsActivation.getMetricThresholds('storage', 'disk', props.alertResourceIds),
@@ -104,7 +107,9 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       {/* Tooltip */}
       <TooltipPortal when={tip.show()} x={tip.pos().x} y={tip.pos().y}>
         <div class={STORAGE_BAR_TOOLTIP_WRAP_CLASS}>
-          <div class={STORAGE_BAR_TOOLTIP_TITLE_CLASS}>{getStorageBarTooltipTitle()}</div>
+          <div class={STORAGE_BAR_TOOLTIP_TITLE_CLASS}>
+            {getStorageBarTooltipTitle(props.localCache)}
+          </div>
 
           <For each={tooltipRows()}>
             {(row) => (

@@ -2582,7 +2582,7 @@ func TestTrueNASPartialReportingPipeline(t *testing.T) {
 		{`provider-private-text`, 401, nil, "authentication", false},
 		{`[{"name":"cpu","legend":["usage"],"data":[[1789000060,0]]},{"name":"memory","legend":["free"],"data":[[1789000060,0]]},{"name":"interface","legend":["received"],"data":[[1789000060,0]]},{"name":"disk","legend":["write"],"data":[[1789000060,0]]}]`, 200, map[string]float64{"cpu": 0, "memory": 100, "netin": 0, "diskwrite": 0}, "", false},
 		{`[
- {"name":"cpu","legend":["interrupt","system","user","nice","idle"],"data":[[1,2,3,4,90]]},
+ {"name":"cpu","legend":["interrupt","system","user","nice","idle"],"data":[[1,3,6,10,100]]},
  {"name":"memory","legend":["memory-active_value","memory-inactive_value","memory-wired_value","memory-laundry_value","memory-free_value"],"data":[[1,1,10,0,4]]},
  {"name":"arcsize","legend":["arcsize_value"],"data":[[2]]},
  {"name":"cputemp","legend":["cputemp0","cputemp1"],"data":[[41,42]]},

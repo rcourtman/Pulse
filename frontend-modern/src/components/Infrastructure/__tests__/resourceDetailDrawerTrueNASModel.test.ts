@@ -382,6 +382,25 @@ describe('resourceDetailDrawerTrueNASModel', () => {
     ]);
   });
 
+  it.each([
+    ['sata', 'SATA'],
+    ['sas', 'SAS'],
+    ['scsi', 'SCSI'],
+    ['usb', 'USB'],
+    ['nvme', 'NVMe'],
+  ])('names a disk of type %s in the drawer', (diskType, label) => {
+    const resource = baseResource({
+      type: 'physical_disk',
+      platformScopes: ['truenas'],
+      physicalDisk: { devPath: '/dev/sdc', diskType },
+    });
+    expect(
+      buildTrueNASDetailSections(resource)
+        .flatMap((section) => section.rows)
+        .find((row) => row.label === 'Type')?.value,
+    ).toBe(label);
+  });
+
   it('shows a retained disk temperature as last known, with its reason and no heat tone', () => {
     // A TrueNAS disk merged with a host agent's row keeps the agent's last
     // reading after the agent stops reporting. It is not current, so it must

@@ -15,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
@@ -79,6 +80,10 @@ func pbsDatastoreStatus(ds pbs.Datastore) string {
 	}
 	return "available"
 }
+
+// errPBSDatastoreClosed marks a datastore whose backups cannot be read for now
+// because its disk is not mounted or it is closed for maintenance.
+var errPBSDatastoreClosed = stderrors.New("PBS datastore is not mounted or is closed for maintenance")
 
 // pbsDatastoreUsage matches the PBS dashboard, which divides by used plus
 // available. The filesystem total also counts blocks reserved for root (5% by
@@ -626,6 +631,10 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			pbsInst.MemoryUsed = nodeStatus.Memory.Used
 			pbsInst.MemoryTotal = nodeStatus.Memory.Total
 		}
+		if root := nodeStatus.RootFS; root.Total > 0 && root.Used >= 0 && root.Used <= root.Total {
+			pbsInst.RootDiskUsed = root.Used
+			pbsInst.RootDiskTotal = root.Total
+		}
 		pbsInst.Uptime = nodeStatus.Uptime
 		m.recordPBSNodeHistory(pbsInst.ID, nodeStatus, time.Now())
 
@@ -640,6 +649,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 	// Keep discovery quality with the immutable input to the background backup
 	// poll. Public datastore presentation is not an authoritative scope receipt.
 	namespaceErrors := make(map[string]error)
+	var closedDatastores []string
 	var datastoreDiscoveryErr error
 	datastoresListed := false
 	// Poll datastores if enabled
@@ -723,6 +733,14 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 					Status:              pbsDatastoreStatus(ds),
 					Error:               ds.Error,
 					DeduplicationFactor: ds.DeduplicationFactor,
+					BackendType:         ds.BackendType,
+				}
+
+				if ds.Closed() {
+					closedDatastores = append(closedDatastores, ds.Store)
+					namespaceErrors[ds.Store] = errPBSDatastoreClosed
+					pbsInst.Datastores = append(pbsInst.Datastores, modelDS)
+					continue
 				}
 
 				namespaces, err := client.ListNamespaces(ctx, ds.Store, "", 0)
@@ -789,6 +807,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			MonitorVerifyJobs:  instanceCfg.MonitorVerifyJobs,
 			MonitorPruneJobs:   instanceCfg.MonitorPruneJobs,
 			MonitorGarbageJobs: instanceCfg.MonitorGarbageJobs,
+			ClosedDatastores:   closedDatastores,
 		})
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			pollErr = stderrors.Join(ctxErr, err)
@@ -867,8 +886,14 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			// too late for these checks to see a maintenance window.
 			m.state.UpdatePBSInstance(pbsInst)
 			m.ensurePBSInstancePublishedForAlerts(pbsInst)
-			for _, storage := range pbsStorages {
-				m.alertManager.CheckStorageWithCapacityTrend(storage, m.storageCapacityTrend(storage, time.Now()))
+			for i, storage := range pbsStorages {
+				trend := alerts.CapacityTrendObservation{Ready: true, Reason: "local-cache"}
+				// Like PBS, do not predict when an S3 datastore's cache disk fills:
+				// that says nothing about the bucket.
+				if !pbsInst.Datastores[i].CapacityIsLocalCache() {
+					trend = m.storageCapacityTrend(storage, time.Now())
+				}
+				m.alertManager.CheckStorageWithCapacityTrend(storage, trend)
 			}
 			// Nothing checks a deleted datastore again. An empty list can also
 			// mean the token lost its access to them.
@@ -1045,6 +1070,9 @@ func (m *Monitor) recordPBSNodeHistory(serviceID string, status *pbs.NodeStatus,
 			m.metricsHistory.AddGuestMetric(key, "memory", memoryPercent, observedAt)
 		}
 	}
+	if root := status.RootFS; root.Total > 0 && root.Used >= 0 && root.Used <= root.Total {
+		m.recordServiceHostHistory(serviceID, "disk", float64(root.Used)/float64(root.Total)*100, observedAt)
+	}
 	if m.metricsStore != nil {
 		m.metricsStore.WriteBatchBounded([]metrics.WriteMetric{
 			{ResourceType: "agent", ResourceID: serviceID, MetricType: "cpu", Value: cpuPercent, Timestamp: observedAt, Tier: metrics.TierRaw},
@@ -1052,6 +1080,33 @@ func (m *Monitor) recordPBSNodeHistory(serviceID string, status *pbs.NodeStatus,
 			{ResourceType: pbsNodeMetricsFamily, ResourceID: serviceID, MetricType: "cpu", Value: cpuPercent, Timestamp: observedAt, Tier: metrics.TierRaw},
 			{ResourceType: pbsNodeMetricsFamily, ResourceID: serviceID, MetricType: "memory", Value: memoryPercent, Timestamp: observedAt, Tier: metrics.TierRaw},
 		})
+	}
+}
+
+// recordServiceHostHistory stores one reading of a Backup Server or Mail
+// Gateway under the history target its drawer charts.
+func (m *Monitor) recordServiceHostHistory(serviceID, metricType string, value float64, observedAt time.Time) {
+	if m.metricsHistory != nil {
+		m.metricsHistory.AddGuestMetric("agent:"+serviceID, metricType, value, observedAt)
+	}
+	if m.metricsStore != nil {
+		m.metricsStore.WriteBatchBounded([]metrics.WriteMetric{
+			{ResourceType: "agent", ResourceID: serviceID, MetricType: metricType, Value: value, Timestamp: observedAt, Tier: metrics.TierRaw},
+		})
+	}
+}
+
+// recordPMGHistory stores the usage a Mail Gateway reported in this poll. A
+// reading it did not send leaves a gap.
+func (m *Monitor) recordPMGHistory(instance models.PMGInstance, observedAt time.Time) {
+	usage := unifiedresources.PMGUsage(instance)
+	for _, sample := range []struct {
+		metricType string
+		metric     *unifiedresources.MetricValue
+	}{{"cpu", usage.CPU}, {"memory", usage.Memory}, {"disk", usage.Disk}} {
+		if sample.metric != nil {
+			m.recordServiceHostHistory(instance.ID, sample.metricType, sample.metric.Percent, observedAt)
+		}
 	}
 }
 
@@ -1170,9 +1225,10 @@ type pmgPollClient interface {
 	GetClusterStatus(context.Context, bool) ([]pmg.ClusterStatusEntry, error)
 	GetQueueStatus(context.Context, string) (*pmg.QueueStatusEntry, error)
 	ListBackups(context.Context, string) ([]pmg.BackupEntry, error)
-	GetMailStatistics(context.Context, string) (*pmg.MailStatistics, error)
+	GetToday(context.Context) (start, end int64, err error)
+	GetMailStatistics(context.Context, int64, int64) (*pmg.MailStatistics, error)
 	GetMailCount(context.Context, int) ([]pmg.MailCountEntry, error)
-	GetSpamScores(context.Context) ([]pmg.SpamScore, error)
+	GetSpamScores(context.Context, int64, int64) ([]pmg.SpamScore, error)
 	GetQuarantineStatus(context.Context, string) (*pmg.QuarantineStatus, error)
 	ListRelayDomains(context.Context) ([]pmg.RelayDomainEntry, error)
 	GetDomainStatistics(context.Context, int64, int64) ([]pmg.DomainStatisticsEntry, error)
@@ -1370,6 +1426,12 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				Role:   entry.Type,
 				Uptime: entry.Uptime.Int64(),
 			}
+			usage := models.PMGNodeUsage{CPU: entry.CPUUsage()}
+			usage.MemoryUsed, usage.MemoryTotal = entry.MemoryBytes()
+			usage.DiskUsed, usage.DiskTotal = entry.RootDiskBytes()
+			if usage != (models.PMGNodeUsage{}) {
+				node.Usage = &usage
+			}
 			if len(entry.LoadAvg) > 0 {
 				node.LoadAvg = fmt.Sprintf("%.2f", entry.LoadAvg[0].Float64())
 			}
@@ -1417,6 +1479,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			nodes = append(nodes, node)
 		}
 		pmgInst.Nodes = nodes
+		m.recordPMGHistory(pmgInst, time.Now())
 	}
 
 	// Fall back to the connection name only when PMG answered with no cluster
@@ -1496,8 +1559,24 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			Msg("PMG backups polled")
 	}
 
+	// The day's statistics need the gateway's own midnight. Without it their
+	// reads are skipped: PMG would answer with yesterday.
+	var todayStart, todayEnd int64
+	todayKnown := false
+	if instanceCfg.MailStatsEnabled() || instanceCfg.MonitorDomainStats {
+		var err error
+		if todayStart, todayEnd, err = client.GetToday(ctx); err != nil {
+			recordReadError("pmg_time", err)
+			logger.Warn().Err(err).Str("instance", instanceName).Msg("failed to read PMG time, skipping today's mail statistics")
+		} else {
+			todayKnown = true
+		}
+	}
+
 	if instanceCfg.MailStatsEnabled() {
-		if stats, err := client.GetMailStatistics(ctx, ""); err != nil {
+		if !todayKnown {
+			// Already recorded above.
+		} else if stats, err := client.GetMailStatistics(ctx, todayStart, todayEnd); err != nil {
 			recordReadError("pmg_mail_statistics", err)
 			logger.Warn().Err(err).Str("instance", instanceName).Msg("failed to fetch PMG mail statistics")
 		} else if stats != nil {
@@ -1560,7 +1639,9 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			pmgInst.MailCount = points
 		}
 
-		if scores, err := client.GetSpamScores(ctx); err != nil {
+		if !todayKnown {
+			// Already recorded above.
+		} else if scores, err := client.GetSpamScores(ctx, todayStart, todayEnd); err != nil {
 			recordReadError("pmg_spam_scores", err)
 			if debugEnabled {
 				logger.Debug().Err(err).Str("instance", instanceName).Msg("failed to fetch PMG spam score distribution")
@@ -1609,9 +1690,9 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			pmgInst.RelayDomains = relayDomains
 		}
 
-		end := time.Now()
-		start := end.Add(-24 * time.Hour)
-		if stats, err := client.GetDomainStatistics(ctx, start.Unix(), end.Unix()); err != nil {
+		if !todayKnown {
+			// Already recorded above.
+		} else if stats, err := client.GetDomainStatistics(ctx, todayStart, todayEnd); err != nil {
 			recordReadError("pmg_domain_statistics", err)
 			if debugEnabled {
 				logger.Debug().Err(err).Str("instance", instanceName).Msg("failed to fetch PMG domain statistics")
@@ -1632,7 +1713,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				})
 			}
 			pmgInst.DomainStats = domainStats
-			pmgInst.DomainStatsAsOf = end
+			pmgInst.DomainStatsAsOf = time.Now()
 		}
 	}
 

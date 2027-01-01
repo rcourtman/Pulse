@@ -7,6 +7,8 @@ import {
   getStoragePoolStateIndicator,
   getStoragePoolStateTextClass,
 } from '@/features/storageBackups/rowPresentation';
+import { buildStoragePoolDetailConfigRows } from '@/features/storageBackups/storagePoolDetailPresentation';
+import { getStoragePoolDrawerFacts } from '@/features/storageBackups/storagePoolDrawerPresentation';
 import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
@@ -672,6 +674,53 @@ describe('storageAdapters', () => {
     expect(records[0].protectedWorkloadCount).toBe(3);
     expect(records[0].details?.platformLabel).toBe('PBS');
     expect(records[0].details?.protectionReduced).toBe(true);
+  });
+
+  it.each([
+    ['not_mounted', 'Not mounted'],
+    ['maintenance', 'In maintenance'],
+  ])('names a PBS datastore closed as %s', (datastoreState, label) => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          id: 'pbs-datastore-1',
+          name: 'archive',
+          platformType: 'proxmox-pbs',
+          status: 'warning' as ResourceStatus,
+          disk: undefined,
+          storage: { type: 'pbs-datastore', platform: 'pbs', datastoreState },
+        }),
+      ],
+    });
+
+    expect(getStoragePoolStateIndicator(record)).toEqual({ variant: 'warning', label });
+    expect(getStoragePoolStateTextClass(record)).toContain('amber');
+    expect(buildStoragePoolDetailConfigRows(record)).toContainEqual({
+      label: 'Status',
+      value: label,
+    });
+    // It stays among the warnings when the page is filtered.
+    expect(record.health).toBe('warning');
+  });
+
+  it('says the capacity of an S3 PBS datastore is its local cache', () => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          platformType: 'proxmox-pbs',
+          disk: { current: 40, used: 400, free: 600, total: 1000 },
+          storage: { type: 'pbs-datastore', platform: 'pbs', backendType: 's3' },
+        }),
+      ],
+    });
+
+    expect(buildStoragePoolDetailConfigRows(record)).toContainEqual({
+      label: 'Capacity',
+      value: 'Local cache, not the S3 bucket',
+    });
+    expect(getStoragePoolDrawerFacts(record)).toContain('400 B of 1000 B local cache used');
   });
 
   it('prefers the owning node over raw resource ids for unnamed backup repositories', () => {

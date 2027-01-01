@@ -15,6 +15,7 @@ import {
   getStorageRecordStatus,
   getStorageRecordType,
   getStorageRecordZfsPool,
+  storageRecordCapacityIsLocalCache,
 } from '@/features/storageBackups/recordPresentation';
 import { resolveStorageRecordMetricResourceId } from '@/features/storageBackups/storageMetricsIdentity';
 import type { ZFSPool } from '@/types/api';
@@ -172,6 +173,9 @@ export function buildStoragePoolDetailConfigRows(
     { label: 'Usage', value: usagePercent === null ? 'n/a' : formatFullPercent(usagePercent) },
   ];
 
+  if (storageRecordCapacityIsLocalCache(record)) {
+    rows.splice(5, 0, { label: 'Capacity', value: 'Local cache, not the S3 bucket' });
+  }
   if (content) {
     rows.splice(3, 0, { label: 'Content', value: content });
   }

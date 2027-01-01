@@ -958,7 +958,7 @@ func pbsDatastoreMatchesIncident(datastore unifiedresources.PBSDatastoreMeta, in
 		return strings.TrimSpace(datastore.Error) != ""
 	case "pbs_datastore_state":
 		switch strings.ToUpper(strings.TrimSpace(datastore.Status)) {
-		case "OFFLINE", "UNAVAILABLE", "ERROR", "FAILED", "DEGRADED", "WARN", "WARNING", "READ_ONLY":
+		case "OFFLINE", "UNAVAILABLE", "ERROR", "FAILED", "DEGRADED", "WARN", "WARNING", "READ_ONLY", "NOT_MOUNTED", "MAINTENANCE":
 			return true
 		default:
 			return false

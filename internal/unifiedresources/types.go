@@ -477,6 +477,12 @@ type StorageMeta struct {
 	Pool  string   `json:"pool,omitempty"`  // Proxmox backing pool/dataset (for example rpool/data)
 	Path  string   `json:"path,omitempty"`  // local mount path on the node
 
+	// DatastoreState is "not_mounted" or "maintenance" while PBS refuses to
+	// read a datastore. The resource status is then only a warning.
+	DatastoreState string `json:"datastoreState,omitempty"`
+	// BackendType is "s3" when a PBS datastore's capacity is its local cache's.
+	BackendType string `json:"backendType,omitempty"`
+
 	// ZFS metadata (when IsZFS is true and the source provides details).
 	// ZFSPool carries the full pool report (scan status, per-device states
 	// and error counts); the scalar fields below are the flattened summary
@@ -1396,6 +1402,7 @@ type PBSDatastoreMeta struct {
 	Status              string  `json:"status"`
 	Error               string  `json:"error,omitempty"`
 	DeduplicationFactor float64 `json:"deduplicationFactor,omitempty"`
+	BackendType         string  `json:"backendType,omitempty"` // "s3": capacity is the local cache's
 }
 
 // PMGNodeMeta describes a PMG cluster node.
@@ -1711,8 +1718,8 @@ type TrueNASData struct {
 	Unread []TrueNASUnread `json:"unread,omitempty"`
 }
 
-// TrueNASUnread is one inventory read that failed: services, apps, vms,
-// smb-shares, nfs-shares, snapshots or replication.
+// TrueNASUnread is one inventory read that failed: boot-pool, services, apps,
+// vms, smb-shares, nfs-shares, snapshots or replication.
 type TrueNASUnread struct {
 	Kind         string `json:"kind"`
 	AccessDenied bool   `json:"accessDenied,omitempty"`

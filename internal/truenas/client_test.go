@@ -1290,7 +1290,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 		}
 		writeRPCResult(t, conn, authReq.ID, true)
 
-		historyReq := readRPCRequest(t, conn)
+		historyReq := answerDeviceGraphListing(t, conn, readRPCRequest(t, conn))
 		if historyReq.Method != "reporting.get_data" {
 			t.Fatalf("expected reporting.get_data, got %q", historyReq.Method)
 		}
@@ -1299,7 +1299,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 			t.Fatalf("unexpected history params: %#v", historyReq.Params)
 		}
 		graphs, ok := params[0].([]any)
-		if !ok || len(graphs) != 5 {
+		if !ok || len(graphs) != 3 {
 			t.Fatalf("unexpected history graphs: %#v", params[0])
 		}
 		query, ok := params[1].(map[string]any)
@@ -1308,7 +1308,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 		}
 
 		now := time.Now().UTC().Truncate(time.Second)
-		writeRPCResult(t, conn, historyReq.ID, []map[string]any{
+		rows := []map[string]any{
 			{
 				"name":       "cpu",
 				"identifier": nil,
@@ -1335,7 +1335,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 			},
 			{
 				"name":       "interface",
-				"identifier": nil,
+				"identifier": "eno1",
 				"legend":     []string{"received", "sent"},
 				"data": []any{
 					map[string]any{"timestamp": now.Add(-2 * time.Hour).Unix(), "received": 1024.0, "sent": 512.0},
@@ -1347,7 +1347,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 			},
 			{
 				"name":       "disk",
-				"identifier": nil,
+				"identifier": "sda",
 				"legend":     []string{"read", "write"},
 				"data": []any{
 					map[string]any{"timestamp": now.Add(-2 * time.Hour).Unix(), "read": 2048.0, "write": 1024.0},
@@ -1357,7 +1357,14 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 				"start":        now.Add(-2 * time.Hour).Unix(),
 				"end":          now.Unix(),
 			},
-		})
+		}
+		// The host's own graphs come first, the device graphs in a later call.
+		writeRPCResult(t, conn, historyReq.ID, rows[:2])
+		deviceReq := readRPCRequest(t, conn)
+		if devices, ok := deviceReq.Params.([]any)[0].([]any); deviceReq.Method != "reporting.get_data" || !ok || len(devices) != 2 {
+			t.Fatalf("unexpected device history request: %s %#v", deviceReq.Method, deviceReq.Params)
+		}
+		writeRPCResult(t, conn, deviceReq.ID, rows[2:])
 	})
 	t.Cleanup(server.Close)
 
@@ -2383,7 +2390,7 @@ func (s *isolatedReportingTransport) RoundTrip(r *http.Request) (*http.Response,
 		if len(request.Graphs) == 1 {
 			switch request.Graphs[0]["name"] {
 			case "cpu":
-				status, body = 200, `[{"name":"cpu","legend":["user","nice","system","interrupt","idle"],"data":[[1789000060,8,0,3,1,88]]}]`
+				status, body = 200, `[{"name":"cpu","legend":["user","nice","system","interrupt","idle"],"data":[[1789000060,12,12,4,1,100]]}]`
 			case "memory":
 				status, body = 200, `[{"name":"memory","legend":["active","inactive","wired","laundry","free"],"data":[[1789000060,1073741824,2147483648,11811160064,0,2147483648]]}]`
 			case "arcsize":

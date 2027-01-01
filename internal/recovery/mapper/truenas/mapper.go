@@ -133,6 +133,9 @@ func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot)
 		startedAt := completedAt
 
 		outcome := recovery.TrueNASReplicationReportedOutcome(task.LastState, task.LastError)
+		if outcome == recovery.OutcomeSuccess && len(task.Warnings) > 0 {
+			outcome = recovery.OutcomeWarning
+		}
 		if completedAt == nil && outcome == recovery.OutcomeSuccess {
 			// Missing time cannot establish a completed copy. It does not
 			// erase an explicit failure, warning or running state, though.
@@ -174,6 +177,9 @@ func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot)
 			"lastState":      strings.TrimSpace(task.LastState),
 			"lastError":      strings.TrimSpace(task.LastError),
 			"lastSnapshot":   strings.TrimSpace(task.LastSnapshot),
+		}
+		if len(task.Warnings) > 0 {
+			details["warnings"] = append([]string(nil), task.Warnings...)
 		}
 		if task.Disabled {
 			details["disabled"] = true

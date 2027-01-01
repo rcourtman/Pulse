@@ -1495,6 +1495,15 @@ func incidentsFromPoolHealth(pool Pool, observedAt time.Time) []poolIncidentProj
 		)})
 	}
 
+	if reason, ok := poolDataCorruption(pool); ok {
+		out = append(out, poolIncidentProjection{Incident: makeIncident(
+			"pool:"+poolIdentity+":data",
+			reason.Code,
+			reason.Severity,
+			reason.Summary,
+		)})
+	}
+
 	hasVDevErrors := false
 	for _, vdev := range pool.VDevs {
 		if vdev.ReadErrors > 0 || vdev.WriteErrors > 0 || vdev.ChecksumErrors > 0 {
@@ -1587,7 +1596,7 @@ func incidentsFromPoolHealth(pool Pool, observedAt time.Time) []poolIncidentProj
 func canonicalSignalsCoveredByNativeAlert(code string) []string {
 	switch strings.TrimSpace(code) {
 	case "truenas_volume_status":
-		return []string{"zfs_pool_state", "zfs_device_state", "zfs_device_missing"}
+		return []string{"zfs_pool_state", "zfs_device_state", "zfs_device_missing", "zfs_data_errors"}
 	case "truenas_scrub":
 		return []string{"zfs_scan_errors", "zfs_scan_failed"}
 	default:
@@ -1779,7 +1788,29 @@ func resolveAlertDiskName(alert Alert, knownDiskNames, diskNamesBySerial map[str
 }
 
 func assessPool(pool Pool) storagehealth.Assessment {
-	return storagehealth.AssessZFSPool(zfsPoolFromPool(pool))
+	assessment := storagehealth.AssessZFSPool(zfsPoolFromPool(pool))
+	reason, ok := poolDataCorruption(pool)
+	if !ok {
+		return assessment
+	}
+	return storagehealth.SummarizeAssessments(
+		storagehealth.Assessment{Level: reason.Severity, Reasons: []storagehealth.Reason{reason}},
+		assessment,
+	)
+}
+
+// poolDataCorruption reports files ZFS could not repair. The pool state stays
+// ONLINE and the device counters return to zero after a restart or "zpool
+// clear", so the status code can be the only sign left.
+func poolDataCorruption(pool Pool) (storagehealth.Reason, bool) {
+	if !strings.EqualFold(strings.TrimSpace(pool.StatusCode), "CORRUPT_DATA") {
+		return storagehealth.Reason{}, false
+	}
+	return storagehealth.Reason{
+		Code:     "zfs_data_errors",
+		Severity: storagehealth.RiskCritical,
+		Summary:  fmt.Sprintf("ZFS pool %s has data errors that could not be repaired", strings.TrimSpace(pool.Name)),
+	}, true
 }
 
 func zfsPoolFromPool(pool Pool) models.ZFSPool {
@@ -1996,6 +2027,8 @@ func zfsPoolRecommendation(assessment storagehealth.Assessment) string {
 	switch {
 	case hasCode("zfs_device_missing", "zfs_device_state"):
 		return "Identify the affected vdev member, replace or reconnect it if native evidence confirms failure, then verify redundancy and resilver completion."
+	case hasCode("zfs_data_errors"):
+		return "Run zpool status -v in the TrueNAS shell to list the damaged files, restore them from a backup or snapshot, then run a scrub."
 	case hasCode("zfs_scan_errors", "zfs_scan_failed"):
 		return "Review the native scrub or resilver result, inspect affected devices and cabling, and restore a clean scan before making further storage changes."
 	case hasCode("zfs_pool_state"):
@@ -2065,7 +2098,7 @@ func statusFromPool(pool Pool) unifiedresources.ResourceStatus {
 		return unifiedresources.StatusOnline
 	case "DEGRADED":
 		return unifiedresources.StatusWarning
-	case "FAULTED", "OFFLINE", "REMOVED", "UNAVAIL":
+	case "FAULTED", "OFFLINE", "REMOVED", "UNAVAIL", "SUSPENDED":
 		return unifiedresources.StatusOffline
 	default:
 		return unifiedresources.StatusUnknown

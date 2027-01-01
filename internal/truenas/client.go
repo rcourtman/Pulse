@@ -617,13 +617,7 @@ func (c *Client) GetSystemMetricHistory(ctx context.Context, duration time.Durat
 		return c.getSystemMetricHistoryREST(ctx, duration, graphName)
 	}
 
-	var history *SystemMetricHistory
-	err = c.withRPC(ctx, func(ctx context.Context, rpc *trueNASRPCClient) error {
-		var err error
-		history, err = rpc.getSystemMetricHistory(ctx, duration)
-		return err
-	})
-	return history, err
+	return c.getSystemMetricHistoryRPC(ctx, duration)
 }
 
 // getSystemMetricHistoryREST serves the host-chart history from the legacy REST
@@ -733,13 +727,16 @@ func parsePoolState(item map[string]any, isBoot bool) (Pool, bool) {
 	readErrors, writeErrors, checksumErrors := poolErrorTotals(topology)
 	total, used, free := poolCapacity(item, properties, topology)
 
+	statusDetail := strings.TrimSpace(readStringAny(item, "status_detail", "statusDetail"))
+	statusCode := poolStatusCode(readStringAny(item, "status_code", "statusCode"), statusDetail)
+
 	pool := Pool{
 		ID:             id,
 		GUID:           strings.TrimSpace(readStringAny(item, "guid")),
 		Name:           name,
-		Status:         status,
-		StatusCode:     strings.TrimSpace(readStringAny(item, "status_code", "statusCode")),
-		StatusDetail:   strings.TrimSpace(readStringAny(item, "status_detail", "statusDetail")),
+		Status:         poolStateFromStatusCode(status, statusCode),
+		StatusCode:     statusCode,
+		StatusDetail:   statusDetail,
 		TotalBytes:     total,
 		UsedBytes:      used,
 		FreeBytes:      free,
@@ -871,7 +868,12 @@ func poolTopologyFromTopology(topology any) ([]PoolVDev, []PoolDiskMember) {
 			checksumErrors = readInt64Any(stats, "checksum_errors", "checksumErrors")
 		}
 		message := strings.TrimSpace(readStringAny(vdev, "status_detail", "statusDetail", "message"))
-		missing := hasUnavailableDisk || strings.EqualFold(vdevType, "unavail_disk")
+		missing := strings.EqualFold(vdevType, "unavail_disk") ||
+			hasUnavailableDisk && !unavailableDiskIsAttached(unavailableDisk, state)
+		missingSerial := ""
+		if missing && hasUnavailableDisk {
+			missingSerial = strings.TrimSpace(readStringAny(unavailableDisk, "serial"))
+		}
 
 		vdevs = append(vdevs, PoolVDev{
 			ID:             id,
@@ -889,6 +891,7 @@ func poolTopologyFromTopology(topology any) ([]PoolVDev, []PoolDiskMember) {
 			ChecksumErrors: checksumErrors,
 			Missing:        missing,
 			Message:        message,
+			missingSerial:  missingSerial,
 		})
 
 		children, hasChildren := vdev["children"].([]any)
@@ -912,6 +915,7 @@ func poolTopologyFromTopology(topology any) ([]PoolVDev, []PoolDiskMember) {
 			WriteErrors:    writeErrors,
 			ChecksumErrors: checksumErrors,
 			Message:        message,
+			missingSerial:  missingSerial,
 		}
 		if member.Disk == "" && member.Device == "" {
 			return
@@ -930,6 +934,23 @@ func poolTopologyFromTopology(topology any) ([]PoolVDev, []PoolDiskMember) {
 		}
 	}
 	return markInUseSpares(vdevs, members)
+}
+
+// unavailableDiskIsAttached reports whether TrueNAS still sees the disk behind
+// a member. It fills unavail_disk for every member that is not ONLINE, also
+// for one that is only degraded, faulted or taken offline. Its expiretime is
+// null while the disk is attached and set once the disk is gone.
+func unavailableDiskIsAttached(disk map[string]any, state string) bool {
+	expires, ok := disk["expiretime"]
+	if !ok || expires != nil {
+		return false
+	}
+	switch strings.ToUpper(state) {
+	case "DEGRADED", "FAULTED", "OFFLINE":
+		return true
+	default:
+		return false
+	}
 }
 
 // markInUseSpares corrects a hot spare that has taken over for another disk.
@@ -958,6 +979,38 @@ func markInUseSpares(vdevs []PoolVDev, members []PoolDiskMember) ([]PoolVDev, []
 		return inUse(member.Role, member.GUID, member.Status)
 	})
 	return vdevs, members
+}
+
+// poolStatusCode returns the reason TrueNAS gives for a pool's state. CORE
+// leaves the code out of pool.query and sends only the fixed sentence that
+// py-libzfs writes for it.
+func poolStatusCode(code, detail string) string {
+	if code = strings.TrimSpace(code); code != "" {
+		return code
+	}
+	switch {
+	case strings.HasPrefix(detail, "One or more devices are faulted in response to IO failures"):
+		return "IO_FAILURE_WAIT"
+	case strings.HasPrefix(detail, "The pool is suspended because multihost writes failed"):
+		return "IO_FAILURE_MMP"
+	case strings.HasPrefix(detail, "One or more devices has experienced an error resulting in data corruption"):
+		return "CORRUPT_DATA"
+	default:
+		return ""
+	}
+}
+
+// poolStateFromStatusCode reports a pool that has stopped all I/O. Releases
+// before 25.10.5 send the state of the root vdev, which can still be ONLINE;
+// only the status code says the pool is suspended. "zpool list" applies the
+// same rule.
+func poolStateFromStatusCode(status, statusCode string) string {
+	switch strings.ToUpper(statusCode) {
+	case "IO_FAILURE_WAIT", "IO_FAILURE_CONTINUE", "IO_FAILURE_MMP":
+		return "SUSPENDED"
+	default:
+		return status
+	}
 }
 
 func poolErrorTotals(topology any) (int64, int64, int64) {
@@ -1105,13 +1158,16 @@ func (c *Client) getPoolsREST(ctx context.Context) ([]Pool, error) {
 		readErrors, writeErrors, checksumErrors := poolErrorTotals(topology)
 		total, used, free := poolRESTCapacity(item, topology)
 
+		statusDetail := strings.TrimSpace(item.StatusDetail)
+		statusCode := poolStatusCode(item.StatusCode, statusDetail)
+
 		pools = append(pools, Pool{
 			ID:             id,
 			GUID:           strings.TrimSpace(item.GUID),
 			Name:           strings.TrimSpace(item.Name),
-			Status:         strings.TrimSpace(item.Status),
-			StatusCode:     strings.TrimSpace(item.StatusCode),
-			StatusDetail:   strings.TrimSpace(item.StatusDetail),
+			Status:         poolStateFromStatusCode(strings.TrimSpace(item.Status), statusCode),
+			StatusCode:     statusCode,
+			StatusDetail:   statusDetail,
 			TotalBytes:     total,
 			UsedBytes:      used,
 			FreeBytes:      free,
@@ -1156,8 +1212,14 @@ func (c *Client) getDatasetsRPC(ctx context.Context) ([]Dataset, error) {
 		if poolName == "" {
 			poolName = parentPoolFromDataset(name)
 		}
-		used := readInt64Any(item, "used", "used_bytes", "usedBytes")
 		available := readInt64Any(item, "available", "avail", "avail_bytes", "available_bytes", "availableBytes")
+		used := datasetUsedBytes(
+			readInt64Any(item, "used", "used_bytes", "usedBytes"),
+			available,
+			readInt64Any(item, "refquota"),
+			readInt64Any(item, "usedbydataset"),
+			readInt64Any(item, "usedbyrefreservation"),
+		)
 
 		locked := readBoolAny(item, "locked")
 		datasets = append(datasets, Dataset{
@@ -1181,6 +1243,29 @@ func (c *Client) getDatasetsRPC(ctx context.Context) ([]Dataset, error) {
 	return datasets, nil
 }
 
+// datasetUsedBytes returns the space that counts against the dataset's
+// available bytes. That is "used", except under a refquota: ZFS then reports
+// refquota minus the dataset's own data as available, while "used" still adds
+// its snapshots and children, which the refquota does not limit. Adding those
+// two made a half-full dataset with old snapshots read as nearly full.
+//
+// Space set aside for a dataset or a thick zvol but not written yet is in both
+// numbers, so it is taken out of "used".
+func datasetUsedBytes(used, available, refquota, usedByDataset, unwrittenReservation int64) int64 {
+	if unwrittenReservation > 0 && unwrittenReservation <= min(used, available) {
+		used -= unwrittenReservation
+	}
+	if refquota <= 0 || usedByDataset <= 0 || usedByDataset > used {
+		return used
+	}
+	// A quota or a full pool can be the tighter limit. "used" is right there.
+	left := max(refquota-usedByDataset, 0)
+	if slack := refquota / 100; available < left-slack || available > left+slack {
+		return used
+	}
+	return usedByDataset
+}
+
 func (c *Client) getDatasetsREST(ctx context.Context) ([]Dataset, error) {
 	var response []datasetResponse
 	if err := c.getJSON(ctx, http.MethodGet, "/pool/dataset", &response); err != nil {
@@ -1197,6 +1282,11 @@ func (c *Client) getDatasetsREST(ctx context.Context) ([]Dataset, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parse dataset %q available bytes: %w", strings.TrimSpace(item.ID), err)
 		}
+		// These properties are not sent by every release; 0 means not set.
+		refquota, _ := item.RefQuota.int64Value()
+		usedByDataset, _ := item.UsedByDataset.int64Value()
+		unwrittenReservation, _ := item.UsedByRefReservation.int64Value()
+		used = datasetUsedBytes(used, available, refquota, usedByDataset, unwrittenReservation)
 		readOnly, err := item.ReadOnly.boolValue()
 		if err != nil {
 			return nil, fmt.Errorf("parse dataset %q readonly flag: %w", strings.TrimSpace(item.ID), err)
@@ -1313,7 +1403,7 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 			SizeBytes:            item.Size,
 			Temperature:          temperatureForTrueNASDisk(temperatures, item),
 			TemperatureAggregate: temperatureAggregateForTrueNASDisk(aggregates, item),
-			Transport:            strings.ToLower(strings.TrimSpace(item.Bus)),
+			Transport:            diskTransport(item.Name, item.Bus, item.LunID),
 			Rotational:           rotational,
 			RotationRate:         int(max(rotationRate, 0)),
 		})
@@ -1368,7 +1458,7 @@ func (c *Client) disksFromMaps(ctx context.Context, response []map[string]any) (
 			SizeBytes:            readInt64Any(item, "size", "size_bytes", "sizeBytes"),
 			Temperature:          temperatureForTrueNASDiskMap(temperatures, item),
 			TemperatureAggregate: temperatureAggregateForTrueNASDiskMap(aggregates, item),
-			Transport:            strings.ToLower(strings.TrimSpace(readStringAny(item, "bus", "transport"))),
+			Transport:            diskTransport(name, readStringAny(item, "bus", "transport"), readStringAny(item, "lunid")),
 			Rotational:           rotational,
 			RotationRate:         max(rotationRate, 0),
 		}
@@ -1381,12 +1471,59 @@ func (c *Client) disksFromMaps(ctx context.Context, response []map[string]any) (
 	return disks, nil
 }
 
+// diskTransport names a disk's interface the way temperature limits do. TrueNAS
+// reports the bus: on SCALE udev's ID_BUS, which is "ata" for every SATA disk,
+// also behind a SAS controller, and unset for NVMe. On CORE it is the
+// controller's driver, but ada disks are ATA and nvd and nda disks NVMe.
+//
+// "scsi" is a SAS drive or a virtual disk. Only a drive has a 16-digit NAA 5
+// world wide name. Virtual disks and array volumes have NAA 6 or none, and stay
+// "scsi".
+func diskTransport(name, bus, lunID string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	bus = strings.ToLower(strings.TrimSpace(bus))
+	lunID = strings.TrimSpace(lunID)
+	switch {
+	case strings.HasPrefix(name, "nvme"), strings.HasPrefix(name, "nvd"), strings.HasPrefix(name, "nda"):
+		return "nvme"
+	case bus == "ata", strings.HasPrefix(name, "ada"):
+		return "sata"
+	case bus == "scsi" && len(lunID) == 16 && lunID[0] == '5':
+		return "sas"
+	}
+	return bus
+}
+
+// nameReusedMissingDisks gives a missing disk its serial as its name when the
+// device name in its record now belongs to another disk. TrueNAS keeps the old
+// record for a week, while the system hands the name out again at a restart.
+func nameReusedMissingDisks(pools []Pool, disks []Disk) {
+	serials := make(map[string]string, len(disks))
+	for _, disk := range disks {
+		serials[strings.TrimSpace(disk.Name)] = strings.TrimSpace(disk.Serial)
+	}
+	rename := func(name *string, serial string) {
+		if current := serials[*name]; serial != "" && current != "" && current != serial {
+			*name = serial
+		}
+	}
+	for _, pool := range pools {
+		for i := range pool.VDevs {
+			rename(&pool.VDevs[i].Disk, pool.VDevs[i].missingSerial)
+		}
+		for i := range pool.DiskMembers {
+			rename(&pool.DiskMembers[i].Disk, pool.DiskMembers[i].missingSerial)
+		}
+	}
+}
+
 // enrichDisksFromPoolTopology fills each disk's pool membership and ZFS
 // member state from the pools' vdev topology. disk.query itself reports no
 // health/status field on any TrueNAS version and only names the pool behind
 // an extra option the REST bridge cannot pass, so without this every disk
 // rendered as an unparented "Unknown" (#1573).
 func enrichDisksFromPoolTopology(pools []Pool, disks []Disk) []Disk {
+	nameReusedMissingDisks(pools, disks)
 	type membership struct {
 		pool   string
 		status string
@@ -1628,11 +1765,13 @@ func (c *Client) getAlertsRPC(ctx context.Context) ([]Alert, error) {
 		uncorrected, uncorrectedReported, availableSpare, availableReported := smartAlertEvidenceFromArgs(
 			readStringAny(item, "klass", "class"), args,
 		)
+		// Most alerts have an empty source. "node" names the controller, which
+		// is not one.
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(readStringAny(item, "level")),
 			Message:                     plainAlertText(readStringAny(item, "formatted", "text", "message", "klass")),
-			Source:                      strings.TrimSpace(readStringAny(item, "source", "node")),
+			Source:                      strings.TrimSpace(readStringAny(item, "source")),
 			Class:                       strings.TrimSpace(readStringAny(item, "klass", "class")),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
 			DiskSerial:                  strings.TrimSpace(readStringAny(args, "serial", "serial_number", "serialNumber")),
@@ -2144,6 +2283,7 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 		lastState := readStringAny(item, "state", "last_state", "lastState", "last_result", "lastResult")
 		lastError := readStringAny(item, "error", "last_error", "lastError", "last_failure", "lastFailure")
 		lastSnapshot := readStringAny(item, "last_snapshot", "lastSnapshot")
+		var warnings []string
 
 		// Some TrueNAS versions nest state under "state".
 		if stateObj, ok := item["state"].(map[string]any); ok {
@@ -2159,6 +2299,13 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 			if strings.TrimSpace(lastSnapshot) == "" {
 				lastSnapshot = readStringAny(stateObj, "last_snapshot", "lastSnapshot", "snapshot")
 			}
+			warnings = readStringSliceAny(stateObj, "warnings")
+			// A task that is held or waiting is dated by when that began. It is
+			// not a run.
+			switch strings.ToUpper(strings.TrimSpace(readStringAny(stateObj, "state"))) {
+			case "HOLD", "WAITING":
+				lastRun = nil
+			}
 		}
 
 		tasks = append(tasks, ReplicationTask{
@@ -2171,6 +2318,7 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 			LastRun:        lastRun,
 			LastState:      strings.TrimSpace(lastState),
 			LastError:      strings.TrimSpace(lastError),
+			Warnings:       warnings,
 			LastSnapshot:   strings.TrimSpace(lastSnapshot),
 		})
 	}
@@ -2192,6 +2340,7 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 		mergeSystemTelemetry(system, telemetry)
 	}
 
+	var unread []UnreadInventory
 	var pools []Pool
 	if !c.config.SkipPools {
 		pools, err = c.GetPools(ctx)
@@ -2201,7 +2350,9 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 		// boot.get_state is best-effort because older/minimally privileged API
 		// keys may not expose it. When available it supplies the only boot-pool
 		// topology and per-member ZFS state.
-		if bootPool, bootErr := c.GetBootPool(ctx); bootErr == nil && bootPool != nil {
+		bootPool, bootErr := c.GetBootPool(ctx)
+		unread = appendUnread(unread, "boot-pool", bootErr)
+		if bootErr == nil && bootPool != nil {
 			pools = mergeBootPool(pools, *bootPool)
 		}
 	}
@@ -2231,7 +2382,6 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	var unread []UnreadInventory
 	services, err := c.GetServices(ctx)
 	unread = appendUnread(unread, "services", err)
 	if err := ctx.Err(); err != nil {
@@ -3178,31 +3328,87 @@ func (c *trueNASRPCClient) armContext(ctx context.Context) func() {
 	}
 }
 
-func (c *trueNASRPCClient) getSystemMetricHistory(ctx context.Context, duration time.Duration) (*SystemMetricHistory, error) {
-	if c == nil || c.conn == nil {
-		return nil, fmt.Errorf("truenas rpc connection is nil")
-	}
+// deviceHistoryBatch is how many device graphs one call asks for. Each can hold
+// 3,000 rows, and polling waits for the socket while a call runs.
+const deviceHistoryBatch = 16
+
+// getSystemMetricHistoryRPC reads the host's own graphs in one call. The device graphs
+// cost one Netdata query each, so they follow in small calls that let polling in
+// between, and are left out as a whole when they do not fit the caller's time.
+func (c *Client) getSystemMetricHistoryRPC(ctx context.Context, duration time.Duration) (*SystemMetricHistory, error) {
 	if duration <= 0 {
 		duration = 24 * time.Hour
 	}
-
 	end := time.Now().Unix()
-	start := end - int64(duration.Seconds())
-	if start <= 0 {
-		start = end
+	query := reportingRangeQuery(max(end-int64(duration.Seconds()), 1), end)
+	read := func(graphs []map[string]any) (response []trueNASReportingGetDataResponse, err error) {
+		err = c.withRPC(ctx, func(ctx context.Context, rpc *trueNASRPCClient) error {
+			response, err = rpc.getReportingDataWithQuery(ctx, graphs, query)
+			return err
+		})
+		return response, err
 	}
-
-	response, err := c.getReportingDataWithQuery(ctx, []map[string]any{
+	var devices []map[string]any
+	if err := c.withRPC(ctx, func(ctx context.Context, rpc *trueNASRPCClient) (err error) {
+		devices, err = rpc.listDeviceReportingGraphs(ctx)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	graphs := []map[string]any{
 		{"name": "cpu", "identifier": nil},
 		{"name": "memory", "identifier": nil},
 		{"name": "arcsize", "identifier": nil},
-		{"name": "interface", "identifier": nil},
-		{"name": "disk", "identifier": nil},
-	}, reportingRangeQuery(start, end))
+	}
+	responses, err := read(graphs)
 	if err != nil {
 		return nil, err
 	}
-	return parseSystemMetricHistory(response), nil
+	system := parseSystemMetricHistory(bindLegacyReportingResponses(graphs, responses))
+
+	for batch := range slices.Chunk(devices, deviceHistoryBatch) {
+		started := time.Now()
+		response, err := read(batch)
+		if err != nil {
+			return system, nil
+		}
+		responses = append(responses, response...)
+		if deadline, ok := ctx.Deadline(); ok && len(responses) < len(graphs)+len(devices) && time.Until(deadline) < 2*time.Since(started) {
+			return system, nil // A cut-off read would cost polling its connection.
+		}
+	}
+	graphs = append(graphs, devices...)
+	return parseSystemMetricHistory(bindLegacyReportingResponses(graphs, responses)), nil
+}
+
+// listDeviceReportingGraphs names the interface and disk graphs to request.
+// SCALE answers neither without a device: it has no total to offer.
+func (c *trueNASRPCClient) listDeviceReportingGraphs(ctx context.Context) ([]map[string]any, error) {
+	var catalogue []struct {
+		Name        string   `json:"name"`
+		Identifiers []string `json:"identifiers"`
+	}
+	params := []any{[]any{[]any{"name", "in", []string{"interface", "disk"}}}, map[string]any{}}
+	if err := c.call(ctx, "reporting.netdata_graphs", params, &catalogue); err != nil {
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) {
+			return nil, nil // CPU and memory do not need the listing.
+		}
+		return nil, err
+	}
+	var graphs []map[string]any
+	for _, graph := range catalogue {
+		if graph.Name != "interface" && graph.Name != "disk" {
+			continue
+		}
+		for _, identifier := range dedupeStrings(graph.Identifiers) {
+			graphs = append(graphs, map[string]any{"name": graph.Name, "identifier": identifier})
+		}
+	}
+	if len(graphs) > 256 {
+		return nil, nil // A part of the devices would pass for the whole host.
+	}
+	return graphs, nil
 }
 
 func (c *trueNASRPCClient) getSystemTemperatures(ctx context.Context) (map[string]float64, error) {
@@ -3463,6 +3669,13 @@ func parseSystemTelemetry(fields map[string]any, intervalSeconds int, collectedA
 	telemetry.MemoryAvailableBytes = available
 	telemetry.Telemetry.Memory = hasMemory && available >= 0
 	telemetry.ARCSizeBytes = readInt64Any(memory, "arc_size")
+	if reported, ok := readFloatValueAny(memory, "physical_memory_total"); ok && reported <= 0 {
+		// SCALE sends 0 for every value Netdata does not hold yet, as after a
+		// restart. No machine has 0 bytes of RAM, so this is not a reading.
+		telemetry.MemoryAvailableBytes, telemetry.ARCSizeBytes = 0, 0
+		telemetry.Telemetry.Memory = false
+		telemetry.Telemetry.CPU = hasCPU && cpuPercent > 0
+	}
 
 	interfaces := readMapAny(fields, "interfaces")
 	names := make([]string, 0, len(interfaces))
@@ -3637,7 +3850,7 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 					history.MemoryTotalBytes = appendTimeSeriesPoint(history.MemoryTotalBytes, timestamp, value)
 				}
 			case "arcsize":
-				if value, ok := pickReportingValue(values, "arc_size", "size", "arcsize", "arcsize_value"); ok && value >= 0 {
+				if value, ok := pickReportingValue(values, "arc_size", "size", "arcsize", "arcsize_value", "cache_size-arc_value"); ok && value >= 0 {
 					if netdataMemory {
 						value *= bytesPerMebibyte
 					}
@@ -3884,7 +4097,16 @@ func parseSystemCPUPercent(values map[string]float64) (float64, bool) {
 		return value, true
 	}
 	if idle, ok := pickReportingValue(values, "idle"); ok {
-		return 100 - idle, true
+		// Waiting for disks is idle time too, as TrueNAS counts it itself.
+		iowait, _ := pickReportingValue(values, "iowait")
+		var total float64
+		for _, value := range values {
+			total += value
+		}
+		if total <= 0 {
+			return 0, false // Netdata fills a row without a sample with zeros.
+		}
+		return max(0, 100-idle-max(0, iowait)), true
 	}
 	return 0, false
 }
@@ -5164,6 +5386,11 @@ type datasetResponse struct {
 	Used      nestedValue `json:"used"`
 	Available nestedValue `json:"available"`
 	ReadOnly  nestedValue `json:"readonly"`
+	RefQuota  nestedValue `json:"refquota"`
+	// UsedByDataset is the dataset's own data, without snapshots or children.
+	UsedByDataset nestedValue `json:"usedbydataset"`
+	// UsedByRefReservation is the part of a reservation not yet written.
+	UsedByRefReservation nestedValue `json:"usedbyrefreservation"`
 	// Mounted is a pointer because the real API never sends the field
 	// (see getDatasetsRPC); only fixtures and hypothetical future versions
 	// populate it, and absence must stay distinguishable from false.
@@ -5181,6 +5408,7 @@ type diskResponse struct {
 	Type         string          `json:"type"`
 	Pool         string          `json:"pool"`
 	Bus          string          `json:"bus"`
+	LunID        string          `json:"lunid"`
 	Status       string          `json:"status"`
 	SmartStatus  json.RawMessage `json:"smart_status"`
 	RotationRate any             `json:"rotationrate"`

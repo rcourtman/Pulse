@@ -479,6 +479,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		ResourceID string
 		Used       int64
 		Total      int64
+		Free       int64
 		Percent    float64
 	}
 	var (
@@ -542,6 +543,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 						ResourceID: pool.SourceID(),
 						Used:       pool.DiskUsed(),
 						Total:      pool.DiskTotal(),
+						Free:       pool.DiskFree(),
 						Percent:    pool.DiskPercent(),
 					})
 					seen[pool.ID()] = struct{}{}
@@ -572,6 +574,10 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 					}
 					if disk.Total != nil {
 						fallback.Total = *disk.Total
+					}
+					fallback.Free = fallback.Total - fallback.Used
+					if disk.Free != nil {
+						fallback.Free = *disk.Free
 					}
 					unifiedStorage = append(unifiedStorage, fallback)
 				}
@@ -916,7 +922,12 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				if storage.Total <= 0 || rowLapsed("storage", storage.ID) {
 					return points
 				}
-				usagePercent := (float64(storage.Used) / float64(storage.Total)) * 100
+				// The reported percentage is what history stores. It can differ
+				// from used over total, as on PBS.
+				usagePercent := storage.Usage
+				if usagePercent <= 0 {
+					usagePercent = (float64(storage.Used) / float64(storage.Total)) * 100
+				}
 				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["usage"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
 				points["used"] = monitoring.MetricPoint{Timestamp: now, Value: float64(storage.Used)}
@@ -930,7 +941,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				return points
 			}
 			usagePercent := resource.Percent
-			if resource.Total > 0 {
+			if usagePercent <= 0 && resource.Total > 0 {
 				usagePercent = (float64(resource.Used) / float64(resource.Total)) * 100
 			}
 			points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: usagePercent}
@@ -938,7 +949,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			if resource.Total > 0 {
 				points["used"] = monitoring.MetricPoint{Timestamp: now, Value: float64(resource.Used)}
 				points["total"] = monitoring.MetricPoint{Timestamp: now, Value: float64(resource.Total)}
-				points["avail"] = monitoring.MetricPoint{Timestamp: now, Value: float64(resource.Total - resource.Used)}
+				points["avail"] = monitoring.MetricPoint{Timestamp: now, Value: float64(resource.Free)}
 			}
 		case "docker-host":
 			host := findDockerHost(resourceID)

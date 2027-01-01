@@ -23,6 +23,13 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Appliance resources carry free space and history (1 January 2027)
+
+A disk metric carries the platform's own free space when it can be less than total
+minus used. Backup Server and Mail Gateway resources carry CPU, memory and root
+disk. vSphere alarms are read on their own, so a recent task or another failed read
+no longer hides them.
+
 ### TrueNAS and service details read as their source means them (1 January 2027)
 
 A TrueNAS VM's CPU count is sockets times cores times threads. An omitted

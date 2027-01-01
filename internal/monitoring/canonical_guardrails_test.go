@@ -2242,7 +2242,7 @@ func TestGuestAgentCommandReplyMonitoringContract(t *testing.T) {
 }
 
 func TestBackupAlertEvaluationCallersShareFailureVisibility(t *testing.T) {
-	for path, want := range map[string]int{"monitor_backups.go": 2, "monitor_alerts.go": 1} {
+	for path, want := range map[string]int{"monitor_backups.go": 3, "monitor_alerts.go": 1} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

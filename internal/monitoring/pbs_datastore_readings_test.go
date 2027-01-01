@@ -13,7 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
-func pollPBSReadings(t *testing.T, listing, status string) models.StateSnapshot {
+func pollPBSReadings(t *testing.T, listing, status string, prepare ...func(*Monitor)) models.StateSnapshot {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -36,7 +36,13 @@ func pollPBSReadings(t *testing.T, listing, status string) models.StateSnapshot 
 	t.Cleanup(server.Close)
 	instance := config.PBSInstance{Name: "pbs", Host: server.URL, MonitorDatastores: true}
 	m := newPBSHealthAuthorityMonitor([]config.PBSInstance{instance})
-	m.pollPBSInstance(context.Background(), instance.Name, newPBSHealthTestClient(t, server.URL))
+	for _, apply := range prepare {
+		apply(m)
+	}
+	client := newPBSHealthTestClient(t, server.URL)
+	for range 2 { // a fill forecast needs a second look
+		m.pollPBSInstance(context.Background(), instance.Name, client)
+	}
 	return m.state.GetSnapshot()
 }
 

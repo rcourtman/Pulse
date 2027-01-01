@@ -437,6 +437,8 @@ export interface ResourceStorageMeta {
   nodes?: string[];
   pool?: string;
   path?: string;
+  datastoreState?: string;
+  backendType?: string;
   zfsPool?: ZFSPool;
   zfsPoolState?: string;
   zfsReadErrors?: number;
@@ -463,6 +465,8 @@ export interface ResourcePBSDatastore {
   status?: string;
   error?: string;
   deduplicationFactor?: number;
+  /** "s3": the capacity is the bucket's local cache disk, not the bucket. */
+  backendType?: string;
 }
 
 export interface ResourcePBSMeta {
@@ -1212,7 +1216,15 @@ export interface ResourceTrueNASServiceMeta {
 }
 
 export interface ResourceTrueNASUnreadMeta {
-  kind: 'services' | 'apps' | 'vms' | 'smb-shares' | 'nfs-shares' | 'snapshots' | 'replication';
+  kind:
+    | 'boot-pool'
+    | 'services'
+    | 'apps'
+    | 'vms'
+    | 'smb-shares'
+    | 'nfs-shares'
+    | 'snapshots'
+    | 'replication';
   accessDenied?: boolean;
 }
 

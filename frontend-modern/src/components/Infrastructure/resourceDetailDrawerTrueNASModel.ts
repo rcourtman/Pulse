@@ -428,7 +428,8 @@ const diskTypeLabel = (value?: string): string | null => {
   if (!diskType) return null;
   const normalized = diskType.toLowerCase();
   if (normalized === 'nvme') return 'NVMe';
-  if (['sata', 'sas', 'ssd', 'hdd'].includes(normalized)) return normalized.toUpperCase();
+  if (['sata', 'sas', 'scsi', 'usb', 'ssd', 'hdd'].includes(normalized))
+    return normalized.toUpperCase();
   return normalizeDelimitedLabel(diskType);
 };
 

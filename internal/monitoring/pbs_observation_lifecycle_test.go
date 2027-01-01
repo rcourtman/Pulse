@@ -225,3 +225,30 @@ func TestPBSObservationHistoryAcrossMonitorReplacement(t *testing.T) {
 		}
 	}
 }
+
+// PBS counts root-reserved blocks in total but not in avail, so the free space
+// in the history must be what PBS reports.
+func TestPBSDatastoreFreeSpaceIsWhatPBSReports(t *testing.T) {
+	t.Parallel()
+	monitor := &Monitor{metricsHistory: NewMetricsHistory(16, time.Hour)}
+	adapter := unifiedresources.NewMonitorAdapter(nil)
+	adapter.PopulateFromSnapshot(models.StateSnapshot{PBSInstances: []models.PBSInstance{{
+		ID: "pbs-free", Name: "pbs-free", Status: "online", LastSeen: time.Now(),
+		Datastores: []models.PBSDatastore{{Name: "backups", Status: "available", Total: 1000, Used: 900, Free: 50, Usage: 900.0 / 950 * 100}},
+	}}})
+	monitor.syncUnifiedStorageMetrics(adapter)
+
+	avail := monitor.GetStorageMetrics("pbs-free/backups", time.Hour)["avail"]
+	if len(avail) != 1 || avail[0].Value != 50 {
+		t.Fatalf("avail history = %+v, want 50", avail)
+	}
+	for _, resource := range adapter.GetAll() {
+		if resource.Type == unifiedresources.ResourceTypeStorage && resource.Storage.Platform == "pbs" {
+			if free := resource.Metrics.Disk.Free; free == nil || *free != 50 {
+				t.Fatalf("published free space = %v, want 50", free)
+			}
+			return
+		}
+	}
+	t.Fatal("missing PBS datastore")
+}

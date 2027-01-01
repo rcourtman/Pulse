@@ -118,6 +118,23 @@ describe('TrueNAS protection completion evidence', () => {
     expect(row('unread').querySelectorAll('td')[4]).toHaveTextContent(/^\s*—\s*$/);
   });
 
+  it('says what TrueNAS warned about when a replication finished', async () => {
+    const warning = "Dataset 'vault/data' was not found, its properties were not set";
+    apiFetchJSON.mockResolvedValueOnce({
+      data: [
+        point('copied', {
+          outcome: 'warning',
+          completedAt,
+          details: { taskId: '7', lastState: 'FINISHED', warnings: [warning] },
+        }),
+      ],
+    });
+    mountProtection();
+    await vi.waitFor(() => expect(row('copied')).toBeInTheDocument());
+    fireEvent.click(row('copied'));
+    expect(await screen.findByTestId('truenas-protection-detail')).toHaveTextContent(warning);
+  });
+
   it('does not show the time a replication ended as the time it started', async () => {
     // replication.query dates a finished run once, in state.datetime.
     apiFetchJSON.mockResolvedValueOnce({

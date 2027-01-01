@@ -435,6 +435,13 @@ func TestAssessPBSDatastoreHighUsage(t *testing.T) {
 	}
 }
 
+func TestAssessPBSDatastoreAlmostFullIsNotCalledFull(t *testing.T) {
+	assessment := AssessPBSDatastore(models.PBSDatastore{Name: "backup-store", Status: "online", Total: 1000, Used: 996, Free: 4, Usage: 99.6})
+	if len(assessment.Reasons) == 0 || assessment.Reasons[0].Summary != "PBS datastore backup-store is 99.6% full" {
+		t.Fatalf("unexpected reasons %+v", assessment.Reasons)
+	}
+}
+
 func TestAssessUnraidStoragePoolOnlyParity(t *testing.T) {
 	zero, three := 0, 3
 	for _, tc := range []struct {

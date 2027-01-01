@@ -1350,7 +1350,7 @@ func newVMwareTestServer(t *testing.T, cfg vmwareTestServerConfig) *httptest.Ser
 	mux.HandleFunc("/sdk/vim25/9.0.0.0/Task/task-11/info", func(w http.ResponseWriter, r *http.Request) {
 		requireVISession(t, r)
 		writeJSON(w, map[string]any{
-			"name":      map[string]any{"localizedMessage": "Reconnect host"},
+			"name":      "Reconnect host",
 			"state":     "running",
 			"startTime": "2026-03-30T18:14:00Z",
 		})
@@ -1358,7 +1358,7 @@ func newVMwareTestServer(t *testing.T, cfg vmwareTestServerConfig) *httptest.Ser
 	mux.HandleFunc("/sdk/vim25/9.0.0.0/Task/task-21/info", func(w http.ResponseWriter, r *http.Request) {
 		requireVISession(t, r)
 		writeJSON(w, map[string]any{
-			"name":          map[string]any{"localizedMessage": "Create snapshot"},
+			"name":          "Create snapshot",
 			"state":         "success",
 			"descriptionId": "VirtualMachine.createSnapshot",
 			"startTime":     "2026-03-30T18:10:00Z",
@@ -1367,7 +1367,7 @@ func newVMwareTestServer(t *testing.T, cfg vmwareTestServerConfig) *httptest.Ser
 	mux.HandleFunc("/sdk/vim25/9.0.0.0/Task/task-31/info", func(w http.ResponseWriter, r *http.Request) {
 		requireVISession(t, r)
 		writeJSON(w, map[string]any{
-			"name":      map[string]any{"localizedMessage": "Refresh datastore"},
+			"name":      "Refresh datastore",
 			"state":     "queued",
 			"startTime": "2026-03-30T18:11:00Z",
 		})

@@ -267,6 +267,7 @@ type InventoryVM struct {
 	VM                  string                      `json:"vm"`
 	Name                string                      `json:"name"`
 	PowerState          string                      `json:"power_state"`
+	ConnectionState     string                      `json:"connection_state,omitempty"`
 	CPUCount            int                         `json:"cpu_count,omitempty"`
 	MemorySizeMiB       int64                       `json:"memory_size_mib,omitempty"`
 	DatacenterID        string                      `json:"datacenter_id,omitempty"`
@@ -312,6 +313,7 @@ type InventoryDatastore struct {
 	Name               string           `json:"name"`
 	Type               string           `json:"type"`
 	FreeSpace          int64            `json:"free_space,omitempty"`
+	FreeSpaceUnknown   bool             `json:"-"`
 	Capacity           int64            `json:"capacity,omitempty"`
 	DatacenterID       string           `json:"datacenter_id,omitempty"`
 	DatacenterName     string           `json:"datacenter_name,omitempty"`
@@ -636,6 +638,7 @@ func vmwareRecordsFromSnapshot(snapshot *InventorySnapshot, now func() time.Time
 				ResourcePoolName:    strings.TrimSpace(vm.ResourcePoolName),
 				RuntimeHostID:       strings.TrimSpace(vm.RuntimeHostID),
 				RuntimeHostName:     strings.TrimSpace(vm.RuntimeHostName),
+				ConnectionState:     strings.TrimSpace(vm.ConnectionState),
 				PowerState:          strings.TrimSpace(vm.PowerState),
 				CPUCount:            vm.CPUCount,
 				MemorySizeMiB:       vm.MemorySizeMiB,
@@ -689,9 +692,9 @@ func vmwareRecordsFromSnapshot(snapshot *InventorySnapshot, now func() time.Time
 		if name == "" {
 			continue
 		}
-		used := datastore.Capacity - datastore.FreeSpace
-		if used < 0 {
-			used = 0
+		var usage *unifiedresources.MetricValue
+		if !datastore.FreeSpaceUnknown {
+			usage = diskMetric(datastore.Capacity, max(datastore.Capacity-datastore.FreeSpace, 0))
 		}
 		incidents := datastoreIncidents(datastore)
 		resource := unifiedresources.Resource{
@@ -703,7 +706,7 @@ func vmwareRecordsFromSnapshot(snapshot *InventorySnapshot, now func() time.Time
 			UpdatedAt:  collectedAt,
 			Incidents:  incidents,
 			Metrics: &unifiedresources.ResourceMetrics{
-				Disk: diskMetric(datastore.Capacity, used),
+				Disk: usage,
 			},
 			Storage: &unifiedresources.StorageMeta{
 				Type:          normalizeDatastoreType(datastore.Type),
@@ -1082,7 +1085,18 @@ func hostStatus(host InventoryHost) unifiedresources.ResourceStatus {
 	}
 }
 
+// vCenter keeps reporting the last power state of a VM it can no longer manage,
+// so a VM left "powered on" on a lost host is not shown as running. Orphaned,
+// inaccessible and invalid VMs need attention whatever their power state.
 func vmStatus(vm InventoryVM) unifiedresources.ResourceStatus {
+	switch strings.ToLower(strings.TrimSpace(vm.ConnectionState)) {
+	case "orphaned", "inaccessible", "invalid":
+		return unifiedresources.StatusWarning
+	case "disconnected":
+		if strings.EqualFold(strings.TrimSpace(vm.PowerState), "POWERED_ON") {
+			return unifiedresources.StatusWarning
+		}
+	}
 	switch strings.ToUpper(strings.TrimSpace(vm.PowerState)) {
 	case "POWERED_ON":
 		return unifiedresources.StatusOnline

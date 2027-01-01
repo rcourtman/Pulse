@@ -708,14 +708,16 @@ func proxmoxConnectionOfAlert(alert *Alert) string {
 // PlatformAlertOwner names what an active alert is about and where it is read
 // from. Connection is "truenas:<id>" or "vmware:<id>" and empty while unknown.
 // Platform is set for an alert that belongs to one of the two platforms alone.
+// ResourceType is the type the alert gives its resource, in lower case.
 type PlatformAlertOwner struct {
-	ResourceID string
-	Connection string
-	Platform   ConnectionType
+	ResourceID   string
+	Connection   string
+	Platform     ConnectionType
+	ResourceType string
 }
 
 func platformAlertOwner(alert *Alert) PlatformAlertOwner {
-	owner := PlatformAlertOwner{ResourceID: alert.ResourceID, Connection: alert.Connection}
+	owner := PlatformAlertOwner{ResourceID: alert.ResourceID, Connection: alert.Connection, ResourceType: alertMetadataResourceType(alert)}
 	if connectionType, ok := connectionTypeFromAlert(alert); ok {
 		if connectionType == ConnectionTypeTrueNAS || connectionType == ConnectionTypeVMware {
 			owner.Connection, owner.Platform = alert.ResourceID, connectionType
@@ -816,7 +818,7 @@ func (m *Manager) RecordAlertConnections(connections map[string]string) {
 }
 
 // ResolveRemovedPlatformAlerts resolves the alerts of the given owners, whose
-// TrueNAS or vSphere connection is no longer monitored.
+// TrueNAS or vSphere connection is no longer monitored or no longer lists them.
 func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]struct{}) {
 	removedIDs := make(map[string]struct{}, len(removed))
 	for owner := range removed {
@@ -824,7 +826,7 @@ func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]st
 			removedIDs[owner.ResourceID] = struct{}{}
 		}
 	}
-	m.resolveRemovedAlertsWithPending("platform connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+	m.resolveRemovedAlertsWithPending("platform resource removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
 		_, gone := removed[platformAlertOwner(alert)]
 		return gone
 	}, func() bool {

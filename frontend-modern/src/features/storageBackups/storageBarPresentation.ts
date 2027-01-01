@@ -61,10 +61,12 @@ export const getStorageBarLabel = (
   used: number,
   total: number,
   reportedPercent?: number | null,
+  localCache = false,
 ): string =>
-  `${getStorageBarCompactLabel(used, total, reportedPercent)} (${formatBytes(used)}/${formatBytes(total)})`;
+  `${getStorageBarCompactLabel(used, total, reportedPercent)} (${formatBytes(used)}/${formatBytes(total)}${localCache ? ' local cache' : ''})`;
 
-export const getStorageBarTooltipTitle = (): string => 'Storage Details';
+export const getStorageBarTooltipTitle = (localCache = false): string =>
+  localCache ? 'Local cache, not the S3 bucket' : 'Storage Details';
 
 export const getStorageBarTooltipRowClass = (bordered = false): string =>
   `flex justify-between gap-3 py-0.5 ${bordered ? 'border-t border-border mt-0.5 pt-0.5' : ''}`;

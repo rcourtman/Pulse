@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -104,6 +105,74 @@ func TestActiveHotSpareIsNotReportedAsUnavailable(t *testing.T) {
 	}
 }
 
+func onlinePool(statusCode, detail string) string {
+	code := `"status_code":"` + statusCode + `",`
+	if statusCode == "" { // CORE
+		code = ""
+	}
+	return `[{"id":1,"name":"tank","guid":"9","status":"ONLINE","healthy":false,"warning":false,` + code + `"status_detail":"` + detail + `","size":4000,"allocated":1000,"free":3000,"scan":null,"topology":{"data":[` + spareVDev("DISK", "12", "sdb", "ONLINE", "") + `],"log":[],"cache":[],"spare":[],"special":[],"dedup":[]}}]`
+}
+
+// "status" is the root vdev's state. OpenZFS's zpool_get_state_str reports
+// SUSPENDED from the status code instead. CORE sends the sentence only.
+func TestSuspendedPoolIsNotReportedOnline(t *testing.T) {
+	const ioFailure = "One or more devices are faulted in response to IO failures."
+	const multihost = "The pool is suspended because multihost writes failed or were delayed; another system could import the pool undetected."
+	for name, body := range map[string]string{
+		"wait":                onlinePool("IO_FAILURE_WAIT", ioFailure),
+		"continue":            onlinePool("IO_FAILURE_CONTINUE", ioFailure),
+		"multihost":           onlinePool("IO_FAILURE_MMP", multihost),
+		"CORE wait":           onlinePool("", ioFailure),
+		"CORE multihost":      onlinePool("", multihost),
+		"reported by TrueNAS": strings.Replace(onlinePool("IO_FAILURE_WAIT", ioFailure), `"guid":"9","status":"ONLINE"`, `"guid":"9","status":"SUSPENDED"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, records := storageSnapshot(t, map[string]string{"/pool": body})
+			pool := requirePoolRecord(t, records, "tank").Resource
+			if pool.Status != unifiedresources.StatusOffline || pool.Storage.Active || pool.Storage.ZFSPoolState != "SUSPENDED" {
+				t.Fatalf("suspended pool: status=%q active=%v state=%q", pool.Status, pool.Storage.Active, pool.Storage.ZFSPoolState)
+			}
+			if !poolHealthHasIncidentCode(pool.Incidents, "zfs_pool_state") {
+				t.Fatalf("suspended pool raised nothing: %+v", pool.Incidents)
+			}
+		})
+	}
+}
+
+func TestPoolWithUnrepairableDataIsNotReportedHealthy(t *testing.T) {
+	body := onlinePool("CORRUPT_DATA", "One or more devices has experienced an error resulting in data corruption. Applications may be affected.")
+	_, records := storageSnapshot(t, map[string]string{"/pool": body})
+	pool := requirePoolRecord(t, records, "tank").Resource
+	if pool.Storage.PoolHealth.Severity != storagehealth.RiskCritical || pool.Storage.PoolHealth.Recommendation == "" {
+		t.Fatalf("pool health = %+v", pool.Storage.PoolHealth)
+	}
+	if !poolHealthHasIncidentCode(pool.Incidents, "zfs_data_errors") {
+		t.Fatalf("incidents = %+v", pool.Incidents)
+	}
+
+	// TrueNAS's own open alert for the same condition is enough on its own.
+	_, records = storageSnapshot(t, map[string]string{
+		"/pool":       body,
+		"/alert/list": `[{"id":"v","level":"CRITICAL","source":"VolumeStatus","klass":"VolumeStatus","formatted":"Pool tank state is ONLINE: One or more devices has experienced an error resulting in data corruption.","args":{"volume":"tank"},"dismissed":false,"datetime":{"$date":1707400000000}}]`,
+	})
+	pool = requirePoolRecord(t, records, "tank").Resource
+	if poolHealthHasIncidentCode(pool.Incidents, "zfs_data_errors") || !poolHealthHasIncidentCode(pool.Incidents, "truenas_volume_status") {
+		t.Fatalf("native alert must replace the equivalent one: %+v", pool.Incidents)
+	}
+
+	// CORE sends the sentence without the code.
+	_, records = storageSnapshot(t, map[string]string{"/pool": onlinePool("", "One or more devices has experienced an error resulting in data corruption. Applications may be affected.")})
+	if pool = requirePoolRecord(t, records, "tank").Resource; !poolHealthHasIncidentCode(pool.Incidents, "zfs_data_errors") {
+		t.Fatalf("CORE incidents = %+v", pool.Incidents)
+	}
+
+	// Codes TrueNAS itself counts as healthy stay silent.
+	_, records = storageSnapshot(t, map[string]string{"/pool": onlinePool("FEAT_DISABLED", "Some supported features are not enabled on the pool.")})
+	if pool = requirePoolRecord(t, records, "tank").Resource; len(pool.Incidents) != 0 || pool.Status != unifiedresources.StatusOnline {
+		t.Fatalf("feature notice raised %+v", pool.Incidents)
+	}
+}
+
 func TestDiskSpeedIsTheReportedOne(t *testing.T) {
 	body := `[{"identifier":"{serial}A","name":"sda","serial":"SER-RA","size":4000,"type":"HDD","bus":"SATA","rotationrate":5400},{"identifier":"{serial}B","name":"sdb","serial":"SER-RB","size":4000,"type":"HDD","bus":"SATA","rotationrate":null},{"identifier":"{serial}C","name":"sdc","serial":"SER-RC","size":4000,"type":"SSD","bus":"SATA","rotationrate":null}]`
 	snapshot, records := storageSnapshot(t, map[string]string{"/disk": body})
@@ -127,6 +196,149 @@ func canceledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	return ctx
+}
+
+func zfsProperty(name string, value int64) string {
+	if value == 0 {
+		return fmt.Sprintf(`"%s":{"value":"none","rawvalue":"0","parsed":null,"source":"DEFAULT","source_info":null}`, name)
+	}
+	return fmt.Sprintf(`"%s":{"value":"%dG","rawvalue":"%d","parsed":%d,"source":"LOCAL","source_info":null}`, name, value>>30, value, value)
+}
+
+// ZFS sets available = min(space left, refquota - referenced), while "used"
+// also counts snapshots and children, which a refquota does not limit.
+func TestDatasetWithRefquotaIsMeasuredAgainstIt(t *testing.T) {
+	const gib = int64(1) << 30
+	for _, tc := range []struct {
+		name                                  string
+		used, available, refquota, ownData    int64
+		wantUsed, wantTotal, wantRoundPercent int64
+	}{
+		{"half full with old snapshots", 450 * gib, 50 * gib, 100 * gib, 50 * gib, 50 * gib, 100 * gib, 50},
+		{"at the refquota", 500 * gib, 0, 100 * gib, 100 * gib, 100 * gib, 100 * gib, 100},
+		{"pool is the tighter limit", 450 * gib, 10 * gib, 100 * gib, 50 * gib, 450 * gib, 460 * gib, 98},
+		{"no refquota", 450 * gib, 50 * gib, 0, 50 * gib, 450 * gib, 500 * gib, 90},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := `{"id":"tank/home","type":"FILESYSTEM","name":"tank/home","pool":"tank","encrypted":false,"locked":false,"mountpoint":"/mnt/tank/home","children":[],` +
+				strings.Join([]string{
+					zfsProperty("used", tc.used),
+					fmt.Sprintf(`"available":{"value":"x","rawvalue":"%d","parsed":%d,"source":"NONE"}`, tc.available, tc.available),
+					zfsProperty("refquota", tc.refquota), zfsProperty("quota", 0),
+					zfsProperty("usedbydataset", tc.ownData),
+					zfsProperty("usedbysnapshots", tc.used-tc.ownData),
+					`"readonly":{"value":"off","rawvalue":"off","parsed":false,"source":"DEFAULT"}`,
+				}, ",") + `}`
+			snapshot, records := storageSnapshot(t, map[string]string{"/pool/dataset": "[" + row + "]"})
+			disk := requireRecordByNameAndType(t, records, "tank/home", unifiedresources.ResourceTypeStorage).Resource.Metrics.Disk
+			if *disk.Used != tc.wantUsed || *disk.Total != tc.wantTotal || int64(disk.Percent+0.5) != tc.wantRoundPercent {
+				t.Fatalf("usage = %d of %d (%.1f%%), want %d of %d (%d%%)", *disk.Used, *disk.Total, disk.Percent, tc.wantUsed, tc.wantTotal, tc.wantRoundPercent)
+			}
+
+			client := protocolFixtureClientForRPCResult(t, "pool.dataset.query", "["+row+"]")
+			rpc, err := client.GetDatasets(context.Background())
+			if err != nil || len(rpc) != 1 || rpc[0] != snapshot.Datasets[0] {
+				t.Fatalf("JSON-RPC dataset = %+v, %v; REST = %+v", rpc, err, snapshot.Datasets[0])
+			}
+		})
+	}
+}
+
+// protocolFixtureClientForRPCResult answers one JSON-RPC method with result.
+func protocolFixtureClientForRPCResult(t *testing.T, method, result string) *Client {
+	t.Helper()
+	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
+		switch request.Method {
+		case "auth.login_with_api_key":
+			return protocolFixtureReply{result: true}
+		case method:
+			return protocolFixtureReply{result: json.RawMessage(result)}
+		default:
+			return protocolFixtureReply{close: true}
+		}
+	}, nil)
+	return protocolFixtureClient(t, fixture.server.URL, ClientConfig{APIKey: "synthetic"})
+}
+
+// dsl_dataset_space adds the unwritten part of a refreservation to
+// "available", and usedbyrefreservation puts the same bytes in "used". A zvol
+// that TrueNAS creates without "sparse" has one.
+func TestThickZvolDoesNotCountItsReservationTwice(t *testing.T) {
+	const gib = int64(1) << 30
+	row := `{"id":"tank/vm","type":"VOLUME","name":"tank/vm","pool":"tank","encrypted":false,"locked":false,"mountpoint":null,"children":[],` +
+		strings.Join([]string{
+			zfsProperty("volsize", 100*gib), zfsProperty("refreservation", 100*gib),
+			zfsProperty("used", 100*gib), zfsProperty("usedbydataset", 20*gib), zfsProperty("usedbyrefreservation", 80*gib),
+			// The pool is otherwise full: only the reserved space is left.
+			zfsProperty("available", 80*gib),
+			`"readonly":{"value":"off","rawvalue":"off","parsed":false,"source":"DEFAULT"}`,
+		}, ",") + `}`
+	snapshot, records := storageSnapshot(t, map[string]string{"/pool/dataset": "[" + row + "]"})
+	disk := requireRecordByNameAndType(t, records, "tank/vm", unifiedresources.ResourceTypeStorage).Resource.Metrics.Disk
+	if *disk.Used != 20*gib || *disk.Total != 100*gib {
+		t.Fatalf("usage = %d of %d GiB, want 20 of 100", *disk.Used/gib, *disk.Total/gib)
+	}
+	rpc, err := protocolFixtureClientForRPCResult(t, "pool.dataset.query", "["+row+"]").GetDatasets(context.Background())
+	if err != nil || len(rpc) != 1 || rpc[0] != snapshot.Datasets[0] {
+		t.Fatalf("JSON-RPC dataset = %+v, %v; REST = %+v", rpc, err, snapshot.Datasets[0])
+	}
+}
+
+// troubledMirror is a mirror whose second disk is not ONLINE. unavailDisk is
+// that disk's own row, which pool.query adds for every member that is not.
+func troubledMirror(poolStatus, status, disk, unavailDisk string) string {
+	member := strings.Replace(spareVDev("DISK", "13", disk, status, ""), `"unavail_disk":null`, `"unavail_disk":`+unavailDisk, 1)
+	return `[{"id":1,"name":"tank","guid":"9","status":"` + poolStatus + `","healthy":false,"warning":false,"status_code":"FAULTED_DEV_R","status_detail":"x","size":4000,"allocated":1000,"free":3000,"scan":null,"topology":{"data":[` +
+		spareVDev("MIRROR", "11", "", "DEGRADED", spareVDev("DISK", "12", "sdb", "ONLINE", "")+","+member) + `],"log":[],"cache":[],"spare":[],"special":[],"dedup":[]}}]`
+}
+
+func TestAttachedDiskWithAProblemIsNotReportedMissing(t *testing.T) {
+	const disks = `[{"identifier":"{serial}B","name":"sdb","serial":"SER-RB","size":4000,"type":"HDD","bus":"SATA"},{"identifier":"{serial}C","name":"sdc","serial":"SER-RC","size":4000,"type":"HDD","bus":"SATA"}]`
+	row := func(expires string) string {
+		return `{"identifier":"{serial}C","name":"sdc","devname":"sdc","serial":"SER-RC","zfs_guid":"13","expiretime":` + expires + `}`
+	}
+	for _, tc := range []struct{ status, disk, expires, want string }{
+		{"OFFLINE", "sdc", "null", "zfs_device_state"},
+		{"FAULTED", "sdc", "null", "zfs_device_state"},
+		{"DEGRADED", "sdc", "null", "zfs_device_state"},
+		{"UNAVAIL", "", `{"$date":1797000000000}`, "zfs_device_missing"},
+		{"FAULTED", "", `{"$date":1797000000000}`, "zfs_device_missing"},
+	} {
+		t.Run(tc.status+" "+tc.want, func(t *testing.T) {
+			_, records := storageSnapshot(t, map[string]string{"/disk": disks, "/pool": troubledMirror("DEGRADED", tc.status, tc.disk, row(tc.expires))})
+			var codes []string
+			for _, incident := range requirePoolRecord(t, records, "tank").Resource.Incidents {
+				if strings.Contains(incident.Summary, "sdc") {
+					codes = append(codes, incident.Code)
+				}
+			}
+			if len(codes) != 1 || codes[0] != tc.want {
+				t.Fatalf("incidents for sdc = %v, want [%s]", codes, tc.want)
+			}
+		})
+	}
+}
+
+// TrueNAS keeps a removed disk's record for a week with the device name it had.
+// After a restart without that disk, Linux gives the name to the next one.
+func TestMissingDiskDoesNotBlameTheDiskThatTookItsName(t *testing.T) {
+	_, records := storageSnapshot(t, map[string]string{
+		"/disk": `[{"identifier":"{serial}B","name":"sda","serial":"SER-RB","size":4000,"type":"HDD","bus":"SATA"}]`,
+		"/pool": strings.ReplaceAll(troubledMirror("DEGRADED", "UNAVAIL", "", `{"identifier":"{serial}C","name":"sda","devname":"sda","serial":"SER-GONE","zfs_guid":"13","expiretime":{"$date":1797000000000}}`), "sdb", "sda"),
+	})
+	healthy := requireRecordByNameAndType(t, records, "sda", unifiedresources.ResourceTypePhysicalDisk).Resource
+	if healthy.PhysicalDisk.Serial != "SER-RB" || healthy.Status != unifiedresources.StatusOnline || healthy.PhysicalDisk.StorageState != "ONLINE" || len(healthy.Incidents) != 0 {
+		t.Fatalf("working disk sda: status=%q state=%q incidents=%+v", healthy.Status, healthy.PhysicalDisk.StorageState, healthy.Incidents)
+	}
+	var summaries []string
+	for _, incident := range requirePoolRecord(t, records, "tank").Resource.Incidents {
+		if incident.Code == "zfs_device_missing" {
+			summaries = append(summaries, incident.Summary)
+		}
+	}
+	if len(summaries) != 1 || !strings.Contains(summaries[0], "SER-GONE") || strings.Contains(summaries[0], "sda") {
+		t.Fatalf("missing disk = %q, want it named by serial", summaries)
+	}
 }
 
 // py-libzfs fills bytes_to_process from pss_examined and bytes_processed from
@@ -166,19 +378,4 @@ func TestRESTReadsLargeDatasetLists(t *testing.T) {
 	if len(snapshot.Datasets) != count+2 {
 		t.Fatalf("datasets = %d, want %d", len(snapshot.Datasets), count+2)
 	}
-}
-
-func onlinePool(statusCode, detail string) string {
-	code := `"status_code":"` + statusCode + `",`
-	if statusCode == "" { // CORE
-		code = ""
-	}
-	return `[{"id":1,"name":"tank","guid":"9","status":"ONLINE","healthy":false,"warning":false,` + code + `"status_detail":"` + detail + `","size":4000,"allocated":1000,"free":3000,"scan":null,"topology":{"data":[` + spareVDev("DISK", "12", "sdb", "ONLINE", "") + `],"log":[],"cache":[],"spare":[],"special":[],"dedup":[]}}]`
-}
-
-func zfsProperty(name string, value int64) string {
-	if value == 0 {
-		return fmt.Sprintf(`"%s":{"value":"none","rawvalue":"0","parsed":null,"source":"DEFAULT","source_info":null}`, name)
-	}
-	return fmt.Sprintf(`"%s":{"value":"%dG","rawvalue":"%d","parsed":%d,"source":"LOCAL","source_info":null}`, name, value>>30, value, value)
 }
