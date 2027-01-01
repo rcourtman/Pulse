@@ -14,7 +14,7 @@ func TestCustomWebhookTemplatesAreBounded(t *testing.T) {
 	november := time.Date(2026, time.November, 11, 11, 11, 11, 0, time.UTC)
 	data.Alerts = []*alerts.Alert{{StartTime: november}}
 	for name, tc := range map[string]struct{ source, reason string }{
-		"prints forever":        {`{{range 1000000000}}{{$.Message}}{{end}}`, "larger than 1 MiB"},
+		"prints forever":        {`{{$x := printf "%99999s" .Message}}{{range 1000000000}}{{$x}}{{end}}`, "larger than 1 MiB"},
 		"prints nothing":        {`{{range 1000000000000}}{{end}}`, "too many times"},
 		"loop over variable":    {`{{$n := 1000000000000}}{{range $i := $n}}{{end}}`, "too many times"},
 		"nested loops":          {`{{range 90000}}{{range 90000}}{{range 90000}}{{end}}{{end}}{{end}}`, "too many times"},
