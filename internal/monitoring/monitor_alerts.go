@@ -117,7 +117,7 @@ func (m *Monitor) markDeadManMonitoringProgress(at time.Time) {
 	if m == nil || at.IsZero() {
 		return
 	}
-	m.deadManProgressUnixNano.Store(at.UTC().UnixNano())
+	m.deadManProgress.Store(&at)
 }
 
 // deadManPollStallGrace is added to the poll task timeout before in-flight
@@ -134,8 +134,8 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 		return time.Time{}
 	}
 	var progress time.Time
-	if value := m.deadManProgressUnixNano.Load(); value > 0 {
-		progress = time.Unix(0, value).UTC()
+	if at := m.deadManProgress.Load(); at != nil {
+		progress = *at
 	}
 	now := time.Now()
 	pollBudget := m.taskExecutionTimeout("") + deadManPollStallGrace

@@ -1404,8 +1404,8 @@ type Monitor struct {
 	notificationMgr                *notifications.NotificationManager
 	notificationProducers          notificationProducers
 	deadMan                        *deadManRuntime
-	deadManProgressUnixNano        atomic.Int64
-	agentReportApplies             agentReportApplyProgress // agent intake progress for the external watchdog
+	deadManProgress                atomic.Pointer[time.Time] // with its monotonic reading
+	agentReportApplies             agentReportApplyProgress  // agent intake progress for the external watchdog
 	deadManConfigMu                sync.RWMutex
 	deadManConfig                  notifications.DeadManConfig
 	deadManConfigLoadErr           error
@@ -2518,7 +2518,7 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 	// catch-up pass.
 	m.alertManager.SubscribeLifecycleCallback(m.handleAlertLifecycleEvent)
 	m.wireExternalAlertCallbacks(wsHub)
-	m.markDeadManMonitoringProgress(time.Now().UTC())
+	m.markDeadManMonitoringProgress(time.Now())
 	if m.deadMan != nil {
 		m.deadManConfigMu.RLock()
 		if m.deadManConfigLoadErr != nil {
@@ -2610,7 +2610,7 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 			// This tick runs on the canonical monitor loop itself. A separate
 			// heartbeat goroutine can therefore prove that scheduling remains
 			// responsive instead of merely proving its own timer is alive.
-			m.markDeadManMonitoringProgress(now.UTC())
+			m.markDeadManMonitoringProgress(now)
 		case <-pollTicker.C:
 			now := time.Now()
 			m.evaluateAgentReports(now)
