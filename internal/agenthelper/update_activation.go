@@ -593,6 +593,9 @@ func (u *updateActivator) removeStagedArtifact(artifactID string) error {
 	for _, name := range []string{"pulse-agent", "pulse-agent.sig"} {
 		path := filepath.Join(destination, name)
 		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // An earlier cleanup was cut short after removing it.
+		}
 		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return errors.New("unsafe staged artifact cleanup target")
 		}
