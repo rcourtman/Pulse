@@ -8155,6 +8155,18 @@ the root installer's local sensor-proxy cleanup;
 `scripts/installtests/uninstall_sensor_proxy_test.go` and
 `scripts/release_control/ssh_host_key_policy_test.py` own the standalone
 helper's trust and behavior proof.
+The agent installer's systemd path retires only the v4
+`pulse-sensor-proxy-selfheal` timer, service and script, which otherwise keep
+rerunning the old installer. If either unit is a symlink or an empty file,
+leave the whole set alone, even if the other unit is missing. This preserves
+administrator masks before any systemd call or file removal.
+The installer must not stop an in-progress repair or change
+`pulse-sensor-proxy.service`, the `pulse-sensor-cleanup` units, proxy
+configuration, LXC configuration or SSH keys. Failure to retire the timer warns
+without failing the agent install. The root `install.sh` does not do this: on a
+Proxmox host it only creates a new container. Agent self-update does not run
+the installer, so it does not retire the timer either.
+`scripts/installtests/sensor_proxy_selfheal_test.go` is the owned proof.
 That same server-installer boundary also owns release trust fail-closed: the
 root `install.sh`, its generated update helper, and
 `scripts/pulse-auto-update.sh` must verify downloaded release tarballs and

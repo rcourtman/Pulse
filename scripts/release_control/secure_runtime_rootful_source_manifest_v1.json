@@ -99,6 +99,7 @@
     "scripts/installtests/secure_runtime_rootful_qualification_test.go",
     "scripts/installtests/secure_runtime_rootless_qualification_test.go",
     "scripts/installtests/secure_runtime_systemd_lab_test.go",
+    "scripts/installtests/sensor_proxy_selfheal_test.go",
     "scripts/installtests/server_removal_safety_test.go",
     "scripts/installtests/server_reset_safety_test.go",
     "scripts/installtests/server_unit_publication_test.go",

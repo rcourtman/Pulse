@@ -292,6 +292,17 @@ Pulse server. A server upgrade does not remove it from a Proxmox host. Do not
 run cleanup merely because a temperature is missing, or reinstall/re-add a
 working connection to retire it.
 
+Pulse v4 also left a timer, `pulse-sensor-proxy-selfheal.timer`, that can
+download a Pulse release every five minutes when the proxy is not running.
+Running the current agent install command on that Proxmox host removes the timer
+and leaves the proxy, container configuration and SSH keys alone. Automatic
+agent updates and Pulse server upgrades do not remove it. To stop only the
+timer yourself, run this in a root shell on the host:
+
+```bash
+systemctl disable --now pulse-sensor-proxy-selfheal.timer
+```
+
 **This helper is disruptive maintenance, not a diagnostic or a dry run.** It
 stops legacy proxy units, removes their installed files and marked legacy SSH
 keys, and edits LXC configurations containing `pulse-sensor-proxy`. It can
