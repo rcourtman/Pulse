@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -579,6 +580,10 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 	return disks
 }
 
+// lastNetIOCounters holds the last interface counters that could be read. macOS
+// and FreeBSD get them from a command, which fails when a report is late.
+var lastNetIOCounters atomic.Pointer[[]gonet.IOCountersStat]
+
 func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 	ifaces, err := netInterfaces(ctx)
 	if err != nil {
@@ -588,8 +593,15 @@ func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 
 	ioCounters, err := netIOCounters(ctx, true)
 	if err != nil {
-		log.Debug().Err(err).Msg("network: failed to get interface io counters")
+		// Zeros would make the whole count since boot look like new traffic
+		// when the next read succeeds.
+		log.Debug().Err(err).Msg("network: failed to get interface io counters, keeping the last ones")
 		ioCounters = nil
+		if last := lastNetIOCounters.Load(); last != nil {
+			ioCounters = *last
+		}
+	} else {
+		lastNetIOCounters.Store(&ioCounters)
 	}
 	ioMap := make(map[string]gonet.IOCountersStat, len(ioCounters))
 	for _, stat := range ioCounters {
