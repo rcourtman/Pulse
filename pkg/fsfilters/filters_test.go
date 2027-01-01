@@ -166,6 +166,8 @@ func TestShouldSkipFilesystem(t *testing.T) {
 		{"freebsd nullfs case insensitive", "NULLFS", "/var/unbound/lib", 85 * 1024 * 1024 * 1024, 10 * 1024 * 1024 * 1024, true},
 
 		// Network filesystem types
+		{"macos afp share", "afpfs", "/Volumes/Media", 1000000, 500000, true},
+		{"macos webdav share", "webdav", "/Volumes/dav", 1000000, 500000, true},
 		{"nfs mount", "nfs4", "/mnt/nas", 1000000, 500000, true},
 		{"cifs mount", "cifs", "/mnt/share", 1000000, 500000, true},
 		{"fuse.sshfs", "fuse.sshfs", "/mnt/remote", 1000000, 500000, true},
