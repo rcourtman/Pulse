@@ -4835,10 +4835,14 @@ describe('Patrol on the map', () => {
 
   const warning = () => looked('vm-lan', 'attention', 'Check the disk on payroll-internal.');
 
+  const patrolKey = () =>
+    within(screen.getByRole('list', { name: 'Legend' })).queryByText('Patrol finding');
+
   it('keeps quiet rounds in the label and reacts to visible warnings without a sweep', async () => {
     const { container } = show();
     const tile = container.querySelector('[aria-label^="payroll-internal,"]')!;
     const quiet = () => {
+      expect(patrolKey()).toBeNull();
       expect(
         container.querySelector('[data-map-patrol], [data-patrol-sweep], [data-map-patrol-look]'),
       ).toBeNull();
@@ -4854,6 +4858,11 @@ describe('Patrol on the map', () => {
       'Patrol: Check the disk on payroll-internal.',
     );
     expect(container.querySelectorAll('[data-map-patrol="attention"] path')).toHaveLength(1);
+    const badge = container.querySelector('[data-map-patrol]')!;
+    const key = patrolKey()!;
+    for (const shape of ['rect', 'path']) {
+      expect(key.querySelector(shape)?.isEqualNode(badge.querySelector(shape))).toBe(true);
+    }
     const link = screen.getByRole('link', { name: 'Open Patrol' });
     expect(link).toHaveAttribute('href', '/patrol');
     expect(link.querySelector('svg')).toBeNull();
@@ -4874,6 +4883,7 @@ describe('Patrol on the map', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     expect(screen.queryByTestId('infrastructure-map-patrol')).toBeNull();
     expect(container.querySelector('[data-map-patrol="attention"]')).not.toBeNull();
+    expect(patrolKey()).toBeInTheDocument();
     const tile = container.querySelector('[aria-label*="Patrol needs attention"]')!;
     expect(tile).not.toHaveAttribute('href');
     fireEvent.pointerOver(tile);
@@ -4902,6 +4912,7 @@ describe('Patrol on the map', () => {
       await load([warning()]);
       const { container } = show(mode === 'Summary');
       expect(container.querySelectorAll('[data-map-patrol="attention"]')).toHaveLength(1);
+      expect(patrolKey()).toBeInTheDocument();
       expect(screen.queryByTestId('infrastructure-map-patrol')).toBeNull();
     },
   );

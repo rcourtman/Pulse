@@ -129,6 +129,7 @@ import {
   MAP_HIT_ATTRIBUTE,
   MAP_INSPECT_ATTRIBUTE,
   MAP_PAGE_PALETTES,
+  MAP_PATROL_MARK,
   MAP_RINGS_ATTRIBUTE,
   renderMapLinkRings,
   renderMapNetworkRings,
@@ -3254,6 +3255,15 @@ export function InfrastructureMapSurface(
                   />
                   Off
                 </li>
+                <Show when={body()?.hasPatrolAttention}>
+                  <li class="inline-flex items-center gap-1.5">
+                    <svg class="h-2.5 w-4 shrink-0" viewBox="0 0 16 10" aria-hidden="true">
+                      <rect {...MAP_PATROL_MARK.rect} />
+                      <path {...MAP_PATROL_MARK.path} />
+                    </svg>
+                    Patrol finding
+                  </li>
+                </Show>
                 <li>
                   CPU and memory: amber at 75%, red at 90%. These are load levels, not alert limits.
                 </li>

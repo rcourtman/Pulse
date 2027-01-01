@@ -9486,8 +9486,8 @@ access rules.
 
 `App.tsx` answers `/summary` and `/map` with one route, `EstateRoute`. A build without
 Summary draws the Map alone there, as before. Patrol, Assistant and Actions keep their
-routes, access rules and badges. The Map shows the Patrol logo only for a
-finding that needs attention. Routine checks remain in the tile inspector.
+routes, access rules and badges. The Map shows the Patrol badge and its legend
+entry only for visible findings. Routine checks remain in the tile inspector.
 
 ### Nothing waiting is not the same as up to date (23 December 2026)
 

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "884ff8cb6a6a14767d127309b4b30562ec83d0eb",
+  "verified_at": "2027-01-01T13:50:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "f63a05cd652b3b82e378bfe69de9d50a0f7e2100650a5153c2a07ecaa3c3671c",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "2c95b8b924441b304c8a7506c44c29f5c70dab8891de25647bad84d5abc145fc"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 2560,
+      "height": 1138
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium with the standalone Map using a read-only snapshot of real resources, Patrol rounds and watches, plus controlled fixtures. Light and dark themes at desktop widths, dark at intermediate and touch widths.",
+    "By role and By host in Compact and Detailed. Marked numbered tiles, grouped hosts, routine checks, unavailable results, unrelated critical health and accepted findings.",
+    "The Patrol finding key follows visible marked tiles, disappears with the last finding and stays separate from health dots."
+  ],
+  "interactions": [
+    "Search for a resource without findings, switch to a matching resource and clear the search. Switch grouping and density, zoom, hide names and reload.",
+    "Hover and focus marked tiles, pin details, dismiss with Escape and check keyboard access. Tap on touch and dismiss outside.",
+    "Refresh controlled Patrol results from open to accepted and verify removal of the tile marks and legend key."
+  ]
+}

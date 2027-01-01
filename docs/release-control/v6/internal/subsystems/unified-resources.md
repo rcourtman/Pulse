@@ -11876,8 +11876,9 @@ no caller builds its own. Verified by
 
 The strip, the Map marks and the Patrol list match instructions to resources by
 canonical resource ID. Only a Patrol warning on a tile or one of its members
-draws the Patrol logo. A resource health warning alone does not. The Map
-keeps routine check results in the inspector and accessible name.
+draws the Patrol badge. A resource health warning alone does not. The legend
+uses the drawing's `hasPatrolAttention` flag, so a finding outside the current
+view cannot add the key. Routine results stay in the inspector and accessible name.
 
 ### Patrol reads the apps people run (23 December 2026)
 

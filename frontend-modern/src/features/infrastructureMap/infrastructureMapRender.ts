@@ -575,6 +575,28 @@ const LINK_CLASS = 'group outline-none';
  */
 export const MAP_MOTION_MAX_NODES = 5_000;
 
+// A 16 by 10 badge leaves the centre of a compact tile clear for its VM ID.
+// Use the same artwork for the SVG drawing and the Solid legend.
+export const MAP_PATROL_MARK = {
+  rect: { width: 16, height: 10, rx: 5, fill: 'var(--color-patrol-text)' },
+  path: {
+    d: PULSE_PATROL_ICON_PATH,
+    transform: 'translate(2 -1) scale(.5)',
+    fill: 'none',
+    stroke: 'var(--color-bg-surface)',
+    'stroke-width': 3.5,
+  },
+} as const;
+
+const patrolMarkSvg = Object.entries(MAP_PATROL_MARK)
+  .map(([shape, props]) => {
+    const attributes = Object.entries(props)
+      .map(([key, value]) => `${key}="${escapeXml(String(value))}"`)
+      .join(' ');
+    return `<${shape} ${attributes}/>`;
+  })
+  .join('');
+
 const patrolMarkPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
   if (iconCorner) {
     // The smallest storage rows end just below the icon and start text beside it.
@@ -582,7 +604,7 @@ const patrolMarkPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
   }
   // On compact tiles either bottom corner can hold the hover pin. The health
   // dot occupies the top right, and the load and network strips hug the edges.
-  if (w === h) return { x: x + 9, y: y + 13 };
+  if (w === h) return { x: x + 14, y: y + 10 };
   // Named role tiles have a caption and sometimes a storage bar below the icon.
   return { x: x + Math.min(w / 2 + 18, w - 8), y: y + Math.min(33, h - 8) };
 };
@@ -595,7 +617,7 @@ export interface MapSceneMarkup {
   targets: string[];
   /** Nothing in it moves: it is too large, or the reader asked for less motion. */
   still: boolean;
-  /** Only a warning on the current drawing needs a shortcut to Patrol. */
+  /** The legend and Patrol shortcut follow warnings on the current drawing. */
   hasPatrolAttention: boolean;
 }
 
@@ -658,10 +680,7 @@ export function renderMapSceneMarkup(
       hasPatrolAttention = true;
       const { x: cx, y: cy } = patrolMarkPosition(node);
       marks.push(
-        `<g${hitTileAttr} data-map-patrol="attention" pointer-events="none" class="text-patrol">` +
-          `<circle cx="${n(cx)}" cy="${n(cy)}" r="7" fill="${palette.surface}" stroke="${palette.attention}" stroke-width="1.5"/>` +
-          `<path transform="translate(${n(cx - 6)} ${n(cy - 6)}) scale(.5)" d="${PULSE_PATROL_ICON_PATH}" fill="none" stroke="currentColor" stroke-width="3"/>` +
-          '</g>',
+        `<svg${hitTileAttr} data-map-patrol="attention" pointer-events="none" x="${n(cx - 8)}" y="${n(cy - 5)}" width="16" height="10">${patrolMarkSvg}</svg>`,
       );
     }
     // Said only where the tile does lead to the form that adds one.

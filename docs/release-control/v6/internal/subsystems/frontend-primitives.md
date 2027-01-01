@@ -12676,8 +12676,10 @@ scroll targets use the available space.
 
 `InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneMarkup`.
 Tiles keep the Patrol state in their accessible names and inspectors. Only a
-Patrol warning draws the Patrol logo with an amber ring. It belongs to the
-tile's existing hit target. `renderMapSceneToSvg` omits it from exports.
+Patrol warning draws the solid badge. The tile and the **Patrol finding**
+legend entry share `MAP_PATROL_MARK`. The key follows visible findings even
+when the shortcut is unavailable. The badge belongs to the tile's existing
+hit target. `renderMapSceneToSvg` omits it from exports.
 The standalone Map offers **Open Patrol** in spare toolbar space when a
 visible tile has a warning and the session can use Patrol. The link stays
 out of kiosk, hidden-name and read-only views. It never adds a toolbar row.
@@ -12753,9 +12755,9 @@ is. It never shows state, which stays green, amber and red, and never marks a
 control, which stays blue. Nothing else uses its hue: the busiest workload I/O
 band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` keeps its colour
 in navigation and on Patrol's own controls. Resource tables use an amber
-dot for attention. On the Map an amber ring surrounds the shared Patrol
-logo so the warning is distinct from the tile's health dot. Routine checks
-have no visible mark at any width. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
+dot for attention. On the Map the infinity symbol in a solid Patrol badge
+identifies a finding independently of the health dot. Routine checks have
+no visible mark at any width. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
 

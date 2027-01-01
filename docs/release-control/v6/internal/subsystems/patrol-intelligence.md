@@ -3206,9 +3206,9 @@ has nothing to show.
 `patrolPresenceFor` is the one answer to "what is Patrol doing about this", used
 by the marks in the Proxmox, Docker and Machines tables, `PatrolWatchStrip.tsx`
 and the Map. An instruction that tripped comes first, then an open problem from
-the round, then the instruction, then the round. The Map shows the Patrol logo with an
-amber ring only for attention. The inspector and accessible name keep the
-explanation. A completed round triggers no animation.
+the round, then the instruction, then the round. The Map draws a solid Patrol
+badge only for attention. Its legend follows the visible badges. The inspector
+and accessible name keep the explanation. A completed round triggers no animation.
 
 The Patrol tab in the navigation shows when AI is on, or when rounds are on and
 may be shown (see **Patrol without AI waits for its release**). Its count

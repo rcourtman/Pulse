@@ -160,7 +160,7 @@ On Machines, Docker and Proxmox, an amber dot beside a name means Patrol found
 something to review. The count covers the whole page, including rows hidden
 by filters. Clear the filters to find those rows. Open **Patrol** for details,
 or use the **Patrol** tab where the resource has one. On the [Map](MAP.md),
-the Patrol logo marks tiles that need review.
+the purple **Patrol finding** badge marks tiles that need review.
 
 A row without a dot can still have missing readings. **Patrol → Your instructions**
 shows the latest reading for each instruction, with problems first.

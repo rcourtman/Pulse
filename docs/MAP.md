@@ -77,9 +77,10 @@ clock, so a wrong clock on your computer cannot make the whole map look stale.
 When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
-The [Patrol](AI.md) logo appears on a tile only when Patrol finds something
-to review. Hover over, focus or tap the tile to see what Patrol found.
-Saved images leave the logo out.
+A purple [Patrol](AI.md) badge means Patrol found something to review.
+Hover over, focus or tap the tile to see what Patrol found. The legend shows
+**Patrol finding** only when a visible tile has the badge. Saved images leave
+the badge out.
 
 - **Hover or focus** a tile to see what it connects to. The **bottom inspector bar**
   takes the place of the legend, so the drawing stays still. It puts warnings
