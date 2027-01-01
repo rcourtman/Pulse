@@ -134,6 +134,10 @@ Inbound DATA handling is also part of this boundary: encrypted relay frames
 must be decrypted before they are handed to background stream handlers so the
 channel nonce guard stays monotonic and relay arrival order cannot trip false
 replay failures under concurrency.
+The same holds outbound: `queueEncryptedData` keeps a channel's responses in
+nonce order by encrypting and queueing each one under a per-channel lock, because
+the app refuses a response that a later nonce has overtaken. Proof:
+`internal/relay/client_response_order_test.go`.
 Relay channel key derivation is part of that same encryption boundary. The
 X25519 shared secret may not feed the generic nil-salt HKDF form: desktop
 relay runtime must domain-separate the channel KDF with the relay-owned salt
