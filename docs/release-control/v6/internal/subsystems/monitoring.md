@@ -10839,6 +10839,10 @@ shape and pins one full storage walk with no additional shared-size request.
 `TestCollectStorageUsageDecouplesFullDaemonScanFromLiveTelemetry` and
 `TestCollectStorageUsageThrottlesInitialTransientFailureWithoutRetry` pin the
 cadence, stale-result continuity, and no-retry boundary.
+Image digests for update checks are read once per image and reused for up to 15
+minutes, for running and stopped containers alike. A name or digest that changes
+in the live image list, another image ID, or a manual update check reads them
+again. `TestLocalImageDigestsAreReusedUntilTheImageCanDiffer` pins this.
 
 ### External dead-man proves canonical loop liveness across restarts
 
