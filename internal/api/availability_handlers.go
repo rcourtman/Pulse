@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,6 +172,8 @@ func (h *AvailabilityHandlers) HandleList(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, responses)
 }
 
+func availabilityTargetID(target config.AvailabilityTarget) string { return target.ID }
+
 func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 	if mock.IsMockEnabled() {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
@@ -212,19 +216,21 @@ func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request)
 	if persistence == nil {
 		return
 	}
-	targets, err := persistence.LoadAvailabilityTargets()
-	if err != nil {
+	read, err := editSavedList(persistence.UpdateAvailabilityTargets, func(saved []config.AvailabilityTarget) ([]config.AvailabilityTarget, error) {
+		if savedListIndex(saved, availabilityTargetID, target.ID) >= 0 {
+			return nil, errSavedConnectionExists
+		}
+		return append(saved, target), nil
+	})
+	switch {
+	case err == nil:
+	case !read:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
 		return
-	}
-	for _, existing := range targets {
-		if strings.TrimSpace(existing.ID) == target.ID {
-			writeErrorResponse(w, http.StatusConflict, "availability_duplicate", "Availability target ID already exists", nil)
-			return
-		}
-	}
-	targets = append(targets, target)
-	if err := persistence.SaveAvailabilityTargets(targets); err != nil {
+	case errors.Is(err, errSavedConnectionExists):
+		writeErrorResponse(w, http.StatusConflict, "availability_duplicate", "Availability target ID already exists", nil)
+		return
+	default:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
 		return
 	}
@@ -247,18 +253,19 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 	if persistence == nil {
 		return
 	}
+	retryChangedEdit(w, r, 16*1024, func() bool { return h.tryUpdateTarget(w, r, persistence, targetID) })
+}
+
+// tryUpdateTarget reports whether the saved check changed during the edit, for
+// example because its link followed a moved container. The edit then starts
+// over from that check. In every other case it has written the response.
+func (h *AvailabilityHandlers) tryUpdateTarget(w http.ResponseWriter, r *http.Request, persistence *config.ConfigPersistence, targetID string) (retry bool) {
 	targets, err := persistence.LoadAvailabilityTargets()
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
 		return
 	}
-	index := -1
-	for i := range targets {
-		if strings.TrimSpace(targets[i].ID) == targetID {
-			index = i
-			break
-		}
-	}
+	index := savedListIndex(targets, availabilityTargetID, targetID)
 	if index < 0 {
 		writeErrorResponse(w, http.StatusNotFound, "availability_not_found", "Availability target not found", nil)
 		return
@@ -315,13 +322,19 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 			"Adding an observation location agent requires the stored HTTP request body, credentials and header values to be entered again", nil)
 		return
 	}
-	targets[index] = target
-	if err := persistence.SaveAvailabilityTargets(targets); err != nil {
+	switch err := replaceSavedEntry(persistence.UpdateAvailabilityTargets, availabilityTargetID, targets[index], target); {
+	case errors.Is(err, errSavedConnectionChanged):
+		return true
+	case errors.Is(err, errSavedConnectionMissing):
+		writeErrorResponse(w, http.StatusNotFound, "availability_not_found", "Availability target not found", nil)
+		return
+	case err != nil:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
 		return
 	}
 	h.refreshMonitor(r.Context())
 	writeJSON(w, http.StatusOK, availabilityTargetAPIResponse(target))
+	return false
 }
 
 func (h *AvailabilityHandlers) HandleDelete(w http.ResponseWriter, r *http.Request) {
@@ -339,24 +352,22 @@ func (h *AvailabilityHandlers) HandleDelete(w http.ResponseWriter, r *http.Reque
 	if persistence == nil {
 		return
 	}
-	targets, err := persistence.LoadAvailabilityTargets()
-	if err != nil {
+	read, err := editSavedList(persistence.UpdateAvailabilityTargets, func(saved []config.AvailabilityTarget) ([]config.AvailabilityTarget, error) {
+		index := savedListIndex(saved, availabilityTargetID, targetID)
+		if index < 0 {
+			return nil, errSavedConnectionMissing
+		}
+		return slices.Delete(saved, index, index+1), nil
+	})
+	switch {
+	case err == nil:
+	case !read:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
 		return
-	}
-	index := -1
-	for i := range targets {
-		if strings.TrimSpace(targets[i].ID) == targetID {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
+	case errors.Is(err, errSavedConnectionMissing):
 		writeErrorResponse(w, http.StatusNotFound, "availability_not_found", "Availability target not found", nil)
 		return
-	}
-	targets = append(targets[:index], targets[index+1:]...)
-	if err := persistence.SaveAvailabilityTargets(targets); err != nil {
+	default:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
 		return
 	}

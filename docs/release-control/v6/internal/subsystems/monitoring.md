@@ -12584,14 +12584,12 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
-### TrueNAS, VMware and availability lists keep every change (1 January 2027)
+### Availability checks keep every change (1 January 2027)
 
-Adding, editing and removing a TrueNAS or VMware connection or an availability
-check loads, changes and saves the list under one lock, as does the background
-migration of availability links. An edit that had to ask the remote system
-first starts over when its entry changed meanwhile. Proof:
-`TestConcurrentConnectionEditsAreAllSaved`,
-`TestConnectionUpdateStartsOverWhenTheEntryChanged` and
+Adding, editing and removing an availability check, and replacing the token of a
+push check, load, change and save the list under one lock, as does the
+background migration of availability links. An edit starts over when its check
+changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
 `TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
 
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)

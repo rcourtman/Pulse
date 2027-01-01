@@ -114,6 +114,8 @@ func (h *AvailabilityHandlers) getPushRateLimiter() *availabilityPushRateLimiter
 	return h.pushRateLimiter
 }
 
+var errNotPushTarget = errors.New("not a push check")
+
 // HandleRotatePushToken replaces a push check's secret ping token, immediately
 // revoking the previous URL.
 func (h *AvailabilityHandlers) HandleRotatePushToken(w http.ResponseWriter, r *http.Request) {
@@ -131,41 +133,43 @@ func (h *AvailabilityHandlers) HandleRotatePushToken(w http.ResponseWriter, r *h
 	if persistence == nil {
 		return
 	}
-	targets, err := persistence.LoadAvailabilityTargets()
+	token, err := config.GenerateAvailabilityPushToken()
 	if err != nil {
+		writeErrorResponse(w, http.StatusInternalServerError, "push_token_generation_failed", "Failed to generate push check token", nil)
+		return
+	}
+	var target config.AvailabilityTarget
+	read, err := editSavedList(persistence.UpdateAvailabilityTargets, func(saved []config.AvailabilityTarget) ([]config.AvailabilityTarget, error) {
+		index := savedListIndex(saved, availabilityTargetID, targetID)
+		if index < 0 {
+			return nil, errSavedConnectionMissing
+		}
+		target = saved[index]
+		if target.Protocol != config.AvailabilityProbePush || target.Push == nil {
+			return nil, errNotPushTarget
+		}
+		pushCopy := *target.Push
+		pushCopy.Token = token
+		target.Push = &pushCopy
+		saved[index] = target
+		return saved, nil
+	})
+	switch {
+	case err == nil:
+	case !read:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
 		return
-	}
-	index := -1
-	for i := range targets {
-		if strings.TrimSpace(targets[i].ID) == targetID {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
+	case errors.Is(err, errSavedConnectionMissing):
 		writeErrorResponse(w, http.StatusNotFound, "availability_not_found", "Availability target not found", nil)
 		return
-	}
-	target := config.NormalizeAvailabilityTarget(targets[index])
-	if target.Protocol != config.AvailabilityProbePush || target.Push == nil {
+	case errors.Is(err, errNotPushTarget):
 		if !pushChecksAvailable() {
 			writePushNotFound(w)
 			return
 		}
 		writeErrorResponse(w, http.StatusBadRequest, "not_push_target", "Only push availability checks have a ping token to rotate", nil)
 		return
-	}
-	token, err := config.GenerateAvailabilityPushToken()
-	if err != nil {
-		writeErrorResponse(w, http.StatusInternalServerError, "push_token_generation_failed", "Failed to generate push check token", nil)
-		return
-	}
-	pushCopy := *target.Push
-	pushCopy.Token = token
-	target.Push = &pushCopy
-	targets[index] = target
-	if err := persistence.SaveAvailabilityTargets(targets); err != nil {
+	default:
 		writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
 		return
 	}

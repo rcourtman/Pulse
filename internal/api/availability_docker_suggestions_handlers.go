@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -190,42 +191,47 @@ func (h *AvailabilityHandlers) HandleApplyDockerPortSuggestions(w http.ResponseW
 	}
 	wg.Wait()
 
-	// Probing took a while. Load the saved checks again so a check an
-	// operator added, edited or removed meanwhile is neither overwritten nor
-	// duplicated.
-	targets, err = persistence.LoadAvailabilityTargets()
-	if err != nil {
-		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
-		return
-	}
-	// Inventory can also change while probing. Never save a check against a
+	// Inventory can change while probing. Never save a check against a
 	// replacement or a no-longer-published endpoint, even when it answered.
 	hosts = h.dockerHostsForRequest(r.Context())
 	if !dockerPortSelectionsCurrent(hosts, selected, hostID) {
 		writeErrorResponse(w, http.StatusConflict, "docker_ports_changed", dockerPortsChangedMessage, nil)
 		return
 	}
-	stillUncovered := make(map[dockerPortCheckSelection]struct{})
-	for _, candidate := range monitoring.DockerPortCheckCandidates(hosts, targets) {
-		stillUncovered[dockerPortCandidateKey(candidate)] = struct{}{}
-	}
-	for i, candidate := range checkable {
-		if built[i] == nil {
-			response.Unanswered = append(response.Unanswered, dockerPortUnansweredResponse{DockerPortCheckCandidate: candidate, Error: failures[i]})
-			continue
+	// Probing took a while, and an operator can add, edit or remove a check at
+	// any time. Add to the saved checks as they are now, so that none is
+	// overwritten or duplicated.
+	errNothingToAdd := errors.New("no check to add")
+	read, err := editSavedList(persistence.UpdateAvailabilityTargets, func(saved []config.AvailabilityTarget) ([]config.AvailabilityTarget, error) {
+		stillUncovered := make(map[dockerPortCheckSelection]struct{})
+		for _, candidate := range monitoring.DockerPortCheckCandidates(hosts, saved) {
+			stillUncovered[dockerPortCandidateKey(candidate)] = struct{}{}
 		}
-		if _, ok := stillUncovered[dockerPortCandidateKey(candidate)]; !ok {
-			continue
+		for i, candidate := range checkable {
+			if built[i] == nil {
+				response.Unanswered = append(response.Unanswered, dockerPortUnansweredResponse{DockerPortCheckCandidate: candidate, Error: failures[i]})
+				continue
+			}
+			if _, ok := stillUncovered[dockerPortCandidateKey(candidate)]; !ok {
+				continue
+			}
+			saved = append(saved, *built[i])
+			response.Created = append(response.Created, availabilityTargetAPIResponse(*built[i]))
 		}
-		targets = append(targets, *built[i])
-		response.Created = append(response.Created, availabilityTargetAPIResponse(*built[i]))
-	}
-	if len(response.Created) > 0 {
-		if err := persistence.SaveAvailabilityTargets(targets); err != nil {
-			writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
-			return
+		if len(response.Created) == 0 {
+			return nil, errNothingToAdd
 		}
+		return saved, nil
+	})
+	switch {
+	case err == nil:
 		h.refreshMonitor(r.Context())
+	case !read:
+		writeErrorResponse(w, http.StatusInternalServerError, "availability_load_failed", "Failed to load availability targets", map[string]string{"error": err.Error()})
+		return
+	case !errors.Is(err, errNothingToAdd):
+		writeErrorResponse(w, http.StatusInternalServerError, "availability_save_failed", "Failed to save availability targets", map[string]string{"error": err.Error()})
+		return
 	}
 	writeJSON(w, http.StatusOK, response)
 }

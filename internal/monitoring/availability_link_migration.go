@@ -22,11 +22,15 @@ func (m *Monitor) migrateAvailabilityLinksToCanonicalIDs(resources []unifiedreso
 	if err != nil || len(targets) == 0 {
 		return
 	}
-	migrated, changed := migrateAvailabilityLinkedResources(targets, resources)
-	if !changed {
+	if _, changed := migrateAvailabilityLinkedResources(targets, resources); !changed {
 		return
 	}
-	if err := m.configPersist.SaveAvailabilityTargets(migrated); err != nil {
+	// An operator may have saved a check since the load above. Migrate the list
+	// as it is now rather than writing the older one back over it.
+	if err := m.configPersist.UpdateAvailabilityTargets(func(saved []config.AvailabilityTarget) ([]config.AvailabilityTarget, error) {
+		migrated, _ := migrateAvailabilityLinkedResources(saved, resources)
+		return migrated, nil
+	}); err != nil {
 		log.Error().Err(err).Msg("failed to persist canonical availability link migration")
 		return
 	}

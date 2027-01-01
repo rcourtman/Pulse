@@ -16788,15 +16788,6 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
-### Connection additions, removals and imports take turns (1 January 2027)
-
-Adding or removing a Proxmox connection and importing a backup now take the same
-turn as editing one, from reading the connections to the end of the reload. A
-connection saved meanwhile is kept, and a host that somebody else added
-meanwhile is refused as a duplicate. Network checks stay outside the turn.
-Proof: `TestConcurrentNodeAddsAndDeletesAllTakeEffect` and
-`TestImportWaitsForAConnectionEdit`.
-
 ### AI settings saved while a provider answers (1 January 2027)
 
 A settings save that asks a provider about its models applies only what it
@@ -16804,14 +16795,12 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
-### TrueNAS, VMware and availability lists keep every change (1 January 2027)
+### Availability checks keep every change (1 January 2027)
 
-Adding, editing and removing a TrueNAS or VMware connection or an availability
-check loads, changes and saves the list under one lock, as does the background
-migration of availability links. An edit that had to ask the remote system
-first starts over when its entry changed meanwhile. Proof:
-`TestConcurrentConnectionEditsAreAllSaved`,
-`TestConnectionUpdateStartsOverWhenTheEntryChanged` and
+Adding, editing and removing an availability check, and replacing the token of a
+push check, load, change and save the list under one lock, as does the
+background migration of availability links. An edit starts over when its check
+changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
 `TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
 
 ### Metadata patches keep each other's fields (1 January 2027)

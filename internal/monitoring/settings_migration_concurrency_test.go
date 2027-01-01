@@ -58,3 +58,39 @@ func TestAlertIdentityMigrationLeavesASettingsSaveAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile(t *testing.T) {
+	persistence := config.NewConfigPersistence(t.TempDir())
+	known := &config.AvailabilityLinkedContainer{ResourceID: "app-container-old", HostID: "host-1", Name: "web"}
+	check := func(id string) config.AvailabilityTarget {
+		return config.AvailabilityTarget{ID: id, Name: id, Address: "10.0.0.1", Protocol: config.AvailabilityProbeICMP, Enabled: true}
+	}
+	linked := check("linked")
+	linked.LinkedResourceID, linked.LinkedContainer = known.ResourceID, known
+	monitor := &Monitor{configPersist: persistence}
+	resources := []unifiedresources.Resource{linkedContainerResource("app-container-new", "host-1", "web")}
+
+	// Whether the added check is saved before or after the migration, it stays.
+	for range 50 {
+		if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{linked}); err != nil {
+			t.Fatal(err)
+		}
+		start, edited := make(chan struct{}), make(chan error, 1)
+		go func() {
+			<-start
+			edited <- persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{linked, check("added")})
+		}()
+		close(start)
+		monitor.migrateAvailabilityLinksToCanonicalIDs(resources)
+		if err := <-edited; err != nil {
+			t.Fatal(err)
+		}
+		saved, err := persistence.LoadAvailabilityTargets()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(saved) != 2 {
+			t.Fatalf("saved checks = %+v, want the linked and the added one", saved)
+		}
+	}
+}
