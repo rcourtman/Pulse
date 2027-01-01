@@ -6672,3 +6672,11 @@ Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
 `cmd/pulse-agent/main.go` reads `PULSE_INTERVAL=60` as 60 seconds. What the agent collects, where it
 sends it and how it authenticates are unchanged.
 Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.
+
+### Windows services follow the local log and command choices (1 January 2027)
+
+The Windows service builds its modules with the same functions as the foreground agent, so failure
+logs, live logs and Compose sources follow the operator's own settings there. Each stays off unless
+it was turned on for that agent. The command authority profile reaches the host and Docker modules,
+and a monitoring-only service refuses commands that the server asks for.
+Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.

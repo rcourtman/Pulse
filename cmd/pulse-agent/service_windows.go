@@ -89,44 +89,20 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 		return nil
 	})
 
+	// The host module starts first, so its Docker container actions bind once
+	// the Docker module is running.
+	dockerActions := &lateBoundDockerUpdater{}
+	moduleDeps := moduleConfigDeps{
+		logger:         &ws.logger,
+		maintenance:    maintenance,
+		moduleStatus:   runtimeStatus.moduleStatuses,
+		dockerActions:  dockerActions,
+		windowsService: true,
+	}
+
 	// Start Host Agent (if enabled)
 	if ws.cfg.EnableHost {
-		hostCfg := hostagent.Config{
-			PulseURL:            ws.cfg.PulseURL,
-			APIToken:            ws.cfg.APIToken,
-			Interval:            ws.cfg.Interval,
-			HostnameOverride:    ws.cfg.HostnameOverride,
-			AgentID:             ws.cfg.AgentID,
-			StateDir:            ws.cfg.StateDir,
-			AgentType:           "unified",
-			AgentVersion:        Version,
-			Tags:                ws.cfg.Tags,
-			InsecureSkipVerify:  ws.cfg.InsecureSkipVerify,
-			CACertPath:          ws.cfg.CACertPath,
-			ServerFingerprint:   ws.cfg.ServerFingerprint,
-			CustomSensorsFile:   ws.cfg.CustomSensorsFile,
-			DeploySSHUser:       ws.cfg.DeploySSHUser,
-			LogLevel:            ws.cfg.LogLevel,
-			Logger:              &ws.logger,
-			AppliedConfig:       ws.cfg.AppliedConfig,
-			AvailabilityTargets: ws.cfg.AvailabilityTargets,
-			ModuleStatus:        runtimeStatus.moduleStatuses,
-			Observers:           hostObserverTargets(ws.cfg.Observers),
-
-			// Carry the installer's local command ceiling into the host module,
-			// as the foreground runtime does. hostagent.New reads an absent
-			// profile as legacy, which follows the server's desired command
-			// state and would let it enable commands on a monitoring-only service.
-			CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,
-
-			// The other local choices install.ps1 and the PULSE_* variables offer.
-			Maintenance:    maintenance,
-			EnableCommands: ws.cfg.EnableCommands,
-			DiskExclude:    ws.cfg.DiskExclude,
-			DiskInclude:    ws.cfg.DiskInclude,
-			ReportIP:       ws.cfg.ReportIP,
-			DisableCeph:    ws.cfg.DisableCeph,
-		}
+		hostCfg := hostModuleConfig(ws.cfg, moduleDeps)
 		wireUpdaterHooks(&hostCfg, updater)
 		agent, err := hostagent.New(hostCfg)
 		if err != nil {
@@ -151,39 +127,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 	var dockerAgent RunnableCloser
 	defer func() { cleanupDockerAgent(dockerAgent, &ws.logger) }()
 	if ws.cfg.EnableDocker {
-		dockerCfg := dockeragent.Config{
-			PulseURL:           ws.cfg.PulseURL,
-			APIToken:           ws.cfg.APIToken,
-			Interval:           ws.cfg.Interval,
-			HostnameOverride:   ws.cfg.HostnameOverride,
-			AgentID:            ws.cfg.AgentID,
-			AgentType:          "unified",
-			AgentVersion:       Version,
-			InsecureSkipVerify: ws.cfg.InsecureSkipVerify,
-			CACertPath:         ws.cfg.CACertPath,
-			ServerFingerprint:  ws.cfg.ServerFingerprint,
-			DisableAutoUpdate:  true,
-			LogLevel:           ws.cfg.LogLevel,
-			Logger:             &ws.logger,
-			SwarmScope:         "node",
-			IncludeContainers:  true,
-			IncludeServices:    true,
-			IncludeTasks:       true,
-			CollectDiskMetrics: true,
-			Targets:            dockerReportTargets(ws.cfg),
-			StateDir:           ws.cfg.StateDir,
-			Maintenance:        maintenance,
-			MonitoringOnly:     ws.cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
-
-			// Local opt-outs restrict the service as they do the foreground runtime.
-			DisableUpdateChecks:        ws.cfg.DisableDockerUpdateChecks,
-			DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,
-
-			Runtime:     ws.cfg.DockerRuntime,
-			DiskExclude: ws.cfg.DiskExclude,
-			DiskInclude: ws.cfg.DiskInclude,
-		}
-
+		dockerCfg := dockerModuleConfig(ws.cfg, moduleDeps)
 		agent, err := dockeragent.New(dockerCfg)
 		if err != nil {
 			runtimeStatus.setState("docker", moduleStateRetrying, err)
@@ -194,11 +138,13 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 					return nil
 				}
 				dockerAgent = retried
+				bindDockerActionBridge(dockerActions, retried)
 				runtimeStatus.setState("docker", moduleStateRunning, nil)
 				return retried.Run(ctx)
 			})
 		} else {
 			dockerAgent = agent
+			bindDockerActionBridge(dockerActions, agent)
 			runtimeStatus.setState("docker", moduleStateRunning, nil)
 			g.Go(func() error {
 				ws.logger.Info().Msg("Docker / Podman module started")
@@ -208,27 +154,7 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 	}
 
 	if ws.cfg.EnableKubernetes {
-		kubeCfg := kubernetesagent.Config{
-			PulseURL:              ws.cfg.PulseURL,
-			APIToken:              ws.cfg.APIToken,
-			Interval:              ws.cfg.Interval,
-			AgentID:               ws.cfg.AgentID,
-			AgentType:             "unified",
-			AgentVersion:          Version,
-			InsecureSkipVerify:    ws.cfg.InsecureSkipVerify,
-			CACertPath:            ws.cfg.CACertPath,
-			ServerFingerprint:     ws.cfg.ServerFingerprint,
-			LogLevel:              ws.cfg.LogLevel,
-			Logger:                &ws.logger,
-			KubeconfigPath:        ws.cfg.KubeconfigPath,
-			KubeContext:           ws.cfg.KubeContext,
-			IncludeNamespaces:     ws.cfg.KubeIncludeNamespaces,
-			ExcludeNamespaces:     ws.cfg.KubeExcludeNamespaces,
-			IncludeAllPods:        ws.cfg.KubeIncludeAllPods,
-			IncludeAllDeployments: ws.cfg.KubeIncludeAllDeployments,
-			MaxPods:               ws.cfg.KubeMaxPods,
-			Targets:               kubernetesReportTargets(ws.cfg),
-		}
+		kubeCfg := kubernetesModuleConfig(ws.cfg, moduleDeps)
 		agent, err := kubernetesagent.New(kubeCfg)
 		if err != nil {
 			runtimeStatus.setState("kubernetes", moduleStateRetrying, err)

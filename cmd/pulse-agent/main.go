@@ -736,6 +736,13 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	// The host module starts before the Docker module (which may only come up
 	// after daemon retries), so the typed container-update bridge late-binds.
 	dockerUpdaterBridge := &lateBoundDockerUpdater{}
+	moduleDeps := moduleConfigDeps{
+		logger:                &logger,
+		maintenance:           maintenance,
+		moduleStatus:          runtimeStatus.moduleStatuses,
+		dockerActions:         dockerUpdaterBridge,
+		privilegeHelperStatus: privilegeHelperStatus,
+	}
 
 	// 8. Start Host Agent (if enabled)
 	if cfg.EnableHost {
@@ -751,48 +758,9 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 				return fmt.Errorf("verify typed privilege helper protocol: %w", healthErr)
 			}
 		}
-		hostCfg := hostagent.Config{
-			Maintenance:               maintenance,
-			PulseURL:                  cfg.PulseURL,
-			APIToken:                  cfg.APIToken,
-			Interval:                  cfg.Interval,
-			HostnameOverride:          cfg.HostnameOverride,
-			AgentID:                   cfg.AgentID,
-			AgentType:                 "unified",
-			AgentVersion:              Version,
-			Tags:                      cfg.Tags,
-			InsecureSkipVerify:        cfg.InsecureSkipVerify,
-			CACertPath:                cfg.CACertPath,
-			ServerFingerprint:         cfg.ServerFingerprint,
-			CustomSensorsFile:         cfg.CustomSensorsFile,
-			DeploySSHUser:             cfg.DeploySSHUser,
-			LogLevel:                  cfg.LogLevel,
-			Logger:                    &logger,
-			EnableProxmox:             cfg.EnableProxmox,
-			ProxmoxType:               cfg.ProxmoxType,
-			ProxmoxBackupsFromPBS:     cfg.ProxmoxBackupsFromPBS,
-			EnableCommands:            cfg.EnableCommands,
-			EnableAPTUpdateChecks:     cfg.EnableAPTUpdateChecks,
-			EnableKernelInventory:     cfg.EnableKernelInventory,
-			CommandAuthorityProfile:   cfg.CommandAuthorityProfile,
-			Enroll:                    cfg.Enroll,
-			DiskExclude:               cfg.DiskExclude,
-			DiskInclude:               cfg.DiskInclude,
-			StateDir:                  cfg.StateDir,
-			ReportIP:                  cfg.ReportIP,
-			DisableCeph:               cfg.DisableCeph,
-			DisableClusterPeerSensors: cfg.DisableClusterPeerSensors,
-			AvailabilityTargets:       cfg.AvailabilityTargets,
-			AppliedConfig:             cfg.AppliedConfig,
-			ModuleStatus:              runtimeStatus.moduleStatuses,
-			PrivilegeHelperStatus:     privilegeHelperStatus,
-			Observers:                 hostObserverTargets(cfg.Observers),
-			PrivilegedTelemetry:       privilegedTelemetry,
-			UpdatedFromVersion:        helperUpdatePreviousVersion(privilegedUpdate != nil, pendingUpdate, pendingExecutableSHA256),
-
-			DockerContainerUpdater:           dockerUpdaterBridge,
-			DockerContainerLifecycleOperator: dockerUpdaterBridge,
-		}
+		hostCfg := hostModuleConfig(cfg, moduleDeps)
+		hostCfg.PrivilegedTelemetry = privilegedTelemetry
+		hostCfg.UpdatedFromVersion = helperUpdatePreviousVersion(privilegedUpdate != nil, pendingUpdate, pendingExecutableSHA256)
 		if pendingUpdate != nil {
 			hostCfg.OnPrimaryReportAccepted = acceptPendingReport
 		}
@@ -816,41 +784,9 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	// 9. Start Docker / Podman module (if enabled)
 	var dockerAgent RunnableCloser
 	if cfg.EnableDocker {
-		dockerCfg := dockeragent.Config{
-			PulseURL:                   cfg.PulseURL,
-			APIToken:                   cfg.APIToken,
-			Interval:                   cfg.Interval,
-			HostnameOverride:           cfg.HostnameOverride,
-			AgentID:                    cfg.AgentID,
-			AgentType:                  "unified",
-			AgentVersion:               Version,
-			InsecureSkipVerify:         cfg.InsecureSkipVerify,
-			CACertPath:                 cfg.CACertPath,
-			ServerFingerprint:          cfg.ServerFingerprint,
-			DisableAutoUpdate:          cfg.DisableAutoUpdate,
-			DisableUpdateChecks:        cfg.DisableDockerUpdateChecks,
-			DisableRegistryCredentials: cfg.DisableRegistryCredentials,
-			CollectFailureLogs:         cfg.EnableFailureLogs,
-			AllowLiveLogs:              cfg.EnableLiveLogs,
-			ComposeSourcesFile:         cfg.ComposeSourcesFile,
-			StateDir:                   cfg.StateDir,
-			Maintenance:                maintenance,
-			Runtime:                    cfg.DockerRuntime,
-			LogLevel:                   cfg.LogLevel,
-			Logger:                     &logger,
-			SwarmScope:                 "node",
-			IncludeContainers:          true,
-			IncludeServices:            true,
-			IncludeTasks:               true,
-			CollectDiskMetrics:         false,
-			DiskExclude:                cfg.DiskExclude,
-			DiskInclude:                cfg.DiskInclude,
-			Targets:                    dockerReportTargets(cfg),
-			OnPrimaryReportAccepted:    moduleReportAccepted,
-			HelperInventory:            helperContainerInventory,
-			HelperOperationStatus:      privilegeHelperStatus,
-			MonitoringOnly:             cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
-		}
+		dockerCfg := dockerModuleConfig(cfg, moduleDeps)
+		dockerCfg.OnPrimaryReportAccepted = moduleReportAccepted
+		dockerCfg.HelperInventory = helperContainerInventory
 
 		dockerAgent, err = newDockerAgent(dockerCfg)
 		if err == nil {
@@ -888,28 +824,8 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 
 	// 10. Start Kubernetes Agent (if enabled)
 	if cfg.EnableKubernetes {
-		kubeCfg := kubernetesagent.Config{
-			PulseURL:                cfg.PulseURL,
-			APIToken:                cfg.APIToken,
-			Interval:                cfg.Interval,
-			AgentID:                 cfg.AgentID,
-			AgentType:               "unified",
-			AgentVersion:            Version,
-			InsecureSkipVerify:      cfg.InsecureSkipVerify,
-			CACertPath:              cfg.CACertPath,
-			ServerFingerprint:       cfg.ServerFingerprint,
-			LogLevel:                cfg.LogLevel,
-			Logger:                  &logger,
-			KubeconfigPath:          cfg.KubeconfigPath,
-			KubeContext:             cfg.KubeContext,
-			IncludeNamespaces:       cfg.KubeIncludeNamespaces,
-			ExcludeNamespaces:       cfg.KubeExcludeNamespaces,
-			IncludeAllPods:          cfg.KubeIncludeAllPods,
-			IncludeAllDeployments:   cfg.KubeIncludeAllDeployments,
-			MaxPods:                 cfg.KubeMaxPods,
-			Targets:                 kubernetesReportTargets(cfg),
-			OnPrimaryReportAccepted: moduleReportAccepted,
-		}
+		kubeCfg := kubernetesModuleConfig(cfg, moduleDeps)
+		kubeCfg.OnPrimaryReportAccepted = moduleReportAccepted
 
 		agent, err := newKubeAgent(kubeCfg)
 		if err != nil {
@@ -974,6 +890,139 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 
 	logger.Info().Msg("Pulse Unified Agent stopped")
 	return nil
+}
+
+// moduleConfigDeps carries the runtime objects the module configs need besides
+// the agent's own configuration.
+type moduleConfigDeps struct {
+	logger                *zerolog.Logger
+	maintenance           *sync.RWMutex
+	moduleStatus          func() []agentshost.ModuleStatus
+	dockerActions         *lateBoundDockerUpdater
+	privilegeHelperStatus *hostagent.PrivilegeHelperStatus
+	// windowsService applies the few settings that differ in the Windows
+	// service. Every other setting must reach the modules on both paths.
+	windowsService bool
+}
+
+// hostModuleConfig builds the host module's config for the foreground runtime
+// and the Windows service.
+func hostModuleConfig(cfg Config, deps moduleConfigDeps) hostagent.Config {
+	hostCfg := hostagent.Config{
+		Maintenance:               deps.maintenance,
+		PulseURL:                  cfg.PulseURL,
+		APIToken:                  cfg.APIToken,
+		Interval:                  cfg.Interval,
+		HostnameOverride:          cfg.HostnameOverride,
+		AgentID:                   cfg.AgentID,
+		AgentType:                 "unified",
+		AgentVersion:              Version,
+		Tags:                      cfg.Tags,
+		InsecureSkipVerify:        cfg.InsecureSkipVerify,
+		CACertPath:                cfg.CACertPath,
+		ServerFingerprint:         cfg.ServerFingerprint,
+		CustomSensorsFile:         cfg.CustomSensorsFile,
+		DeploySSHUser:             cfg.DeploySSHUser,
+		LogLevel:                  cfg.LogLevel,
+		Logger:                    deps.logger,
+		EnableProxmox:             cfg.EnableProxmox,
+		ProxmoxType:               cfg.ProxmoxType,
+		ProxmoxBackupsFromPBS:     cfg.ProxmoxBackupsFromPBS,
+		EnableCommands:            cfg.EnableCommands,
+		EnableAPTUpdateChecks:     cfg.EnableAPTUpdateChecks,
+		EnableKernelInventory:     cfg.EnableKernelInventory,
+		CommandAuthorityProfile:   cfg.CommandAuthorityProfile,
+		Enroll:                    cfg.Enroll,
+		DiskExclude:               cfg.DiskExclude,
+		DiskInclude:               cfg.DiskInclude,
+		StateDir:                  cfg.StateDir,
+		ReportIP:                  cfg.ReportIP,
+		DisableCeph:               cfg.DisableCeph,
+		DisableClusterPeerSensors: cfg.DisableClusterPeerSensors,
+		AvailabilityTargets:       cfg.AvailabilityTargets,
+		AppliedConfig:             cfg.AppliedConfig,
+		ModuleStatus:              deps.moduleStatus,
+		PrivilegeHelperStatus:     deps.privilegeHelperStatus,
+		Observers:                 hostObserverTargets(cfg.Observers),
+
+		DockerContainerUpdater:           deps.dockerActions,
+		DockerContainerLifecycleOperator: deps.dockerActions,
+	}
+	if deps.windowsService {
+		// The service has never exchanged a bootstrap token. The installer
+		// gives it a runtime token.
+		hostCfg.Enroll = false
+		// Proxmox does not run on Windows, and this would open the outbound
+		// Proxmox proxy connection for nothing.
+		hostCfg.EnableProxmox = false
+	}
+	return hostCfg
+}
+
+// dockerModuleConfig builds the Docker / Podman module's config for the
+// foreground runtime and the Windows service.
+func dockerModuleConfig(cfg Config, deps moduleConfigDeps) dockeragent.Config {
+	return dockeragent.Config{
+		PulseURL:                   cfg.PulseURL,
+		APIToken:                   cfg.APIToken,
+		Interval:                   cfg.Interval,
+		HostnameOverride:           cfg.HostnameOverride,
+		AgentID:                    cfg.AgentID,
+		AgentType:                  "unified",
+		AgentVersion:               Version,
+		InsecureSkipVerify:         cfg.InsecureSkipVerify,
+		CACertPath:                 cfg.CACertPath,
+		ServerFingerprint:          cfg.ServerFingerprint,
+		DisableAutoUpdate:          cfg.DisableAutoUpdate,
+		DisableUpdateChecks:        cfg.DisableDockerUpdateChecks,
+		DisableRegistryCredentials: cfg.DisableRegistryCredentials,
+		CollectFailureLogs:         cfg.EnableFailureLogs,
+		AllowLiveLogs:              cfg.EnableLiveLogs,
+		ComposeSourcesFile:         cfg.ComposeSourcesFile,
+		StateDir:                   cfg.StateDir,
+		Maintenance:                deps.maintenance,
+		Runtime:                    cfg.DockerRuntime,
+		LogLevel:                   cfg.LogLevel,
+		Logger:                     deps.logger,
+		SwarmScope:                 "node",
+		IncludeContainers:          true,
+		IncludeServices:            true,
+		IncludeTasks:               true,
+		// The service has always reported image layer sizes. The foreground
+		// runtime skips them because Docker computes them slowly.
+		CollectDiskMetrics:    deps.windowsService,
+		DiskExclude:           cfg.DiskExclude,
+		DiskInclude:           cfg.DiskInclude,
+		Targets:               dockerReportTargets(cfg),
+		HelperOperationStatus: deps.privilegeHelperStatus,
+		MonitoringOnly:        cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
+	}
+}
+
+// kubernetesModuleConfig builds the Kubernetes module's config for the
+// foreground runtime and the Windows service.
+func kubernetesModuleConfig(cfg Config, deps moduleConfigDeps) kubernetesagent.Config {
+	return kubernetesagent.Config{
+		PulseURL:              cfg.PulseURL,
+		APIToken:              cfg.APIToken,
+		Interval:              cfg.Interval,
+		AgentID:               cfg.AgentID,
+		AgentType:             "unified",
+		AgentVersion:          Version,
+		InsecureSkipVerify:    cfg.InsecureSkipVerify,
+		CACertPath:            cfg.CACertPath,
+		ServerFingerprint:     cfg.ServerFingerprint,
+		LogLevel:              cfg.LogLevel,
+		Logger:                deps.logger,
+		KubeconfigPath:        cfg.KubeconfigPath,
+		KubeContext:           cfg.KubeContext,
+		IncludeNamespaces:     cfg.KubeIncludeNamespaces,
+		ExcludeNamespaces:     cfg.KubeExcludeNamespaces,
+		IncludeAllPods:        cfg.KubeIncludeAllPods,
+		IncludeAllDeployments: cfg.KubeIncludeAllDeployments,
+		MaxPods:               cfg.KubeMaxPods,
+		Targets:               kubernetesReportTargets(cfg),
+	}
 }
 
 type containerActionCapability interface {
