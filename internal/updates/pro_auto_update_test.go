@@ -3,8 +3,11 @@ package updates
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -335,5 +338,61 @@ func TestProAutoUpdate_DoesNotReinstallAVersionTheUserRolledBackFrom(t *testing.
 	night(2, "6.11.1")
 	if len(applied) != 1 || applied[0] != "6.11.1" {
 		t.Fatalf("applied %v, want the newer release 6.11.1", applied)
+	}
+}
+
+func TestProAutoUpdate_RefusedLicenceIsCheckedOncePerNight(t *testing.T) {
+	withBuildVersion(t, "6.10.0")
+	setRetrySettingsForTest(t, 1, time.Millisecond, time.Millisecond)
+
+	for _, tc := range []struct {
+		status int
+		want   int32
+	}{
+		{http.StatusForbidden, 1},
+		{http.StatusBadGateway, 2}, // An outage is worth another try.
+	} {
+		var requests atomic.Int32
+		broker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(tc.status)
+		}))
+		defer broker.Close()
+
+		m := NewManager(&config.Config{
+			DataPath:             t.TempDir(),
+			UpdateChannel:        "stable",
+			AutoUpdateEnabled:    true,
+			AutoUpdateProConsent: true,
+		})
+		defer m.Close()
+		m.SetProUpdateCredentialSource(func() (ProUpdateCredentials, bool) {
+			return ProUpdateCredentials{LicenseServerURL: broker.URL, InstallationToken: "tok"}, true
+		})
+		if err := saveProAutoUpdateState(m.proAutoUpdateStatePath(), ProAutoUpdateState{InstallID: "install-abc"}); err != nil {
+			t.Fatal(err)
+		}
+
+		now := time.Date(2026, 11, 30, 2, 0, 0, 0, time.Local).
+			Add(time.Duration(proAutoUpdateSlotMinute("install-abc")) * time.Minute)
+		info := &VersionInfo{Version: "6.10.0", DeploymentType: "systemd"}
+		current, err := ParseVersion(info.Version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps := ProAutoUpdateDeps{
+			Now:        func() time.Time { return now },
+			IsPro:      func() bool { return true },
+			GetVersion: func() (*VersionInfo, error) { return info, nil },
+			CheckForUpdate: func(ctx context.Context, channel string) (*UpdateInfo, error) {
+				return m.checkProUpdates(ctx, channel, info, current)
+			},
+		}
+		m.maybeRunProAutoUpdate(context.Background(), deps)
+		now = now.Add(time.Minute)
+		m.maybeRunProAutoUpdate(context.Background(), deps)
+		if got := requests.Load(); got != tc.want {
+			t.Errorf("status %d: %d licence server requests in two minutes, want %d", tc.status, got, tc.want)
+		}
 	}
 }

@@ -343,6 +343,12 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 	checkCancel()
 	if err != nil {
 		log.Warn().Err(err).Str("channel", channel).Msg("Unattended Pulse Pro update check failed")
+		// A refused licence stays refused; only an outage is worth asking about
+		// again a minute later.
+		if isProBrokerRefusal(err) {
+			state.LastAttemptDate = today
+			_ = saveProAutoUpdateState(statePath, state)
+		}
 		return err
 	}
 
