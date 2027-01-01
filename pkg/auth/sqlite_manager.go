@@ -321,10 +321,19 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 		},
 	}
 
+	// A role found here is taken as complete and built-in roles cannot be
+	// edited, so a role saved without its permissions would stay that way:
+	// administrators would be locked out. Save all of them or none.
+	tx, err := m.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	for _, r := range builtInRoles {
 		// Check if role already exists
 		var count int
-		err := m.db.QueryRow("SELECT COUNT(*) FROM rbac_roles WHERE id = ?", r.id).Scan(&count)
+		err := tx.QueryRow("SELECT COUNT(*) FROM rbac_roles WHERE id = ?", r.id).Scan(&count)
 		if err != nil {
 			return err
 		}
@@ -334,7 +343,7 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 		}
 
 		// Insert role
-		_, err = m.db.Exec(`
+		_, err = tx.Exec(`
 			INSERT INTO rbac_roles (id, name, description, is_built_in, priority, created_at, updated_at)
 			VALUES (?, ?, ?, 1, 0, ?, ?)
 		`, r.id, r.name, r.description, now, now)
@@ -344,7 +353,7 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 
 		// Insert permissions
 		for _, perm := range r.permissions {
-			_, err = m.db.Exec(`
+			_, err = tx.Exec(`
 				INSERT INTO rbac_permissions (role_id, action, resource, effect)
 				VALUES (?, ?, ?, 'allow')
 			`, r.id, perm.Action, perm.Resource)
@@ -354,7 +363,7 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 		}
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 // Close closes the database connection.
