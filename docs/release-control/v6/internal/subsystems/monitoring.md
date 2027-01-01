@@ -12669,3 +12669,9 @@ host named woodsman. Proof: `internal/storagehealth/topology_test.go`.
 `AssessUnraidStorage` in `internal/storagehealth/topology.go` adds `unraid_wrong_disks` for a slot
 that holds another disk than the array recorded, which keeps the array stopped.
 Proof: `internal/storagehealth/topology_test.go`.
+
+### A listed container keeps its exit code and health (1 January 2027)
+
+The privilege helper lists containers without inspecting them. `applyDockerListStatus` reads the exit
+code and health from a status line such as "Exited (137) 4 minutes ago" or "Up 2 hours (unhealthy)".
+Proof: `internal/monitoring/docker_report_states_test.go`.

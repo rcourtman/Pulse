@@ -7561,3 +7561,11 @@ An updated agent leaves out the uncorrectable count of a drive that uses that at
 something else. `hostSMARTRiskReasonObserved` in `internal/alerts/host.go` takes power-on hours from
 the same table as proof that the drive was read, so the alert raised for it closes. No alert type or
 threshold changes. Proof: `TestCheckHostClosesFalseUncorrectableAlertAfterAgentUpdate`.
+
+### Podman's stopped and stopping containers alert like Docker's (1 January 2027)
+
+Podman says `stopped` for a container that ended but was not cleaned up, which
+`internal/monitoring/monitor_agents.go` records as `exited`. `stopping` joins the states that
+`checkDockerContainerState` alerts on, because a container can hang there. The exit code and health
+of a container that was only listed come from its status line.
+Proof: `internal/monitoring/docker_report_states_test.go`.

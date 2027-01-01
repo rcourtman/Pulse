@@ -1105,7 +1105,7 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 	}
 
 	spec, err := buildCanonicalDiscreteStateSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, severity, 2, false, "runtime-state",
-		[]string{"created", "restarting", "removing", "paused", "exited", "dead", "unknown"})
+		[]string{"created", "restarting", "stopping", "removing", "paused", "exited", "dead", "unknown"})
 	if err != nil {
 		log.Warn().
 			Err(err).

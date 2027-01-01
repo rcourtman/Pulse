@@ -2750,7 +2750,7 @@ func (p *PatrolService) alertStillFiringState(alert AlertInfo, snap patrolRuntim
 // dockerContainerAlertingStates are the runtime states the alert subsystem
 // raises docker-container-state for (checkDockerContainerState).
 var dockerContainerAlertingStates = map[string]bool{
-	"created": true, "restarting": true, "removing": true, "paused": true,
+	"created": true, "restarting": true, "stopping": true, "removing": true, "paused": true,
 	"exited": true, "dead": true, "unknown": true,
 }
 

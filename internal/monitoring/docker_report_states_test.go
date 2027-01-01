@@ -67,6 +67,23 @@ func TestApplyDockerReportKeepsPodmanDetails(t *testing.T) {
 	}
 }
 
+// Podman 4.9.3 answers "stopped", with the status "Exited (3) ...", for a
+// container that ended without its cleanup running. Docker calls that exited.
+func TestApplyDockerReportReadsPodmanStoppedAsExited(t *testing.T) {
+	monitor, host, resources := applyPodmanReport(t,
+		agentsdocker.Container{ID: "c-job", Name: "job", State: "stopped", Status: "Exited (3) 3 seconds ago", ExitCode: 3},
+	)
+	if got := host.Containers[0].State; got != "exited" {
+		t.Fatalf("state = %q, want exited", got)
+	}
+	if got := resources["job"]; got.Status != unifiedresources.StatusOffline || got.Docker.ContainerState != "exited" {
+		t.Fatalf("resource status = %q, container state = %q", got.Status, got.Docker.ContainerState)
+	}
+
+	monitor.alertManager.CheckDockerHost(host)
+	requireDockerAlert(t, monitor, "docker-container-state", "Docker container 'job' exited with code 3")
+}
+
 func requireDockerAlert(t *testing.T, monitor *Monitor, alertType, message string) {
 	t.Helper()
 	var open []string
@@ -79,12 +96,50 @@ func requireDockerAlert(t *testing.T, monitor *Monitor, alertType, message strin
 	t.Fatalf("no alert %q, open alerts: %q", message, open)
 }
 
+// Podman 4.9.3 keeps answering "stopping" for a container whose "podman stop"
+// was interrupted, and no longer lets anyone read its usage.
+func TestApplyDockerReportAlertsWhenPodmanContainerIsStuckStopping(t *testing.T) {
+	monitor, host, _ := applyPodmanReport(t,
+		agentsdocker.Container{ID: "c-stuck", Name: "stuck", State: "stopping", Status: "Stopping"},
+	)
+	monitor.alertManager.CheckDockerHost(host)
+	requireDockerAlert(t, monitor, "docker-container-state", "Docker container 'stuck' is stopping")
+}
+
+// The typed helper and the check inside Proxmox containers only see the
+// container list, where the status is the one place that has the exit code and
+// the health check's result.
+func TestApplyDockerReportReadsExitCodeAndHealthFromListStatus(t *testing.T) {
+	started := time.Now().Add(-time.Hour)
+	monitor, host, resources := applyPodmanReport(t,
+		agentsdocker.Container{ID: "c-killed", Name: "killed", State: "exited", Status: "Exited (137) 4 minutes ago"},
+		agentsdocker.Container{ID: "c-sick", Name: "sick", State: "running", Status: "Up 7 minutes (unhealthy)"},
+		agentsdocker.Container{ID: "c-well", Name: "well", State: "running", Status: "Up 7 minutes (healthy)"},
+		agentsdocker.Container{ID: "c-new", Name: "new", State: "running", Status: "Up 2 seconds (health: starting)"},
+		agentsdocker.Container{ID: "c-none", Name: "none", State: "running", Status: "Up 7 minutes"},
+		agentsdocker.Container{ID: "c-paused", Name: "paused", State: "paused", Status: "Up 7 minutes (Paused)"},
+		// Inspected: the details win over a status line read a moment earlier.
+		agentsdocker.Container{ID: "c-read", Name: "read", State: "running", Status: "Up 7 minutes (unhealthy)", StartedAt: &started},
+	)
+	for i, health := range []string{"", "unhealthy", "healthy", "starting", "", "", ""} {
+		if container := host.Containers[i]; container.Health != health {
+			t.Errorf("%s health = %q, want %q", container.Name, container.Health, health)
+		}
+	}
+	if got := resources["killed"].Docker.ExitCode; got != 137 {
+		t.Fatalf("exit code = %d, want 137", got)
+	}
+	monitor.alertManager.CheckDockerHost(host)
+	requireDockerAlert(t, monitor, "docker-container-state", "Docker container 'killed' exited with code 137")
+	requireDockerAlert(t, monitor, "docker-container-health", "Docker container 'sick' health is unhealthy")
+}
+
 func summaryReport(at time.Time) agentsdocker.Report {
 	report := supersedeTestReport("agent-podman", "6.12.0", at)
 	report.Host.CollectionMode = agentsdocker.CollectionModeTypedHelperSummary
 	report.Containers = []agentsdocker.Container{
 		{ID: "c-web", Name: "web", State: "running", Status: "Up 2 hours"},
-		{ID: "c-dead", Name: "dead", State: "exited", Status: "Exited (1) 2 hours ago", ExitCode: 1},
+		{ID: "c-dead", Name: "dead", State: "exited", Status: "Exited (1) 2 hours ago"},
 	}
 	return report
 }

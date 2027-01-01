@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -3479,7 +3481,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Name:               truncateReportedUTF8(payload.Name, maxReportedDockerTextBytes),
 			Image:              truncateReportedUTF8(payload.Image, maxReportedDockerTextBytes),
 			ImageDigest:        truncateReportedUTF8(payload.ImageDigest, maxReportedDockerTextBytes),
-			State:              truncateReportedUTF8(payload.State, maxReportedDockerTextBytes),
+			State:              dockerContainerStateFromReport(payload.State),
 			Status:             truncateReportedUTF8(payload.Status, maxReportedDockerTextBytes),
 			Health:             truncateReportedUTF8(payload.Health, maxReportedDockerTextBytes),
 			HealthcheckTargets: append([]string(nil), payload.HealthcheckTargets...),
@@ -3523,6 +3525,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 		if payload.ComposeUpdate.Valid() && payload.ComposeUpdate.Project == payload.Labels["com.docker.compose.project"] && payload.ComposeUpdate.Service == payload.Labels["com.docker.compose.service"] {
 			container.ComposeUpdate = payload.ComposeUpdate.Clone()
+		}
+		if payload.StartedAt == nil {
+			applyDockerListStatus(&container)
 		}
 		container.CPUCapacityPercent = models.DockerContainerCPUCapacityPercent(container, report.Host.TotalCPU)
 
@@ -7078,6 +7083,44 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
+}
+
+// dockerContainerStateFromReport returns the container's state in Docker's
+// words. Podman's Docker API says "stopped" for a container that has ended but
+// was not cleaned up, and gives it an "Exited (code)" status and an exit code
+// like any other.
+func dockerContainerStateFromReport(state string) string {
+	if strings.EqualFold(strings.TrimSpace(state), "stopped") {
+		return "exited"
+	}
+	return truncateReportedUTF8(state, maxReportedDockerTextBytes)
+}
+
+var dockerExitedStatus = regexp.MustCompile(`^Exited \((\d+)\)`)
+
+// applyDockerListStatus fills in the exit code and health of a container that
+// was listed but not inspected. There, Docker gives them only in the status
+// line: "Exited (137) 4 minutes ago", "Up 2 hours (unhealthy)".
+func applyDockerListStatus(container *models.DockerContainer) {
+	status := strings.TrimSpace(container.Status)
+	switch strings.ToLower(strings.TrimSpace(container.State)) {
+	case "exited":
+		if match := dockerExitedStatus.FindStringSubmatch(status); match != nil && container.ExitCode == 0 {
+			container.ExitCode, _ = strconv.Atoi(match[1])
+		}
+	case "running":
+		if strings.TrimSpace(container.Health) != "" {
+			return
+		}
+		switch {
+		case strings.HasSuffix(status, "(unhealthy)"):
+			container.Health = "unhealthy"
+		case strings.HasSuffix(status, "(healthy)"):
+			container.Health = "healthy"
+		case strings.HasSuffix(status, "(health: starting)"):
+			container.Health = "starting"
+		}
+	}
 }
 
 func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {

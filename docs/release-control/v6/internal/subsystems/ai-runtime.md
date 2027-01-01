@@ -9994,3 +9994,10 @@ Verified against `ai.google.dev` pricing, deprecations, and caching documentatio
 - Unknown Gemini models stay `known=false, usd=0`, distinct from free models (`known=true, usd=0`).
 - `/api/ai/cost/export` (JSON and CSV in `internal/api/ai_handlers.go`) prices each exported usage event at `e.Timestamp` via `cost.EstimateUsageUSDAt` so exports match `cost.Store.GetSummary` across tariff transitions, and `adaptPatrolTurnUsages` in `internal/api/chat_service_adapter.go` preserves `ResponseModel` across the chat-to-patrol fallback boundary.
 Proof: `internal/ai/cost/pricing_gemini_test.go`, `internal/ai/providers/cached_usage_test.go`, `internal/ai/patrol_cost_projection_test.go`, `internal/ai/chat/patrol_budget_accounting_test.go`, `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`, `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### Patrol knows a container that hangs while stopping (1 January 2027)
+
+`dockerContainerAlertingStates` in `internal/ai/patrol_run.go` lists the states that alerts are
+raised for, and `stopping` joins it with the alert itself, so Patrol does not read such an alert as
+over. No tool, prompt or model setting changes.
+Proof: `internal/monitoring/docker_report_states_test.go`.

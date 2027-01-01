@@ -14054,3 +14054,8 @@ is paused. Enrolment, commands and updates are unchanged. Proof: `unraid_test.go
 `internal/dockeragent/swarm.go` sends all services with cluster-wide counts from the leader, and a
 worker counts a container that never started only until the next task of its slot exists. The agent's
 settings, enrolment and commands are unchanged. Proof: `swarm_services_test.go`.
+
+### Podman states are recorded in Docker's words (1 January 2027)
+
+`applyDockerReport` records Podman's `stopped` as `exited`. Reports, enrolment and commands are
+unchanged. Proof: `internal/monitoring/docker_report_states_test.go`.
