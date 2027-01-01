@@ -809,3 +809,20 @@ func TestReadPhysicalLinkInfoFromSysfs(t *testing.T) {
 		}
 	}
 }
+
+// The report promises milliseconds. gopsutil gives Windows disk times in
+// seconds unless the caller asks for milliseconds through the context.
+func TestCollectDiskIOAsksForMilliseconds(t *testing.T) {
+	orig := diskIOCounters
+	t.Cleanup(func() { diskIOCounters = orig })
+	diskIOCounters = func(ctx context.Context, _ ...string) (map[string]godisk.IOCountersStat, error) {
+		readTime := uint64(90)
+		if ms, _ := ctx.Value(godisk.WillBeDeletedOptInWindowsIOTimeMs).(bool); ms {
+			readTime *= 1000
+		}
+		return map[string]godisk.IOCountersStat{"C:": {Name: "C:", ReadTime: readTime}}, nil
+	}
+	if got := collectDiskIO(context.Background(), nil); len(got) != 1 || got[0].ReadTime != 90000 {
+		t.Fatalf("disk I/O = %+v, want 90 seconds of reads as 90000 ms", got)
+	}
+}
