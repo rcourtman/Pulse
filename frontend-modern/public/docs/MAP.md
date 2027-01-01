@@ -77,8 +77,9 @@ clock, so a wrong clock on your computer cannot make the whole map look stale.
 When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
-An amber dot means [Patrol](AI.md) found something to review. Hover over,
-focus or tap the tile to see the warning. Saved images leave the dot out.
+The [Patrol](AI.md) logo appears on a tile only when Patrol finds something
+to review. Hover over, focus or tap the tile to see what Patrol found.
+Saved images leave the logo out.
 
 - **Hover or focus** a tile to see what it connects to. The **bottom inspector bar**
   takes the place of the legend, so the drawing stays still. It puts warnings

@@ -4853,7 +4853,7 @@ describe('Patrol on the map', () => {
     expect(tile.getAttribute('aria-label')).toContain(
       'Patrol: Check the disk on payroll-internal.',
     );
-    expect(container.querySelectorAll('circle[data-map-patrol="attention"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-map-patrol="attention"] path')).toHaveLength(1);
     const link = screen.getByRole('link', { name: 'Open Patrol' });
     expect(link).toHaveAttribute('href', '/patrol');
     expect(link.querySelector('svg')).toBeNull();

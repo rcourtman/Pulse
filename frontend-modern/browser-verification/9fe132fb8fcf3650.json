@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "d12ac3721f7dc5b518dd5f3c1513f2967a7c2614",
+  "verified_at": "2027-01-01T11:31:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Brand/PulsePatrolLogo.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Brand/PulsePatrolLogo.tsx": "9dce188f4bd827e016b0ef5fb9564012d2dbdcd58240b402fee990a7648534af",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "d77973797122cfbaf76d0295da2b440e14ca508541303ecda2d680d8ae851cd5"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium on the standalone Map with synthetic inventory and Patrol responses. Light desktop, dark intermediate width and dark touch viewport.",
+    "Unavailable Patrol, routine and unknown checks, open and accepted findings. Critical resource without a Patrol finding, high CPU with a finding, host and storage warnings.",
+    "By host and By role, Detailed and Compact, hidden names and zoomed view."
+  ],
+  "interactions": [
+    "Inspected the Patrol logo and ring against the health dots, load bars, names and storage readings. Checked that each logo pointed at its own tile.",
+    "Hovered a routine check, a critical resource and a Patrol warning. Pinned details by pointer and keyboard, dismissed with Escape, hid and restored names, zoomed and reloaded.",
+    "Tapped warning and routine tiles and dismissed each tooltip outside. Refreshed Patrol with accepted issues and verified that the logos disappeared while health warnings remained."
+  ]
+}

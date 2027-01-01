@@ -1,3 +1,4 @@
+import { PULSE_PATROL_ICON_PATH } from '@/components/Brand/PulsePatrolLogo';
 import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
@@ -574,13 +575,16 @@ const LINK_CLASS = 'group outline-none';
  */
 export const MAP_MOTION_MAX_NODES = 5_000;
 
-const patrolDotPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
-  if (iconCorner) return iconCorner;
+const patrolMarkPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
+  if (iconCorner) {
+    // The smallest storage rows end just below the icon and start text beside it.
+    return { x: iconCorner.x - 4, y: Math.min(iconCorner.y, y + h - 8) };
+  }
   // On compact tiles either bottom corner can hold the hover pin. The health
   // dot occupies the top right, and the load and network strips hug the edges.
-  if (w === h) return { x: x + 9, y: y + 9 };
+  if (w === h) return { x: x + 9, y: y + 13 };
   // Named role tiles have a caption and sometimes a storage bar below the icon.
-  return { x: x + Math.min(w / 2 + 15, w - 5), y: y + Math.min(38, h - 5) };
+  return { x: x + Math.min(w / 2 + 18, w - 8), y: y + Math.min(33, h - 8) };
 };
 
 /** A drawing for the page, in the pieces `drawMapSceneBody` compares one by one. */
@@ -652,9 +656,12 @@ export function renderMapSceneMarkup(
     const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
     if (patrol?.tone === 'attention') {
       hasPatrolAttention = true;
-      const { x: cx, y: cy } = patrolDotPosition(node);
+      const { x: cx, y: cy } = patrolMarkPosition(node);
       marks.push(
-        `<circle${hitTileAttr} data-map-patrol="attention" cx="${n(cx)}" cy="${n(cy)}" r="4" fill="${palette.attention}" stroke="${palette.surface}" stroke-width="1.5" pointer-events="none"/>`,
+        `<g${hitTileAttr} data-map-patrol="attention" pointer-events="none" class="text-patrol">` +
+          `<circle cx="${n(cx)}" cy="${n(cy)}" r="7" fill="${palette.surface}" stroke="${palette.attention}" stroke-width="1.5"/>` +
+          `<path transform="translate(${n(cx - 6)} ${n(cy - 6)}) scale(.5)" d="${PULSE_PATROL_ICON_PATH}" fill="none" stroke="currentColor" stroke-width="3"/>` +
+          '</g>',
       );
     }
     // Said only where the tile does lead to the form that adds one.
