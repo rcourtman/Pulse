@@ -786,13 +786,13 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 
 func deadManPersistenceAlert(err error) (alerts.SystemAlertInput, func()) {
 	return alerts.SystemAlertInput{
-			Type:        alerts.DeadManStateAlertType,
-			Level:       alerts.AlertLevelWarning,
-			Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
-			Fingerprint: "state-write-failed",
-		}, func() {
-			log.Error().Err(err).Msg("failed to persist dead-man restart state")
-		}
+		Type:        alerts.DeadManStateAlertType,
+		Level:       alerts.AlertLevelWarning,
+		Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
+		Fingerprint: "state-write-failed",
+	}, func() {
+		log.Error().Err(err).Msg("failed to persist dead-man restart state")
+	}
 }
 
 func deadManFailureURL(endpoint string) string {
