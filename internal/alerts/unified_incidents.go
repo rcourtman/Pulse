@@ -143,7 +143,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 				if pendingMetaByKey == nil {
 					pendingMetaByKey = make(map[string]unifiedIncidentPendingMeta)
 				}
-				typeKey, _ := unifiedIncidentPolicyTypeKey(c.resource)
+				typeKey, _ := unifiedIncidentPolicyTypeKey(c.resource, c.incident.Provider)
 				pendingMetaByKey[c.storageKey] = unifiedIncidentPendingMeta{
 					resourceID:     c.resource.ID,
 					typeKey:        typeKey,
@@ -211,6 +211,12 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			delete(m.unifiedIncidentRecoveries, storageKey)
 			continue
 		}
+		nodeNotReady := alertMetadataString(alert, "incidentCode") == unifiedresources.KubernetesNodeNotReadyIncidentCode
+		if nodeNotReady && m.nodeNotReadyExplainedNoLock(resourcesByID[unifiedresources.CanonicalResourceID(alert.ResourceID)]) {
+			m.clearUnifiedIncidentPendingNoLock(storageKey)
+			delete(desired, storageKey)
+			continue
+		}
 		required := alertMetadataInt(alert, "confirmationsRequired")
 		if required <= 1 {
 			continue
@@ -225,7 +231,8 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			m.unifiedIncidentPendingMeta[storageKey] = meta
 		}
 		m.unifiedIncidentConfirmations[storageKey]++
-		if m.unifiedIncidentConfirmations[storageKey] < required {
+		if m.unifiedIncidentConfirmations[storageKey] < required ||
+			nodeNotReady && alert.LastSeen.Sub(m.unifiedIncidentFirstSeen[storageKey]) < kubernetesNotReadyGrace {
 			delete(desired, storageKey)
 			continue
 		}
@@ -266,7 +273,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			continue
 		}
 		resource, resourceObserved := resourcesByID[unifiedresources.CanonicalResourceID(alert.ResourceID)]
-		if vmHaltUndecided(alert, resource) || availabilityIncidentUndecided(alert, resource) ||
+		if vmHaltUndecided(alert, resource) || nodeReadinessUndecided(alert, resource) || availabilityIncidentUndecided(alert, resource) ||
 			(!resourceObserved && m.unifiedIncidentAwaitsFirstObservationNoLock(alert)) {
 			delete(m.unifiedIncidentRecoveries, storageKey)
 			alert.HeldAt = m.now()
@@ -385,7 +392,12 @@ func (m *Manager) clearUnifiedIncidentPendingNoLock(storageKey string) {
 	delete(m.unifiedIncidentPendingMeta, storageKey)
 }
 
-func unifiedIncidentPolicyTypeKey(resource unifiedresources.Resource) (string, bool) {
+func unifiedIncidentPolicyTypeKey(resource unifiedresources.Resource, provider string) (string, bool) {
+	if provider == string(unifiedresources.SourceK8s) && resource.Type == unifiedresources.ResourceTypeAgent {
+		// The machine's agent is shown as one resource with its node, but only
+		// Kubernetes speaks here, so the Kubernetes switch decides.
+		return "k8s-node", false
+	}
 	if alertType, hasUnifiedType := unifiedAlertResourceType(resource); hasUnifiedType {
 		return alertType, true
 	}
@@ -411,7 +423,7 @@ func (m *Manager) unifiedIncidentDisabledByPolicyNoLock(resource unifiedresource
 		return true
 	}
 	isAvailability := incident.Provider == string(unifiedresources.SourceAvailability)
-	typeKey, hasUnifiedType := unifiedIncidentPolicyTypeKey(resource)
+	typeKey, hasUnifiedType := unifiedIncidentPolicyTypeKey(resource, incident.Provider)
 	if !isAvailability && typeKey != "" {
 		if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(typeKey); allDisabled {
 			return true
@@ -683,6 +695,12 @@ func unifiedIncidentAlert(resource unifiedresources.Resource, incident unifiedre
 		StartTime:    startTime,
 		LastSeen:     now,
 		Metadata:     unifiedIncidentMetadata(resource, incident, alertType),
+	}
+	if incident.Provider == string(unifiedresources.SourceK8s) && resource.Kubernetes != nil {
+		// Lets the alert close when its node or cluster is gone.
+		alert.Instance = resource.Kubernetes.ClusterName
+		alert.Connection = kubernetesConnectionPrefix + resource.Kubernetes.ClusterID
+		alert.Metadata[alertPlatformTypeKey] = unifiedAlertPlatformType("k8s-node")
 	}
 	if availability := unifiedresources.AvailabilityCheckByTargetID(resource, incident.NativeID); availability != nil && availability.Evidence != nil {
 		alert.Evidence = []operationaltrust.EvidenceEnvelope{

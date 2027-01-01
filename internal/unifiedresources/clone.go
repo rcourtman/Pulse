@@ -562,6 +562,7 @@ func cloneK8sData(in *K8sData) *K8sData {
 		return nil
 	}
 	out := *in
+	out.Ready = cloneBoolPtr(in.Ready)
 	out.Roles = cloneStringSlice(in.Roles)
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
 	out.Labels = cloneStringMap(in.Labels)

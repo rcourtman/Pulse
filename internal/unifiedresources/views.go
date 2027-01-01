@@ -3656,7 +3656,7 @@ func (v K8sNodeView) Ready() bool {
 	if v.r == nil || v.r.Kubernetes == nil {
 		return false
 	}
-	return v.r.Kubernetes.Ready
+	return v.r.Kubernetes.Ready != nil && *v.r.Kubernetes.Ready
 }
 
 func (v K8sNodeView) Unschedulable() bool {

@@ -4029,7 +4029,8 @@ func hostFromReadStateView(view *unifiedresources.HostView) models.Host {
 // continues, so a silent agent would look current: its retained disk summary
 // and datasets kept feeding the node, and its connection read as active. A
 // models.Host describes the agent, so read the agent source's own sighting
-// and lease, as evaluateHostAgents does for the host in state.
+// and lease, as evaluateHostAgents does for the host in state. A warning is
+// about the machine: an agent that reports on time is online.
 func hostAgentLivenessFromReadStateView(view *unifiedresources.HostView, now time.Time) (string, time.Time) {
 	status, lastSeen := string(view.Status()), view.LastSeen()
 	agentSighting, ok := view.SourceStatus(unifiedresources.SourceAgent)
@@ -4041,6 +4042,8 @@ func hostAgentLivenessFromReadStateView(view *unifiedresources.HostView, now tim
 	}
 	if !hostAgentReportCurrent(agentSighting.LastSeen, view.IntervalSeconds(), now) {
 		status = "offline"
+	} else if view.Status() == unifiedresources.StatusWarning {
+		status = "online"
 	}
 	return status, agentSighting.LastSeen
 }
@@ -9965,7 +9968,7 @@ func populatePlatformDataScratch(
 				KernelVersion:           resource.Kubernetes.KernelVersion,
 				KubeletVersion:          resource.Kubernetes.KubeletVersion,
 				OSImage:                 resource.Kubernetes.OSImage,
-				Ready:                   resource.Kubernetes.Ready,
+				Ready:                   resource.Kubernetes.Ready != nil && *resource.Kubernetes.Ready,
 				Roles:                   resource.Kubernetes.Roles,
 				Sources:                 sourceKeys,
 				Unschedulable:           resource.Kubernetes.Unschedulable,

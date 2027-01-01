@@ -239,6 +239,23 @@ func statusFromKubernetesNode(node models.KubernetesNode) ResourceStatus {
 	return StatusOnline
 }
 
+// KubernetesNodeNotReadyIncidentCode marks a node that Kubernetes calls not ready.
+const KubernetesNodeNotReadyIncidentCode = "kubernetes_node_not_ready"
+
+// NodeNotReady reports whether this is a node that Kubernetes calls not ready.
+func (d *K8sData) NodeNotReady() bool {
+	return d != nil && d.Ready != nil && !*d.Ready
+}
+
+// statusWithNodeReadiness keeps a machine whose agent answers from reading
+// online while its cluster currently calls the node not ready.
+func statusWithNodeReadiness(resource *Resource, status ResourceStatus) ResourceStatus {
+	if status == StatusOnline && resource.Kubernetes.NodeNotReady() && resource.SourceStatus[SourceK8s].Status == "online" {
+		return StatusWarning
+	}
+	return status
+}
+
 func statusFromKubernetesPod(pod models.KubernetesPod) ResourceStatus {
 	phase := strings.ToLower(strings.TrimSpace(pod.Phase))
 	switch phase {

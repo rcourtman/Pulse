@@ -690,20 +690,30 @@ func TestPatrolRoundNamesADegradedSoftwareArray(t *testing.T) {
 }
 
 func TestPatrolRoundSeesANodeKubernetesCallsNotReady(t *testing.T) {
-	node := func(id string, ready bool) unifiedresources.Resource {
-		return unifiedresources.Resource{
-			ID: id, Name: id, Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusWarning,
-			Agent:      &unifiedresources.AgentData{},
-			Kubernetes: &unifiedresources.K8sData{NodeName: id, Ready: ready},
+	now := time.Now()
+	host := func(name string) models.Host {
+		return models.Host{ID: name, Hostname: name, MachineID: name, Status: "online", LastSeen: now, IntervalSeconds: 30}
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Hosts: []models.Host{host("down"), host("cordoned")},
+		KubernetesClusters: []models.KubernetesCluster{{
+			ID: "c1", Name: "prod", Status: "online", LastSeen: now, IntervalSeconds: 30,
+			Nodes: []models.KubernetesNode{
+				{UID: "n1", Name: "down", MachineID: "down"},
+				{UID: "n2", Name: "cordoned", MachineID: "cordoned", Ready: true, Unschedulable: true},
+			},
+		}},
+	})
+	h := newRoundHarness(t, registry.List()...)
+	states := map[string]PatrolRoundState{}
+	for _, looked := range h.round(0).Resources {
+		if looked.Type == unifiedresources.ResourceTypeAgent {
+			states[looked.Name] = h.check(looked.ResourceID, PatrolRoundRunning).State
 		}
 	}
-	h := newRoundHarness(t, node("down", false), node("cordoned", true))
-	h.round(0)
-	if check := h.check("down", PatrolRoundRunning); check.State != PatrolRoundAttention {
-		t.Errorf("not ready: %+v", check)
-	}
-	if check := h.check("cordoned", PatrolRoundRunning); check.State != PatrolRoundOK {
-		t.Errorf("cordoned: %+v", check)
+	if states["down"] != PatrolRoundAttention || states["cordoned"] != PatrolRoundOK || len(states) != 2 {
+		t.Errorf("states: %+v", states)
 	}
 }
 

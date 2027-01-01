@@ -226,6 +226,14 @@ identity.
 agent adapter. They are empty on every storage, backup and recovery resource
 and change no storage or recovery projection, clone path or identity.
 
+### A machine in warning keeps its agent's disk readings (1 January 2027)
+
+`K8sData.Ready` in `internal/unifiedresources/types.go` is a pointer, set only on
+Kubernetes nodes, and changes no storage or recovery projection or identity. A
+node that isn't ready is a warning, though, and a linked machine in warning used
+to drop out of the guest poller. Its VM or container now keeps the filesystem
+readings of the agent inside it until that agent's own lease ends.
+
 ### Unknown saved sessions retain bytes, not automatic authority
 
 After an unread or undecodable session inventory, the next session save retains

@@ -3,6 +3,7 @@ package monitoring
 import (
 	"net"
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -113,11 +114,15 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 		}
 	}
 
+	now := time.Now()
 	for _, host := range readState.Hosts() {
-		// Only an online, guest-linked host can contribute to this input.
+		// Only a guest-linked host whose agent is online can contribute here.
 		// Check the view before projecting it: projection clones the complete
 		// disk inventory, twice, even for unrelated hosts we would discard.
-		if host == nil || host.Status() != unifiedresources.StatusOnline || (host.LinkedVMID() == "" && host.LinkedContainerID() == "") {
+		if host == nil || (host.LinkedVMID() == "" && host.LinkedContainerID() == "") {
+			continue
+		}
+		if status, _ := hostAgentLivenessFromReadStateView(host, now); status != "online" {
 			continue
 		}
 		modelHost := previousHostFromView(host)

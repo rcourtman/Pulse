@@ -3,6 +3,8 @@ package alerts
 import (
 	"strings"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 // kubernetesAbsenceConfirmations is how many reports in a row must leave a pod
@@ -11,6 +13,11 @@ import (
 const kubernetesAbsenceConfirmations = 3
 
 const kubernetesConnectionPrefix = "kubernetes:"
+
+// kubernetesNotReadyGrace is how long a node stays not ready before it alerts.
+// By default Kubernetes also waits this long before it moves the node's pods,
+// and a reboot or an update is over by then.
+const kubernetesNotReadyGrace = 5 * time.Minute
 
 type kubernetesAbsence struct {
 	reports  int
@@ -61,6 +68,27 @@ func (i KubernetesInventory) clusterID(alert *Alert) string {
 		return ""
 	}
 	return match
+}
+
+// nodeNotReadyExplainedNoLock reports whether a node that is not ready needs no
+// alert of its own: somebody cordoned it, its machine already alerts because its
+// agent went quiet, or the cluster stopped reporting and may be out of date.
+func (m *Manager) nodeNotReadyExplainedNoLock(node unifiedresources.Resource) bool {
+	if node.Kubernetes == nil || node.Kubernetes.Unschedulable || node.SourceStatus[unifiedresources.SourceK8s].Status != "online" {
+		return true
+	}
+	if node.Agent == nil {
+		return false
+	}
+	_, agentQuiet := m.getActiveAlertNoLock(canonicalConnectivityStateID(hostResourceID(node.Agent.AgentID)))
+	return agentQuiet
+}
+
+// nodeReadinessUndecided reports whether a machine with an open not-ready alert
+// has no word from its cluster, as after a restart when its agent reports first.
+// ReconcileKubernetesAlerts closes the alert if the node really is gone.
+func nodeReadinessUndecided(alert *Alert, resource unifiedresources.Resource) bool {
+	return alertMetadataString(alert, "incidentCode") == unifiedresources.KubernetesNodeNotReadyIncidentCode && resource.Kubernetes == nil
 }
 
 func isKubernetesAlert(alert *Alert) bool {
@@ -125,7 +153,7 @@ func (m *Manager) ReconcileKubernetesAlerts(inventory KubernetesInventory) {
 		switch alertMetadataResourceType(alert) {
 		case strings.ToLower(unifiedAlertType("pod")):
 			complete = report.PodsComplete
-		case strings.ToLower(unifiedAlertType("k8s-node")):
+		case strings.ToLower(unifiedAlertType("k8s-node")), string(unifiedresources.ResourceTypeK8sNode), string(unifiedresources.ResourceTypeAgent):
 			complete = report.NodesComplete
 		}
 		if !complete {
