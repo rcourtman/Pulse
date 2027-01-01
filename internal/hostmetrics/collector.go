@@ -410,6 +410,16 @@ func skipsReadOnlyMount(part godisk.PartitionStat, protection mountProtection) b
 		!strings.EqualFold(part.Fstype, "zfs") && !strings.EqualFold(part.Fstype, "fuse.zfs")
 }
 
+// apfsContainerDevice names the container an APFS volume or snapshot is in:
+// /dev/disk3s5 and /dev/disk3s1s1 both share the space of /dev/disk3.
+func apfsContainerDevice(device string) string {
+	if number, ok := strings.CutPrefix(device, "/dev/disk"); ok {
+		number, _, _ = strings.Cut(number, "s")
+		return "/dev/disk" + number
+	}
+	return device
+}
+
 func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []string) []agentshost.Disk {
 	partitions, err := diskPartitions(ctx, true)
 	if err != nil {
@@ -518,7 +528,11 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 		// multiple independent mounts with equal capacity, and these entries are
 		// present only because the operator explicitly selected each one.
 		if !automaticallyFiltered {
-			deviceKey := fmt.Sprintf("%s:%d", part.Device, usage.Total)
+			device := part.Device
+			if !explicitlyIncluded && strings.EqualFold(part.Fstype, "apfs") {
+				device = apfsContainerDevice(device)
+			}
+			deviceKey := fmt.Sprintf("%s:%d", device, usage.Total)
 			if existingMount, exists := deviceTotals[deviceKey]; exists {
 				// Prefer shorter/shallower mountpoints (e.g., /volume1 over /volume1/docker).
 				// A writable mount goes before a read-only view of the same disk.

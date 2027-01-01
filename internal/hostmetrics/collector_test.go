@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	gopsutilcommon "github.com/shirou/gopsutil/v4/common"
@@ -824,5 +825,35 @@ func TestCollectDiskIOAsksForMilliseconds(t *testing.T) {
 	}
 	if got := collectDiskIO(context.Background(), nil); len(got) != 1 || got[0].ReadTime != 90000 {
 		t.Fatalf("disk I/O = %+v, want 90 seconds of reads as 90000 ms", got)
+	}
+}
+
+// Each volume in an APFS container reports the whole container's size and free
+// space, so a second volume there is not a second disk.
+func TestCollectDisksCountsAnAPFSContainerOnce(t *testing.T) {
+	origPartitions, origUsage := diskPartitions, diskUsage
+	t.Cleanup(func() { diskPartitions, diskUsage = origPartitions, origUsage })
+	diskPartitions = func(context.Context, bool) ([]godisk.PartitionStat, error) {
+		return []godisk.PartitionStat{
+			{Device: "/dev/disk3s1s1", Mountpoint: "/", Fstype: "apfs", Opts: []string{"ro"}},
+			{Device: "/dev/disk3s7", Mountpoint: "/Volumes/Projects", Fstype: "apfs", Opts: []string{"rw"}},
+			{Device: "/dev/disk30s1", Mountpoint: "/Volumes/External", Fstype: "apfs", Opts: []string{"rw"}},
+		}, nil
+	}
+	diskUsage = func(_ context.Context, path string) (*godisk.UsageStat, error) {
+		return &godisk.UsageStat{Path: path, Fstype: "apfs", Total: 1000, Used: 400, Free: 600, UsedPercent: 40}, nil
+	}
+	mounts := func(include ...string) string {
+		var names []string
+		for _, disk := range collectDisksWithIncludes(context.Background(), nil, include) {
+			names = append(names, disk.Mountpoint)
+		}
+		return strings.Join(names, " ")
+	}
+	if got, want := mounts(), "/ /Volumes/External"; got != want {
+		t.Errorf("disks = %q, want %q", got, want)
+	}
+	if got, want := mounts("/Volumes/Projects"), "/ /Volumes/External /Volumes/Projects"; got != want {
+		t.Errorf("disks with an included volume = %q, want %q", got, want)
 	}
 }
