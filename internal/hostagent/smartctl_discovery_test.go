@@ -482,3 +482,30 @@ func TestCollectSMARTLocalReportsMultipathNVMeOnce(t *testing.T) {
 		})
 	}
 }
+
+// Both controllers of a dual-port NVMe disk reach the same namespace, which the
+// kernel names after the first one.
+func TestCollectSMARTLocalReportsDualPortNVMeOnce(t *testing.T) {
+	stubLinuxSysfs(t, []string{"nvme0c0n1", "nvme0c1n1", "nvme0n1", "nvme2c2n1", "nvme2n1"}, nil)
+	smartctlEvalSymlinks = func(path string) (string, error) {
+		switch name := filepath.Base(path); name {
+		case "nvme0n1", "nvme2n1":
+			return "/sys/devices/virtual/nvme-subsystem/nvme-subsys0/" + name, nil
+		}
+		return "", os.ErrNotExist
+	}
+	stubSmartctl(t, func(args []string) ([]byte, error) {
+		if args[len(args)-1] == "--scan" {
+			return []byte("/dev/nvme0 -d nvme\n/dev/nvme1 -d nvme\n/dev/nvme2 -d nvme\n"), nil
+		}
+		return []byte(smartctlNVMeProbeJSON), nil
+	})
+
+	disks, err := CollectSMARTLocal(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(disks) != 2 || disks[0].Device != "nvme0n1" || disks[1].Device != "nvme2n1" {
+		t.Fatalf("disks = %+v, want nvme0n1 and nvme2n1 once each", disks)
+	}
+}
