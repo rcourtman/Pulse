@@ -156,6 +156,10 @@ const (
 	maxRecoveryResponseBodyBytes int64 = 8 * 1024 * 1024  // 8 MB (recovery APIs can be large)
 )
 
+// nodeSummaryTimeout covers all tries for one node. A node that is powered off
+// answers none of them, and must not use up the time of the whole report.
+var nodeSummaryTimeout = 10 * time.Second
+
 var (
 	configMapsGVR = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	secretsGVR    = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
@@ -1180,7 +1184,9 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 
 	collectNode := func(nodeName string) {
 		path := "/api/v1/nodes/" + url.PathEscape(nodeName) + "/proxy/stats/summary"
-		raw, err := a.doRawPathWithRetry(ctx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
+		nodeCtx, cancel := context.WithTimeout(ctx, nodeSummaryTimeout)
+		defer cancel()
+		raw, err := a.doRawPathWithRetry(nodeCtx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
 		if err != nil {
 			lock.Lock()
 			failed++
