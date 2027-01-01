@@ -19,8 +19,8 @@ type pbsBackupPoll struct {
 	// Set by the worker when the datastores could not be listed, so that no
 	// backup was read.
 	unread bool
-	// Set by the worker when it read backups, but a part of the server did not
-	// answer. A refused part does not count: asking again soon changes nothing.
+	// Set by the worker when it read backups, but not all it can get: a part of
+	// the server did not answer, or groups found no room. A refused part does not count: asking again soon changes nothing.
 	partial bool
 }
 
@@ -117,6 +117,7 @@ func (m *Monitor) cancelPBSBackupPollLocked(instance string) {
 	}
 	delete(m.lastPBSBackupPoll, instance)
 	delete(m.pbsBackupPartialScans, instance)
+	delete(m.pbsBackupGroupLimits, instance)
 }
 
 func (m *Monitor) replacePBSClient(instance string, client *pbs.Client) {

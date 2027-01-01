@@ -1423,6 +1423,7 @@ type Monitor struct {
 	pveArchiveWriters              map[string]map[string]pveArchiveWriter // Accepted archive writers by connection and task ID, independent of live task display; guarded by mu.
 	lastPBSBackupPoll              map[string]time.Time                   // Track last PBS backup poll per instance
 	pbsBackupPartialScans          map[string]int                         // Consecutive scans in which a part of the server did not answer
+	pbsBackupGroupLimits           map[string]int                         // Snapshots kept per PBS backup group, lowered when a server has more than fit
 	pveBackupInventoryReady        map[string]map[string]bool             // Track PVE guest inventory readiness for backup orphan detection
 	pveBackupTemplateSubjects      map[string]map[string]struct{}         // Track template VMIDs excluded from runtime workloads but valid for backups
 	backupPermissionWarnings       map[string]string                      // Track backup permission issues per instance (instance -> warning message)

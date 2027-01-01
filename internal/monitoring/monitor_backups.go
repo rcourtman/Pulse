@@ -2040,6 +2040,8 @@ type pbsBackupFetchRequest struct {
 	namespace string
 	group     pbs.BackupGroup
 	cached    cachedPBSGroup
+	// keep is how many of its newest snapshots are kept, 0 for the full limit.
+	keep int
 }
 
 // pollPBSBackups fetches all backups from PBS datastores
@@ -2064,6 +2066,9 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 
 	var allBackups []models.PBSBackup
 	historyLimited := false
+	groupLimit := m.pbsBackupGroupLimit(instanceName)
+	var groupSizes []int
+	groupsSkipped := false
 	observedGroups := make(map[pbsBackupGroupKey]struct{})
 	retainedGroups := make(map[pbsBackupGroupKey]struct{}, len(existingGroups))
 	refreshedGroups := make(map[pbsBackupGroupKey]pbsBackupCacheRead)
@@ -2159,6 +2164,9 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 
 			datastoreHadSuccess = true
 			sortPBSBackupGroupsByLatest(groups)
+			for _, group := range groups {
+				groupSizes = append(groupSizes, group.BackupCount)
+			}
 			requests := make([]pbsBackupFetchRequest, 0, len(groups))
 			projectedBackups := len(allBackups)
 
@@ -2172,6 +2180,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 					// the location of the skipped read without calling it a
 					// provider failure or an authorization rejection.
 					historyLimited = true
+					groupsSkipped = true
 					unreadNamespace(ds.Name, namespace, false)
 					break
 				}
@@ -2189,7 +2198,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 				hasCachedData := len(cached.snapshots) > 0
 				cacheRead := m.pbsBackupCacheReadFor(instanceName, key)
 				cacheCountMatches := cacheRead.snapshotCount == group.BackupCount &&
-					len(cached.snapshots) == retainedPBSSnapshotCount(cacheRead.snapshotCount)
+					len(cached.snapshots) == min(cacheRead.snapshotCount, groupLimit)
 
 				// Check if the cached data is still within its TTL.
 				cacheAge := time.Since(cacheRead.at)
@@ -2233,8 +2242,9 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 					namespace: namespace,
 					group:     group,
 					cached:    cached,
+					keep:      groupLimit,
 				})
-				projectedBackups += retainedPBSSnapshotCount(group.BackupCount)
+				projectedBackups += min(group.BackupCount, groupLimit)
 			}
 
 			if len(requests) == 0 {
@@ -2300,8 +2310,18 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 		}
 	}
 
+	// Groups that found no room would look as if they had no recent backup.
+	// The next scan then keeps less of each group, until all fit in full again.
+	nextLimit := groupLimit
+	if groupsSkipped || groupLimit < pbsBackupSnapshotsPerGroupLimit {
+		nextLimit = fairPBSGroupLimit(groupSizes, liveStateLimit)
+		if datastoreErrors > 0 {
+			nextLimit = min(nextLimit, groupLimit) // some groups were not counted
+		}
+		m.setPBSBackupGroupLimit(instanceName, nextLimit)
+	}
 	if owner, _ := ctx.Value(pbsBackupPollContextKey{}).(*pbsBackupPoll); owner != nil {
-		owner.partial = retryUseful
+		owner.partial = retryUseful || groupsSkipped && nextLimit < groupLimit
 	}
 
 	if ctx.Err() != nil && ctx.Err() != context.DeadlineExceeded {
@@ -2340,7 +2360,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 		log.Warn().
 			Str("instance", instanceName).
 			Int("instance_limit", liveStateLimit).
-			Int("group_limit", pbsBackupSnapshotsPerGroupLimit).
+			Int("group_limit", groupLimit).
 			Msg("PBS backup history incomplete at Pulse retention limits")
 	}
 	// A manifestless snapshot is incomplete, but it is not necessarily still
@@ -2754,6 +2774,9 @@ func (m *Monitor) fetchPBSBackupSnapshots(ctx context.Context, client *pbs.Clien
 
 				fetchedAt := time.Now()
 				backups := convertPBSSnapshots(instanceName, req.datastore, req.namespace, snapshots)
+				if req.keep > 0 && len(backups) > req.keep {
+					backups = backups[:req.keep:req.keep] // newest first
+				}
 				results <- pbsBackupSnapshotFetchResult{
 					backups:        backups,
 					historyLimited: len(snapshots) > len(backups),
@@ -2905,18 +2928,40 @@ func sortPBSBackupsByLatest(backups []models.PBSBackup) {
 	})
 }
 
-// retainedPBSSnapshotCount is how many snapshots poll retention keeps for a
-// group with the given backup count: the full group, capped at the per-group
-// limit. It doubles as the expected cache size when deciding whether cached
-// snapshots for a group are still complete.
-func retainedPBSSnapshotCount(backupCount int) int {
-	if backupCount <= 0 {
-		return 0
+// fairPBSGroupLimit returns how many snapshots to keep of each backup group so
+// that all groups fit, with some room for new ones. Keeping the full history of
+// some groups would leave none for the others.
+func fairPBSGroupLimit(groupSizes []int, liveStateLimit int) int {
+	room := liveStateLimit
+	for limit := pbsBackupSnapshotsPerGroupLimit; limit > 1; limit-- {
+		total := 0
+		for _, size := range groupSizes {
+			total += min(size, limit)
+		}
+		if total <= room {
+			return limit
+		}
+		room = liveStateLimit - liveStateLimit/20
 	}
-	if backupCount > pbsBackupSnapshotsPerGroupLimit {
-		return pbsBackupSnapshotsPerGroupLimit
+	return 1
+}
+
+func (m *Monitor) pbsBackupGroupLimit(instanceName string) int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if limit := m.pbsBackupGroupLimits[instanceName]; limit > 0 {
+		return limit
 	}
-	return backupCount
+	return pbsBackupSnapshotsPerGroupLimit
+}
+
+func (m *Monitor) setPBSBackupGroupLimit(instanceName string, limit int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pbsBackupGroupLimits == nil {
+		m.pbsBackupGroupLimits = make(map[string]int)
+	}
+	m.pbsBackupGroupLimits[instanceName] = limit
 }
 
 func appendPBSBackupsWithinLimit(backups []models.PBSBackup, additions []models.PBSBackup, liveStateLimit int) ([]models.PBSBackup, bool) {
