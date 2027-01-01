@@ -5018,9 +5018,6 @@ func buildTLSConfig(insecureSkipVerify bool, fingerprint string) (*tls.Config, e
 	}
 
 	if normalizedFingerprint != "" {
-		// The exact certificate is checked below instead of its chain and name,
-		// which a self-signed certificate cannot satisfy.
-		tlsConfig.InsecureSkipVerify = true
 		tlsConfig.VerifyConnection = func(state tls.ConnectionState) error {
 			if len(state.PeerCertificates) == 0 {
 				return fmt.Errorf("truenas tls pinning failed: missing peer certificate")
