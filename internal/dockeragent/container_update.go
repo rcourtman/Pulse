@@ -665,7 +665,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		if err != nil {
 			result.Error = fmt.Sprintf("Failed to stop container: %v", annotateDockerConnectionError(err))
 			a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to stop container")
-			a.settleFailedStop(ctx, containerID, &result)
+			a.settleFailedStop(ctx, containerID, err, record.StopDeadline, &result)
 			return result
 		}
 
@@ -913,15 +913,27 @@ func updateStopGraceSeconds(config *containertypes.Config) int {
 // response), so the failure counts as changing nothing only when the container
 // is seen still running. Otherwise the service may be down, and starting it
 // again is a rollback whose outcome the result reports.
-func (a *Agent) settleFailedStop(ctx context.Context, containerID string, result *ContainerUpdateResult) {
+//
+// The daemon also carries on with a stop whose caller went away, so after a
+// call that got no answer the container is watched until stopBy.
+func (a *Agent) settleFailedStop(ctx context.Context, containerID string, stopErr error, stopBy time.Time, result *ContainerUpdateResult) {
 	rbCtx, cancel := rollbackContext(ctx)
-	defer cancel()
-	inspect, err := dockerCallWithRetry(rbCtx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
-		return a.docker.ContainerInspect(callCtx, containerID)
-	})
-	if err == nil && inspect.State != nil && inspect.State.Running {
-		result.ReasonCode = agentexec.ActionRefusalContainerStopFailed
-		return
+	defer func() { cancel() }()
+	for {
+		inspect, err := dockerCallWithRetry(rbCtx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, containerID)
+		})
+		if err != nil || inspect.State == nil || !inspect.State.Running {
+			break
+		}
+		unanswered := errors.Is(stopErr, context.Canceled) || isTransientDockerError(stopErr)
+		if !unanswered || !time.Now().Before(stopBy) {
+			result.ReasonCode = agentexec.ActionRefusalContainerStopFailed
+			return
+		}
+		waitForRetry(context.WithoutCancel(ctx), recoveryStopPollInterval)
+		cancel()
+		rbCtx, cancel = rollbackContext(ctx)
 	}
 	result.RollbackAttempted = true
 	if startErr := a.startOriginalContainer(rbCtx, containerID); startErr != nil {
