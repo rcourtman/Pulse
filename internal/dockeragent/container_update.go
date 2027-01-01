@@ -655,6 +655,11 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	defer func() {
 		if result.Success || !result.RollbackAttempted || result.RolledBack {
 			a.removeUpdateRecord(containerID)
+			return
+		}
+		record.RollbackIncomplete = true
+		if err := a.saveUpdateRecord(record); err != nil {
+			a.logger.Warn().Err(err).Msg("Could not add the incomplete rollback to the update record")
 		}
 	}()
 
