@@ -6760,6 +6760,13 @@ on add, because monitoring keys its clients by name. `POST /api/config/import`
 accepts 32 MiB and answers `413` above that. Proof:
 `internal/api/configapi/config_node_requests_test.go`.
 
+### MCP error codes (1 January 2027)
+
+`internal/agentcapabilities` marks errors a caller can fix as invalid params, and
+the MCP dispatcher maps only those to `-32602`. `set_operator_state` refuses
+undeclared arguments except the fields `get_operator_state` returns. An upstream
+answer without a body becomes a text block that says whether the call worked.
+
 ### Planned actions in agent context (1 January 2027)
 
 A planned action that waits for a decision counts as a pending approval in

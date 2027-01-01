@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -568,7 +569,7 @@ func ProjectCapabilityCall(cap Capability, args map[string]any) (ProjectedCall, 
 				if expectedType, declared := schemaProps[k]; declared {
 					encoded, err := encodeSchemaTypedQueryValue(k, expectedType, v)
 					if err != nil {
-						return ProjectedCall{}, err
+						return ProjectedCall{}, invalidParams(err)
 					}
 					query.Set(k, encoded)
 					continue
@@ -668,7 +669,7 @@ func SubstitutePathParameters(path string, args map[string]any) (string, error) 
 		return EscapePathSegmentParameter(s)
 	})
 	if len(missing) > 0 {
-		return "", fmt.Errorf("missing path argument(s): %s", strings.Join(missing, ", "))
+		return "", invalidParams(fmt.Errorf("missing path argument(s): %s", strings.Join(missing, ", ")))
 	}
 	return out, nil
 }
@@ -759,6 +760,45 @@ func ValidateStrictQueryArguments(cap Capability, args map[string]any) error {
 		if _, ok := schemaProps[k]; !ok {
 			return fmt.Errorf("unknown query argument %q for %s", k, cap.Name)
 		}
+	}
+	return nil
+}
+
+// operatorStateEchoArguments are fields get_operator_state returns that the
+// set_operator_state schema does not declare. Callers may send back the state
+// they read, so these are accepted.
+var operatorStateEchoArguments = map[string]bool{
+	"autoRemediationPolicy":    true,
+	"body":                     true,
+	"canonicalId":              true,
+	"maintenanceActiveEndAt":   true,
+	"maintenanceActiveStartAt": true,
+	"maintenanceWindowActive":  true,
+	"setAt":                    true,
+	"setBy":                    true,
+}
+
+// validateOperatorStateArguments rejects misspelled set_operator_state
+// arguments. That call replaces the whole saved state, so a dropped argument
+// would reset every setting and still report success.
+func validateOperatorStateArguments(cap Capability, args map[string]any) error {
+	if cap.Name != SetOperatorStateCapabilityName {
+		return nil
+	}
+	declared, hasSchema, _ := parseQueryInputSchema(cap.InputSchema)
+	if !hasSchema {
+		return nil
+	}
+	for name := range PublicToolArguments(args) {
+		if _, ok := declared[name]; ok || operatorStateEchoArguments[name] {
+			continue
+		}
+		accepted := make([]string, 0, len(declared))
+		for known := range declared {
+			accepted = append(accepted, known)
+		}
+		sort.Strings(accepted)
+		return fmt.Errorf("unknown argument %q for %s, accepted arguments: %s", name, cap.Name, strings.Join(accepted, ", "))
 	}
 	return nil
 }

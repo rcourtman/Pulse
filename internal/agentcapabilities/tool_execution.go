@@ -12,21 +12,24 @@ import (
 func ExecuteCapabilityToolHTTP(ctx context.Context, client HTTPDoer, baseURL, token string, capabilities []Capability, params ToolCallParams) (ToolResult, error) {
 	params = NormalizeToolCallParams(params)
 	if err := ValidateToolCallParams(params); err != nil {
-		return ToolResult{}, err
+		return ToolResult{}, invalidParams(err)
 	}
 	if cap, ok := FindCapability(capabilities, params.Name); ok {
 		if err := ValidateStrictQueryArguments(cap, params.Arguments); err != nil {
 			if topologyAnonymizeRequested(cap, params.Arguments) {
-				return ToolResult{}, fmt.Errorf("call Pulse: invalid query arguments for %s (details redacted for anonymized topology request)", cap.Name)
+				return ToolResult{}, invalidParams(fmt.Errorf("call Pulse: invalid query arguments for %s (details redacted for anonymized topology request)", cap.Name))
 			}
-			return ToolResult{}, fmt.Errorf("call Pulse: %w", err)
+			return ToolResult{}, invalidParams(fmt.Errorf("call Pulse: %w", err))
+		}
+		if err := validateOperatorStateArguments(cap, params.Arguments); err != nil {
+			return ToolResult{}, invalidParams(err)
 		}
 	}
 	resp, err := CallRequestResponseCapabilityHTTPByName(ctx, client, baseURL, token, capabilities, params.Name, params.Arguments)
 	if err != nil {
 		var lookupErr CapabilityLookupError
 		if errors.As(err, &lookupErr) {
-			return ToolResult{}, fmt.Errorf("unknown tool: %s", lookupErr.Name)
+			return ToolResult{}, invalidParams(fmt.Errorf("unknown tool: %s", lookupErr.Name))
 		}
 		return ToolResult{}, fmt.Errorf("call Pulse: %w", err)
 	}

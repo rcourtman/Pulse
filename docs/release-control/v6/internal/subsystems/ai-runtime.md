@@ -4317,6 +4317,16 @@ verdict on its own check.
 
 ## Current State
 
+### MCP error codes (1 January 2027)
+
+Pulse MCP answers mistakes in a request with the JSON-RPC code for them: `-32602`
+for an unknown tool or prompt, unusable params and missing path arguments,
+`-32600` for a batch or another line that is not one request object, and `-32700`
+with a null id for broken JSON. `-32603` is left for failures to reach or read
+Pulse. `set_operator_state` refuses arguments that neither its schema nor the
+state it returns contains, because the call replaces the saved state. A tool
+result always carries text, and the event bridge waits before every reconnect.
+
 ### Ollama outside the local network is external (26 December 2026)
 
 `ModelUsesExternalProvider` now also takes the AI settings. An Ollama server at a

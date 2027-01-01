@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -82,7 +83,44 @@ func NewJSONRPCParseErrorResponse(err error) JSONRPCResponse {
 	if err != nil {
 		message = err.Error()
 	}
-	return NewJSONRPCErrorResponse(nil, JSONRPCErrorParse, message, nil)
+	return NewJSONRPCErrorResponse(json.RawMessage("null"), JSONRPCErrorParse, message, nil)
+}
+
+// newJSONRPCUnreadableRequestResponse answers a line that is not one JSON-RPC
+// request object. Broken JSON is a parse error. Valid JSON of another shape,
+// such as a batch array, is an invalid request.
+func newJSONRPCUnreadableRequestResponse(line []byte, err error) JSONRPCResponse {
+	if !json.Valid(line) {
+		return NewJSONRPCParseErrorResponse(err)
+	}
+	message := err.Error()
+	if line[0] == '[' {
+		message = "batch requests are not supported, send one JSON-RPC request object per line"
+	}
+	return NewJSONRPCErrorResponse(json.RawMessage("null"), JSONRPCErrorInvalidRequest, message, nil)
+}
+
+// invalidParamsError marks a failure the caller can fix by changing the
+// request params. Dispatch maps it to JSONRPCErrorInvalidParams.
+type invalidParamsError struct{ err error }
+
+func (e invalidParamsError) Error() string { return e.err.Error() }
+func (e invalidParamsError) Unwrap() error { return e.err }
+
+func invalidParams(err error) error {
+	if err == nil {
+		return nil
+	}
+	return invalidParamsError{err: err}
+}
+
+func newMCPHandlerErrorResponse(id json.RawMessage, err error) JSONRPCResponse {
+	code := JSONRPCErrorInternal
+	var invalid invalidParamsError
+	if errors.As(err, &invalid) {
+		code = JSONRPCErrorInvalidParams
+	}
+	return NewJSONRPCErrorResponse(id, code, err.Error(), nil)
 }
 
 // JSONRPCRequestExpectsResponse reports whether a request has a non-null id.
@@ -114,7 +152,7 @@ func ServeJSONRPCLines(ctx context.Context, reader io.Reader, dispatch JSONRPCLi
 		req, err := DecodeJSONRPCRequest([]byte(line))
 		if err != nil {
 			if write != nil {
-				if writeErr := write(NewJSONRPCParseErrorResponse(err)); writeErr != nil {
+				if writeErr := write(newJSONRPCUnreadableRequestResponse([]byte(line), err)); writeErr != nil {
 					return writeErr
 				}
 			}
@@ -445,7 +483,7 @@ func DispatchMCPToolServerRequest(ctx context.Context, req JSONRPCRequest, handl
 		}
 		result, err := handlers.ToolsCall(ctx, req.Params)
 		if err != nil {
-			return NewJSONRPCErrorResponse(req.ID, JSONRPCErrorInternal, err.Error(), nil)
+			return newMCPHandlerErrorResponse(req.ID, err)
 		}
 		return NewJSONRPCResponse(req.ID, result.NormalizeCollections())
 	case MCPMethodResourcesList:
@@ -454,7 +492,7 @@ func DispatchMCPToolServerRequest(ctx context.Context, req JSONRPCRequest, handl
 		}
 		result, err := handlers.ResourcesList(ctx)
 		if err != nil {
-			return NewJSONRPCErrorResponse(req.ID, JSONRPCErrorInternal, err.Error(), nil)
+			return newMCPHandlerErrorResponse(req.ID, err)
 		}
 		return NewJSONRPCResponse(req.ID, result.NormalizeCollections())
 	case MCPMethodResourcesRead:
@@ -463,7 +501,7 @@ func DispatchMCPToolServerRequest(ctx context.Context, req JSONRPCRequest, handl
 		}
 		result, err := handlers.ResourcesRead(ctx, req.Params)
 		if err != nil {
-			return NewJSONRPCErrorResponse(req.ID, JSONRPCErrorInternal, err.Error(), nil)
+			return newMCPHandlerErrorResponse(req.ID, err)
 		}
 		return NewJSONRPCResponse(req.ID, result.NormalizeCollections())
 	case MCPMethodPromptsList:
@@ -477,7 +515,7 @@ func DispatchMCPToolServerRequest(ctx context.Context, req JSONRPCRequest, handl
 		}
 		result, err := handlers.PromptsGet(ctx, req.Params)
 		if err != nil {
-			return NewJSONRPCErrorResponse(req.ID, JSONRPCErrorInternal, err.Error(), nil)
+			return newMCPHandlerErrorResponse(req.ID, err)
 		}
 		return NewJSONRPCResponse(req.ID, result.NormalizeCollections())
 	case MCPMethodPing:
@@ -492,11 +530,11 @@ func DispatchMCPToolServerRequest(ctx context.Context, req JSONRPCRequest, handl
 func DecodeMCPCallToolParams(raw json.RawMessage) (MCPCallToolParams, error) {
 	var params MCPCallToolParams
 	if err := json.Unmarshal(raw, &params); err != nil {
-		return MCPCallToolParams{}, fmt.Errorf("decode tools/call params: %w", err)
+		return MCPCallToolParams{}, invalidParams(fmt.Errorf("decode tools/call params: %w", err))
 	}
 	params = NormalizeToolCallParams(params)
 	if err := ValidateToolCallParams(params); err != nil {
-		return MCPCallToolParams{}, fmt.Errorf("decode tools/call params: %w", err)
+		return MCPCallToolParams{}, invalidParams(fmt.Errorf("decode tools/call params: %w", err))
 	}
 	return params, nil
 }
@@ -655,14 +693,14 @@ func ResourceIDFromMCPResourceURI(rawURI string) (string, error) {
 func DecodeMCPReadResourceParams(raw json.RawMessage) (MCPReadResourceParams, error) {
 	var params MCPReadResourceParams
 	if err := json.Unmarshal(raw, &params); err != nil {
-		return MCPReadResourceParams{}, fmt.Errorf("decode resources/read params: %w", err)
+		return MCPReadResourceParams{}, invalidParams(fmt.Errorf("decode resources/read params: %w", err))
 	}
 	params.URI = strings.TrimSpace(params.URI)
 	if params.URI == "" {
-		return MCPReadResourceParams{}, fmt.Errorf("decode resources/read params: resource URI is required")
+		return MCPReadResourceParams{}, invalidParams(fmt.Errorf("decode resources/read params: resource URI is required"))
 	}
 	if _, err := ResourceIDFromMCPResourceURI(params.URI); err != nil {
-		return MCPReadResourceParams{}, fmt.Errorf("decode resources/read params: %w", err)
+		return MCPReadResourceParams{}, invalidParams(fmt.Errorf("decode resources/read params: %w", err))
 	}
 	return params, nil
 }
@@ -905,12 +943,12 @@ func DecodeMCPGetPromptParams(raw json.RawMessage) (MCPGetPromptParams, error) {
 	var params MCPGetPromptParams
 	if len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &params); err != nil {
-			return MCPGetPromptParams{}, fmt.Errorf("decode prompts/get params: %w", err)
+			return MCPGetPromptParams{}, invalidParams(fmt.Errorf("decode prompts/get params: %w", err))
 		}
 	}
 	params = params.NormalizeCollections()
 	if params.Name == "" {
-		return MCPGetPromptParams{}, fmt.Errorf("decode prompts/get params: prompt name is required")
+		return MCPGetPromptParams{}, invalidParams(fmt.Errorf("decode prompts/get params: prompt name is required"))
 	}
 	return params, nil
 }
@@ -940,7 +978,7 @@ func GetMCPPromptFromManifestSurface(manifest Manifest, surfaceID string, raw js
 func BuildMCPPromptFromManifest(manifest Manifest, params MCPGetPromptParams) (MCPGetPromptResult, error) {
 	params = params.NormalizeCollections()
 	if !pulseWorkflowPromptDeclared(ManifestPulseWorkflowPrompts(manifest), params.Name) {
-		return MCPGetPromptResult{}, fmt.Errorf("unknown prompt: %s", params.Name)
+		return MCPGetPromptResult{}, invalidParams(fmt.Errorf("unknown prompt: %s", params.Name))
 	}
 	result, err := BuildPulseWorkflowPromptFromManifestWithOptions(manifest, PulseWorkflowPromptParams{
 		Name:      params.Name,
@@ -951,7 +989,7 @@ func BuildMCPPromptFromManifest(manifest Manifest, params MCPGetPromptParams) (M
 		},
 	})
 	if err != nil {
-		return MCPGetPromptResult{}, err
+		return MCPGetPromptResult{}, invalidParams(err)
 	}
 	return newMCPUserPrompt(result.Description, result.Text), nil
 }

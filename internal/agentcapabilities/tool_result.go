@@ -3,6 +3,7 @@ package agentcapabilities
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 )
@@ -84,6 +85,14 @@ func NewToolJSONResultWithIsError(data any, isError bool) ToolResult {
 // tool result. The full HTTPCallResponse stays in this shared package so
 // adapters do not duplicate the status-to-isError interpretation.
 func NewCapabilityHTTPToolResult(resp HTTPCallResponse) ToolResult {
+	if len(bytes.TrimSpace(resp.Body)) == 0 {
+		// A text block without text is not valid MCP content, and it leaves
+		// the caller guessing whether a 204 write happened.
+		if resp.OK() {
+			return NewToolTextResult("Done. Pulse returned no content.")
+		}
+		return NewToolTextResultWithIsError(fmt.Sprintf("Pulse returned HTTP %d with no details.", resp.StatusCode), true)
+	}
 	return newToolTextResultFromBody(resp.Body, !resp.OK())
 }
 
