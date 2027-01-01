@@ -976,7 +976,7 @@ func isStorageQueryTimeoutError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || pveForwardingTimedOut(err) {
 		return true
 	}
 	var netErr net.Error
@@ -990,6 +990,9 @@ func isStorageQueryTimeoutError(err error) bool {
 func shouldAttemptFallback(err error) bool {
 	if err == nil {
 		return false
+	}
+	if pveForwardingTimedOut(err) {
+		return true
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded") || strings.Contains(msg, "context canceled")

@@ -100,13 +100,20 @@ func pveGuestDetailContext(ctx context.Context, node string) (context.Context, c
 }
 
 // pveNodeDidNotAnswer tells a node that kept Pulse or the cluster waiting from
-// one that answered with a refusal. 596 is what a cluster member reports when
-// the node it forwarded the request to did not complete it.
+// one that answered with a refusal.
 func pveNodeDidNotAnswer(err error) bool {
-	if status, known := proxmox.APIErrorStatus(err); known {
-		return status == 596 || status == http.StatusGatewayTimeout
+	if _, known := proxmox.APIErrorStatus(err); known {
+		return pveForwardingTimedOut(err)
 	}
 	return isStorageQueryTimeoutError(err)
+}
+
+// pveForwardingTimedOut reports a timeout met on the way to the node. 596 is
+// what a cluster member reports when the node it forwarded the request to did
+// not complete it.
+func pveForwardingTimedOut(err error) bool {
+	status, known := proxmox.APIErrorStatus(err)
+	return known && (status == 596 || status == http.StatusGatewayTimeout)
 }
 
 var errPVEGuestsHidden = stderrors.New("Proxmox leaves out every guest because this login does not hold the VM.Audit privilege")
