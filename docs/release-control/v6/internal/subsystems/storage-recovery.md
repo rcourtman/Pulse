@@ -9190,6 +9190,13 @@ neither backup, snapshot, restore, retention, nor recovery authority; those
 operations remain governed by their existing resource capabilities and action
 lifecycle contracts.
 
+### Reports refused by a stopped monitor add no recovery points
+
+`internal/api/kubernetes_agents.go` ingests the recovery artifacts of a report
+only after the monitor accepted it. A report that reaches a monitor stopped for a
+reload or an organization deletion gets a `503` and adds none. The agent sends it
+again, so the running monitor ingests them then.
+
 ### Docker action verification remains separate from recovery truth
 
 Development VPN group operations reserve `docker-network-update.json` in

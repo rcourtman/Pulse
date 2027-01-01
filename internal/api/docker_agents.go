@@ -148,7 +148,7 @@ func (h *DockerAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reques
 	}
 	host, err := monitor.ApplyDockerReport(report, tokenRecord)
 	if err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
+		writeReportError(w, err)
 		return
 	}
 

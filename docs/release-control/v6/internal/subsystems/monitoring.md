@@ -5459,6 +5459,14 @@ loop, and `prepareMockMetricsHistory` seeds seven days of fixture history
 without a context, so a just-used organization's loop took 8-10 seconds under CI
 load to see its cancelled context and the two-second budget turned an ordinary
 delete into a refusal. A loop that never exits still refuses.
+Agent reports run on request goroutines, so the loop's exit says nothing about
+them. A stopping monitor first refuses new reports with `ErrMonitorStopped`, then
+waits for those already being applied. Deletion waits for them up to the same
+budget and refuses if one remains, because such a report writes to the
+organization's directory and would recreate it after the delete. Any other stop
+waits two seconds and goes on with a warning, so a wedged report cannot block a
+reload. `internal/monitoring/agent_report_stopped_monitor_test.go` covers a
+report applied after deletion and one still being applied when it starts.
 Proxmox physical-disk polling is also a continuity boundary. A failed or
 permission-denied `disks/list` call must remain an error so the monitor can use
 linked host-agent inventory or retain same-instance, same-node prior evidence;

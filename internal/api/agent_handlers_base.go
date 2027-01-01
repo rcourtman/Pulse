@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -97,6 +98,17 @@ func (b *baseAgentHandlers) requireMonitor(w http.ResponseWriter, r *http.Reques
 		return nil
 	}
 	return monitor
+}
+
+// writeReportError answers an agent whose report was not applied. A monitor
+// stopped under the request is as temporary as one that is not available yet,
+// so the agent must keep the report and send it again.
+func writeReportError(w http.ResponseWriter, err error) {
+	if errors.Is(err, monitoring.ErrMonitorStopped) {
+		writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_unavailable", "Tenant monitor is not available", nil)
+		return
+	}
+	writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
 }
 
 // broadcastState pushes monitor state to tenant-scoped WebSocket clients when

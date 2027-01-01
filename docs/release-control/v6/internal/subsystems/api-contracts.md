@@ -2408,6 +2408,13 @@ checks. CSRF bootstrap checks may snapshot local auth, API-token, and proxy
 secret presence under that same lock, then evaluate SSO provider state outside
 the config lock.
 
+Host, Docker and Kubernetes report handlers answer `503 tenant_unavailable` when
+the monitor they resolved was stopped before it applied the report, for example
+during a configuration reload. Agents keep a report that failed this way and send
+it again. A `200` would acknowledge a report that the replacement monitor never
+sees. Rejected reports keep `400 invalid_report`.
+`internal/api/agent_report_stopped_monitor_test.go` covers the three handlers.
+
 WebSocket state refreshes triggered by API handlers are invalidation signals,
 not a parallel API payload contract. `internal/api/agent_handlers_base.go` and
 `internal/api/alerting/alerts.go` may check subscriber counts, then call

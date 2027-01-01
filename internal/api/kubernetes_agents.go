@@ -58,7 +58,7 @@ func (h *KubernetesAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Re
 	}
 	cluster, err := monitor.ApplyKubernetesReport(report, tokenRecord)
 	if err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
+		writeReportError(w, err)
 		return
 	}
 	// Recovery artifacts belong to the cluster record the monitor resolved for

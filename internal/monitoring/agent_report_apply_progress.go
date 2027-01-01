@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"errors"
 	"sync"
 	"time"
 )
@@ -95,5 +96,66 @@ func (m *Monitor) trackAgentReportApply() func(completed bool) {
 	return func(completed bool) {
 		m.agentReportApplies.end(id, time.Now(), completed)
 		progress.finishReportApply(work)
+	}
+}
+
+// ErrMonitorStopped reports that an agent report reached a monitor that was
+// stopped for a reload or for the deletion of its organization.
+var ErrMonitorStopped = errors.New("monitoring is restarting or has stopped, send the report again")
+
+// agentReportIntakeDrainTimeout bounds how long Stop waits for reports that
+// are still being applied, so a wedged report cannot block a reload.
+const agentReportIntakeDrainTimeout = 2 * time.Second
+
+// agentReportIntake refuses agent reports once the monitor stops. A request
+// can hold the monitor across that stop. Its report would be acknowledged and
+// then lost, and would write into the directory of a deleted organization.
+type agentReportIntake struct {
+	mu       sync.Mutex
+	stopped  bool
+	applying int
+	drained  chan struct{} // set by stop, closed when the last report finishes
+}
+
+func (i *agentReportIntake) enter() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.stopped {
+		return ErrMonitorStopped
+	}
+	i.applying++
+	return nil
+}
+
+func (i *agentReportIntake) leave() {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.applying--
+	if i.stopped && i.applying == 0 {
+		close(i.drained)
+	}
+}
+
+// stop refuses further reports and returns whether those already being applied
+// finished within timeout. It may be called again to keep waiting.
+func (i *agentReportIntake) stop(timeout time.Duration) bool {
+	i.mu.Lock()
+	if !i.stopped {
+		i.stopped = true
+		i.drained = make(chan struct{})
+		if i.applying == 0 {
+			close(i.drained)
+		}
+	}
+	drained := i.drained
+	i.mu.Unlock()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-drained:
+		return true
+	case <-timer.C:
+		return false
 	}
 }

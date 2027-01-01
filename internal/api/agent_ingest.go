@@ -121,7 +121,7 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 	tokenRecord := getAPITokenRecordFromRequest(r)
 	host, reportAccepted, err := monitor.ApplyHostReportWithStatus(report, tokenRecord)
 	if err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
+		writeReportError(w, err)
 		return
 	}
 

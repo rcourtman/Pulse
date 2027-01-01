@@ -100,6 +100,10 @@ func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
 func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.KubernetesCluster{}, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()

@@ -11089,6 +11089,9 @@ admission stays sealed and no in-flight attempt is replayed. Other tenants keep 
 independent runtime. Store drain does not establish independent guest thaw,
 workload liveness or containment in installed software.
 
+Agent reports follow the same rule: a stopped monitor refuses them, and deletion
+waits for reports that are still being applied.
+
 ### Per-tenant resource stores are released on offboarding and shutdown
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),

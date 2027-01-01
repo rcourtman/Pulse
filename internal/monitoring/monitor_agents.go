@@ -3189,6 +3189,10 @@ func (m *Monitor) retireReplacedDockerToken(hostID, oldTokenID, newTokenID strin
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.DockerHost{}, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()
@@ -4390,6 +4394,10 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 // accepted=true ONLY when the live report was accepted and applied (false for
 // mock-mode discards and stale/duplicate ordering rejections).
 func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.Host{}, false, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()

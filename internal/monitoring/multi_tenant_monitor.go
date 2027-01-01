@@ -700,6 +700,11 @@ func (mtm *MultiTenantMonitor) removeTenant(orgID string, deleting bool) error {
 	monitor := mtm.monitors[orgID]
 	mtm.mu.RUnlock()
 	if monitor != nil {
+		// A report that is still being applied would recreate the directory the
+		// caller is about to delete.
+		if deleting && !monitor.agentReportIntake.stop(shutdownTimeout) {
+			return fmt.Errorf("organization %q is still applying agent reports", orgID)
+		}
 		if err := monitor.stop(); err != nil {
 			return fmt.Errorf("organization %q guest metadata shutdown incomplete: %w", orgID, err)
 		}
