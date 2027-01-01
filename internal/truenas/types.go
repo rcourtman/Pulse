@@ -22,6 +22,9 @@ type FixtureSnapshot struct {
 	// Unread names the optional inventory this poll could not read, so its
 	// empty list is not taken for "none".
 	Unread []UnreadInventory
+	// RetainedFrom holds, by unread kind, when the apps, VMs or shares kept from
+	// an earlier poll were read.
+	RetainedFrom map[string]time.Time
 }
 
 // UnreadInventory is one optional inventory read that failed.
