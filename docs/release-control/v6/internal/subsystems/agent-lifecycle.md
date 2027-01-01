@@ -14032,6 +14032,13 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
+### Imports wait for a connection edit (1 January 2027)
+
+Importing a backup takes the same turn as editing a connection, until the
+imported connections are live. An edit in progress finishes first and no longer
+writes the list it held over the imported one. Proof:
+`TestImportWaitsForAConnectionEdit`.
+
 ### AI settings saved while a provider answers (1 January 2027)
 
 A settings save that asks a provider about its models applies only what it

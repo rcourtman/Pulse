@@ -151,6 +151,20 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	retainAttempt := true // Fail closed if an unexpected panic interrupts apply.
 	defer func() { h.importRequests.finish(attempt, retainAttempt, time.Now()) }()
 
+	// A connection edit saves the whole list it holds in memory. Keep those out
+	// until the imported list is live, or one of them writes the old list back.
+	releaseEdit, err := h.acquireNodeEdit(r.Context(), persistence.DataDir())
+	if err != nil {
+		retainAttempt = false
+		return
+	}
+	defer releaseEdit()
+	if currentConfig, persistence, _ = h.getContextState(r.Context()); currentConfig == nil || persistence == nil {
+		retainAttempt = false
+		http.Error(w, "Configuration runtime unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
 	// Capture actor identity before config swap (config replacement changes auth resolution)
 	deps := h.runtimeDependencies()
 	importUser := deps.AuthUsername(currentConfig, r)
