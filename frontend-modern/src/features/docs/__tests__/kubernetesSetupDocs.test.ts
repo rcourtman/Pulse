@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -9,13 +8,52 @@ const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const repoRoot = path.resolve(frontendRoot, '..');
 const readDoc = (name: string) => readFileSync(path.join(repoRoot, 'docs', `${name}.md`), 'utf8');
 const guide = readDoc('KUBERNETES');
-// js-yaml is an explicit test dependency, not an incidental ESLint dependency.
-// Parse the copied YAML rather than accepting a permissions sentence elsewhere.
-const yaml = createRequire(import.meta.url)('js-yaml') as {
-  loadAll: (text: string) => unknown[];
-};
 type Rule = { apiGroups: string[]; resources: string[]; verbs: string[] };
-type Role = { kind: string; rules: Rule[] };
+type Role = { rules: Rule[] };
+
+const SERVICE_ACCOUNT = `apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pulse-agent
+  namespace: pulse
+`;
+const ROLE_BINDING = `apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pulse-agent-read
+subjects:
+  - kind: ServiceAccount
+    name: pulse-agent
+    namespace: pulse
+roleRef:
+  kind: ClusterRole
+  name: pulse-agent-read
+  apiGroup: rbac.authorization.k8s.io`;
+const ROLE_HEADER = `apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pulse-agent-read
+rules:
+`;
+const ROLE_RULE = / {2}- apiGroups: (\[.*\])\n {4}resources: (\[.*\])\n {4}verbs: (\[.*\])\n/y;
+
+// The recipe's lists are JSON, so read the copied role without a YAML library.
+// Any line outside this exact layout throws instead of being skipped.
+function readRole(document: string): Role {
+  if (!document.startsWith(ROLE_HEADER)) throw new Error('Unexpected ClusterRole header');
+  const body = document.slice(ROLE_HEADER.length).replace(/^ *#.*\n/gm, '');
+  const rules: Rule[] = [];
+  let offset = 0;
+  while (offset < body.length) {
+    ROLE_RULE.lastIndex = offset;
+    const match = ROLE_RULE.exec(body);
+    if (!match) throw new Error(`Unreadable ClusterRole rule: ${body.slice(offset)}`);
+    const [apiGroups, resources, verbs] = match.slice(1).map((list) => JSON.parse(list));
+    rules.push({ apiGroups, resources, verbs });
+    offset = ROLE_RULE.lastIndex;
+  }
+  return { rules };
+}
 
 function isMetricsRule(rule: Rule) {
   // Kubernetes API groups are complete array values, not URL substrings.
@@ -133,16 +171,11 @@ describe('Kubernetes credential setup and diagnosis', () => {
     const block = [...article.querySelectorAll('pre code')].find((code) =>
       code.textContent?.includes('kind: ClusterRole\n'),
     )!.textContent!;
-    const [account, role, binding] = yaml.loadAll(block) as [
-      { kind: string; metadata: { name: string; namespace: string } },
-      Role & { metadata: { name: string } },
-      { subjects: { kind: string; name: string; namespace: string }[]; roleRef: { name: string } },
-    ];
-    expect(account.kind).toBe('ServiceAccount');
-    expect(account.metadata).toEqual({ name: 'pulse-agent', namespace: 'pulse' });
-    expect(role.kind).toBe('ClusterRole');
-    expect(binding.subjects).toEqual([{ kind: 'ServiceAccount', ...account.metadata }]);
-    expect(binding.roleRef.name).toBe(role.metadata.name);
+    const documents = block.split(/^---\n/m);
+    expect(documents).toHaveLength(3);
+    expect(documents[0]).toBe(SERVICE_ACCOUNT);
+    expect(documents[2].trimEnd()).toBe(ROLE_BINDING);
+    const role = readRole(documents[1]);
     for (const resource of ['nodes', 'pods']) {
       expect(canReadMetrics(role, resource), resource).toBe(true);
     }
@@ -171,7 +204,7 @@ describe('Kubernetes credential setup and diagnosis', () => {
       block.replace('verbs: ["get", "list"]', 'verbs: ["get"]'),
     ]) {
       expect(changed).not.toBe(block);
-      const changedRole = yaml.loadAll(changed)[1] as Role;
+      const changedRole = readRole(changed.split(/^---\n/m)[1]);
       expect(['nodes', 'pods'].every((resource) => canReadMetrics(changedRole, resource))).toBe(
         false,
       );

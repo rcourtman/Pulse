@@ -69,11 +69,9 @@
     "seroval": "1.7.3",
     "seroval-plugins": "^1.4.1",
     "@babel/core": "^7.29.6",
-    "js-yaml": "^4.3.2",
     "parse5": "^8.1.1",
     "postcss-selector-parser": "^7.1.8",
-    "source-map-js": "^1.2.2",
-    "minimatch@^10.0.0": "11.0.10"
+    "source-map-js": "^1.2.2"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -90,7 +88,6 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-solid": "^0.20.1",
     "globals": "^17.15.1",
-    "js-yaml": "^4.3.2",
     "jscpd": "^5.4.4",
     "jsdom": "^24.1.0",
     "prettier": "3.10.3",
