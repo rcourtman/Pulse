@@ -176,6 +176,23 @@ func worstFirst(alertList []*alerts.Alert) []*alerts.Alert {
 	return ordered
 }
 
+// oldestFirst moves the alert that started first to the front of a group, for a
+// receiver that opens a ticket under the first alert's ID. The recovery of the
+// same group then closes that ticket. The other alerts keep their order.
+func oldestFirst(alertList []*alerts.Alert) []*alerts.Alert {
+	oldest := -1
+	for i, alert := range alertList {
+		if alert != nil && (oldest < 0 || alert.StartTime.Before(alertList[oldest].StartTime)) {
+			oldest = i
+		}
+	}
+	if oldest <= 0 {
+		return alertList
+	}
+	first := alertList[oldest]
+	return slices.Insert(slices.Delete(slices.Clone(alertList), oldest, oldest+1), 0, first)
+}
+
 // moreAlerts heads the alerts listed after the first one of a group.
 func moreAlerts(count int) string {
 	return fmt.Sprintf("%d more alert%s", count, pluralize(count))

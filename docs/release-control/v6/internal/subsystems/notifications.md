@@ -3341,3 +3341,13 @@ The queue wraps `ErrNotificationNotFound` and `ErrNotificationNotActionable`, so
 delivery that is gone, sent, in flight or cancelled from a storage failure. Which deliveries can be
 retried or dismissed has not changed.
 Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Alert text that breaks a custom template (1 January 2027)
+
+When a custom JSON template renders invalid JSON, `escapeUnescapedFields` escapes each alert value
+that breaks it, including members of `.Alerts`. Values that the template escapes stay as they are.
+Custom fields and metadata are not escaped. Where the receiver opens a ticket under the first
+alert's ID, `oldestFirst` puts the alert that started first at the front of the firing and the
+recovery. Other members keep their order. A webhook without a template is tested with
+`defaultFiringPayload`, the body its real alerts have.
+Proof: `internal/notifications/custom_template_message_test.go`.
