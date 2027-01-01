@@ -1,25 +1,33 @@
 package kubernetesagent
 
 import (
-	"context"
+	"net/http"
+	"sync/atomic"
 	"testing"
-
-	"k8s.io/apimachinery/pkg/version"
-	discoveryfake "k8s.io/client-go/discovery/fake"
-	"k8s.io/client-go/kubernetes/fake"
 )
 
-func TestReportFollowsAClusterUpgrade(t *testing.T) {
-	clientset := fake.NewSimpleClientset()
-	discovery := clientset.Discovery().(*discoveryfake.FakeDiscovery)
-	a := &Agent{kubeClient: clientset, clusterVersion: "v1.30.8"}
-
-	discovery.FakedServerVersion = &version.Info{GitVersion: "v1.31.4"}
-	report, err := a.collectReport(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.Cluster.Version != "v1.31.4" {
-		t.Fatalf("cluster version = %q, want the upgraded v1.31.4", report.Cluster.Version)
+func TestReportFollowsControlPlaneUpgrade(t *testing.T) {
+	var version atomic.Value
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
+		if version.Load() == "" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		writePodFixtureResponse(t, w, `{"gitVersion":"`+version.Load().(string)+`"}`)
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
+		writePodFixtureResponse(t, w, `{"items":[]}`)
+	})
+	agent := recoveryAgent(t, mux)
+	for _, step := range []struct{ serves, want string }{{"v1.33.4", "v1.33.4"}, {"v1.34.1", "v1.34.1"}, {"", "v1.34.1"}} {
+		version.Store(step.serves)
+		report, err := agent.collectReport(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Cluster.Version != step.want {
+			t.Errorf("server at %q: reported version %q, want %q", step.serves, report.Cluster.Version, step.want)
+		}
 	}
 }

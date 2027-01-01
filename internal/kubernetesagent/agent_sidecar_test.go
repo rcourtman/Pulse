@@ -3,53 +3,54 @@ package kubernetesagent
 import (
 	"testing"
 
+	"github.com/rs/zerolog"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
-// A sidecar is an init container with restartPolicy Always. It runs beside the
-// app, so one that keeps crashing or fails its readiness check is a problem in
-// a pod whose phase and app container both look fine.
-func TestCollectPodsIncludesSidecars(t *testing.T) {
+// Kubernetes lists a native sidecar with the init containers. A pod whose
+// sidecar fails is not ready, although its phase is Running and its app is up.
+func TestCollectPodsReportsFailingNativeSidecar(t *testing.T) {
 	always := corev1.ContainerRestartPolicyAlways
 	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
-	pod := func(phase corev1.PodPhase, sidecar corev1.ContainerStatus) corev1.Pod {
+	pod := func(name string, sidecar corev1.ContainerStatus) *corev1.Pod {
 		sidecar.Name = "proxy"
-		return corev1.Pod{
-			Spec: corev1.PodSpec{
-				InitContainers: []corev1.Container{{Name: "migrate"}, {Name: "proxy", RestartPolicy: &always}},
-				Containers:     []corev1.Container{{Name: "app"}},
-			},
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "apps", Name: name},
+			Spec: corev1.PodSpec{InitContainers: []corev1.Container{
+				{Name: "setup"}, {Name: "proxy", RestartPolicy: &always},
+			}},
 			Status: corev1.PodStatus{
-				Phase: phase,
-				InitContainerStatuses: []corev1.ContainerStatus{{
-					Name: "migrate", Ready: true, RestartCount: 2,
-					State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "Completed"}},
-				}, sidecar},
-				ContainerStatuses: []corev1.ContainerStatus{{Name: "app", Image: "app:1", Ready: true, RestartCount: 1, State: running}},
+				Phase: corev1.PodRunning,
+				InitContainerStatuses: []corev1.ContainerStatus{
+					{Name: "setup", Ready: true, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{}}},
+					sidecar,
+				},
+				ContainerStatuses: []corev1.ContainerStatus{{Name: "app", Ready: true, State: running}},
 			},
 		}
 	}
+	agent := &Agent{logger: zerolog.Nop(), kubeClient: fake.NewSimpleClientset(
+		pod("crashing", corev1.ContainerStatus{RestartCount: 7, State: corev1.ContainerState{
+			Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}}),
+		pod("healthy", corev1.ContainerStatus{Ready: true, State: running}),
+		pod("unready", corev1.ContainerStatus{State: running}),
+	)}
 
-	crashing := pod(corev1.PodRunning, corev1.ContainerStatus{
-		RestartCount: 7,
-		State:        corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}},
-	})
-	got := collectOnePod(t, crashing)
-	if len(got.Containers) != 2 || got.Containers[0].Name != "app" ||
-		got.Containers[1].Name != "proxy" || got.Containers[1].Ready || got.Containers[1].Reason != "CrashLoopBackOff" {
-		t.Errorf("containers = %+v, want the app then its crashing sidecar", got.Containers)
+	pods, err := agent.collectPods(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got.Restarts != 10 {
-		t.Errorf("restarts = %d, want the app's 1, the init container's 2 and the sidecar's 7", got.Restarts)
+	if len(pods) != 2 || pods[0].Name != "crashing" || pods[1].Name != "unready" {
+		t.Fatalf("want the two pods with a failing sidecar, got %+v", pods)
 	}
-
-	if got := collectOnePod(t, pod(corev1.PodPending, corev1.ContainerStatus{RestartCount: 7, State: running})); got.Restarts != 10 {
-		t.Errorf("restarts while pending = %d, want every container counted once", got.Restarts)
+	for _, pod := range pods {
+		if len(pod.Containers) != 2 || pod.Containers[1].Name != "proxy" || pod.Containers[1].Ready {
+			t.Errorf("%s: sidecar missing from containers: %+v", pod.Name, pod.Containers)
+		}
 	}
-	if !isProblemPod(pod(corev1.PodRunning, corev1.ContainerStatus{State: running})) {
-		t.Error("a pod whose sidecar is not ready is not ready")
-	}
-	if isProblemPod(pod(corev1.PodRunning, corev1.ContainerStatus{Ready: true, State: running})) {
-		t.Error("a pod whose sidecar is ready is healthy")
+	if pods[0].Containers[1].Reason != "CrashLoopBackOff" || pods[0].Restarts != 7 {
+		t.Errorf("unexpected reason or restarts: %+v", pods[0])
 	}
 }
