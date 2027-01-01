@@ -2670,7 +2670,7 @@ its own canonical resource ID while History uses the selected host target.
 Presentation helpers that mirror a server-side classification must name the
 predicate they mirror and expose it as a single exported function rather than
 inlining the boundary at each call site. `isPhysicalDiskWearoutReported` mirrors
-`storagehealth.WearoutReported`, and both the health-status and life-column
+`storagehealth.WearoutReported` and the server's `wearoutSpent` marker, and both the health-status and life-column
 helpers gate on it, so a wearout reading cannot be classified one way in a
 status label and another way in the cell beside it.
 

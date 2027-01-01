@@ -5639,7 +5639,9 @@ state aggregation applies the identical doctrine one layer down.
 Storage risk assessment owns the wearout evidence boundary for every consumer.
 `storagehealth.WearoutReported` is the single authority for whether a wearout
 reading is evidence: `-1` is unreported, a positive value is always evidence,
-and `0` is evidence only from a non-rotational device. Callers must not
+and `0` is evidence only from a non-rotational device, or when the disk's
+`WearoutSpent` marker (`storagehealth.WearoutSpent`) records that a source proved
+it before a linked agent's `sata` or `sas` replaced the type. Callers must not
 recompute that boundary inline. Read-state projection of physical disks must
 also preserve the unreported sentinel rather than collapsing an absent facet
 onto the struct zero value, because `0` is a real reading meaning no endurance

@@ -1320,7 +1320,9 @@ two distinct absent states and one real zero: `-1` is the canonical unreported
 sentinel, and `0` is genuine evidence only from a device that reports endurance
 at all. Rotational disks never do, so a `0` from one is absence. Alert
 evaluation must gate on `storagehealth.WearoutReported` rather than carrying its
-own inline boundary. A wearout arm keyed on `> 0` silently exempts the single
+own inline boundary. A linked agent can replace `ssd` with a type that names only
+the link (`sata`, `sas`), so `WearoutSpent` on the disk also counts as proof of a
+`0`. A wearout arm keyed on `> 0` silently exempts the single
 worst reading a disk can publish, which let a spent SSD read critical on the
 Physical Disks surface while raising no alert at all.
 

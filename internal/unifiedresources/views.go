@@ -2425,6 +2425,11 @@ func (v PhysicalDiskView) Wearout() int {
 	return v.r.PhysicalDisk.Wearout
 }
 
+// WearoutSpent reports whether a Wearout of 0 is a proven reading.
+func (v PhysicalDiskView) WearoutSpent() bool {
+	return v.r != nil && physicalDiskWearoutSpent(v.r.PhysicalDisk)
+}
+
 func (v PhysicalDiskView) Node() string {
 	if v.r == nil {
 		return ""

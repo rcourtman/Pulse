@@ -747,6 +747,8 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 		if strings.TrimSpace(updated[i].WWN) == "" && strings.TrimSpace(matched.WWN) != "" {
 			updated[i].WWN = strings.TrimSpace(matched.WWN)
 		}
+		// Decide this while the type still says what Proxmox called the disk.
+		updated[i].WearoutSpent = storagehealth.WearoutSpent(updated[i].WearoutSpent, updated[i].Wearout, updated[i].Type)
 		if shouldPromoteHostAgentDiskType(updated[i].Type, matched.Type) {
 			updated[i].Type = strings.TrimSpace(matched.Type)
 		}
@@ -787,6 +789,7 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 					derivedWearout < updated[i].Wearout ||
 					storagehealth.IsUnreliableProxmoxWearout(updated[i].Model, updated[i].Wearout) {
 					updated[i].Wearout = derivedWearout
+					updated[i].WearoutSpent = derivedWearout == 0
 				}
 			}
 		}
@@ -964,6 +967,7 @@ func physicalDiskFromReadStateView(view *unifiedresources.PhysicalDiskView) mode
 		Size:            view.SizeBytes(),
 		Health:          view.Health(),
 		Wearout:         view.Wearout(),
+		WearoutSpent:    view.WearoutSpent(),
 		Temperature:     view.Temperature(),
 		RPM:             view.RPM(),
 		Used:            view.Used(),
@@ -7241,6 +7245,7 @@ func (m *Monitor) syncUnifiedPhysicalDiskMetrics(store ResourceStoreInterface, h
 			Size:            resource.PhysicalDisk.SizeBytes,
 			Health:          resource.PhysicalDisk.Health,
 			Wearout:         resource.PhysicalDisk.Wearout,
+			WearoutSpent:    resource.PhysicalDisk.WearoutSpent,
 			Temperature:     resource.PhysicalDisk.Temperature,
 			RPM:             resource.PhysicalDisk.RPM,
 			Used:            resource.PhysicalDisk.Used,

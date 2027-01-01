@@ -586,6 +586,10 @@ type Host struct {
 	// UnraidUnavailable records that this report's Unraid section is missing
 	// because the agent could not read it. Not persisted or served.
 	UnraidUnavailable bool `json:"-"`
+
+	// NetworkDisks names the network-attached drives this report's agent left
+	// out of SMART collection. Not persisted or served.
+	NetworkDisks []string `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -3148,8 +3152,11 @@ type PhysicalDisk struct {
 	// host agent's SMART row describes, so the PVE disk poller pairs neither
 	// that row nor an earlier poll's record, which held its readings, with
 	// it. Internal poll evidence, set by the same merge.
-	AgentSMARTSplit bool      `json:"-"`
-	LastChecked     time.Time `json:"lastChecked"`
+	AgentSMARTSplit bool `json:"-"`
+	// WearoutSpent marks a Wearout of 0 as a proven reading. Type alone stops
+	// proving it once an agent's link type (sata, sas) replaces ssd.
+	WearoutSpent bool      `json:"-"`
+	LastChecked  time.Time `json:"lastChecked"`
 }
 
 // PBSInstance represents a Proxmox Backup Server instance

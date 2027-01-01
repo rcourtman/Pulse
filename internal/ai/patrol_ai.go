@@ -1921,6 +1921,7 @@ type patrolPhysicalDiskRow struct {
 	devPath, model           string
 	health, status           string
 	wearout                  int
+	wearoutSpent             bool
 	// temperature.Collected is the only temperature Patrol may judge as
 	// heat; a retained last-known value is shown as context.
 	temperature       tools.DiskTemperature
@@ -2587,7 +2588,8 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				model:         strings.TrimSpace(r.PhysicalDisk.Model),
 				health:        health,
 				status:        status,
-				wearout:       patrolReportedWearout(r.PhysicalDisk.Wearout, r.PhysicalDisk.DiskType),
+				wearout:       patrolReportedWearout(r.PhysicalDisk.Wearout, r.PhysicalDisk.DiskType, r.PhysicalDisk.WearoutSpent),
+				wearoutSpent:  r.PhysicalDisk.WearoutSpent,
 				temperature:   tools.SplitDiskTemperature(r.PhysicalDisk.Temperature, r.PhysicalDisk.Collection),
 				smartEvidence: unifiedPhysicalDiskSMARTIssueParts(r.PhysicalDisk.SMART),
 			}
@@ -2627,7 +2629,8 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 			model:         strings.TrimSpace(d.Model),
 			health:        health,
 			status:        status,
-			wearout:       patrolReportedWearout(d.Wearout, d.Type),
+			wearout:       patrolReportedWearout(d.Wearout, d.Type, d.WearoutSpent),
+			wearoutSpent:  d.WearoutSpent,
 			temperature:   tools.SplitDiskTemperature(d.Temperature, d.Collection),
 			smartEvidence: modelPhysicalDiskSMARTIssueParts(d.SmartAttributes),
 		}
@@ -2638,8 +2641,8 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 }
 
 // patrolReportedWearout leaves out the 0 of a disk that doesn't measure wear.
-func patrolReportedWearout(wearout int, diskType string) int {
-	if !storagehealth.WearoutReported(wearout, diskType) {
+func patrolReportedWearout(wearout int, diskType string, spent bool) int {
+	if !storagehealth.WearoutReported(wearout, diskType) && !storagehealth.WearoutSpent(spent, wearout, diskType) {
 		return unifiedresources.WearoutUnreported
 	}
 	return wearout
@@ -2666,9 +2669,8 @@ func patrolPhysicalDiskHealthIssue(row patrolPhysicalDiskRow) bool {
 		!strings.EqualFold(health, "UNKNOWN") &&
 		!strings.EqualFold(health, "OK")
 	return healthIssue ||
-		((row.wearout > 0 ||
-			(row.wearout == 0 &&
-				(strings.EqualFold(row.diskType, "ssd") || strings.EqualFold(row.diskType, "nvme")))) &&
+		((storagehealth.WearoutReported(row.wearout, row.diskType) ||
+			storagehealth.WearoutSpent(row.wearoutSpent, row.wearout, row.diskType)) &&
 			row.wearout < 20) ||
 		row.temperatureLimits.hot(row.temperature.Collected) ||
 		len(row.smartEvidence) > 0
