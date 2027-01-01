@@ -232,7 +232,7 @@ func (a *Agent) collectSwarmNodes(ctx context.Context) ([]agentsdocker.Node, err
 		return nil, nil
 	}
 
-	nodeList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Node, error) {
+	nodeList, err := dockerCollectCall(ctx, dockerSwarmListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]swarmtypes.Node, error) {
 		return a.docker.NodeList(callCtx, dockerNodeListOptions{})
 	})
 	if err != nil {
@@ -255,7 +255,7 @@ func (a *Agent) collectSwarmSecrets(ctx context.Context) ([]agentsdocker.Secret,
 		return nil, nil
 	}
 
-	secretList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Secret, error) {
+	secretList, err := dockerCollectCall(ctx, dockerSwarmListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]swarmtypes.Secret, error) {
 		return a.docker.SecretList(callCtx, dockerSecretListOptions{})
 	})
 	if err != nil {
@@ -278,7 +278,7 @@ func (a *Agent) collectSwarmConfigs(ctx context.Context) ([]agentsdocker.Config,
 		return nil, nil
 	}
 
-	configList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Config, error) {
+	configList, err := dockerCollectCall(ctx, dockerSwarmListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]swarmtypes.Config, error) {
 		return a.docker.ConfigList(callCtx, dockerConfigListOptions{})
 	})
 	if err != nil {
@@ -297,7 +297,7 @@ func (a *Agent) collectSwarmConfigs(ctx context.Context) ([]agentsdocker.Config,
 }
 
 func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtypes.Info, scope string, containers map[string]agentsdocker.Container, includeServices, includeTasks bool) ([]agentsdocker.Service, []agentsdocker.Task, error) {
-	serviceList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Service, error) {
+	serviceList, err := dockerCollectCall(ctx, dockerSwarmListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]swarmtypes.Service, error) {
 		return a.docker.ServiceList(callCtx, dockerServiceListOptions{Status: true})
 	})
 	if err != nil {
@@ -325,7 +325,7 @@ func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtype
 			taskFilters.Add("node", info.Swarm.NodeID)
 		}
 
-		taskList, err := dockerCallWithRetry(ctx, dockerSwarmListCallTimeout, func(callCtx context.Context) ([]swarmtypes.Task, error) {
+		taskList, err := dockerCollectCall(ctx, dockerSwarmListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]swarmtypes.Task, error) {
 			return a.docker.TaskList(callCtx, dockerTaskListOptions{Filters: taskFilters})
 		})
 		if err != nil {

@@ -11651,7 +11651,8 @@ the next report tick. Repeated timeouts double the wait, up to 12 hours. Live im
 shared-size computation; they keep image identity fresh while projecting size
 and container-count detail from that cached storage snapshot. This changes
 neither agent enrollment nor report authority; it bounds the collection work
-attached to that lifecycle (#1729).
+attached to that lifecycle (#1729). Image digests and container sizes follow the
+same 15-minute limit, and a report does not repeat a Docker call that timed out.
 
 ### Host removal blocks clear from every store on re-enroll
 

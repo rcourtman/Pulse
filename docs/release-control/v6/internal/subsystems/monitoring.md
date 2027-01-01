@@ -10890,6 +10890,15 @@ minutes, for running and stopped containers alike. A name or digest that changes
 in the live image list, another image ID, or a manual update check reads them
 again. `TestLocalImageDigestsAreReusedUntilTheImageCanDiffer` pins this.
 
+The other Docker calls of a report are bounded too. Container sizes,
+where an agent collects them, are asked for at most every 15 minutes per
+container, and reports in between carry the last sizes. A call that times out is
+not repeated within the report, because the daemon can still be working on it; a
+refused connection still gets its second try. After a timeout the image, volume
+and network lists each keep their last complete list and wait one minute, then
+twice as long each time up to 15 minutes. `daemon_load_test.go` counts the
+requests of whole reports against a stub Docker API and pins these limits.
+
 ### External dead-man proves canonical loop liveness across restarts
 
 `internal/monitoring/deadman.go` owns the monitoring side of the external

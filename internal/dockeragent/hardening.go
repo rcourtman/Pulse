@@ -34,12 +34,19 @@ const (
 	// stats. Summary changes invalidate the entry immediately; this ceiling
 	// bounds staleness for out-of-band network changes (#1729).
 	dockerInactiveInspectRefreshInterval = 15 * time.Minute
+	// dockerContainerSizeRefreshInterval spaces out inspects that ask for a
+	// container's size. Docker walks its files for each one (#1729).
+	dockerContainerSizeRefreshInterval = 15 * time.Minute
 	// dockerLocalImageRefreshInterval bounds how long the digests read from an
 	// image are reused. A change seen in the image list ends it sooner.
 	dockerLocalImageRefreshInterval = 15 * time.Minute
-	dockerSwarmListCallTimeout      = 20 * time.Second
-	dockerCleanupCallTimeout        = 15 * time.Second
-	dockerUpdateCallTimeout         = 2 * time.Minute
+	// dockerInventoryRetryInterval is the first wait after an image, volume or
+	// network list timed out. It doubles up to dockerInventoryMaxBackoff.
+	dockerInventoryRetryInterval = time.Minute
+	dockerInventoryMaxBackoff    = 15 * time.Minute
+	dockerSwarmListCallTimeout   = 20 * time.Second
+	dockerCleanupCallTimeout     = 15 * time.Second
+	dockerUpdateCallTimeout      = 2 * time.Minute
 	// dockerImagePullTimeout bounds the image download inside an update. A
 	// multi-gigabyte image on a slow link outlasts the per-call timeout, and
 	// a cut-off pull must fail the update rather than recreate the container
@@ -138,6 +145,74 @@ func dockerCallWithRetryAttempts[T any](ctx context.Context, timeout time.Durati
 	}
 
 	return zero, lastErr
+}
+
+// dockerCollectCall is dockerCallWithRetry for the calls a report makes. It
+// does not repeat a call that timed out: dockerd can still be working on the
+// first one, and asking again doubles the load (#1729).
+func dockerCollectCall[T any](ctx context.Context, timeout time.Duration, attempts int, call func(context.Context) (T, error)) (T, error) {
+	for attempt := 1; ; attempt++ {
+		value, err := dockerCallWithRetryAttempts(ctx, timeout, 1, func(callCtx context.Context) (T, error) {
+			value, err := call(callCtx)
+			// The Docker client drops the cause when the deadline passes while
+			// it reads the body of some answers.
+			if err != nil && !errors.Is(err, context.DeadlineExceeded) && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+				err = fmt.Errorf("%w: %w", err, context.DeadlineExceeded)
+			}
+			return value, err
+		})
+		if err == nil || attempt >= attempts || errors.Is(err, context.DeadlineExceeded) ||
+			!isTransientDockerError(err) || !waitForRetry(ctx, dockerRetryBaseDelay*time.Duration(attempt)) {
+			return value, err
+		}
+	}
+}
+
+// inventoryListCache holds the last complete list of one kind of Docker object
+// for the time a slow daemon is given to recover.
+type inventoryListCache[T any] struct {
+	last     []T
+	timeouts int // lists in a row that timed out
+	nextTry  time.Time
+}
+
+// collectInventoryList reads one list. After a timeout it keeps reporting the
+// last complete list and waits longer each time before it asks again. Without
+// one it returns an error, so an unread list is never taken for an empty one.
+func collectInventoryList[T any](ctx context.Context, logger zerolog.Logger, kind string, cache *inventoryListCache[T], call func(context.Context) ([]T, error)) ([]T, error) {
+	if time.Now().Before(cache.nextTry) {
+		if cache.last == nil {
+			return nil, fmt.Errorf("docker has not listed its %s in time yet; trying again at %s", kind, cache.nextTry.Format(time.TimeOnly))
+		}
+		return cache.last, nil
+	}
+	list, err := dockerCollectCall(ctx, dockerInventoryCallTimeout, dockerCallRetryAttempts, call)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		wait := dockerDoublingWait(dockerInventoryRetryInterval, dockerInventoryMaxBackoff, cache.timeouts)
+		cache.timeouts++
+		cache.nextTry = time.Now().Add(wait)
+		logger.Warn().Err(annotateDockerConnectionError(err)).
+			Msgf("Docker did not list its %s in time; keeping the last list and trying again in %s", kind, wait)
+		if cache.last == nil {
+			return nil, annotateDockerConnectionError(err)
+		}
+		return cache.last, nil
+	}
+	if err != nil {
+		return nil, annotateDockerConnectionError(err)
+	}
+	*cache = inventoryListCache[T]{last: list}
+	return list, nil
+}
+
+// dockerDoublingWait doubles base for each earlier timeout in a row, up to
+// limit. The first timeout keeps base, so one slow moment costs little.
+func dockerDoublingWait(base, limit time.Duration, earlierTimeouts int) time.Duration {
+	wait := base
+	for ; earlierTimeouts > 0 && wait < limit; earlierTimeouts-- {
+		wait *= 2
+	}
+	return min(wait, limit)
 }
 
 func waitForRetry(ctx context.Context, delay time.Duration) bool {
