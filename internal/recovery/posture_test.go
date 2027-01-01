@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -1071,5 +1072,52 @@ func TestProtectionPostureUnreadSourceIsNotAFailedBackup(t *testing.T) {
 		if got.State != ProtectionStateProtected || !strings.Contains(got.Explanation, "Another backup source could not be read") {
 			t.Fatalf("unread has backup=%v: got %s/%s: %s", unreadHasBackup, got.State, got.Reason, got.Explanation)
 		}
+	}
+}
+
+func TestProtectionProviderStateSerializesFalseVerificationExpected(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	recent := now.Add(-time.Hour)
+
+	obs, err := NewProtectionProviderObservation(
+		ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-s3",
+		OutcomeSuccess, ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, false, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation() error = %v", err)
+	}
+	obsJSON, err := json.Marshal(obs)
+	if err != nil {
+		t.Fatalf("json.Marshal(observation) error = %v", err)
+	}
+	var obsMap map[string]any
+	if err := json.Unmarshal(obsJSON, &obsMap); err != nil {
+		t.Fatalf("json.Unmarshal(observation) error = %v", err)
+	}
+	if val, present := obsMap["verificationExpected"]; !present || val != false {
+		t.Fatalf("observation verificationExpected = %v (present=%v), want false", val, present)
+	}
+
+	summary := protectionTestSummary(now, &recent)
+	summary.Scope = "pbs-s3"
+	summary.VerificationExpected = false
+	posture := DeriveProtectionPostureAt("resource:vm-100", []ProtectionProviderSummary{summary}, DefaultProtectionPosturePolicy, now)
+	postureJSON, err := json.Marshal(posture)
+	if err != nil {
+		t.Fatalf("json.Marshal(posture) error = %v", err)
+	}
+	var postureMap struct {
+		ProviderStates []map[string]any `json:"providerStates"`
+	}
+	if err := json.Unmarshal(postureJSON, &postureMap); err != nil {
+		t.Fatalf("json.Unmarshal(posture) error = %v", err)
+	}
+	if len(postureMap.ProviderStates) != 1 {
+		t.Fatalf("providerStates len = %d, want 1", len(postureMap.ProviderStates))
+	}
+	if val, present := postureMap.ProviderStates[0]["verificationExpected"]; !present || val != false {
+		t.Fatalf("providerState verificationExpected = %v (present=%v), want false", val, present)
 	}
 }

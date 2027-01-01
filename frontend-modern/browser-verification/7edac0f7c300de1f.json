@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "684639f5c1f90b5ff5d2c3b76d8b447598ca0917",
+  "verified_at": "2027-01-01T07:21:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "091286e145522fbd92a828f122946637598909920494f4970e29b876a7dc9f9b"
+  },
+  "routes": [
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Before (HEAD postures-before + dist-base): GET /api/recovery/postures omitted verificationExpected when false, so Proxmox Backup Server (Scope pbs-s3, verificationExpected=false) did not display Verification Optional in Provider evidence.",
+    "After (fixed postures-after + dist-after): GET /api/recovery/postures serialized verificationExpected=false for pbs-s3 and pve-main and verificationExpected=true for pbs-local; Proxmox Backup Server (Scope pbs-s3) displayed Verification Optional in Provider evidence across desktop and phone in light and dark themes, while Proxmox VE (Scope pve-main) and Proxmox Backup Server (Scope pbs-local) did not.",
+    "All 8 paired before/after PNG captures visually inspected with zero page errors and zero horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served real pulse-srv (PULSE_MOCK_MODE=true) with dist-base vs dist-after and routed /api/recovery/postures to real Go RecoveryHandlers.HandleListProtectionPostures compiled from HEAD vs the working tree against a seeded SQLite recovery store.",
+    "Expanded coverage rows in Proxmox Backups, toggled More details to reveal Provider evidence, inspected both optional-verification (pbs-s3 + pve-main) and verification-expected (pbs-local) workloads, and checked layout overflow."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

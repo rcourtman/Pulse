@@ -984,3 +984,132 @@ func TestHandleListProtectionPosturesRespectsCoverageExclusions(t *testing.T) {
 		t.Fatalf("invalid state status = %d, want 400", badRec.Code)
 	}
 }
+
+func TestHandleListProtectionPosturesSerializesFalseVerificationExpected(t *testing.T) {
+	t.Parallel()
+
+	persistence := config.NewMultiTenantPersistence(t.TempDir())
+	manager := recoverymanager.New(persistence)
+	store, err := manager.StoreForOrg("default")
+	if err != nil {
+		t.Fatalf("StoreForOrg() error = %v", err)
+	}
+
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	recent := now.Add(-time.Hour)
+	unverified := false
+	verified := true
+
+	pbsOptionalObs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-s3",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, false, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation(pbs-s3) error = %v", err)
+	}
+	pbsRequiredObs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-local",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, true, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation(pbs-local) error = %v", err)
+	}
+	pveObs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPVE, "pve-backup-enumeration", "pve-main",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, false, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation(pve-main) error = %v", err)
+	}
+
+	rawObsBytes, err := json.Marshal(pbsOptionalObs)
+	if err != nil {
+		t.Fatalf("json.Marshal(pbsOptionalObs) error = %v", err)
+	}
+	var rawObs map[string]any
+	if err := json.Unmarshal(rawObsBytes, &rawObs); err != nil {
+		t.Fatalf("json.Unmarshal(pbsOptionalObs) error = %v", err)
+	}
+	if val, present := rawObs["verificationExpected"]; !present || val != false {
+		t.Fatalf("observation wire verificationExpected = %v (present=%v), want false", val, present)
+	}
+
+	if err := store.UpsertProtectionProviderObservations(
+		context.Background(),
+		[]recovery.ProtectionProviderObservation{pbsOptionalObs, pbsRequiredObs, pveObs},
+	); err != nil {
+		t.Fatalf("UpsertProtectionProviderObservations() error = %v", err)
+	}
+
+	points := []recovery.RecoveryPoint{
+		{
+			ID: "pbs:opt:vm-1", Provider: recovery.ProviderProxmoxPBS, Kind: recovery.KindBackup,
+			Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, StartedAt: &recent, CompletedAt: &recent,
+			Verified: &unverified, SubjectResourceID: "vm-opt", ProviderScope: "pbs-s3",
+		},
+		{
+			ID: "pve:vm-1", Provider: recovery.ProviderProxmoxPVE, Kind: recovery.KindBackup,
+			Mode: recovery.ModeLocal, Outcome: recovery.OutcomeSuccess, StartedAt: &recent, CompletedAt: &recent,
+			SubjectResourceID: "vm-opt", ProviderScope: "pve-main",
+		},
+		{
+			ID: "pbs:req:vm-2", Provider: recovery.ProviderProxmoxPBS, Kind: recovery.KindBackup,
+			Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, StartedAt: &recent, CompletedAt: &recent,
+			Verified: &verified, SubjectResourceID: "vm-req", ProviderScope: "pbs-local",
+		},
+	}
+	for i := range points {
+		ev, err := recovery.NewRecoveryPointEvidence(points[i], "backup-enumeration", now)
+		if err != nil {
+			t.Fatalf("NewRecoveryPointEvidence(%s) error = %v", points[i].ID, err)
+		}
+		points[i].Evidence = ev
+	}
+	if err := store.UpsertPoints(context.Background(), points); err != nil {
+		t.Fatalf("UpsertPoints() error = %v", err)
+	}
+
+	handler := NewRecoveryHandlers(manager)
+	rec := httptest.NewRecorder()
+	handler.HandleListProtectionPostures(rec, httptest.NewRequest(http.MethodGet, "/api/recovery/postures?resourceId=vm-opt&resourceId=vm-req", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HandleListProtectionPostures() = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	var raw struct {
+		Data []struct {
+			SubjectResourceID string           `json:"subjectResourceId"`
+			ProviderStates    []map[string]any `json:"providerStates"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("json.Unmarshal(response) error = %v", err)
+	}
+	got := map[string]map[string]any{}
+	for _, row := range raw.Data {
+		for _, provider := range row.ProviderStates {
+			scope, _ := provider["scope"].(string)
+			got[row.SubjectResourceID+":"+scope] = provider
+		}
+	}
+	for _, tc := range []struct {
+		key  string
+		want bool
+	}{
+		{key: "vm-opt:pbs-s3", want: false},
+		{key: "vm-opt:pve-main", want: false},
+		{key: "vm-req:pbs-local", want: true},
+	} {
+		provider, ok := got[tc.key]
+		if !ok {
+			t.Fatalf("missing provider state %q in %+v", tc.key, got)
+		}
+		val, present := provider["verificationExpected"]
+		if !present || val != tc.want {
+			t.Fatalf("%s wire verificationExpected = %v (present=%v), want %v", tc.key, val, present, tc.want)
+		}
+	}
+}
