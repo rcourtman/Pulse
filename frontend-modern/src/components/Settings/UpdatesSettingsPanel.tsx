@@ -253,14 +253,13 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                           <p class="mt-1 text-lg font-bold text-base-content">
                             {getUpdatePrimaryStatusLabel(availability())}
                           </p>
-                          <Show
-                            when={
-                              !props.versionInfo()?.isSourceBuild &&
-                              (updateStore.lastCheckedAt() || !updateStore.lastError())
-                            }
-                          >
+                          <Show when={!props.versionInfo()?.isSourceBuild}>
                             <p class="mt-0.5 text-xs text-muted">
-                              {getUpdateCheckedLabel(updateStore.lastCheckedAt(), now())}
+                              {getUpdateCheckedLabel(
+                                updateStore.lastCheckedAt(),
+                                now(),
+                                Boolean(updateStore.lastError()),
+                              )}
                             </p>
                           </Show>
                         </>
