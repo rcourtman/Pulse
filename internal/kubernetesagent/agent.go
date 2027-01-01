@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -540,6 +541,8 @@ func (a *Agent) runOnce(ctx context.Context) {
 			Msg("Failed to collect Kubernetes report")
 		return
 	}
+
+	a.fitReport(&report)
 
 	for _, target := range a.targets {
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
@@ -4056,9 +4059,42 @@ func conditionReason(reason, fallback string) string {
 	return fallback
 }
 
+// maxReportBytes is the decoded JSON size Pulse accepts for a Kubernetes report.
+const maxReportBytes = 10 * 1024 * 1024
+
 // errReportTooLarge marks a report that a destination refused for its size.
 // Sending the same report again gets the same answer, so it is never replayed.
 var errReportTooLarge = errors.New("report exceeds the size the destination accepts")
+
+// fitReport leaves labels out of a report that Pulse would refuse for its size.
+// They are about half of a large cluster's report, and without them the cluster
+// stays monitored. Pods and deployments keep theirs unless that is not enough.
+func (a *Agent) fitReport(report *agentsk8s.Report) {
+	for _, keep := range [][]string{{"Pods", "Deployments"}, nil} {
+		payload, err := json.Marshal(report)
+		if err != nil || len(payload) <= maxReportBytes {
+			return
+		}
+		a.logger.Warn().
+			Int("report_bytes", len(payload)).
+			Int("limit_bytes", maxReportBytes).
+			Strs("labels_kept_for", keep).
+			Msg("Kubernetes report is too large for Pulse, leaving out labels")
+		fields := reflect.ValueOf(report).Elem()
+		for i := range fields.NumField() {
+			items := fields.Field(i)
+			if items.Kind() != reflect.Slice || items.Type().Elem().Kind() != reflect.Struct ||
+				slices.Contains(keep, fields.Type().Field(i).Name) {
+				continue
+			}
+			for j := range items.Len() {
+				if labels := items.Index(j).FieldByName("Labels"); labels.IsValid() {
+					labels.SetZero()
+				}
+			}
+		}
+	}
+}
 
 func (a *Agent) sendReport(ctx context.Context, report agentsk8s.Report) (retErr error) {
 	for _, target := range a.targets {
