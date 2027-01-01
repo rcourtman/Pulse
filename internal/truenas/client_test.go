@@ -1863,6 +1863,49 @@ func TestClientRejectsOversizedJSONResponses(t *testing.T) {
 	}
 }
 
+func TestClientReadsLongLegacyRESTLists(t *testing.T) {
+	t.Parallel()
+	// Legacy REST returns every ZFS property of every entry, so a system with
+	// a few thousand snapshots or datasets answers with more than 4 MiB.
+	const entries = 1500
+	padding := strings.Repeat("p", 3000)
+	list := func(entry func(index int) map[string]any) string {
+		items := make([]map[string]any, 0, entries)
+		for index := range entries {
+			item := entry(index)
+			item["properties"] = map[string]any{"org.example:note": map[string]any{"value": padding}}
+			items = append(items, item)
+		}
+		body, err := json.Marshal(items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int64(len(body)) <= maxResponseBodyBytes {
+			t.Fatalf("list is only %d bytes", len(body))
+		}
+		return string(body)
+	}
+	responses := defaultAPIResponses()
+	responses["/api/v2.0/zfs/snapshot"] = apiResponse{body: list(func(index int) map[string]any {
+		return map[string]any{"id": fmt.Sprintf("tank/data@auto-%d", index), "dataset": "tank/data", "snapshot_name": fmt.Sprintf("auto-%d", index)}
+	})}
+	responses["/api/v2.0/pool/dataset"] = apiResponse{body: list(func(index int) map[string]any {
+		return map[string]any{"id": fmt.Sprintf("tank/data-%d", index), "name": fmt.Sprintf("tank/data-%d", index), "pool": "tank", "used": map[string]any{"parsed": 1}, "available": map[string]any{"parsed": 1}}
+	})}
+	server := newMockServer(t, responses, nil)
+	t.Cleanup(server.Close)
+	client := mustClientForServer(t, server.URL, ClientConfig{APIKey: "key"})
+
+	snapshots, err := client.GetZFSSnapshots(context.Background())
+	if err != nil || len(snapshots) != entries {
+		t.Errorf("GetZFSSnapshots() = %d entries, %v, want %d", len(snapshots), err, entries)
+	}
+	datasets, err := client.GetDatasets(context.Background())
+	if err != nil || len(datasets) != entries {
+		t.Errorf("GetDatasets() = %d entries, %v, want %d", len(datasets), err, entries)
+	}
+}
+
 func TestNewClientRejectsUnsafeURLComponents(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
