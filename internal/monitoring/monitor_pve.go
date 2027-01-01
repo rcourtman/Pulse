@@ -2121,7 +2121,7 @@ func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, clie
 	// Update cluster endpoint online status if this is a cluster
 	m.updateClusterEndpointStatus(instanceName, instanceCfg, client, modelNodes)
 
-	m.pollStorageAsync(instanceName, instanceCfg, client, nodes)
+	m.pollStorageAsync(ctx, instanceName, instanceCfg, client, nodes)
 	m.pollPVEBackupsAsync(instanceName, instanceCfg, client, nodes, nodeEffectiveStatus)
 }
 

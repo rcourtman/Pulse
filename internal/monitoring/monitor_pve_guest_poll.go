@@ -360,18 +360,19 @@ func (m *Monitor) collectClusterContainerResources(
 		index := (offset + i) % count
 		res := resources.row(index)
 		guestID := makeGuestID(instanceName, res.Node, res.VMID)
+		guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
 		var container models.Container
 		var ok bool
-		ran := m.runGuestAgentVMWork(ctx, func(workCtx context.Context) {
+		ran := m.runGuestAgentVMWork(guestCtx, func(workCtx context.Context) {
 			container, ok = m.handleClusterContainerResource(workCtx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
 		})
 		if !ran {
 			// The enrichment budget is exhausted, but cluster/resources is still
 			// authoritative inventory. A canceled context makes remote detail
 			// calls fail immediately while the builder retains the base row.
-			container, ok = m.handleClusterContainerResource(ctx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
+			container, ok = m.handleClusterContainerResource(guestCtx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
 		}
-		if ctx.Err() != nil {
+		if guestCtx.Err() != nil {
 			previous := prevContainerByID[guestID]
 			if previous == nil {
 				// Keep the same empty carry-over for a guest with no earlier row.
@@ -379,6 +380,7 @@ func (m *Monitor) collectClusterContainerResources(
 			}
 			container = preserveContainerOptionalEnrichment(container, previous)
 		}
+		cancel()
 		if ok {
 			orderedContainers[index] = container
 			orderedOK[index] = true
@@ -412,22 +414,25 @@ func (m *Monitor) collectClusterVMResources(
 			for index := range jobCh {
 				res := resources.row(index)
 				guestID := makeGuestID(instanceName, res.Node, res.VMID)
+				guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
 				previous := prevVMByID[guestID]
 				var vm models.VM
 				var ok bool
 				build := func(workCtx context.Context) {
 					vm, ok = m.handleClusterVMResource(workCtx, instanceName, res, guestID, client, previous, vmIDToHostAgent)
 				}
-				if !m.runGuestAgentVMWork(ctx, build) {
+				if !m.runGuestAgentVMWork(guestCtx, build) {
 					// Do not turn an exhausted detail budget into missing inventory.
 					// Re-run only the builder with the canceled context so it emits the
 					// current cluster/resources row without remote enrichment.
-					build(ctx)
+					build(guestCtx)
 				}
+				expired := guestCtx.Err() != nil
+				cancel()
 				if !ok {
 					continue
 				}
-				if ctx.Err() != nil {
+				if expired {
 					vm = preserveVMOptionalEnrichment(vm, previous)
 				}
 				orderedVMs[index] = vm

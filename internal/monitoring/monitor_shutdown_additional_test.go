@@ -71,7 +71,7 @@ func TestPollStorageAsync_UsesRuntimeContextForShutdown(t *testing.T) {
 		MonitorStorage: true,
 	}
 
-	monitor.pollStorageAsync("inst", instanceCfg, client, nil)
+	monitor.pollStorageAsync(t.Context(), "inst", instanceCfg, client, nil)
 
 	waitForSignal(t, client.allStorageCalled, time.Second, "expected async storage polling goroutine to call GetAllStorage")
 

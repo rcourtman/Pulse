@@ -12,10 +12,13 @@ import (
 )
 
 // pvePollReads collects the reads that failed during one Proxmox poll whose
-// connection worked, so the connection can say why some readings are old.
+// connection worked, so the connection can say why some readings are old. It
+// also remembers the nodes that did not answer, so that later reads of the same
+// poll do not wait for them again while the other nodes' readings get old.
 type pvePollReads struct {
-	mu  sync.Mutex
-	err error
+	mu     sync.Mutex
+	err    error
+	silent map[string]struct{}
 }
 
 type pvePollReadsContextKey struct{}
@@ -40,6 +43,42 @@ func (r *pvePollReads) failure() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.err
+}
+
+// markPVENodeSilent records that a node left a read of this poll unanswered.
+func markPVENodeSilent(ctx context.Context, node string) {
+	reads, _ := ctx.Value(pvePollReadsContextKey{}).(*pvePollReads)
+	if reads == nil {
+		return
+	}
+	reads.mu.Lock()
+	defer reads.mu.Unlock()
+	if reads.silent == nil {
+		reads.silent = make(map[string]struct{})
+	}
+	reads.silent[node] = struct{}{}
+}
+
+func pveNodeSilent(ctx context.Context, node string) bool {
+	reads, _ := ctx.Value(pvePollReadsContextKey{}).(*pvePollReads)
+	if reads == nil {
+		return false
+	}
+	reads.mu.Lock()
+	defer reads.mu.Unlock()
+	_, silent := reads.silent[node]
+	return silent
+}
+
+// pveGuestDetailContext is the context for reading one guest's detail. For a
+// guest on a silent node it has already expired, as it does for every guest
+// once the detail budget is used up: the cluster's own row is still published
+// and the detail read last is kept.
+func pveGuestDetailContext(ctx context.Context, node string) (context.Context, context.CancelFunc) {
+	if !pveNodeSilent(ctx, node) {
+		return ctx, func() {}
+	}
+	return context.WithDeadline(ctx, time.Now())
 }
 
 // pveNodeDidNotAnswer tells a node that kept Pulse or the cluster waiting from

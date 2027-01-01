@@ -282,6 +282,14 @@ func recoverStorageReadings(ctx context.Context, client PVEClientInterface, node
 	return rows
 }
 
+// A node that already left this poll without an answer gets one short routed
+// read and one short try at its own address, because the other nodes' storage is
+// published only when every node is done.
+const (
+	silentNodeRoutedStorageTimeout = 5 * time.Second
+	silentNodeStorageTimeout       = 20 * time.Second
+)
+
 func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string, client PVEClientInterface, nodes []proxmox.Node) {
 	startTime := time.Now()
 
@@ -391,7 +399,15 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			nodeStart := time.Now()
 
 			// Fetch storage for this node
-			nodeStorage, err := client.GetStorage(ctx, n.Node)
+			listCtx, routedCtx := ctx, ctx
+			if pveNodeSilent(ctx, n.Node) {
+				var cancelNode, cancelRouted context.CancelFunc
+				listCtx, cancelNode = context.WithTimeout(ctx, silentNodeStorageTimeout)
+				defer cancelNode()
+				routedCtx, cancelRouted = context.WithTimeout(listCtx, silentNodeRoutedStorageTimeout)
+				defer cancelRouted()
+			}
+			nodeStorage, err := client.GetStorage(routedCtx, n.Node)
 			partial := false
 			if err != nil && ctx.Err() == nil {
 				// A routed timeout can mean a slow route OR a stuck mount. Give
@@ -399,14 +415,14 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 				// readings in case that list also hangs. Never publish both.
 				var readings []proxmox.Storage
 				var recovery sync.WaitGroup
-				readCtx, cancel := context.WithCancel(ctx)
+				readCtx, cancel := context.WithCancel(listCtx)
 				if clusterConfigRead && isStorageQueryTimeoutError(err) {
 					recovery.Go(func() {
 						readings = recoverStorageReadings(readCtx, client, n.Node, clusterStorages, statusSlots)
 					})
 				}
 				if shouldAttemptFallback(err) {
-					if rows, ferr := m.fetchNodeStorageFallback(ctx, instanceCfg, n.Node); ferr == nil && len(rows) > 0 {
+					if rows, ferr := m.fetchNodeStorageFallback(listCtx, instanceCfg, n.Node); ferr == nil && len(rows) > 0 {
 						cancel()
 						log.Warn().Str("instance", instanceName).Str("node", n.Node).Err(err).
 							Msg("Primary storage query failed; using direct node fallback")

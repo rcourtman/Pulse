@@ -1,0 +1,147 @@
+package monitoring
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+)
+
+// silentMemberServer is a two-node cluster whose pve1 can stop answering what
+// is forwarded to it, while the cluster's own lists stay current.
+type silentMemberServer struct {
+	silent atomic.Bool
+	mu     sync.Mutex
+	asked  []string
+}
+
+func (s *silentMemberServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+	s.mu.Lock()
+	s.asked = append(s.asked, path)
+	s.mu.Unlock()
+	silent := s.silent.Load()
+	cpu := 0.1
+	if silent {
+		cpu = 0.5
+		if strings.HasPrefix(path, "/nodes/pve1/") {
+			w.WriteHeader(596)
+			return
+		}
+	}
+	guest := `{"id":"%s/%d","type":"%s","node":"%s","vmid":%d,"name":"g%d","status":"running","cpu":%v,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"disk":1,"maxdisk":10,"uptime":500}`
+	row := func(kind, node string, id int) string { return fmt.Sprintf(guest, kind, id, kind, node, id, id, cpu) }
+	data := `[]`
+	switch {
+	case path == "/nodes":
+		data = `[{"node":"pve1","status":"online","cpu":0.1,"maxcpu":4},{"node":"pve2","status":"online","cpu":0.1,"maxcpu":4}]`
+	case path == "/cluster/resources":
+		data = "[" + row("qemu", "pve1", 100) + "," + row("lxc", "pve1", 101) + "," + row("qemu", "pve2", 102) + "," + row("lxc", "pve2", 103) + "]"
+	case strings.HasSuffix(path, "/status/current"):
+		data = `{"status":"running","cpu":0.1,"maxmem":2147483648,"mem":1073741824}`
+	case strings.HasSuffix(path, "/config"):
+		data = `{"ostype":"debian","onboot":1,"net0":"name=eth0,bridge=vmbr0,hwaddr=AA:BB:CC:00:00:01,ip=192.168.1.9/24"}`
+	case strings.HasSuffix(path, "/status"):
+		data = `{"uptime":5}`
+	}
+	_, _ = w.Write([]byte(`{"data":` + data + `}`))
+}
+
+func (s *silentMemberServer) take() (guestReads map[string]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	guestReads = map[string]int{}
+	for _, path := range s.asked {
+		for _, node := range []string{"pve1", "pve2"} {
+			if strings.HasPrefix(path, "/nodes/"+node+"/qemu/") || strings.HasPrefix(path, "/nodes/"+node+"/lxc/") {
+				guestReads[node]++
+			}
+		}
+	}
+	s.asked = nil
+	return guestReads
+}
+
+// A node that left its status read unanswered will not answer for its guests
+// either. Waiting for each of them kept the whole cluster's readings old.
+func TestPVEPollDoesNotAskASilentNodeAboutEachGuest(t *testing.T) {
+	server := &silentMemberServer{}
+	web := httptest.NewServer(server)
+	t.Cleanup(web.Close)
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: web.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newTestPVEMonitor("lab")
+	t.Cleanup(m.alertManager.Stop)
+	t.Cleanup(m.notificationMgr.Stop)
+	m.config.PVEInstances = []config.PVEInstance{{Name: "lab", Host: web.URL, MonitorVMs: true, MonitorContainers: true}}
+	m.pollStatusMap = map[string]*pollStatus{}
+	m.replacePVEClient("lab", client)
+
+	m.pollPVEInstance(t.Context(), "lab", client)
+	if reads := server.take(); reads["pve1"] == 0 || reads["pve2"] == 0 {
+		t.Fatalf("guest detail reads = %v, want both nodes asked while they answer", reads)
+	}
+	server.silent.Store(true)
+	m.pollPVEInstance(t.Context(), "lab", client)
+	if reads := server.take(); reads["pve1"] != 0 || reads["pve2"] == 0 {
+		t.Errorf("guest detail reads = %v, want only the answering node asked", reads)
+	}
+	state := m.state.GetSnapshot()
+	if len(state.VMs) != 2 || len(state.Containers) != 2 {
+		t.Fatalf("%d VMs and %d containers left, want all 4 guests", len(state.VMs), len(state.Containers))
+	}
+	for _, vm := range state.VMs {
+		if vm.CPU != 0.5 {
+			t.Errorf("VM %d cpu = %v, want the cluster's current reading", vm.VMID, vm.CPU)
+		}
+	}
+	for _, ct := range state.Containers {
+		if ct.CPU != 0.5 || len(ct.IPAddresses) != 1 {
+			t.Errorf("container %d cpu = %v, addresses = %v, want the current reading and the last known detail", ct.VMID, ct.CPU, ct.IPAddresses)
+		}
+	}
+	if message := m.pollStatusMap[schedulerKey(InstanceTypePVE, "lab")].LastErrorMessage; !strings.Contains(message, "pve_node_status failed on lab/pve1") {
+		t.Errorf("error = %q, want the silent node named", message)
+	}
+}
+
+type storageWaitClient struct {
+	stubPVEClient
+	mu    sync.Mutex
+	waits map[string]time.Duration
+}
+
+func (c *storageWaitClient) GetStorage(ctx context.Context, node string) ([]proxmox.Storage, error) {
+	deadline, _ := ctx.Deadline()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waits[node] = time.Until(deadline)
+	return nil, context.DeadlineExceeded
+}
+
+// Storage is published once every node is done, so a node already known to be
+// silent must not hold it for the whole minute.
+func TestSilentPVENodeDoesNotHoldUpStorage(t *testing.T) {
+	m := newTestPVEMonitor("lab")
+	t.Cleanup(m.alertManager.Stop)
+	t.Cleanup(m.notificationMgr.Stop)
+	ctx, _ := withPVEPollReads(t.Context())
+	markPVENodeSilent(ctx, "pve1")
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	client := &storageWaitClient{waits: map[string]time.Duration{}}
+	m.pollStorageWithNodes(ctx, "lab", client, []proxmox.Node{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "online"}})
+	if client.waits["pve1"] > silentNodeStorageTimeout || client.waits["pve2"] < 50*time.Second {
+		t.Fatalf("waits = %v, want only the silent node cut short", client.waits)
+	}
+}
