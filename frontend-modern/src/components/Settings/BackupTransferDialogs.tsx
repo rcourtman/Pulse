@@ -127,9 +127,9 @@ export const BackupTransferDialogs: Component<BackupTransferDialogsProps> = (pro
                   </svg>
                   <div class="text-xs text-amber-700 dark:text-amber-300">
                     <strong>Configuration only:</strong> Includes Proxmox connections, SSO settings
-                    and API-token records, but not history, TrueNAS/vSphere connections or agent
-                    enrolment state. Local login credentials and sessions are not included. Check
-                    the{' '}
+                    and API-token records, but not history, availability checks, AI and Patrol
+                    settings, TrueNAS/vSphere connections or agent enrolment state. Local login
+                    credentials and sessions are not included. Check the{' '}
                     <ExternalTextLink
                       href={getShippedDocUrl('MIGRATION.md')}
                       variant="inlineInherit"
