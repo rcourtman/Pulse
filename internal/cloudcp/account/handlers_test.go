@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/admin"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
@@ -777,5 +779,113 @@ func TestMemberRemovalAndDemotionAreCarriedIntoWorkspaces(t *testing.T) {
 	}
 	if got, want := strings.Join(workspaces.synced, ","), "u_admin=owner,u_admin=admin,u_admin=admin"; got != want {
 		t.Fatalf("synced = %q, want %q", got, want)
+	}
+}
+
+// meetingWorkspaceAccess holds each membership change until both have passed
+// their checks, or until it is clear that only one of them was let through.
+type meetingWorkspaceAccess struct {
+	arrived chan struct{}
+	both    chan struct{}
+}
+
+func (m *meetingWorkspaceAccess) meet() error {
+	select {
+	case m.arrived <- struct{}{}:
+	default:
+		close(m.both)
+	}
+	select {
+	case <-m.both:
+	case <-time.After(50 * time.Millisecond):
+	}
+	return nil
+}
+
+func (m *meetingWorkspaceAccess) RevokeWorkspaceAccess(context.Context, string, string) error {
+	return m.meet()
+}
+
+func (m *meetingWorkspaceAccess) LowerWorkspaceAccess(context.Context, string, string, registry.MemberRole) error {
+	return m.meet()
+}
+
+func (m *meetingWorkspaceAccess) SyncWorkspaceAccess(context.Context, string, string, registry.MemberRole) error {
+	return nil
+}
+
+func TestTwoOwnersChangedTogetherLeaveOneOwner(t *testing.T) {
+	demote := func(access WorkspaceAccessLimiter, reg *registry.TenantRegistry, accountID, userID string) int {
+		req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"role":"admin"}`))
+		req.SetPathValue("account_id", accountID)
+		req.SetPathValue("user_id", userID)
+		req.Header.Set("X-User-Role", string(registry.MemberRoleOwner))
+		rec := httptest.NewRecorder()
+		HandleUpdateMemberRole(reg, access)(rec, req)
+		return rec.Code
+	}
+	remove := func(access WorkspaceAccessLimiter, reg *registry.TenantRegistry, accountID, userID string) int {
+		req := httptest.NewRequest(http.MethodDelete, "/", nil)
+		req.SetPathValue("account_id", accountID)
+		req.SetPathValue("user_id", userID)
+		req.Header.Set("X-User-Role", string(registry.MemberRoleOwner))
+		rec := httptest.NewRecorder()
+		HandleRemoveMember(reg, access)(rec, req)
+		return rec.Code
+	}
+	type change func(WorkspaceAccessLimiter, *registry.TenantRegistry, string, string) int
+
+	for name, changes := range map[string][2]change{
+		"both removed":             {remove, remove},
+		"one removed, one demoted": {remove, demote},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reg := newTestRegistry(t)
+			accountID, err := registry.GenerateAccountID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := reg.CreateAccount(&registry.Account{ID: accountID, Kind: registry.AccountKindMSP, DisplayName: "Test"}); err != nil {
+				t.Fatal(err)
+			}
+			var owners [2]string
+			for i, email := range []string{"first@msp.com", "second@msp.com"} {
+				if owners[i], err = registry.GenerateUserID(); err != nil {
+					t.Fatal(err)
+				}
+				if err := reg.CreateUser(&registry.User{ID: owners[i], Email: email}); err != nil {
+					t.Fatal(err)
+				}
+				if err := reg.CreateMembership(&registry.AccountMembership{AccountID: accountID, UserID: owners[i], Role: registry.MemberRoleOwner}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			access := &meetingWorkspaceAccess{arrived: make(chan struct{}, 1), both: make(chan struct{})}
+			var codes [2]int
+			var wg sync.WaitGroup
+			for i := range changes {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					codes[i] = changes[i](access, reg, accountID, owners[i])
+				}()
+			}
+			wg.Wait()
+
+			members, err := reg.ListMembersByAccount(accountID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			left := 0
+			for _, member := range members {
+				if member.Role == registry.MemberRoleOwner {
+					left++
+				}
+			}
+			if left != 1 {
+				t.Fatalf("owners left = %d, want 1 (statuses %v)", left, codes)
+			}
+		})
 	}
 }

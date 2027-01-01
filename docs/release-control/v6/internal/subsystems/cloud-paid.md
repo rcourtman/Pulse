@@ -4668,6 +4668,10 @@ Registered account-handler, route and Stripe provisioner tests cover ordering,
 failure retention, ownership succession, two-way restoration, legacy records,
 the registered wiring and the boundary to other accounts.
 
+Role changes and removals within one account run one at a time in the control
+plane, so two owners changed at the same moment cannot both pass the check that
+an owner remains. Proof: `internal/cloudcp/account/handlers_test.go`.
+
 ### Side-effect-free license lookup for telemetry snapshots (1 December 2026)
 
 `internal/api/licensing_handlers.go` exposes `LicenseHandlers.LoadedService(ctx)`,
