@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rs/zerolog"
 )
 
@@ -326,7 +327,13 @@ func (c *dockerConfigCredentials) execCredentialHelper(ctx context.Context, help
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	// Some helpers are shell wrappers (gcloud's is one). Killing the shell at
+	// the timeout leaves its child holding these pipes, and a plain Run would
+	// keep waiting for it and stop Docker reporting.
+	if err := boundedexec.Run(ctx, cmd); err != nil {
+		if boundedexec.Unfinished(err) {
+			return nil, fmt.Errorf("credential helper %q: %w", helper, err)
+		}
 		combined := strings.ToLower(stdout.String() + " " + stderr.String())
 		if strings.Contains(combined, "credentials not found") {
 			return nil, errCredentialsNotFound
