@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,6 +221,48 @@ func TestRunPatrolModelReadinessWithProvider_ProtocolFailureIsCapabilityWarning(
 	}
 	if result.Modes.Monitor.Status != PatrolModeNotSuitable {
 		t.Fatalf("Watch only should be unsuitable, got %+v", result.Modes.Monitor)
+	}
+}
+
+func TestRunPatrolModelReadinessWithProvider_ProbesToolsWithoutAModelList(t *testing.T) {
+	t.Parallel()
+	var toolProbes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		var request map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
+		}
+		if request["stream"] == true {
+			if request["tools"] != nil {
+				toolProbes.Add(1)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"plain text only\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"gateway-model","choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`))
+	}))
+	defer server.Close()
+
+	cfg := &config.AIConfig{Enabled: true, PatrolModel: "openai:gateway-model", OpenAIBaseURL: server.URL, RequestTimeoutSeconds: 2}
+	provider := providers.NewOpenAICompatibleClient("openai", "", "gateway-model", server.URL, 2*time.Second)
+	result := runPatrolModelReadinessWithProvider(
+		context.Background(), cfg, config.AIProviderOpenAI, "gateway-model", "openai:gateway-model", provider,
+	)
+	if !result.TransportHealthy || result.Dimensions.Connectivity.Status != PatrolModelReadinessPass {
+		t.Fatalf("a gateway without a model list should still be reachable: %+v", result)
+	}
+	if toolProbes.Load() == 0 {
+		t.Fatal("the tool-call checks never ran")
+	}
+	if result.PatrolCapable {
+		t.Fatalf("answering the connection test must not vouch for tool calls: %+v", result)
 	}
 }
 
