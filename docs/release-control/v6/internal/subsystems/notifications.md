@@ -1711,6 +1711,17 @@ Only a sent follow-up to an unconfirmed attempt or an interrupted reply
 warrants a possible duplicate label. An attempt count alone cannot tell
 whether the receiver accepted a second copy. Check the history before
 and after a retry with the local mail and HTTP receivers.
+
+When Pulse starts with a send in progress, keep the original attempt in
+delivery history. Its outcome is unconfirmed unless the queue already
+recorded a result. Save it at the time of the attempt in the transaction
+that returns the send to pending. Keep the destination, group, attempt
+count and retry deadline. A broken history entry must leave other sends
+free to resume. A successful provider response still needs only local
+settlement. Check `TestInterruptedSendKeepsItsOriginalAttempt` and the
+`kill`, `kill-accepted` and `graceful` receiver cases. Only the receiver
+can distinguish a saved first copy from one lost before the restart.
+
 The Failures & retries filter uses this disposition to put current failures
 ahead of past attempts. All retains the timeline. The receiver test checks
 both views after a user dismisses the failed delivery warning while Pulse
