@@ -7332,6 +7332,11 @@ Proof: `useNotificationDeliveryHealth.test.tsx`.
 - Removed duplicate `ThresholdConfig`/pointer-cloning helpers in `internal/alerts/config_runtime.go` in favor of `alertconfig.ThresholdConfig.Clone()`, `BackupAlertConfig.Clone()`, and generic `clonePtr`/`copyPtr`, and consolidated `applyGlobalOfflineSettingsLocked` into a single pass over `m.activeAlerts` (net `-25` production Go lines).
 - Verified by `TestInterruptAllRuns`, `TestGlobalDisableBetweenPollsInterruptsPendingActivationAndRecoveryRuns`, `TestDiskHealthWearoutGapInterruptsRecoveryConfirmations`, `TestUnifiedProviderIncidentMissingResourceRestartsRecoveryRun`, `TestDockerMuteAndRemovalClearIntentPending`, and the full `internal/alerts/...` `-race` suite.
 
+Metric evaluation checks the global setting again once it holds the manager
+lock, as lifecycle and stateful evaluation do. A reading that was being
+evaluated when alerts were turned off therefore opens no alert
+(`disable_during_evaluation_test.go`).
+
 ### The Alerts page holds Actions (23 December 2026)
 
 `pages/Alerts.tsx` lists Actions beside Overview and History and draws its
