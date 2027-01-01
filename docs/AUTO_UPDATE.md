@@ -353,10 +353,9 @@ Server updates and monitored container updates are separate operations.
 ### ProxmoxVE LXC (Manual)
 
 Work **inside the existing Pulse LXC**, not on the Proxmox host or a monitored
-guest. Follow the [existing-installation update procedure](INSTALL.md#-updates),
-including its helper-ownership check. On a community-scripts installation,
-`/bin/update` can be a different updater; its filename does not establish that
-it uses Pulse's signed installer or accepts an exact target version.
+guest. Follow the [existing-installation update procedure](INSTALL.md#-updates).
+On a community-scripts installation, `/bin/update` can be a different updater,
+so [check who owns it](INSTALL.md#check-who-owns-the-update-command) first.
 
 After the update, [check that monitoring resumed](#check-that-monitoring-resumed).
 
@@ -371,28 +370,30 @@ on a host**.
 
 ### A helper selects a Helm-chart release
 
-A Pulse server release uses a tag such as `vX.Y.Z`. A `helm-chart-*` release
-contains a Kubernetes chart, not the Linux server archive. A helper selecting
-a chart does not establish that Pulse's server release is missing or that
-GitHub's latest-release pointer is wrong; preserve the selected tag and error.
+An update or install can stop with a message such as
+`No asset matching 'pulse-v*-linux-amd64.tar.gz' found`, or name a
+`helm-chart-*` release. The helper picked the wrong download: that release
+contains a Kubernetes chart, not the Linux server archive. Pulse server
+releases use tags such as `vX.Y.Z`.
 
-Do not supply a GitHub personal access token, bypass signatures or change
-permissions to make that helper continue. An unknown helper may ignore
-`--version`; even a Pulse-owned helper must download its installer before the
-installer can apply that option. Adding the flag is not proof of an exact or
-successful update.
+1. Do not give the helper a GitHub personal access token or bypass signatures.
+   Community downloads are public and need no token. If you already entered
+   one, revoke it in GitHub.
+2. Inside the Pulse LXC, check the running version and service health. Do not
+   recreate the LXC or install a second server: your configuration, keys and
+   history are in the existing one. If this was a first install, check
+   `pct list` on the Proxmox host for a partly created container.
+3. [Check who owns the update command](INSTALL.md#check-who-owns-the-update-command).
+   An unknown helper may ignore `--version`, so adding it may not change which
+   release is picked.
+4. On a Community server, use the signed installer with an exact `PULSE_VERSION`,
+   as described in the [update procedure](INSTALL.md#-updates), after checking
+   the installed service and paths. Private Pro installations must retain their
+   private runtime.
 
-Before another attempt, check the running version and service health and
-preserve the existing container, configuration, keys and history. Do not
-recreate the LXC or install a second server to recover from release selection.
-For a public Community server, the
-[existing-installation procedure](INSTALL.md#-updates) links the signed
-server-installer flow with an exact `PULSE_VERSION`; use it only after checking
-the installed service and paths. Private Pro installations must retain their
-private runtime, not substitute that public installer. Use
-[update failure checks](#update-failed) if the attempted update's result is
-uncertain. Guidance is not confirmation that the helper or installation is
-repaired.
+If you cannot tell whether the attempt changed anything, use the
+[update failure checks](#update-failed). If you report the problem, include the
+release tag the helper picked and its error message.
 
 ### Source Build
 

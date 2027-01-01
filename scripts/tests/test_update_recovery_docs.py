@@ -134,14 +134,14 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         text = " ".join(section("AUTO_UPDATE", "A helper selects a Helm-chart release", "###").split())
         for phrase in (
             "`vX.Y.Z`", "`helm-chart-*`", "not the Linux server archive",
-            "does not establish", "latest-release pointer is wrong",
-            "preserve the selected tag and error", "GitHub personal access token",
+            "No asset matching", "GitHub personal access token", "revoke it",
             "bypass signatures", "unknown helper may ignore `--version`",
-            "download its installer before", "running version and service health",
+            "INSTALL.md#check-who-owns-the-update-command",
+            "running version and service health",
             "configuration, keys and history", "Do not recreate the LXC",
             "exact `PULSE_VERSION`", "installed service and paths",
             "Private Pro installations must retain their private runtime",
-            "not confirmation", "INSTALL.md#-updates", "#update-failed",
+            "INSTALL.md#-updates", "#update-failed",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -165,10 +165,24 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "existing service and data/config paths", "default paths over a custom deployment",
             "private Pro runtime with a public build", "inside the existing Pulse LXC",
             "AUTO_UPDATE.md#a-helper-selects-a-helm-chart-release",
-            "unknown or download-failing helper", "Do not recreate the LXC",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_helper_ownership_check_recognises_the_helper_the_installer_writes(self):
+        text = section("INSTALL", "Check who owns the update command", "#####")
+        command = re.search(r"```bash\n(.*?)\n```", text, re.S).group(1)
+        expected = re.search(r"It prints `(.+?)`", text).group(1)
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        helper = installer.split('> "$staged_helper" <<EOF\n', 1)[1].split("\nEOF\n", 1)[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "update"
+            for body, owned in ((helper, True), ("#!/usr/bin/env bash\nupdate_script\n", False)):
+                path.write_text(body, encoding="utf-8")
+                result = subprocess.run(["bash", "-c", command.replace("/bin/update", str(path))],
+                                        text=True, capture_output=True, timeout=10, check=True)
+                self.assertEqual(result.stdout.strip() == expected, owned)
+                self.assertEqual(path.read_text(encoding="utf-8"), body, "the check must only read")
 
     def exercise(self, recipe, **settings):
         with tempfile.TemporaryDirectory() as temporary:
