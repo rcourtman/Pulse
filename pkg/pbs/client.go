@@ -454,6 +454,17 @@ func isPBSNotFoundError(err error) bool {
 	return ok && status == http.StatusNotFound
 }
 
+// dropRefusedSession makes the next request sign in again after the server
+// refused a ticket that has not expired yet, unless it was already replaced.
+// The refused request itself is not repeated.
+func (c *Client) dropRefusedSession(ticket string) {
+	c.authMu.Lock()
+	defer c.authMu.Unlock()
+	if c.auth.ticket == ticket {
+		c.auth.expiresAt = time.Time{}
+	}
+}
+
 // request performs an API request
 func (c *Client) request(ctx context.Context, method, path string, data url.Values) (*http.Response, error) {
 	// Re-authenticate if needed
@@ -521,6 +532,9 @@ func (c *Client) request(ctx context.Context, method, path string, data url.Valu
 	// Check for errors
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized && auth.ticket != "" {
+			c.dropRefusedSession(auth.ticket)
+		}
 		body, err := readResponseBodyLimited(resp.Body)
 		if err != nil {
 			return nil, &apiHTTPError{status: resp.StatusCode, body: fmt.Sprintf("read response body: %v", err)}

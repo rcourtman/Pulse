@@ -551,6 +551,17 @@ func (c *Client) ensureAuth(ctx context.Context) error {
 	return nil
 }
 
+// dropRefusedSession makes the next request sign in again after the server
+// refused a ticket that has not expired yet, unless it was already replaced.
+// The refused request itself is not repeated.
+func (c *Client) dropRefusedSession(ticket string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.auth.ticket == ticket {
+		c.auth.expiresAt = time.Time{}
+	}
+}
+
 func (c *Client) request(ctx context.Context, method, path string, params url.Values, body io.Reader, contentType string) (*http.Response, error) {
 	if err := c.ensureAuth(ctx); err != nil {
 		return nil, err
@@ -599,6 +610,9 @@ func (c *Client) request(ctx context.Context, method, path string, params url.Va
 
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized && ticket != "" {
+			c.dropRefusedSession(ticket)
+		}
 		body, err := readResponseBodyLimited(resp.Body)
 		if err != nil {
 			return nil, err
