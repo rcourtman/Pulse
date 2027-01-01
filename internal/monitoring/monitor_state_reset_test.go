@@ -7,6 +7,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 )
 
 // Exercise the production reset boundary without Start or its background
@@ -39,7 +40,7 @@ func TestGetStateConcurrentReset(t *testing.T) {
 		<-start
 		for i := 0; i < 1000; i++ {
 			snapshot := m.GetState()
-			if snapshot.Stats.StartTime != startTime || snapshot.Stats.Version != "2.0.0-go" {
+			if snapshot.Stats.StartTime != startTime || snapshot.Stats.Version != serverVersion() {
 				t.Errorf("reader observed partially initialized reset stats: %+v", snapshot.Stats)
 				return
 			}
@@ -73,10 +74,24 @@ func TestGetStateResetSnapshotIsolation(t *testing.T) {
 	if len(after.ActiveAlerts) != 0 || len(after.RecentlyResolved) != 0 {
 		t.Fatal("reset retained stale state-backed alerts")
 	}
-	if len(after.Nodes) != 0 || after.Stats.StartTime != m.startTime || after.Stats.Version != "2.0.0-go" {
+	if len(after.Nodes) != 0 || after.Stats.StartTime != m.startTime || after.Stats.Version != serverVersion() {
 		t.Fatalf("reset did not expose an initialized empty state: %+v", after)
 	}
 	if snapshot := (&Monitor{}).GetState(); len(snapshot.Nodes) != 0 {
 		t.Fatal("nil state must return an empty snapshot")
+	}
+}
+
+func TestStateStatsReportTheRunningVersion(t *testing.T) {
+	info, err := updates.GetCurrentVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &Monitor{}
+	m.mu.Lock()
+	m.resetStateLocked()
+	m.mu.Unlock()
+	if got := m.state.Stats.Version; got != info.Version {
+		t.Fatalf("stats version = %q, want %q as /api/version reports", got, info.Version)
 	}
 }

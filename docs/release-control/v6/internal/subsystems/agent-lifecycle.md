@@ -14080,3 +14080,8 @@ Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookRe
 in a submitted availability check. Saved checks load as before.
 Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
 Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### State reports the running version (1 January 2027)
+
+`internal/monitoring/monitor.go` reports the server's own release in the state stats. Agent versions, liveness and
+update targets are unchanged. Proof: `TestStateStatsReportTheRunningVersion`.
