@@ -120,6 +120,7 @@ var (
 	enrollBeforeModuleStartup = runtime.GOOS != "windows"
 
 	// For testing
+	syncAgentIDFile             = (*os.File).Sync
 	retryInitialDelay           = 5 * time.Second
 	retryMaxDelay               = 5 * time.Minute
 	remoteConfigRefreshInterval = 1 * time.Minute
@@ -1070,6 +1071,13 @@ func writeAgentIDFile(path, id string) error {
 		_ = tmp.Close()
 		cleanup()
 		return fmt.Errorf("chmod agent-id-file: %w", err)
+	}
+	// Every start replaces this file. Without a flush, power loss soon after one
+	// can leave it empty on filesystems such as XFS, and the identity is gone.
+	if err := syncAgentIDFile(tmp); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return fmt.Errorf("sync agent-id-file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		cleanup()
