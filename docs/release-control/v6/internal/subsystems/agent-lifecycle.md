@@ -14020,6 +14020,22 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
+### Connection additions, removals and imports take turns (1 January 2027)
+
+Adding or removing a Proxmox connection and importing a backup now take the same
+turn as editing one, from reading the connections to the end of the reload. A
+connection saved meanwhile is kept, and a host that somebody else added
+meanwhile is refused as a duplicate. Network checks stay outside the turn.
+Proof: `TestConcurrentNodeAddsAndDeletesAllTakeEffect` and
+`TestImportWaitsForAConnectionEdit`.
+
+### AI settings saved while a provider answers (1 January 2027)
+
+A settings save that asks a provider about its models applies only what it
+changed to the settings stored when the answer arrives. Settings, sign-ins and
+usage saved meanwhile stay. Proof:
+`TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent

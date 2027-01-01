@@ -9771,6 +9771,13 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
 
+### AI settings saved while a provider answers (1 January 2027)
+
+A settings save that asks a provider about its models applies only what it
+changed to the settings stored when the answer arrives. Settings, sign-ins and
+usage saved meanwhile stay. Proof:
+`TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
 ### Watches follow a reloaded monitor (25 December 2026)
 
 A full reload, for example after a node was added, stops the monitor and builds a new

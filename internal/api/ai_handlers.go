@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -3239,7 +3240,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 	}
 
 	// Save settings
-	if err := h.saveAISettingsConfig(r.Context(), settings); err != nil {
+	if err := h.saveAISettingsConfig(r.Context(), originalSettings, settings); err != nil {
 		log.Error().Err(err).Msg("Failed to save AI settings")
 		writeErrorResponse(w, http.StatusInternalServerError, "ai_settings_save_failed", "Failed to save Pulse Intelligence settings", nil)
 		return
@@ -5125,12 +5126,14 @@ func (h *AISettingsHandler) HandleOAuthDisconnect(w http.ResponseWriter, r *http
 		settings = config.NewDefaultAIConfig()
 	}
 
+	loaded := *settings
+
 	// Clear OAuth tokens
 	settings.ClearOAuthTokens()
 	settings.AuthMethod = config.AuthMethodAPIKey
 
 	// Save settings
-	if err := h.saveAISettingsConfig(r.Context(), settings); err != nil {
+	if err := h.saveAISettingsConfig(r.Context(), loaded, settings); err != nil {
 		log.Error().Err(err).Msg("Failed to save settings after OAuth disconnect")
 		http.Error(w, "Failed to save settings", http.StatusInternalServerError)
 		return
@@ -8271,14 +8274,17 @@ func (h *AISettingsHandler) mutatePatrolAutopilotConfig(ctx context.Context, mut
 }
 
 // saveAISettingsConfig persists a settings change made on a copy of the AI
-// config that the caller loaded earlier. The same record carries the Patrol
+// config that the caller loaded earlier; loaded is that copy before the change.
+// Only the fields that differ between the two are the caller's. Every other
+// field keeps its stored value, which another request can have saved since, and
+// settings is brought up to date with it. The same record carries the Patrol
 // autonomy authority, which only mutatePatrolAutopilotConfig may change, and
 // the caller's copy can be older than the stored one: it was held while a
 // provider catalog answered, or while another request changed the mode. The
 // authority is therefore taken from the stored record, inside the
 // policy-mutation coordinator, so a settings save can never put back a mode,
 // activation or acknowledgement ledger that has changed since it loaded.
-func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *config.AIConfig) error {
+func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, loaded config.AIConfig, settings *config.AIConfig) error {
 	persistence := h.getPersistence(ctx)
 	if persistence == nil || settings == nil {
 		return fmt.Errorf("Pulse Assistant config persistence unavailable")
@@ -8291,6 +8297,7 @@ func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *
 		if current == nil {
 			return fmt.Errorf("Pulse Patrol config not configured")
 		}
+		keepUnchangedAISettings(settings, &loaded, current)
 		settings.PatrolAutonomyLevel = current.PatrolAutonomyLevel
 		settings.PatrolFullModeUnlocked = current.PatrolFullModeUnlocked
 		settings.PatrolAutopilotAcknowledgements = current.PatrolAutopilotAcknowledgements
@@ -8308,6 +8315,17 @@ func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *
 		return coordinator(write)
 	}
 	return write()
+}
+
+// keepUnchangedAISettings sets every field of settings that still equals the one
+// in loaded to the value in current.
+func keepUnchangedAISettings(settings, loaded, current *config.AIConfig) {
+	changed, before, stored := reflect.ValueOf(settings).Elem(), reflect.ValueOf(loaded).Elem(), reflect.ValueOf(current).Elem()
+	for i := range changed.NumField() {
+		if reflect.DeepEqual(changed.Field(i).Interface(), before.Field(i).Interface()) {
+			changed.Field(i).Set(stored.Field(i))
+		}
+	}
 }
 
 // patrolAutonomyResponseForConfig projects the stored settings. defaultApplied

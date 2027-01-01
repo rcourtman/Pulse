@@ -318,13 +318,14 @@ func TestSaveAISettingsConfigKeepsStoredPatrolAuthority(t *testing.T) {
 	// A settings writer loads its copy, then the mode changes before it saves.
 	stale, err := handler.loadAIConfig(context.Background())
 	require.NoError(t, err)
+	loaded := *stale
 	require.NoError(t, handler.mutatePatrolAutopilotConfig(context.Background(), func(cfg *config.AIConfig, _ unifiedresources.PatrolAutopilotServerPolicy) (bool, error) {
 		cfg.PatrolAutonomyLevel = config.PatrolAutonomyMonitor
 		cfg.PatrolInvestigationBudget = 20
 		return true, nil
 	}))
 	stale.RequestTimeoutSeconds = 120
-	require.NoError(t, handler.saveAISettingsConfig(context.Background(), stale))
+	require.NoError(t, handler.saveAISettingsConfig(context.Background(), loaded, stale))
 
 	require.Equal(t, 2, policyMutationCalls, "the settings save must serialize with autonomy mutations")
 	persisted, err := persistence.LoadAIConfig()
