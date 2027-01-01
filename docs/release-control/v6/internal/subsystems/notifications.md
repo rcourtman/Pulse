@@ -1815,6 +1815,17 @@ and answered "message text is empty" (#2540). A custom template means the
 user owns the body, so stored headers stand. Generic webhooks have no
 built-in body and keep their stored headers. ntfy recoveries build their own
 plain-text request and are outside this rule.
+
+Queued ntfy alerts and recoveries use the queued message key as
+`X-Sequence-ID` unless the user supplied a sequence header or query
+parameter. Check the rendered URL. A sequence in the path takes
+precedence at ntfy. Direct sends and Test have no queue key.
+A retransmission keeps the sequence across restarts so a client can
+update the same notification. Never reuse it for a different message,
+rewrite the saved settings or count it as a delivery receipt.
+`ntfy_transition_test.go` and `ntfy_outage_test.go` check distinct
+messages and a signed recovery retried after restart.
+
 `internal/notifications/webhook_template_headers_test.go` drives a real
 queued Telegram alert with damaged stored Content-Type values, and compares
 Test, grouped and resolved requests for every built-in service.

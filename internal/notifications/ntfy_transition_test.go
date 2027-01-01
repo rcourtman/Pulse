@@ -52,6 +52,7 @@ func testNtfySeverityRecoveryTransition(t *testing.T, queued bool) {
 	originalHeaders := map[string]string{"X-Static": "preserved"}
 	alert := &alerts.Alert{ID: "transition", Type: "cpu", ResourceID: "vm-1", ResourceName: "database", Node: "node-a",
 		Message: "CPU above threshold", Value: 99, Threshold: 90, StartTime: time.Now().Add(-time.Minute)}
+	sequences := make(map[string]bool)
 	for _, step := range []struct {
 		name                  string
 		level                 alerts.AlertLevel
@@ -104,6 +105,15 @@ func testNtfySeverityRecoveryTransition(t *testing.T, queued bool) {
 					t.Errorf("%s = %q, want %q", key, got.header.Get(key), want)
 				}
 			}
+			sequence := got.header.Get("X-Sequence-ID")
+			if queued {
+				if !strings.HasPrefix(sequence, "pulse-") || sequences[sequence] {
+					t.Errorf("missing or reused sequence %q", sequence)
+				}
+				sequences[sequence] = true
+			} else if sequence != "" {
+				t.Error("direct send acquired a queue sequence")
+			}
 			if step.resolved {
 				if !strings.Contains(got.body, "CPU alert for database on node-a has cleared") || strings.Contains(got.body, alert.Message) {
 					t.Errorf("unexpected recovery body: %q", got.body)
@@ -136,5 +146,54 @@ func testNtfySeverityRecoveryTransition(t *testing.T, queued bool) {
 				}
 			}
 		})
+	}
+}
+
+func TestQueuedNtfyKeepsConfiguredSequence(t *testing.T) {
+	t.Parallel()
+	requests := make(chan *http.Request, 1)
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Clone(r.Context())
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	manager := createTestNotificationManager(t)
+	manager.webhookClient = server.Client()
+	if err := manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
+		t.Fatal(err)
+	}
+	alert := &alerts.Alert{ID: "cpu", Type: "cpu", Level: alerts.AlertLevelWarning, ResourceName: "database",
+		Message: "CPU above threshold", StartTime: time.Now().Add(-time.Minute)}
+	send := func(hook WebhookConfig, event notificationEvent) *http.Request {
+		t.Helper()
+		job := notificationDeliveryJob{QueueID: "row", Type: "webhook", Event: event,
+			WebhookConfig: &hook, Alerts: []*alerts.Alert{alert}}
+		if err := manager.deliverNotificationJob(job); err != nil {
+			t.Fatal(err)
+		}
+		return <-requests
+	}
+	for _, event := range []notificationEvent{eventAlert, eventResolved} {
+		for _, alias := range []string{"x-Sequence-iD", "Sequence-ID", "SiD"} {
+			hook := WebhookConfig{URL: server.URL + "/topic", Service: "ntfy", Enabled: true,
+				Headers: map[string]string{alias: "chosen"}}
+			req := send(hook, event)
+			if req.Header.Get(alias) != "chosen" || len(hook.Headers) != 1 ||
+				(!strings.EqualFold(alias, "X-Sequence-ID") && req.Header.Get("X-Sequence-ID") != "") {
+				t.Errorf("changed %s header on %s", alias, event)
+			}
+
+			hook.Headers = nil
+			hook.URL += "?" + strings.ToLower(alias) + "={{.ResourceName}}"
+			req = send(hook, event)
+			if req.URL.Query().Get(strings.ToLower(alias)) != "database" || req.Header.Get("X-Sequence-ID") != "" {
+				t.Errorf("overrode %s query parameter on %s", alias, event)
+			}
+		}
+
+		hook := WebhookConfig{URL: server.URL + "/generic", Service: "generic", Enabled: true}
+		if send(hook, event).Header.Get("X-Sequence-ID") != "" {
+			t.Error("ntfy sequence leaked to a generic webhook")
+		}
 	}
 }

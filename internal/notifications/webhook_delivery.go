@@ -413,8 +413,9 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 // Queue ownership and isolation belong to an attempt, never to saved settings.
 type webhookDelivery struct {
 	*NotificationManager
-	queued    bool
-	isolating bool
+	queued         bool
+	isolating      bool
+	ntfySequenceID string
 }
 
 func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
@@ -738,10 +739,11 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 	}
 
 	result, err := n.executeWebhookRequest(reqWebhook, payload, webhookRequestOptions{
-		alertType: "resolved",
-		eventID:   eventID,
-		timeout:   WebhookTimeout,
-		userAgent: "Pulse-Monitoring/2.0",
+		ntfySequenceID: n.ntfySequenceID,
+		alertType:      "resolved",
+		eventID:        eventID,
+		timeout:        WebhookTimeout,
+		userAgent:      "Pulse-Monitoring/2.0",
 	})
 	if err != nil {
 		if result == nil {
@@ -887,6 +889,26 @@ func normalizeWebhookRequestURL(webhook WebhookConfig) string {
 	return webhook.URL
 }
 
+// An explicit sequence belongs to the user. ntfy also accepts the sequence
+// in the URL path, which takes precedence over headers and query parameters.
+func setNtfySequenceID(req *http.Request, id string) {
+	if id == "" {
+		return
+	}
+	for _, key := range []string{"X-Sequence-ID", "Sequence-ID", "SID"} {
+		if req.Header.Get(key) != "" {
+			return
+		}
+	}
+	for key := range req.URL.Query() {
+		switch strings.ToLower(key) {
+		case "x-sequence-id", "sequence-id", "sid":
+			return
+		}
+	}
+	req.Header.Set("X-Sequence-ID", id)
+}
+
 func (n *NotificationManager) executeWebhookRequest(webhook WebhookConfig, payload []byte, opts webhookRequestOptions) (*webhookHTTPResult, error) {
 	if opts.validateURL {
 		if err := n.ValidateWebhookURL(webhook.URL); err != nil {
@@ -922,6 +944,9 @@ func (n *NotificationManager) executeWebhookRequest(webhook WebhookConfig, paylo
 		req.Header.Set(key, value)
 	}
 
+	if webhook.Service == "ntfy" {
+		setNtfySequenceID(req, opts.ntfySequenceID)
+	}
 	setWebhookIntegrityHeaders(req, webhook.SigningSecret, opts.eventID, payload)
 
 	client := n.webhookClient
@@ -974,6 +999,7 @@ func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []by
 	}
 
 	result, err := n.executeWebhookRequest(webhook, jsonData, webhookRequestOptions{
+		ntfySequenceID:  n.ntfySequenceID,
 		alertType:       alertType,
 		eventID:         eventID,
 		timeout:         WebhookTimeout,

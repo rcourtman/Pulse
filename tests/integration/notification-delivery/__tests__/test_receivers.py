@@ -18,26 +18,28 @@ from apprise_receiver import parse_args
 from checks import channel, check_batch_visibility, check_delivery_records
 from pulse import Pulse, require_loopback
 from receivers import SMTP, URLS, WebServer, checked_text
-from scenarios import check_email_retry, check_maintenance_recovery, check_warning_cycles
+from scenarios import check_retry_identity, check_maintenance_recovery, check_warning_cycles
 
 JSON = {"Content-Type": "application/json"}
 
 
 class ReceiverChecks(unittest.TestCase):
-    def test_email_retry_keeps_identity_but_recovery_and_new_alert_do_not(self):
+    def test_retry_keeps_identity_but_recovery_and_new_alert_do_not(self):
         rows = [
-            {"channel": "email", "text": "db", "messageId": "original", "accepted": False},
-            {"channel": "email", "text": "peer", "messageId": "other", "accepted": True},
-            {"channel": "email", "text": "db", "messageId": "original", "accepted": True},
-            {"channel": "email", "text": "db", "messageId": "recovery", "accepted": True},
+            {"channel": ch, "text": name, key: value, "accepted": i > 0}
+            for ch, key in [("email", "messageId"), ("ntfy", "sequenceId")]
+            for i, (name, value) in enumerate(
+                [("db", "original"), ("peer", "other"), ("db", "original"), ("db", "recovery")]
+            )
         ]
-        check_email_retry(rows, "db", "peer", recovery=True)
-        check_email_retry(rows[:3], "db", "peer")
-        for index, wrong in [(2, "changed"), (1, "original"), (3, "original")]:
-            with self.subTest(index=index), self.assertRaises(AssertionError):
-                broken = [dict(r) for r in rows]
-                broken[index]["messageId"] = wrong
-                check_email_retry(broken, "db", "peer", recovery=True)
+        check_retry_identity(rows, "db", "peer", recovery=True)
+        check_retry_identity([r for r in rows if "recovery" not in r.values()], "db", "peer")
+        for offset, key in [(0, "messageId"), (4, "sequenceId")]:
+            for index, wrong in [(2, "changed"), (1, "original"), (3, "original")]:
+                with self.subTest(key=key, index=index), self.assertRaises(AssertionError):
+                    broken = [dict(r) for r in rows]
+                    broken[offset + index][key] = wrong
+                    check_retry_identity(broken, "db", "peer", recovery=True)
 
     def test_apprise_command_accepts_only_its_local_target(self):
         target = "json://127.0.0.1:45123/notify"

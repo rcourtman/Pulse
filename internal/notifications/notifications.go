@@ -261,6 +261,7 @@ type webhookHTTPResult struct {
 }
 
 type webhookRequestOptions struct {
+	ntfySequenceID  string
 	alertType       string
 	eventID         string // Legacy X-Pulse-Event-ID correlation header, not a unique delivery ID
 	timeout         time.Duration
