@@ -674,7 +674,7 @@ func (p *Provisioner) HandleCheckout(ctx context.Context, session CheckoutSessio
 	if err != nil {
 		return fmt.Errorf("lookup existing tenant: %w", err)
 	}
-	if existing != nil {
+	if existing != nil && !abandonedCheckoutTenant(existing) {
 		log.Info().
 			Str("tenant_id", existing.ID).
 			Str("customer_id", customerID).
@@ -684,6 +684,16 @@ func (p *Provisioner) HandleCheckout(ctx context.Context, session CheckoutSessio
 	}
 	if err := p.enforceAdmission(ctx, "hosted checkout provisioning"); err != nil {
 		return err
+	}
+	if existing != nil {
+		finished, err := p.discardAbandonedCheckout(ctx, existing.ID)
+		if err != nil {
+			return fmt.Errorf("clear interrupted checkout tenant %s: %w", existing.ID, err)
+		}
+		if finished {
+			skippedExisting = true
+			return nil
+		}
 	}
 
 	// Generate tenant ID

@@ -751,6 +751,10 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     filesystem, tenant data, Docker runtime store, and Docker build-cache
     thresholds are part of the Cloud paid readiness contract rather than an
     operator-only cleanup script.
+    A repeated checkout event for a tenant left `provisioning` or `failed` with
+    no recorded container must take that tenant's lifecycle lease, clear the
+    leftovers and provision again. It must return an error while the lease is
+    busy, and must keep a held tenant or one with a recorded container.
     The same cloud audit contract must fail on stale proof/canary account rows
     and paid hosted entitlements whose tenant rows are missing, because either
     residue can recreate or mask hosted runtime state after a cleanup.
