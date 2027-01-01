@@ -755,6 +755,9 @@ read must not become an invocation with no visible result on the way to Patrol
 or Assistant history. The adapter regression includes a `NO_AGENT` result and
 `success: false`, and provider serialization retains its existing narrower shape.
 
+Patrol analysis drops `<think>`, `<thought>` and `<|reasoning|>` blocks in any letter case without shifting the
+text around them, in every language. Proof: `internal/ai/patrol_ai_test.go`.
+
 Capturing a typed proposal does not create an action. The proposal response
 discloses that broker validation is still pending, without forcing the model to
 stop investigating. If the broker later refuses submission, the enterprise
