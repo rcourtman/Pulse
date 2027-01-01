@@ -8174,8 +8174,13 @@ finding to resolved. A failed proposal remains absent from the receipt.
 
 Every Patrol tool preflight, Watch, and Patrol investigation provider request,
 including bounded recovery and final-summary turns, carries a provider-neutral
-minimum context request of 16,384 tokens. Providers without a runtime context control ignore
-the hint; Ollama projects it to native `num_ctx`. The Patrol model-readiness
+minimum context request of 32,768 tokens. A full run's tool schemas take 11,000
+to 14,000 of them. Providers without a runtime context control ignore
+the hint; Ollama projects it to native `num_ctx`. On Ollama that request is
+also the limit for the seed budget and the pre-request overflow check, less the
+turn's output allowance, because Ollama drops the oldest tokens of a longer
+prompt without an error. Overflow compaction takes older tool results first and
+the latest turn's unread results only when that is not enough. The Patrol model-readiness
 probe imports this same core-owned value rather than maintaining a second
 qualification-only constant. A model must therefore be exercised and run with
 the same minimum context envelope: Pulse must never certify tool use with a

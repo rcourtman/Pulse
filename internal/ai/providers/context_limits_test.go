@@ -62,3 +62,20 @@ func TestContextWindowTokens_Unknown(t *testing.T) {
 		t.Fatalf("ContextWindowTokens(unknown model) = %d, want %d", got, want)
 	}
 }
+
+func TestRequestContextWindowTokens(t *testing.T) {
+	for _, tc := range []struct {
+		model     string
+		requested int
+		want      int
+	}{
+		{"ollama:qwen3:8b", 32_768, 32_768},
+		{"ollama:qwen3:8b", 0, DefaultContextWindow},
+		{"openai:gpt-4", 32_768, 8_192},
+		{"anthropic:claude-sonnet-4", 32_768, 200_000},
+	} {
+		if got := RequestContextWindowTokens(tc.model, tc.requested); got != tc.want {
+			t.Errorf("RequestContextWindowTokens(%q, %d) = %d, want %d", tc.model, tc.requested, got, tc.want)
+		}
+	}
+}

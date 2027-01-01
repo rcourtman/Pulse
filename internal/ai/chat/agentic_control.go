@@ -21,7 +21,9 @@ const (
 	// for every Watch and investigation model turn. The readiness probe uses
 	// the same value: certifying a model with a larger Ollama num_ctx than the
 	// live loop would silently truncate the production prompt and tool schemas.
-	PatrolProviderMinContextTokens = 16_384
+	// A full run's tool schemas take 11,000 to 14,000 tokens before any
+	// infrastructure context, so 16,384 left no room for what Patrol reads.
+	PatrolProviderMinContextTokens = 32_768
 )
 
 func applyExecutionRuntimeEnvelope(req *providers.ChatRequest, profile tools.ExecutionProfile) {
@@ -31,6 +33,16 @@ func applyExecutionRuntimeEnvelope(req *providers.ChatRequest, profile tools.Exe
 	if profile == tools.ProfilePatrolDetection || profile == tools.ProfilePatrolInvestigation {
 		req.MinContextTokens = PatrolProviderMinContextTokens
 	}
+}
+
+// requestContextLimit returns how many input tokens req may carry. A window the
+// request itself sets also has to hold the model's answer.
+func requestContextLimit(model string, req providers.ChatRequest) int {
+	limit := providers.RequestContextWindowTokens(model, req.MinContextTokens)
+	if limit < providers.ContextWindowTokens(model) {
+		limit -= max(req.MaxTokens, patrolDetectionTurnOutputAllowance)
+	}
+	return limit
 }
 
 func effectivePatrolDetectionReasoningEffort(configured providers.ReasoningEffort) providers.ReasoningEffort {

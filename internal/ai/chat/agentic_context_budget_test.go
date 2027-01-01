@@ -174,3 +174,52 @@ func TestAgenticLoopPreservesEarlierEvidenceWithinContextLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 5, turns)
 }
+
+// Ollama runs a Patrol request in the num_ctx it is sent and drops the oldest
+// tokens of anything longer without an error, so the loop has to stay inside
+// that window instead of the larger one the model was trained for.
+func TestAgenticLoopKeepsOllamaPatrolRequestsInsideRequestedWindow(t *testing.T) {
+	t.Parallel()
+	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{ControlLevel: tools.ControlLevelReadOnly})
+	executor.RegisterTool(tools.RegisteredTool{
+		Invocation: tools.StaticInvocation(agentcapabilities.ToolCallKindRead, agentcapabilities.MutationNone),
+		Definition: tools.Tool{Name: "read_observation", InputSchema: tools.InputSchema{Type: "object", Properties: map[string]tools.PropertySchema{"sample": {Type: "string"}}}},
+		Handler: func(_ context.Context, _ *tools.PulseToolExecutor, args map[string]interface{}) (tools.CallToolResult, error) {
+			return tools.NewTextResult(fmt.Sprintf("sample %v:", args["sample"]) + strings.Repeat(" observed evidence", 800)), nil
+		},
+	})
+	const lastTurn = 12
+	turns, compacted := 0, 0
+	provider := &mockStreamingProvider{chatStreamFunc: func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
+		turns++
+		require.Equal(t, PatrolProviderMinContextTokens, req.MinContextTokens)
+		require.LessOrEqual(t, EstimateRequestTokens(req)+req.MaxTokens, req.MinContextTokens, "turn %d", turns)
+		require.NotEmpty(t, req.Tools, "turn %d lost its tools", turns)
+		compacted = 0
+		for _, m := range req.Messages {
+			if m.ToolResult != nil && strings.Contains(m.ToolResult.Content, "compacted") {
+				compacted++
+			}
+		}
+		if turns > 1 {
+			latest := req.Messages[len(req.Messages)-1]
+			require.NotNil(t, latest.ToolResult)
+			require.Contains(t, latest.ToolResult.Content, fmt.Sprintf("sample %d: observed evidence", turns-1), "the model must see the result it just asked for")
+		}
+		if turns == lastTurn {
+			callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "Nothing needs attention."}})
+			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "end_turn"}})
+			return nil
+		}
+		callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "tool_use", ToolCalls: []providers.ToolCall{{ID: fmt.Sprintf("read-%d", turns), Name: "read_observation", Input: map[string]interface{}{"sample": fmt.Sprint(turns)}}}}})
+		return nil
+	}}
+	loop := NewAgenticLoop(provider, executor, "Patrol.")
+	loop.SetExecutionProfile(tools.ProfilePatrolDetection)
+	loop.SetProviderInfo("ollama", "qwen3:8b")
+	loop.SetMaxTurns(lastTurn + 2)
+	_, err := loop.ExecuteWithTools(context.Background(), "ollama-window", []Message{{Role: "user", Content: strings.Repeat("seed ", 3000)}}, []providers.Tool{{Name: "read_observation"}}, func(StreamEvent) {})
+	require.NoError(t, err)
+	require.Equal(t, lastTurn, turns)
+	require.Positive(t, compacted, "older results must have been compacted to fit")
+}
