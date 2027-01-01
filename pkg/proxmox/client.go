@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,9 +42,24 @@ func isNodeScopedAPIPath(path string) bool {
 	return false
 }
 
+// isPolledNodeReadPath matches /nodes/{node}/status and /nodes/{node}/disks/list.
+func isPolledNodeReadPath(path string) bool {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	i := slices.Index(parts, "nodes")
+	if i < 0 || i+2 >= len(parts) {
+		return false
+	}
+	read := strings.Join(parts[i+2:], "/")
+	return read == "status" || read == "disks/list"
+}
+
 func classifyAPIErrorLog(status int, path string) (apiErrorLogLevel, string) {
 	if status == http.StatusForbidden && strings.Contains(path, "/apt/update") {
 		return apiErrorLogDebug, "Proxmox permission error (optional endpoint)"
+	}
+	// Node polling warns about these refusals itself, once an hour per node.
+	if status == http.StatusForbidden && isPolledNodeReadPath(path) {
+		return apiErrorLogDebug, "Proxmox permission error (node not readable)"
 	}
 	if status == 595 && isNodeScopedAPIPath(path) {
 		return apiErrorLogDebug, "Proxmox node resource unavailable"
