@@ -249,7 +249,12 @@ func attributePBSBackup(backup PBSBackup, guests []PBSGuestCandidate, confirmer 
 // pbsGuestCandidates copies only the guests these snapshots could belong to, so a
 // backup read does not grow with the unrelated estate.
 func pbsGuestCandidates(backups []PBSBackup, vms []VM, containers []Container) []PBSGuestCandidate {
-	subjects := make(map[pbsBackupSubject]struct{}, len(backups))
+	if len(backups) == 0 {
+		return nil
+	}
+	// Size this set by the distinct subjects we actually encounter. Neither
+	// repeated snapshots nor unrelated live guests should reserve space.
+	subjects := make(map[pbsBackupSubject]struct{})
 	for _, backup := range backups {
 		if subject, ok := subjectOfPBSBackup(backup); ok {
 			subjects[subject] = struct{}{}
@@ -283,8 +288,28 @@ func attributedPBSBackups(backups []PBSBackup, guestInstances []string) []Attrib
 	return out
 }
 
-func pbsGuestInstancesByID(backups []PBSBackup, guestInstances []string) map[string]string {
-	out := make(map[string]string, len(backups))
+func pbsGuestInstancesByID(backups []PBSBackup, vms []VM, containers []Container, confirmations map[string]map[PBSGuestConfirmation]struct{}) map[string]string {
+	// This lookup needs only settled owners. With no live guests it cannot
+	// have any, so skip even scanning the history for subjects.
+	if len(vms) == 0 && len(containers) == 0 {
+		return map[string]string{}
+	}
+	guests := pbsGuestCandidates(backups, vms, containers)
+	if len(guests) == 0 {
+		return map[string]string{}
+	}
+	guestInstances := attributePBSBackups(backups, guests, func() map[PBSSnapshotRef]string {
+		return pbsExclusiveConfirmers(confirmations)
+	})
+	settled := 0
+	for _, instance := range guestInstances {
+		if instance != "" {
+			settled++
+		}
+	}
+	// Keep the single attribution pass and allocate the lookup for the
+	// observed owners, not for unrelated or unresolved snapshots.
+	out := make(map[string]string, settled)
 	for i := range backups {
 		if guestInstances[i] != "" {
 			out[backups[i].ID] = guestInstances[i]
@@ -336,7 +361,7 @@ func (s *State) GetAttributedPBSBackups() []AttributedPBSBackup {
 func (s *State) PBSBackupGuestInstances() map[string]string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return pbsGuestInstancesByID(s.PBSBackups, s.pbsGuestInstancesLocked())
+	return pbsGuestInstancesByID(s.PBSBackups, s.VMs, s.Containers, s.pbsGuestConfirmations)
 }
 
 // AttributedPBSBackups is the complete-snapshot form of GetAttributedPBSBackups.
@@ -364,5 +389,5 @@ func (s StateSnapshot) PBSBackupGuests(yield func(int, PBSGuestRef) bool) {
 // PBSBackupGuestInstances is the complete-snapshot form of
 // State.PBSBackupGuestInstances.
 func (s StateSnapshot) PBSBackupGuestInstances() map[string]string {
-	return pbsGuestInstancesByID(s.PBSBackups, pbsGuestInstances(s.PBSBackups, s.VMs, s.Containers, s.pbsGuestConfirmations))
+	return pbsGuestInstancesByID(s.PBSBackups, s.VMs, s.Containers, s.pbsGuestConfirmations)
 }
