@@ -185,6 +185,8 @@ type Agent struct {
 	runtime             RuntimeKind
 	runtimePref         RuntimeKind // user-requested runtime preference, kept for reconnects
 	runtimeGoneStreak   int         // consecutive daemon-unavailable collects; guarded by collectMu
+	lostDaemonHost      string      // endpoint a reconnect moved away from, until it is back; guarded by collectMu
+	lostDaemonCycles    int         // collects since it was last looked for; guarded by collectMu
 	runtimeVer          string
 	agentVersion        string
 	supportsSwarm       bool
@@ -1166,6 +1168,8 @@ func (a *Agent) collectOnceWithReport(ctx context.Context) (agentsdocker.Report,
 
 	if a.helperInventory != nil {
 		a.maybePromoteCollectorRootlessRuntime()
+	} else {
+		a.maybeReturnToLostRuntime()
 	}
 
 	var report agentsdocker.Report
