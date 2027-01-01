@@ -10545,6 +10545,10 @@ the temperature SSH key on disk) and from every system-settings save
 settings API), so repairing the key — or saving settings after repairing SSH
 access any other way — is retried on the next cycle rather than after a window
 that has compounded to fifteen minutes.
+An SSH command that ended or passed its deadline is given two more seconds for its
+output to close. A jump host or proxy helper it started inherits that output and can
+outlive it, and the node's poll would otherwise wait for the helper. Proof:
+`TestDefaultCommandRunnerDoesNotWaitForLeftoverHelper`.
 The shared socket dialler also tries the usable addresses in that one cached
 answer rather than discarding all but the first. It preserves answer order,
 filters explicit IPv4/IPv6 networks and deduplicates equivalent literals.
