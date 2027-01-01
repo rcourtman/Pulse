@@ -4813,6 +4813,12 @@ suspension. `list` covers every organization in every workspace, including those
 deletion, and exits with an error when it could not read one. `lift --cancel-deletion` keeps an
 organization whose owner asked for deletion while suspended. Release the control plane
 before the workspaces that restrict the routes.
+
+The portal shows both states and changes only its own. A workspace state of `suspended` is
+labelled Paused, with Resume and Delete. A suspension reaches the portal as the read-only
+`org_status` field (`suspended` or `pending_deletion`, from
+`internal/cloudcp/portal/setup_facts.go`), without its reason. Paused and suspended clients
+sort last and do not count as clients with critical alerts.
 Proof: `org_suspension_test.go`, `suspension_test.go` and
 `org_suspension_operator_test.go`, which changes a running router's answer.
 

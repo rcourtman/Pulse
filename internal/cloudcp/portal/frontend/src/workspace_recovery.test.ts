@@ -22,7 +22,7 @@ function deferred<T>() {
 function setup(accounts = [account()]) {
   var initial = { ...createBootstrapDefaults({}), authenticated: true, email: 'operator@example.test', accounts };
   var store = createPortalStore(createBootstrapDefaults({}), initial);
-  var api = { suspendWorkspace: vi.fn().mockResolvedValue(undefined), deleteWorkspace: vi.fn().mockResolvedValue(undefined), createWorkspace: vi.fn() } as unknown as PortalAPI;
+  var api = { suspendWorkspace: vi.fn().mockResolvedValue(undefined), resumeWorkspace: vi.fn().mockResolvedValue(undefined), deleteWorkspace: vi.fn().mockResolvedValue(undefined), createWorkspace: vi.fn() } as unknown as PortalAPI;
   var refreshBootstrap = vi.fn().mockResolvedValue(false);
   var showToast = vi.fn();
   var runtime = installAccountRuntime({ api, store, refreshBootstrap, showToast });
@@ -39,6 +39,24 @@ beforeEach(function() {
 });
 
 describe('workspace write recovery through the actual account shell', function() {
+  it('resumes a paused client from the panel', async function() {
+    var s = setup();
+    var setState = function(state: string) {
+      var bootstrap = s.store.getBootstrap();
+      s.store.setBootstrap({ ...bootstrap, accounts: bootstrap.accounts.map(function(item) {
+        return { ...item, workspaces: item.workspaces.map(function(workspace) { return workspace.id === 'ws_1' ? { ...workspace, state } : workspace; }) };
+      }) });
+    };
+    expect(element('workspace-management-resume-acct_1').hidden).toBe(true);
+    setState('suspended');
+    s.runtime.selectWorkspace('acct_1', 'ws_1');
+    expect(element('workspace-management-resume-acct_1').hidden).toBe(false);
+    s.refreshBootstrap.mockImplementation(async function() { setState('active'); return true; });
+    await s.runtime.manageWorkspaceAction('acct_1', 'ws_1', 'resume', 'Acme Dental');
+    expect(s.api.resumeWorkspace).toHaveBeenCalledWith('acct_1', 'ws_1');
+    expect(s.showToast).toHaveBeenCalledWith(expect.stringContaining('Resumed'));
+  });
+
   it.each([[409, 'rejected'], [403, 'rejected'], [500, 'unknown'], [0, 'unknown']] as const)('retains %s uncertainty beyond the toast without replay or unsafe re-enabling', async function(status, outcome) {
     var s = setup();
     vi.mocked(s.api.suspendWorkspace).mockRejectedValue(new PortalAPIError('Current state changed.', status));
@@ -66,7 +84,7 @@ describe('workspace write recovery through the actual account shell', function()
     await s.runtime.manageWorkspaceAction('acct_1', 'ws_1', 'suspend', 'Acme Dental');
     await s.runtime.refreshWorkspaceState('acct_1');
     expect(element('workspace-recovery-acct_1').textContent).toContain('Could not refresh the current state.');
-    expect(element('workspace-management-meta-acct_1').textContent).toContain('active');
+    expect(element('workspace-management-meta-acct_1').textContent).toContain('Active');
     s.refreshBootstrap.mockImplementation(async function() {
       s.store.setBootstrap({ ...s.initial, accounts: [account('acct_1', [workspace('ws_1', 'canceled')])] });
       return true;
@@ -168,7 +186,7 @@ describe('workspace write recovery through the actual account shell', function()
     expect(s.store.getAccountState().byAccountID.acct_1.selectedWorkspaceID).toBe('ws_2');
     expect(element('workspace-management-title-acct_1').textContent).toBe('Other Client');
     expect(document.activeElement?.id).not.toBe('workspace-recovery-acct_1');
-    expect(s.showToast).toHaveBeenCalledWith('Suspended client.');
+    expect(s.showToast).toHaveBeenCalledWith('Paused client.');
   });
 
   it('keeps other accounts drafts and the selected identity through the recovery remount', async function() {

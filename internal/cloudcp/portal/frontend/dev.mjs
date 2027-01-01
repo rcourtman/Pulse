@@ -1042,6 +1042,9 @@ function routeAccountAPI(request, response, url, bootstrap, scenario) {
           workspace.state = 'suspended';
           workspace.healthy = false;
           workspace.health_status = 'unhealthy';
+        } else if (String(body.state || '').trim() === 'active') {
+          workspace.state = 'active';
+          workspace.health_status = 'checking';
         }
         sendJSON(response, 200, { ok: true });
       }).catch(function() {

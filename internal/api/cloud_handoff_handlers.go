@@ -350,12 +350,16 @@ func HandleHandoffExchange(configDir string) http.HandlerFunc {
 		}
 		tokenStr := strings.TrimSpace(r.FormValue("token"))
 		if tokenStr == "" {
-			http.Error(w, "missing token", http.StatusBadRequest)
+			if !redirectFailedHandoff(w, r, "handoff_invalid") {
+				http.Error(w, "missing token", http.StatusBadRequest)
+			}
 			return
 		}
 		// FormValue also reads the query string, which the body limit does not cover.
 		if len(tokenStr) > maxHandoffTokenBytes {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
+			if !redirectFailedHandoff(w, r, "handoff_invalid") {
+				http.Error(w, "invalid token", http.StatusUnauthorized)
+			}
 			return
 		}
 
@@ -369,18 +373,24 @@ func HandleHandoffExchange(configDir string) http.HandlerFunc {
 			jwt.WithAudience(tenantID),
 		)
 		if err != nil || parsed == nil || !parsed.Valid {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
+			if !redirectFailedHandoff(w, r, "handoff_invalid") {
+				http.Error(w, "invalid token", http.StatusUnauthorized)
+			}
 			return
 		}
 
 		if claims.ExpiresAt == nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
+			if !redirectFailedHandoff(w, r, "handoff_invalid") {
+				http.Error(w, "invalid token", http.StatusUnauthorized)
+			}
 			return
 		}
 		claims.Email = normalizeHandoffEmail(claims.Email)
 		subject := strings.TrimSpace(claims.Subject)
 		if strings.TrimSpace(claims.ID) == "" || subject == "" || isEmailShapedHandoffUserID(subject) || claims.Email == "" {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
+			if !redirectFailedHandoff(w, r, "handoff_invalid") {
+				http.Error(w, "invalid token", http.StatusUnauthorized)
+			}
 			return
 		}
 
@@ -390,14 +400,18 @@ func HandleHandoffExchange(configDir string) http.HandlerFunc {
 			return
 		}
 		if !ok {
-			http.Error(w, "replayed token", http.StatusUnauthorized)
+			if !redirectFailedHandoff(w, r, "handoff_replayed") {
+				http.Error(w, "replayed token", http.StatusUnauthorized)
+			}
 			return
 		}
 
 		authz, err := authorizeHandoffOrganizationMembership(configDir, tenantID, subject, claims.Email, claims.Role)
 		if err != nil {
 			if errors.Is(err, errHandoffAuthorizationDenied) {
-				http.Error(w, "forbidden", http.StatusForbidden)
+				if !redirectFailedHandoff(w, r, "handoff_denied") {
+					http.Error(w, "forbidden", http.StatusForbidden)
+				}
 				return
 			}
 			http.Error(w, "internal error", http.StatusInternalServerError)

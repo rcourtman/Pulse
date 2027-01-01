@@ -3,6 +3,7 @@ import { Component, For, Show, createMemo, createUniqueId } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { ORGANIZATION_MEMBER_ROLE_OPTIONS } from '@/utils/organizationRolePresentation';
+import { getCloudPortalUrl, isHostedModeEnabled } from '@/stores/license';
 import { getOrganizationAccessManageRequiredMessage } from '@/utils/organizationSettingsPresentation';
 import { DEFAULT_ORG_SCOPE } from '@/utils/orgScope';
 import type { useOrganizationAccessPanelState } from './useOrganizationAccessPanelState';
@@ -10,6 +11,10 @@ import type { useOrganizationAccessPanelState } from './useOrganizationAccessPan
 // Adding someone to the default organization grants access at once, and its
 // members are viewers: instance roles decide what they can do.
 const isDefaultOrg = (org: Organization) => org.id === DEFAULT_ORG_SCOPE;
+
+// Nobody can accept an invitation to a workspace they can't sign in to, and
+// only the portal signs people in to a hosted one.
+const managedInPortal = () => isHostedModeEnabled() && Boolean(getCloudPortalUrl());
 
 interface OrganizationAccessManagementSectionProps {
   currentUser?: string;
@@ -93,7 +98,20 @@ export const OrganizationAccessManagementSection: Component<
     <Show when={props.state.org()}>
       {(currentOrg) => (
         <>
-          <Show when={props.state.canManageCurrentOrg()}>
+          <Show when={props.state.canManageCurrentOrg() && managedInPortal()}>
+            <div class="rounded-md border border-border p-4 text-sm text-muted">
+              People sign in to this client through the portal. To add or remove someone, or change
+              their role for every client, open <strong>Access</strong> in{' '}
+              <a
+                href={getCloudPortalUrl()}
+                class="font-medium text-blue-700 hover:underline dark:text-blue-300"
+              >
+                the portal
+              </a>
+              . Changes below apply to this client only, until the portal next updates that person.
+            </div>
+          </Show>
+          <Show when={props.state.canManageCurrentOrg() && !managedInPortal()}>
             <form
               aria-label={memberAction().name}
               aria-describedby={effectID}

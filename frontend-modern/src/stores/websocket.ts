@@ -32,7 +32,7 @@ import {
   unionResourceChangedKeys,
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
-import { apiFetchJSON } from '@/utils/apiClient';
+import { apiFetchJSON, claimOrgCookie, getOrgID } from '@/utils/apiClient';
 import {
   getServerClockOffsetMs,
   getServerNow,
@@ -671,6 +671,7 @@ export function createWebSocketStore(url: string) {
   let wakeProbeTimeout = 0;
   let connectionMessageCount = 0;
   let reconnectAttempt = 0;
+  let organizationMismatches = 0;
   let isReconnecting = false;
   let isDisposed = false;
   let activeAlertsRecoveryRequestId = 0;
@@ -1311,6 +1312,7 @@ export function createWebSocketStore(url: string) {
         ws = null;
       }
 
+      claimOrgCookie();
       const socket = new WebSocket(buildSocketUrl(wsUrl));
       ws = socket;
       setupWebSocket(socket, connectionId);
@@ -1709,7 +1711,28 @@ export function createWebSocketStore(url: string) {
         lastPingSentAtMs = null;
         logger.debug('Received pong from server');
       } else if (message.type === 'welcome') {
-        // Welcome message from server
+        // The server sends this before any data and names the organization it
+        // opened. Another tab can change the shared cookie between our claim
+        // and the handshake, and its data must not show under this selection.
+        const openedOrgID = asRecord(message.data)?.orgId;
+        const selectedOrgID = getOrgID();
+        if (
+          typeof openedOrgID === 'string' &&
+          openedOrgID &&
+          selectedOrgID &&
+          openedOrgID !== selectedOrgID
+        ) {
+          logger.warn('WebSocket opened another organization, reconnecting');
+          retireConnection(connectionId);
+          ws?.close(1000, 'Organization mismatch');
+          ws = null;
+          clearHeartbeatInterval();
+          setConnected(false);
+          reconnectAttempt = ++organizationMismatches;
+          handleReconnect();
+          return;
+        }
+        organizationMismatches = 0;
         logger.info('WebSocket connection established');
       } else if (message.type === 'alert') {
         // Individual alerts now handled via state sync

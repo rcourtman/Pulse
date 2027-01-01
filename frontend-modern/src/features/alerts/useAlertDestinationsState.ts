@@ -6,7 +6,10 @@ import { NotificationsAPI } from '@/api/notifications';
 import type { Webhook } from '@/api/notifications';
 import { RelayAPI } from '@/api/relay';
 import { hasFeature } from '@/stores/license';
-import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanReadRelaySettings,
+  sessionCanUseAppriseCommandLine,
+} from '@/stores/sessionSettingsCapabilities';
 import { getAlertDestinationsConfigLoadError } from '@/utils/alertDestinationsPresentation';
 import { emailConfigKeepsSavedSmtpServer } from '@/utils/alertEmailPresentation';
 import { REDACTED_DEAD_MAN_PING_URL } from '@/utils/alertDeadManPresentation';
@@ -120,7 +123,11 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     }
 
     if (appriseResult.status === 'fulfilled') {
-      setAppriseConfig(normalizeAppriseConfig(appriseResult.value));
+      setAppriseConfig(
+        normalizeAppriseConfig(appriseResult.value, {
+          commandLineAllowed: sessionCanUseAppriseCommandLine(),
+        }),
+      );
     }
 
     if (deadManResult.status === 'fulfilled') {
@@ -214,7 +221,11 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
       if (!ownsWrite()) return;
 
       if (appriseConfig() === snapshot.appriseDraft) {
-        setAppriseConfig(normalizeAppriseConfig(updatedApprise));
+        setAppriseConfig(
+          normalizeAppriseConfig(updatedApprise, {
+            commandLineAllowed: sessionCanUseAppriseCommandLine(),
+          }),
+        );
       }
     }
 

@@ -33,6 +33,7 @@ import { LocalAddressCommandNote } from '@/components/shared/LocalAddressCommand
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
+  sessionCanManageAPIAccess,
   sessionCanReadInfrastructureSettings,
   sessionCanWriteOrgSettings,
 } from '@/stores/sessionSettingsCapabilities';
@@ -445,10 +446,13 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
                             <p class="font-medium text-base-content">What this does</p>
                             <p class="mt-1">
                               Creates a command-capable API token for {target().hostName} (root
-                              access on this host, revocable anytime in{' '}
-                              <span class="font-medium text-base-content">
-                                Settings → Security → API Access
-                              </span>
+                              access on this host
+                              <Show when={sessionCanManageAPIAccess()}>
+                                , revocable anytime in{' '}
+                                <span class="font-medium text-base-content">
+                                  Settings → Security → API Access
+                                </span>
+                              </Show>
                               ) and gives you the one-time command to run on {target().hostName}.
                             </p>
                           </div>

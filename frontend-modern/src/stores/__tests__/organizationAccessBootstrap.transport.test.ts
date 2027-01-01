@@ -108,7 +108,7 @@ describe('no-organization probe through the real API transport', () => {
       .mockResolvedValueOnce(json(403, { error: 'default_org_access_denied' }))
       .mockResolvedValueOnce(json(testCase.status, testCase.body));
 
-    expect(await bootstrap.probeNoOrganizationAccess()).toBe(testCase.expected);
+    expect((await bootstrap.probeOrganizationRefusal()) === 'none').toBe(testCase.expected);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [bound, unbound] = fetchMock.mock.calls;
@@ -142,7 +142,7 @@ describe('no-organization probe through the real API transport', () => {
     client.setOrgID(namedOrg);
     fetchMock.mockResolvedValueOnce(json(testCase.status, testCase.body));
 
-    expect(await bootstrap.probeNoOrganizationAccess()).toBe(false);
+    expect(await bootstrap.probeOrganizationRefusal()).toBeNull();
 
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0][1]?.headers).toHaveProperty('X-Pulse-Org-ID', namedOrg);
@@ -156,7 +156,7 @@ describe('no-organization probe through the real API transport', () => {
     client.setOrgID(namedOrg);
     fetchMock.mockRejectedValueOnce(new TypeError('Synthetic connection failure'));
 
-    expect(await bootstrap.probeNoOrganizationAccess()).toBe(false);
+    expect(await bootstrap.probeOrganizationRefusal()).toBeNull();
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(client.getOrgID()).toBe(namedOrg);
     expectCredentialsRetained();

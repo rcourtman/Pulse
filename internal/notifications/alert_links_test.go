@@ -219,3 +219,33 @@ func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
 		t.Fatalf("batch led by an alert links to %q", got)
 	}
 }
+
+// Someone in several organizations opens a link in whichever they used last
+// unless the link names the one the message is about.
+func TestNotificationLinksNameTheirOrganization(t *testing.T) {
+	t.Parallel()
+	alert := linkTestAlert("vm-101-cpu", "web-01")
+	n := NewNotificationManager("https://pulse.example/app/")
+	defer n.Stop()
+	if got := n.prepareWebhookData(alert, nil).AlertURL; got != "https://pulse.example/app/alerts/history?alert=vm-101-cpu" {
+		t.Fatalf("link without an organization = %q", got)
+	}
+
+	n.SetLinkOrganization("acme-dental")
+	want := "https://pulse.example/app/alerts/history?org=acme-dental&alert=vm-101-cpu"
+	data := n.prepareWebhookData(alert, nil)
+	if data.AlertURL != want {
+		t.Fatalf("webhook AlertURL = %q, want %q", data.AlertURL, want)
+	}
+	// Custom templates append their own paths to Instance.
+	if data.Instance != "https://pulse.example/app" {
+		t.Fatalf("webhook Instance = %q", data.Instance)
+	}
+	_, htmlBody, textBody := EmailTemplateWithBranding([]*alerts.Alert{alert}, true, n.linkBase(), EmailBranding{})
+	if !strings.Contains(textBody, want) || !strings.Contains(htmlBody, "org=acme-dental&amp;alert=vm-101-cpu") {
+		t.Fatalf("email lacks the organization link:\n%s", textBody)
+	}
+	if got := alertsPageURL(n.linkBase(), []*alerts.Alert{alert, linkTestAlert("b", "web-02")}, true); got != "https://pulse.example/app/alerts/history?org=acme-dental" {
+		t.Fatalf("grouped link = %q", got)
+	}
+}

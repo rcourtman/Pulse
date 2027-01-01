@@ -2487,7 +2487,12 @@ Adaptive Card, Gotify, ntfy and Mattermost templates link it and say "View in
 Pulse" where they said "View in Proxmox", and the default JSON payloads add
 `alertUrl`. `{{.Instance}}` keeps its meaning, so custom templates are
 unchanged. The link carries only the alert id already present in every
-payload (`alert_links_test.go`).
+payload and, in an organization other than the default, `org=<id>`
+(`organizationLinkBase`, `alert_links_test.go`). The frontend reads that
+parameter once after the organization list loads, selects the organization only
+when the signed-in reader is listed in it, and removes it from the address
+(`ORGANIZATION_LINK_PARAM`, `useAppRuntimeState.test.ts`). `{{.Instance}}`
+never carries it, because custom templates append their own paths.
 
 ### SMTP editor settings follow the public configuration
 
@@ -3326,3 +3331,15 @@ Proof: `pkg/secretredact/redact_test.go`,
 Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Emails and default webhook JSON name the client (1 January 2027)
+
+When a runtime or organization has a tenant identity, alert and recovery emails put
+`[Client name]` in the subject unless the custom subject prefix already contains it, and
+add a `For:` line to the body. Default generic webhook JSON adds
+`tenant: {"id", "name"}`. Servers without a tenant identity send what they sent before.
+Scheduled report emails follow the same subject rule, and PDF performance report covers
+read "Infrastructure Monitoring for" the client.
+
+Proof: `internal/notifications/client_name_test.go`,
+`internal/api/report_client_name_test.go`, `pkg/reporting/cover_client_test.go`.

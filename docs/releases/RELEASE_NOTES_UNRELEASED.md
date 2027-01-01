@@ -6,6 +6,7 @@
 - **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
 - **New in Preview: Summary.** One page that says what needs you, worst first, then shows each system as a card with its load and what runs on it, plus backups, checks, disk health and the fullest storage. Alpha and beta builds show it at the left of the navigation. The Map is part of the same page: switch from **Cards** to **Map** at the top, and Pulse remembers which you used last. Links to `/map` still work. To open Pulse on Summary, choose **Make this my start page**.
+- **Create and delete organizations in Pulse.** If you run several organizations on one server, open **Settings > Organization > Overview**. The organization menu is now in name order, and two browser tabs can stay on two organizations without mixing their data.
 
 ## Breaking changes
 
@@ -198,6 +199,9 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 - **Update your control plane to v6.13.0 soon.** This only matters if you run Pulse for clients on your own server. The update includes a security fix for how team member changes reach client workspaces. Follow [Upgrading to a new release](https://github.com/rcourtman/Pulse/blob/v6.12.0/docs/MSP.md#upgrading-to-a-new-release). For this fix, updating the control plane is enough, and client workspaces keep running.
 - **Only the person who runs the service can suspend an organization or lift a suspension.** This only matters if you host Pulse for other organizations. Organization owners and API tokens can no longer do either, and owners can't delete an organization while it is suspended. If a script uses a token for this, have it sign in with the administrator's user name and password. Open live pages of a suspended organization now stop updating within about 15 seconds.
 - **Check for existing suspensions before you update client workspaces.** An owner who suspended their own organization can't lift that any more. First run `upgrade.sh` without `--rollout-tenants`. Then run the new `suspension list` command, and lift any suspension you don't want to keep with `suspension lift`. After that, run `upgrade.sh --rollout-tenants`. `docs/MSP.md` in this release lists the commands.
+- **Alert emails and reports name the client.** Subjects, report covers and the default webhook message include the client's or organization's name. If a mail rule or script matches the old text exactly, check it.
+- **The client list shows paused and suspended clients.** It also counts agents that report, and has **Resume**.
+- **A client goes back to its old version if its upgrade fails.** Earlier versions could leave that client stopped.
 
 ### Alerts that may start in v6.13.0
 

@@ -49,10 +49,25 @@ Day-2 operations run through the `pulse-control-plane` binary (via
 pulse-control-plane provider-msp bootstrap --account-name "Your MSP" --owner-email you@example.com
 pulse-control-plane provider-msp status
 pulse-control-plane provider-msp backup create
-pulse-control-plane provider-msp backup verify [archive]
-pulse-control-plane provider-msp recover   # restore workspaces from backup or disk
+pulse-control-plane provider-msp backup verify <archive>
+pulse-control-plane provider-msp recover   # recreate missing or failed client runtimes from their data
 pulse-control-plane provider-msp preflight # pre-install environment checks
 ```
+
+### Pausing and deleting a client
+
+In the portal, owners and admins have two actions under **Manage client**:
+
+- **Pause client** blocks opening the client from the portal and stops its health
+  checks, automatic restarts and upgrades. Its data and history stay, and its
+  agents keep reporting. Select **Resume client** to go back. If you upgraded in
+  the meantime, run `upgrade.sh --rollout-tenants` again to move it too.
+- **Delete client** removes the client's runtime and stops its monitoring. It
+  cannot be undone in the portal, and `provider-msp recover` skips deleted clients.
+  The client's data stays on the host, and in earlier backups, until you remove it.
+
+To refuse a client's sign-ins and agents, suspend its organization instead. The
+portal then shows the client as suspended.
 
 ### Suspending an organization
 
@@ -74,7 +89,9 @@ sudo docker compose run --rm control-plane suspension lift --tenant-id <tenant-i
 
 If a workspace holds more than one organization, add `--org-id` with the ID that
 `suspension list` shows. New requests follow a change at once, without a restart, and
-pages that are already open stop updating within about 15 seconds.
+pages that are already open stop updating within about 15 seconds. Anyone who opens
+or reloads the workspace sees a page saying the client is suspended. Agents keep
+trying and report again by themselves once the suspension is lifted.
 
 The list also shows organizations that are waiting to be deleted. To keep one, add
 `--cancel-deletion` to `suspension lift`. If the list ends with an error, it names
@@ -130,13 +147,18 @@ the dedicated MSP billing portal configuration when set). Each active client row
 in **Clients** also shows how recently a reporting agent checked in and flags
 the workspace as **Stale** (requiring review instead of showing green
 **Healthy**) when control-plane health checks stop updating for more than 5
-minutes, with both ages shown in **Client onboarding**. Client health-check
+minutes, with both ages shown in **Manage client**. Client health-check
 staleness, recency ages, and provider plan expiry windows are anchored to the
 control plane's live HTTP `Date` clock rather than the browser's local clock so
 workstation clock skew does not mark healthy clients stale or hide stalled
 checks. Inside every hosted
 client workspace, a top-left **Portal** link (`cloud_portal_url`) returns to the
 hosted Pulse Account portal.
+
+A client workspace has no password of its own. You open it from the portal, and the
+link the portal makes works once and for 60 seconds. If you follow an old link, or
+your workspace session has ended (24 hours, or when you sign out), the workspace shows
+a **Go to the portal** button instead of a password form.
 
 Each client runtime is a normal Pulse instance, so it connects to that
 client's infrastructure with the standard methods: agents push over HTTPS for
@@ -428,6 +450,12 @@ Apprise command-line delivery is also limited to instance administrators,
 because its targets run as the server. Inside a client runtime, use an Apprise
 API server instead.
 
+Alert emails from a client workspace name the client: the subject includes
+`[Client name]` and the message has a **For** line. A custom subject prefix that
+already contains the client's name is left as it is. The Slack, Discord, Teams,
+Telegram and ntfy formats do not add the client's name, so use one channel per client,
+or a **Generic** webhook with a custom message format and `{{.TenantName}}`.
+
 Alert webhook payloads carry the firing tenant's identity (`{{.TenantID}}`,
 `{{.TenantName}}`), so a single central PSA endpoint can also route by client.
 Built-in webhook templates are included for **HaloPSA** (`halopsa`) and
@@ -447,7 +475,8 @@ automatically.
 ## Per-client reports
 
 Each client runtime (or organization) generates its own reports, scoped to
-that client's resources:
+that client's resources. PDF performance reports name the client on the cover, and
+scheduled report emails name it in the subject:
 
 - **UI**: **Settings → Support → Data & Reports** (`/settings/support/reporting`).
 - **API**: `POST /api/admin/reports/generate` (single resource),
@@ -686,6 +715,15 @@ your control plane's entitlement lease signing key:
 Scale, at 40 client workspaces, is the largest plan across both
 provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.
 
+Each client gets its own Docker network, and Docker's default address ranges run
+out at about 30 networks on a host. Before you pass 25 clients, give Docker more:
+add this to `/etc/docker/daemon.json`, using a range your network does not use,
+then restart Docker. Containers stop while it restarts.
+
+```json
+{ "default-address-pools": [{ "base": "10.200.0.0/16", "size": 24 }] }
+```
+
 Client runtimes lease their entitlements from your control plane (the
 control plane injects the refresh endpoint; nothing phones Pulse Cloud) and
 verify each lease through the licence chain: Pulse's embedded key signs your
@@ -721,6 +759,12 @@ release; only their configured image changes. Run it with
 `--rollout-tenants` when you are ready to move every client, which replaces
 each runtime in turn and waits for it to report healthy.
 
+A client that does not become healthy goes back to its previous runtime and to its
+data from just before the change, and the next client is tried. The command then
+ends with an error. New clients would still get the new release, so put back the
+`CP_PULSE_IMAGE` line from `.env.pre-upgrade-<time>` and run
+`sudo docker compose up -d control-plane`.
+
 Upgrading from v6.4.x: a v6.4.x control plane can stop client runtimes, a bug
 fixed in v6.5.0, and it stops them again while it runs. If the dry run stops
 with `unhealthy active workspaces` and
@@ -751,6 +795,8 @@ It does not hold `.env` or `dns-credentials.env`. Keep your own copy of both,
 readable only by you, because `.env` holds the signing key your licence is bound
 to (see [How the licence binds your platform](#how-the-licence-binds-your-platform)).
 With a different key, the control plane refuses that licence and won't start.
+Backups are written to the same host, under `backups/provider-msp` in the data
+directory, so copy them to another machine too.
 
 To check a restore without changing anything:
 

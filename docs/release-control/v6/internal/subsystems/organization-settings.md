@@ -624,6 +624,12 @@ real state, API and HTTP client with synthetic invitations, including keyboard
 acceptance/decline, long identities and dark theme. This does not establish
 original-account recovery or installed service acceptance.
 
+A page load whose organization cookie names a deleted or suspended
+organization, or one the user has left, is redirected once to `/` with that
+cookie cleared. The first security-status read may then drop a stored selection
+that gets the same refusal. Data requests and established readers keep the
+refusal and never change organization by themselves.
+
 On the bootstrap screen for a signed-in user without a usable organization,
 the first Decline action opens a confirmation naming the exact organization
 and invited role. It does not send a decision. Keeping the invitation or
@@ -875,6 +881,28 @@ own words, never the server's text. Any other rejection keeps the general save
 message. `rbacPresentation.test.ts` covers the three messages.
 
 
+### Overview creates and deletes self-hosted organizations
+
+`OrganizationOverviewLifecycleSection.tsx` offers Create organization to
+instance administrators signed in as a person. `POST /api/orgs` still admits any
+signed-in person within the ownership limit. It offers Delete organization to an owner or admin of a non-default organization. It
+offers neither in hosted workspaces, read-only sessions or API-token sessions.
+Requests carry the selected organization and are never retried. The section sits
+outside the saved-details read, because a successful create refreshes that read
+and must not close its own result. Delete needs the typed display name and says
+what is lost. Both emit `organizations_changed`. The shell owns selection: it
+selects a listed organization after a delete, and handles
+`organization_selection_requested` after a create. Overview names a suspension
+instead of reporting a generic read failure.
+
+Selecting another organization asks first when a mounted unsaved-changes guard
+would lose edits. System settings drafts are not organization-scoped and do not
+ask. Availability checks and Actions discard the previous organization's rows on
+`org_switched`. Because all tabs share one organization cookie, WebSocket and
+EventSource connections claim it immediately before connecting, and a WebSocket
+whose welcome names another organization is closed before its data is shown. A
+selected organization that no longer exists makes the shell read the list again.
+
 ### Overview reads and name changes belong to the selected organization
 
 Overview clears its accepted metadata, member list and unsaved name when a
@@ -993,7 +1021,7 @@ create, review, and approve cross-organization shares.
 9. `frontend-modern/src/components/Settings/OrganizationOutgoingSharesSection.tsx`
 10. `frontend-modern/src/components/Settings/OrganizationOverviewDetailsSection.tsx`
 11. `frontend-modern/src/components/Settings/OrganizationOverviewLoadingState.tsx`
-12. `frontend-modern/src/components/Settings/OrganizationOverviewMembersSection.tsx`
+12. `frontend-modern/src/components/Settings/OrganizationOverviewLifecycleSection.tsx` and `frontend-modern/src/components/Settings/OrganizationOverviewMembersSection.tsx`
 13. `frontend-modern/src/components/Settings/OrganizationOverviewPanel.tsx`
 14. `frontend-modern/src/components/Settings/OrganizationSharingCreateSection.tsx`
 15. `frontend-modern/src/components/Settings/OrganizationSharingLoadingState.tsx`
@@ -1671,3 +1699,14 @@ Self-hosted runtimes and users outside the workspace see the same list as before
 `localLoginHidden` to the single sign-on panel: the local form is hidden and no sign-in proxy is
 configured. Only the panel's warning uses it. Organization panels, their properties and their
 capabilities are unchanged.
+
+### Organization pages inside a client workspace (1 January 2027)
+
+Members show their email address when the organization record has one, not the account ID.
+In a hosted runtime that has a portal, Access links to the portal instead of offering an
+invitation form, because the portal owns membership. Security Overview is hidden in hosted
+runtimes, branding is shown only to members who may save it, and the monitoring cadence
+card is shown in a hosted runtime only to sessions that can read system settings. Route
+checks are unchanged.
+
+Proof: `hostedWorkspaceSettings.test.tsx`.

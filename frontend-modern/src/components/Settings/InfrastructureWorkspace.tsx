@@ -18,6 +18,7 @@ import {
   presentationPolicyIsReadOnly,
   sessionPresentationPolicyResolved,
 } from '@/stores/sessionPresentationPolicy';
+import { sessionCanDiscoverNodes } from '@/stores/sessionSettingsCapabilities';
 import {
   hasFeature,
   isHostedModeEnabled,
@@ -220,6 +221,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     null,
   );
   const readOnly = createMemo(() => presentationPolicyIsReadOnly());
+  // Network discovery is a server-wide setting. An organization's own admins
+  // manage its systems but cannot change or run the scan.
+  const canManageDiscovery = () => !readOnly() && sessionCanDiscoverNodes();
   const routeStep = createMemo<InfrastructurePanelStep | null>(() => {
     if (readOnly()) return null;
     return deriveAddStepFromLocation(location.pathname, location.search ?? '');
@@ -1441,13 +1445,15 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
           }
           onAddInfrastructure={readOnly() ? undefined : () => openAddFlow('pick')}
           onRunDiscovery={
-            readOnly()
+            !canManageDiscovery()
               ? undefined
               : () => {
                   void props.triggerDiscoveryScan();
                 }
           }
-          onOpenDiscoverySettings={readOnly() ? undefined : () => setShowDiscoverySettings(true)}
+          onOpenDiscoverySettings={
+            canManageDiscovery() ? () => setShowDiscoverySettings(true) : undefined
+          }
           onOpenConnection={readOnly() ? undefined : openEditFlow}
           onOpenAgentDoctor={
             readOnly()

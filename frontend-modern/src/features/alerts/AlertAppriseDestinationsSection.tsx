@@ -11,6 +11,7 @@ import {
   createDestinationTestFocus,
 } from '@/components/Alerts/AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from '@/components/Alerts/DestinationSeveritySelect';
+import { sessionCanUseAppriseCommandLine } from '@/stores/sessionSettingsCapabilities';
 import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig } from './types';
 import { AlertDestinationOffSummary } from './AlertDestinationOffSummary';
@@ -29,6 +30,7 @@ import {
   ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL,
   ALERT_DESTINATIONS_APPRISE_MODE_LABEL,
   ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE,
+  ALERT_DESTINATIONS_APPRISE_SERVER_OFF_MESSAGE,
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_LABEL,
@@ -225,7 +227,11 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
         when={props.config.enabled || showSettings()}
         fallback={
           <AlertDestinationOffSummary
-            message={ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE}
+            message={
+              sessionCanUseAppriseCommandLine()
+                ? ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE
+                : ALERT_DESTINATIONS_APPRISE_SERVER_OFF_MESSAGE
+            }
             onShowSettings={revealSettings}
           />
         }
@@ -254,7 +260,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             onInput={(event) => commit({ mode: event.currentTarget.value as 'cli' | 'http' })}
             selectBaseClass={formControl}
           >
-            <option value="cli">{ALERT_DESTINATIONS_APPRISE_MODE_CLI_LABEL}</option>
+            <Show when={sessionCanUseAppriseCommandLine() || props.config.mode === 'cli'}>
+              <option value="cli">{ALERT_DESTINATIONS_APPRISE_MODE_CLI_LABEL}</option>
+            </Show>
             <option value="http">{ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL}</option>
           </FormSelect>
 

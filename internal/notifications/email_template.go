@@ -163,6 +163,9 @@ type EmailBranding struct {
 	SubjectPrefix string
 	BrandName     string
 	FooterNote    string
+	// ClientName is the client or organization the alerts belong to. It is not
+	// a setting: one mailbox often receives every client's alerts.
+	ClientName string
 }
 
 func sanitizeEmailBrandingField(value string, maxRunes int) string {
@@ -189,6 +192,7 @@ func NormalizeEmailBranding(branding EmailBranding) EmailBranding {
 		SubjectPrefix: sanitizeEmailBrandingField(branding.SubjectPrefix, MaxEmailSubjectPrefixRunes),
 		BrandName:     sanitizeEmailBrandingField(branding.BrandName, MaxEmailBrandNameRunes),
 		FooterNote:    sanitizeEmailBrandingField(branding.FooterNote, MaxEmailFooterNoteRunes),
+		ClientName:    sanitizeEmailBrandingField(branding.ClientName, MaxEmailBrandNameRunes),
 	}
 }
 
@@ -201,11 +205,17 @@ func (c EmailConfig) Branding() EmailBranding {
 	})
 }
 
+// effectiveSubjectPrefix names the client after the prefix, unless a custom
+// prefix already does.
 func (b EmailBranding) effectiveSubjectPrefix() string {
-	if b.SubjectPrefix != "" {
-		return b.SubjectPrefix
+	prefix := b.SubjectPrefix
+	if prefix == "" {
+		prefix = DefaultEmailSubjectPrefix
 	}
-	return DefaultEmailSubjectPrefix
+	if b.ClientName == "" || strings.Contains(strings.ToLower(prefix), strings.ToLower(b.ClientName)) {
+		return prefix
+	}
+	return prefix + " [" + b.ClientName + "]"
 }
 
 func (b EmailBranding) effectiveBrandName() string {
@@ -213,6 +223,22 @@ func (b EmailBranding) effectiveBrandName() string {
 		return b.BrandName
 	}
 	return DefaultEmailBrandName
+}
+
+// clientLine is the plain-text body's line naming the client, or "".
+func (b EmailBranding) clientLine() string {
+	if b.ClientName == "" {
+		return ""
+	}
+	return "For: " + b.ClientName + "\n"
+}
+
+// headerName is the HTML header's brand, followed by the client's name.
+func (b EmailBranding) headerName() string {
+	if b.ClientName == "" {
+		return b.effectiveBrandName()
+	}
+	return b.effectiveBrandName() + " · " + b.ClientName
 }
 
 // Recovery links belong on the resource. Printing every URL in the
@@ -265,7 +291,7 @@ func resolvedEmailHTML(items []resolvedNoticeItem, verb string, branding EmailBr
 	err := resolvedEmailTemplate.Execute(&body, struct {
 		Status, Brand, URL, Note string
 		Items                    []resolvedNoticeItem
-	}{status, branding.effectiveBrandName(), publicURL, branding.FooterNote, items})
+	}{status, branding.headerName(), publicURL, branding.FooterNote, items})
 	if err != nil {
 		return `<pre style="white-space: pre-wrap; overflow-wrap: anywhere;">` + html.EscapeString(fallback) + "</pre>"
 	}
@@ -301,6 +327,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	}
 	brandName := branding.effectiveBrandName()
 	escapedBrandName := html.EscapeString(brandName)
+	escapedHeaderName := html.EscapeString(branding.headerName())
 	level := alerts.NormalizeAlertLevel(alert.Level)
 	levelColor := "#1755a3"
 	levelBg := "#eff6ff"
@@ -451,7 +478,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 </body>
 </html>`,
 		levelBg, levelColor, levelColor,
-		escapedBrandName,
+		escapedHeaderName,
 		reasonPrefix(reason), escapedLevel,
 		escapedResourceName,
 		html.EscapeString(message),
@@ -476,7 +503,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	}
 	textBody = fmt.Sprintf(`%s ALERT
 
-%s%s ALERT: %s
+%s%s%s ALERT: %s
 
 %s%s
 
@@ -487,7 +514,7 @@ Details:
 
 This is an automated notification from %s.
 %s`,
-		strings.ToUpper(brandName),
+		strings.ToUpper(brandName), branding.clientLine(),
 		reasonPrefix(reason), strings.ToUpper(string(level)), alert.ResourceName,
 		reasonText, condition,
 		nodeText, alert.Instance,
@@ -509,6 +536,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	}
 	brandName := branding.effectiveBrandName()
 	escapedBrandName := html.EscapeString(brandName)
+	escapedHeaderName := html.EscapeString(branding.headerName())
 	critical := 0
 	warning := 0
 	info := 0
@@ -695,11 +723,11 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
         </div>
     </div>
 </body>
-</html>`, escapedBrandName, html.EscapeString(summary), valueHeading, alertRows.String(), escapedBrandName, footerHTML)
+</html>`, escapedHeaderName, html.EscapeString(summary), valueHeading, alertRows.String(), escapedBrandName, footerHTML)
 
 	// Plain text version
 	var textBuilder strings.Builder
-	textBuilder.WriteString(strings.ToUpper(brandName) + " ALERT SUMMARY\n\n")
+	textBuilder.WriteString(strings.ToUpper(brandName) + " ALERT SUMMARY\n\n" + branding.clientLine())
 	textBuilder.WriteString(fmt.Sprintf("%d Alert%s\n", len(alertList), pluralize(len(alertList))))
 	if critical > 0 {
 		textBuilder.WriteString(fmt.Sprintf("Critical: %d\n", critical))

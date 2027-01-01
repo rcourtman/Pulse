@@ -994,7 +994,7 @@ describe('Organization invitation form submission', () => {
       expect(pending.filter((invitation) => invitation.userId !== userId)).toEqual(originalPending);
       expect(within(pendingGroup(userId)).getByText(role)).toBeInTheDocument();
       expect(notices.success).toHaveBeenCalledExactlyOnceWith(
-        `Saved a pending ${role} invitation for ${userId}.`,
+        expect.stringContaining(`Saved a pending ${role} invitation for ${userId}.`),
       );
     },
   );
@@ -1022,7 +1022,7 @@ describe('Organization invitation form submission', () => {
     await expectSavedReread();
     expectWrite(`${orgPath}/members`, 'POST', { userId: saved.userId, role: 'editor' });
     expect(notices.success).toHaveBeenCalledExactlyOnceWith(
-      `Saved a pending editor invitation for ${saved.userId}.`,
+      expect.stringContaining(`Saved a pending editor invitation for ${saved.userId}.`),
     );
     expect(pending).toEqual(
       originalPending.map((invitation) =>

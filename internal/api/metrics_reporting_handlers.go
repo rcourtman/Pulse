@@ -218,6 +218,28 @@ func (h *ReportingHandlers) resolveReportBranding(ctx context.Context) reporting
 	return branding
 }
 
+// reportClientName is the organization's name as alert notifications carry it.
+// It is empty for the default organization of a self-hosted server.
+func (h *ReportingHandlers) reportClientName(orgID string) string {
+	if h == nil {
+		return ""
+	}
+	manager := h.reportMonitorManager()
+	if manager == nil {
+		return ""
+	}
+	monitor, err := manager.GetMonitor(orgID)
+	if err != nil || monitor == nil {
+		return ""
+	}
+	notificationManager := monitor.GetNotificationManager()
+	if notificationManager == nil {
+		return ""
+	}
+	_, name := notificationManager.TenantIdentity()
+	return name
+}
+
 func reportBrandFromEnv() reporting.ReportBrand {
 	return reportBrandFromSettings(config.ReportBrandSettings{
 		DisplayName: os.Getenv("PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME"),
@@ -753,6 +775,7 @@ func (h *ReportingHandlers) HandleGenerateReport(w http.ResponseWriter, r *http.
 		Format:       format,
 		Title:        title,
 		Branding:     h.resolveReportBranding(r.Context()),
+		ClientName:   h.reportClientName(orgID),
 	}
 
 	// The resource must belong to the requesting organization; the engine
@@ -1255,6 +1278,7 @@ func (h *ReportingHandlers) generateMultiReportFromBody(ctx context.Context, bod
 		Title:      title,
 		MetricType: metricType,
 		Branding:   h.resolveReportBranding(ctx),
+		ClientName: h.reportClientName(orgID),
 	}
 
 	snapshot, hasSnapshot := h.getReportingEnrichmentSnapshot(ctx, orgID)

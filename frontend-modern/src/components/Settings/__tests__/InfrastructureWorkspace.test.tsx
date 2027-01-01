@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionsAPI, type Connection } from '@/api/connections';
@@ -1104,6 +1105,21 @@ describe('InfrastructureWorkspace', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/settings/infrastructure?add=pve', {
       scroll: false,
     });
+  });
+
+  it('does not offer server-wide discovery controls to an organization admin', async () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, discoveryRead: false } as never,
+    });
+    try {
+      renderWorkspace({ discoveryEnabled: () => true });
+      expect(screen.getByRole('button', { name: /Add infrastructure/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Run discovery/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Settings$/i })).not.toBeInTheDocument();
+    } finally {
+      syncSessionSettingsCapabilities({ requiresAuth: false });
+    }
   });
 
   it('hides discovered candidates already represented by the unified connections ledger member aliases', async () => {

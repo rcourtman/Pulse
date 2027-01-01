@@ -1791,7 +1791,7 @@ deferral across **Alerts → Thresholds**.
 ### Security Status
 `GET /api/security/status`
 Returns authentication status and posture in three tiered `detailLevel` views:
-- `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, and `presentationPolicy`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
+- `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, `presentationPolicy`, and, in a hosted client workspace, `portalSignInURL`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
 - `authenticated` (signed-in non-admin or token without admin and `settings:read`): adds `currentUsername`, proxy and SSO session fields, `tokenScopes`, `sessionCapabilities`, and `settingsCapabilities`, while omitting deployment and security posture flags.
 - `privileged` (admin with `settings:read`): adds security posture flags (`apiTokenConfigured`, `apiTokenHint`, `exportProtected`, `unprotectedExportAllowed`, `configuredButPendingRestart`, `hasAuditLogging`, `credentialsEncrypted`, `hasHTTPS`, `clientIP`, `isPrivateNetwork`, `isTrustedNetwork`, `publicAccess`, `authUsername`, `authLastModified`, and `agentUrl`).
 

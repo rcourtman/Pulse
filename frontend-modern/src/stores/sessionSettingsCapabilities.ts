@@ -43,6 +43,11 @@ export function syncSessionSettingsCapabilities(
   return next;
 }
 
+/** Organization changes need a signed-in person. The server refuses tokens. */
+export function sessionUsesAPIToken(): boolean {
+  return sessionSettingsTokenScopes() !== null;
+}
+
 /**
  * Mirrors the Settings nav gate for Infrastructure (`requiredCapability:
  * 'infrastructureRead'` in settingsNavCatalog), so a surface that links to
@@ -142,7 +147,26 @@ export function sessionCanApplySystemUpdates(): boolean {
 }
 
 /**
- * Mirrors the RequireAdmin + settings:write gate on /api/discover.
+ * Whether this person runs the whole Pulse server, whichever organization is
+ * selected. An instance administrator working inside
+ * an organization carries no system settings capability there, but may still
+ * run Patrol, which an organization's own admins may not.
+ */
+export function sessionAdministersInstance(): boolean {
+  return sessionCanReadSystemSettings() || sessionSettingsCapabilities()?.patrolRun === true;
+}
+
+/**
+ * Mirrors the instance-authority check on command-line Apprise targets, which
+ * run a program on the Pulse server.
+ */
+export function sessionCanUseAppriseCommandLine(): boolean {
+  return sessionAdministersInstance();
+}
+
+/**
+ * Mirrors the RequireAdmin + settings:write gate on /api/discover and on saving
+ * the network discovery settings.
  */
 export function sessionCanDiscoverNodes(): boolean {
   if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {

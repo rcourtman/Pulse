@@ -1,3 +1,4 @@
+import { eventBus } from '@/stores/events';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -257,4 +258,22 @@ describe('Actions request ownership', () => {
     );
     expect(window.location.search).toBe('?action=edge-a');
   });
+});
+
+it('replaces the list when another organization is selected', async () => {
+  window.history.replaceState(null, '', '/actions');
+  renderActions();
+  const first = { name: /Review Update on docker:container:edge-a/ };
+  expect(await screen.findByRole('button', first)).toBeVisible();
+  vi.mocked(ResourceActionsAPI.listActions).mockResolvedValue({
+    actions: [audit('birch')],
+    count: 1,
+    view: 'pending',
+    readOnly: false,
+  });
+  eventBus.emit('org_switched', 'birch');
+  expect(screen.queryByRole('button', first)).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole('button', { name: /Review Update on docker:container:birch/ }),
+  ).toBeVisible();
 });

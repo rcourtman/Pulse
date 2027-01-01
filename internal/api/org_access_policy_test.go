@@ -408,6 +408,79 @@ func TestTenantMiddleware_SharedMultiOrgDefaultAccess(t *testing.T) {
 	}
 }
 
+// A browser keeps its organization cookie after the user leaves that
+// organization, or after it is suspended or deleted. Opening a page must then
+// reach an organization the user can use, not a raw JSON refusal.
+func TestTenantMiddleware_StaleOrgCookieSendsPageLoadToStart(t *testing.T) {
+	installTestRBACManager(t)
+	enableSharedMultiOrgForTest(t)
+	t.Setenv("PULSE_DEV", "true")
+	persistence, checker := newOrgAccessFixture(t, false)
+	for id, status := range map[string]models.OrgStatus{"aaa-suspended": models.OrgStatusSuspended, "left": models.OrgStatusActive} {
+		member := "bob"
+		if id == "left" {
+			member = "alice"
+		}
+		if err := persistence.SaveOrganization(&models.Organization{
+			ID: id, DisplayName: id, OwnerUserID: member, Status: status,
+			Members: []models.OrganizationMember{{UserID: member, Role: models.OrgRoleOwner}},
+		}); err != nil {
+			t.Fatalf("save %s: %v", id, err)
+		}
+	}
+	installTenantMiddlewareLicensing(t, persistence)
+	mw := NewTenantMiddlewareWithConfig(TenantMiddlewareConfig{Persistence: persistence, AuthChecker: checker})
+
+	serve := func(path, cookieOrg, accept, headerOrg string) (*httptest.ResponseRecorder, string) {
+		t.Helper()
+		servedOrg := ""
+		rec := httptest.NewRecorder()
+		mw.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			servedOrg = GetOrgID(r.Context())
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(rec, orgAccessTestRequest(t, http.MethodGet, path, "bob", func(r *http.Request) {
+			r.Header.Set("Accept", accept)
+			if cookieOrg != "" {
+				r.AddCookie(&http.Cookie{Name: CookieNameOrgID, Value: cookieOrg})
+			}
+			if headerOrg != "" {
+				r.Header.Set("X-Pulse-Org-ID", headerOrg)
+			}
+		}))
+		return rec, servedOrg
+	}
+
+	const page = "text/html,application/xhtml+xml"
+	for _, stale := range []string{"left", "aaa-suspended", "deleted"} {
+		rec, served := serve("/docker/overview", stale, page, "")
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" || served != "" {
+			t.Fatalf("%s page: status %d location %q served %q, want a redirect to /", stale, rec.Code, rec.Header().Get("Location"), served)
+		}
+		if got := rec.Header().Get("Set-Cookie"); !strings.Contains(got, CookieNameOrgID+"=;") || !strings.Contains(got, "Max-Age=0") {
+			t.Fatalf("%s page: Set-Cookie %q does not clear the selection", stale, got)
+		}
+		// Data requests keep their refusal, however the organization is named.
+		for _, req := range [][3]string{{"/api/state", stale, ""}, {"/api/state", "", stale}, {"/", "", stale}, {"/ws", stale, ""}} {
+			if req[0] == "/" && stale == "aaa-suspended" {
+				continue // The app shell reads nothing from it and says why it is closed.
+			}
+			rec, served := serve(req[0], req[1], page, req[2])
+			if rec.Code < 400 || served != "" {
+				t.Fatalf("%s %v: status %d served %q, want a refusal", stale, req, rec.Code, served)
+			}
+		}
+	}
+
+	// Without the stale cookie the user lands in a usable organization, past
+	// the suspended one that sorts first.
+	if rec, served := serve("/", "", page, ""); rec.Code != http.StatusNoContent || served != "acme" {
+		t.Fatalf("start page: status %d org %q, want acme", rec.Code, served)
+	}
+	if rec, served := serve("/", "acme", page, ""); rec.Code != http.StatusNoContent || served != "acme" {
+		t.Fatalf("usable selection: status %d org %q, want acme", rec.Code, served)
+	}
+}
+
 func TestOrgAccessRevalidatorEndsStreamsWhenAccessIsRevoked(t *testing.T) {
 	installTestRBACManager(t)
 	enableSharedMultiOrgForTest(t)

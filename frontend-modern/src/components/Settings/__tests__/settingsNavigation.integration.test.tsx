@@ -137,6 +137,31 @@ describe('settingsNavigation integration scaffold', () => {
     ).toBe(true);
   });
 
+  it.each(['system-billing', 'organization-billing'] as const)(
+    'hides %s from an organization admin, whose license reads are refused',
+    (tab) => {
+      const context = {
+        hasFeature: hasFeatures(['multi_tenant']),
+        runtimeCapabilitiesLoaded: () => true,
+        presentationPolicyResolved: true,
+        settingsCapabilitiesResolved: true,
+      };
+      const orgAdmin = { infrastructureRead: true, systemSettingsRead: false };
+      expect(shouldHideSettingsNavItem(tab, { ...context, settingsCapabilities: orgAdmin })).toBe(
+        true,
+      );
+      expect(
+        shouldBlockSettingsRouteItem(tab, { ...context, settingsCapabilities: orgAdmin }),
+      ).toBe(true);
+      expect(
+        shouldHideSettingsNavItem(tab, {
+          ...context,
+          settingsCapabilities: { ...orgAdmin, systemSettingsRead: true },
+        }),
+      ).toBe(false);
+    },
+  );
+
   it('keeps resource privacy route-backed but out of the normal sidebar', () => {
     expect(getSettingsNavItem('security-data-handling')?.hideWhenCommercialHidden).not.toBe(true);
     expect(getSettingsNavItem('security-data-handling')?.hideFromSidebar).toBe(true);

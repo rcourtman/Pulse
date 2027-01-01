@@ -46,6 +46,15 @@ func reportCoverBrandName(brand *ReportBrand) string {
 	return "PULSE"
 }
 
+// reportCoverSubtitle names the client under the brand. A provider's reports
+// all carry the same brand, and clients reuse the same machine names.
+func reportCoverSubtitle(clientName string) string {
+	if name := strings.TrimSpace(clientName); name != "" {
+		return "Infrastructure Monitoring for " + name
+	}
+	return "Infrastructure Monitoring"
+}
+
 // setCoverFontToFit sets an Arial font at baseSize, then shrinks it until
 // text fits within maxWidth or minSize is reached. Cover title and brand
 // lines carry operator-controlled text, so they cannot assume a width.
@@ -394,7 +403,7 @@ func (g *PDFGenerator) writeCoverPage(pdf *fpdf.Fpdf, data *ReportData) {
 
 	pdf.SetFont("Arial", "", 12)
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
-	pdf.CellFormat(0, 8, "Infrastructure Monitoring", "", 1, "C", false, 0, "")
+	writeCoverLine(pdf, reportCoverSubtitle(data.ClientName), 8, 12, 9, "")
 
 	// Main title
 	pdf.SetY(100)
@@ -1917,7 +1926,7 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 
 	pdf.SetFont("Arial", "", 12)
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
-	pdf.CellFormat(0, 8, "Infrastructure Monitoring", "", 1, "C", false, 0, "")
+	writeCoverLine(pdf, reportCoverSubtitle(data.ClientName), 8, 12, 9, "")
 
 	// Main title
 	pdf.SetY(100)

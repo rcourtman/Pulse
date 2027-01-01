@@ -73,6 +73,7 @@ export interface PortalAPI extends ProviderPlanAPI {
   postCommercialJSON<T>(path: string, body: Record<string, unknown>): Promise<T>;
   createWorkspace(accountID: string, body: PortalWorkspaceCreateRequest): Promise<PortalWorkspaceCreateResponse>;
   suspendWorkspace(accountID: string, tenantID: string): Promise<void>;
+  resumeWorkspace(accountID: string, tenantID: string): Promise<void>;
   deleteWorkspace(accountID: string, tenantID: string): Promise<void>;
   openBilling(accountID: string): Promise<PortalBillingResponse>;
   listMembers(accountID: string): Promise<PortalAccessMember[]>;
@@ -216,14 +217,21 @@ export function createPortalAPI(context: PortalAPIContext): PortalAPI {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-      }, 'Failed to create workspace.');
+      }, 'No answer from the server. Refresh this page to see if it was added before you try again.');
     },
     suspendWorkspace: function(accountID: string, tenantID: string) {
       return request<void>(accountURL(accountID, '/tenants/' + encodeURIComponent(tenantID)), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: 'suspended' }),
-      }, 'Failed to suspend workspace.');
+      }, 'Could not pause it.');
+    },
+    resumeWorkspace: function(accountID: string, tenantID: string) {
+      return request<void>(accountURL(accountID, '/tenants/' + encodeURIComponent(tenantID)), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: 'active' }),
+      }, 'Could not resume it.');
     },
     deleteWorkspace: function(accountID: string, tenantID: string) {
       return request<void>(accountURL(accountID, '/tenants/' + encodeURIComponent(tenantID)), {

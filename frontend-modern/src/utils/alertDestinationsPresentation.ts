@@ -29,6 +29,8 @@ export const ALERT_DESTINATIONS_APPRISE_PANEL_TITLE = 'Apprise notifications';
 export const ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE = 'Send alerts through your SMTP server.';
 export const ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE =
   'Send grouped alerts through the local CLI or an Apprise server.';
+export const ALERT_DESTINATIONS_APPRISE_SERVER_OFF_MESSAGE =
+  'Send grouped alerts through an Apprise server.';
 export const ALERT_DESTINATIONS_APPRISE_TEST_LABEL = 'Send test';
 export const ALERT_DESTINATIONS_APPRISE_TESTING_LABEL = 'Testing…';
 export const ALERT_DESTINATIONS_APPRISE_MODE_LABEL = 'Delivery mode';
@@ -1230,14 +1232,32 @@ const PRIVATE_ADDRESS_BLOCKED =
 export const PRIVATE_WEBHOOK_SETTINGS_URL = '/settings/system-network';
 
 /** Name the one setting that lets Pulse reach a receiver on the user's own network. */
-export function getAlertPrivateAddressDiagnosis(result: AlertDestinationTestResult) {
+export function getAlertPrivateAddressDiagnosis(
+  result: AlertDestinationTestResult,
+  canChangeNetworkSettings = true,
+) {
   if (result.status !== 'error' || result.failureClass !== 'configuration') return undefined;
   const blocked = PRIVATE_ADDRESS_BLOCKED.exec(`${result.message} ${result.detail ?? ''}`);
   if (!blocked) return undefined;
   return {
     label: 'Private address blocked',
-    step: `Pulse does not send to private addresses until you allow them. If you trust this receiver, add ${blocked[1] ?? 'its address'} to the allowed private IP ranges, save, then test again.`,
+    step: !canChangeNetworkSettings
+      ? `This Pulse server does not send to private addresses. Ask the person who runs it to allow ${blocked[1] ?? 'this address'}, or use a public address.`
+      : `Pulse does not send to private addresses until you allow them. If you trust this receiver, add ${blocked[1] ?? 'its address'} to the allowed private IP ranges, save, then test again.`,
   };
+}
+
+/**
+ * The server's refusal of a private address points at a settings page that only
+ * an instance administrator can open. Say who can help instead.
+ */
+export function getWebhookSaveRefusal(reason: string, canChangeNetworkSettings: boolean): string {
+  if (canChangeNetworkSettings) return reason;
+  const blocked = getAlertPrivateAddressDiagnosis(
+    { status: 'error', failureClass: 'configuration', message: reason },
+    false,
+  );
+  return blocked?.step ?? reason;
 }
 
 export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';

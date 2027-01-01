@@ -8,6 +8,7 @@
 
 import { createSignal, createEffect, onCleanup, type Accessor } from 'solid-js';
 import type { PatrolStreamEvent } from '@/api/patrol';
+import { claimOrgCookie } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 
 interface UsePatrolStreamOptions {
@@ -180,6 +181,7 @@ export function usePatrolStream(opts: UsePatrolStreamOptions): PatrolStreamState
         last > 0
           ? `/api/ai/patrol/stream?last_event_id=${encodeURIComponent(String(last))}`
           : '/api/ai/patrol/stream';
+      claimOrgCookie();
       const source = new EventSource(url);
       es = source;
 

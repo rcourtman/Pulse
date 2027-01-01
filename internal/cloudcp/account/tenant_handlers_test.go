@@ -1297,3 +1297,69 @@ func TestWorkspacePatchPreservesFailureAuditReasons(t *testing.T) {
 		})
 	}
 }
+
+type disconnectingProvisioner struct {
+	disconnect context.CancelFunc
+	ctxErr     error
+}
+
+func (p *disconnectingProvisioner) ProvisionWorkspace(ctx context.Context, accountID, displayName string) (*registry.Tenant, error) {
+	p.disconnect()
+	p.ctxErr = ctx.Err()
+	return &registry.Tenant{ID: "t-acme", AccountID: accountID, DisplayName: displayName, State: registry.TenantStateActive}, p.ctxErr
+}
+
+func (p *disconnectingProvisioner) DeprovisionWorkspaceContainer(context.Context, *registry.Tenant) error {
+	return nil
+}
+
+func TestCreateWorkspaceFinishesAfterTheBrowserDisconnects(t *testing.T) {
+	reg := newTestRegistry(t)
+	accountID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateAccount(&registry.Account{ID: accountID, Kind: registry.AccountKindMSP, DisplayName: "Test MSP"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, disconnect := context.WithCancel(context.Background())
+	defer disconnect()
+	provisioner := &disconnectingProvisioner{disconnect: disconnect}
+	mux := http.NewServeMux()
+	mux.Handle("/api/accounts/{account_id}/tenants", HandleCreateTenantWithWorkspaceLimitPolicy(reg, provisioner, WorkspaceLimitPolicy{ProviderHostedMSP: true, ProviderMSPPlanVersion: "msp_growth"}))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/accounts/"+accountID+"/tenants", bytes.NewBufferString(`{"display_name":"Acme Dental"}`)).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if provisioner.ctxErr != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("provisioning context = %v, status = %d, want provisioning to finish", provisioner.ctxErr, rec.Code)
+	}
+}
+
+type fullDiskProvisioner struct{}
+
+func (fullDiskProvisioner) ProvisionWorkspace(context.Context, string, string) (*registry.Tenant, error) {
+	return nil, fmt.Errorf("admission denied: %w: data path /data has 1 bytes available", registry.ErrStorageAdmission)
+}
+
+func (fullDiskProvisioner) DeprovisionWorkspaceContainer(context.Context, *registry.Tenant) error {
+	return nil
+}
+
+func TestCreateWorkspaceSaysWhenTheServerIsLowOnDisk(t *testing.T) {
+	reg := newTestRegistry(t)
+	accountID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateAccount(&registry.Account{ID: accountID, Kind: registry.AccountKindMSP, DisplayName: "Test MSP"}); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/api/accounts/{account_id}/tenants", HandleCreateTenantWithWorkspaceLimitPolicy(reg, fullDiskProvisioner{}, WorkspaceLimitPolicy{ProviderHostedMSP: true, ProviderMSPPlanVersion: "msp_growth"}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/accounts/"+accountID+"/tenants", bytes.NewBufferString(`{"display_name":"Acme Dental"}`)))
+	if rec.Code != http.StatusInsufficientStorage || !strings.Contains(rec.Body.String(), "low on disk space") || strings.Contains(rec.Body.String(), "/data") {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}

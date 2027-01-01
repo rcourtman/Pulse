@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -56,6 +57,14 @@ func TenantRateLimitMiddleware(trl *TenantRateLimiter) func(http.Handler) http.H
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if trl == nil || trl.limiter == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			// Page files hold no organization data and one page needs dozens of
+			// them, so they must not use up the organization's allowance. The
+			// server-wide limiter leaves them out too.
+			if !strings.HasPrefix(r.URL.Path, "/api") && !strings.HasPrefix(r.URL.Path, "/ws") {
 				next.ServeHTTP(w, r)
 				return
 			}

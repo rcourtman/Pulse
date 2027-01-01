@@ -150,7 +150,7 @@ describe('account runtime', function() {
     expect((document.getElementById('ws-spinner-acct_1') as HTMLElement).hidden).toBe(true);
     expect((document.getElementById('ws-name-acct_1') as HTMLInputElement).disabled).toBe(false);
     expect((document.getElementById('ws-name-acct_1') as HTMLInputElement).value).toBe('Acme Clinic');
-    expect(deps.showToast).toHaveBeenCalledWith('Failed to create workspace.', true);
+    expect(deps.showToast).toHaveBeenCalledWith('No answer from the server. Refresh this page to see if it was added before you try again.', true);
     expect(fetch).toHaveBeenCalledTimes(1);
     vi.mocked(fetch).mockRejectedValueOnce(new Error('Deliberate retry failure'));
     await runtime.createWorkspace('acct_1');
@@ -233,7 +233,7 @@ describe('account runtime', function() {
     expect(deps.store.getAccountState().byAccountID.acct_1.addWorkspaceOpen).toBe(false);
     expect(document.getElementById('workspace-operations-shell-acct_1')?.classList.contains('workspace-operations-shell-selected')).toBe(true);
     expect(document.getElementById('workspace-management-title-acct_1')?.textContent).toContain('Alpha Workspace');
-    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Suspend client');
+    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Pause client');
 
     deps.refreshBootstrap.mockImplementation(async function() {
       var bootstrap = deps.store.getBootstrap();
@@ -245,7 +245,7 @@ describe('account runtime', function() {
     await runtime.manageWorkspaceAction('acct_1', 'ws_2', 'suspend', 'Alpha Workspace');
     await flushAsync();
 
-    expect(confirmSpy).toHaveBeenCalledWith('Suspend client "Alpha Workspace"?');
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Pause client "Alpha Workspace"?'));
     expect(fetch).toHaveBeenCalledWith(
       '/api/accounts/acct_1/tenants/ws_2',
       expect.objectContaining({
@@ -254,7 +254,7 @@ describe('account runtime', function() {
         body: JSON.stringify({ state: 'suspended' }),
       })
     );
-    expect(deps.showToast).toHaveBeenCalledWith('Suspended client.');
+    expect(deps.showToast).toHaveBeenCalledWith('Paused client.');
     expect(deps.store.getAccountState().byAccountID.acct_1.selectedWorkspaceID).toBe('');
   });
 
@@ -316,7 +316,7 @@ describe('account runtime', function() {
     await runtime.manageWorkspaceAction('acct_1', 'ws_3', 'delete', 'Paused Client');
     await flushAsync();
 
-    expect(confirmSpy).toHaveBeenCalledWith('Delete client "Paused Client"?');
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Delete client "Paused Client"?'));
     expect(fetch).toHaveBeenCalledWith(
       '/api/accounts/acct_1/tenants/ws_3',
       expect.objectContaining({ method: 'DELETE' })

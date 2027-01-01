@@ -8,6 +8,12 @@ import { notificationStore } from '@/stores/notifications';
 import { SettingsDialogs } from '../SettingsDialogs';
 import type { SecurityStatus } from '@/types/config';
 
+const license = vi.hoisted(() => ({ multiTenant: false }));
+vi.mock('@/stores/license', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/license')>()),
+  isMultiTenantEnabled: () => license.multiTenant,
+}));
+
 function renderTransfer(
   kind: 'export' | 'import',
   pending = false,
@@ -68,6 +74,20 @@ describe('BackupTransferDialogs', () => {
       'href',
       '/docs/MIGRATION',
     );
+  });
+
+  it('says that a backup holds one organization where there are several', () => {
+    renderTransfer('export');
+    expect(screen.queryByText(/holds only this organization/)).toBeNull();
+    cleanup();
+
+    license.multiTenant = true;
+    try {
+      renderTransfer('export');
+      expect(screen.getByText(/holds only this organization/)).toBeVisible();
+    } finally {
+      license.multiTenant = false;
+    }
   });
 
   it('distinguishes token transfer from agent admission before importing', () => {

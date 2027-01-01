@@ -222,6 +222,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         hideWhenOrganizationHidden: true,
         hideWhenUnavailable: true,
         hideWhenCommercialHidden: true,
+        // Reads /api/license/status, which only an instance administrator may.
+        requiredCapability: 'systemSettingsRead',
       },
       {
         id: 'organization-billing-admin',
@@ -364,8 +366,11 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         icon: PulseLogoIcon,
         // Placed under System alongside Updates and Recovery so every admin
         // finds it even if they never use Pulse Intelligence. Listed for free
-        // installs too; demo and white-label runtimes still hide it.
+        // installs too; demo and white-label runtimes still hide it. The
+        // license belongs to whoever runs the server, so like Updates it is
+        // hidden from everyone else.
         hideWhenCommercialHidden: true,
+        requiredCapability: 'systemSettingsRead',
       },
       {
         id: 'system-cloud-companion',
@@ -467,6 +472,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         keywords: ['security', 'posture', 'auth', 'status', 'hardening', 'https'],
         icon: Shield,
         iconProps: { strokeWidth: 2 },
+        hideWhenHosted: true,
       },
       {
         id: 'security-data-handling',

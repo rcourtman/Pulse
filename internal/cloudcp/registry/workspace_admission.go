@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,6 +18,10 @@ type WorkspaceLimitPolicy struct {
 	ProviderMSPPlanVersion   string
 	ProviderMSPLicenseLapsed func() bool
 }
+
+// ErrStorageAdmission means the host is below its free disk space minimum, so a new
+// workspace was refused before anything was created.
+var ErrStorageAdmission = errors.New("storage admission failed")
 
 type WorkspaceAdmission struct {
 	PlanVersion          string

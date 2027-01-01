@@ -814,6 +814,38 @@ EOF
   chmod 0600 "${creds_path}"
 }
 
+# The host settings below can be given to setup.sh as environment variables. They
+# go into a new .env, and the .env then wins: compose prefers the shell over .env,
+# so a leftover shell value would start the platform on other paths than every
+# later command uses, and the portal would not know the owner account.
+HOST_SETTING_KEYS=(
+  PULSE_PROVIDER_MSP_DATA_DIR
+  PULSE_PROVIDER_MSP_DOCKER_NETWORK
+  PULSE_PROVIDER_MSP_DOCKER_SUBNET
+  PULSE_PROVIDER_MSP_DOCKER_SOCKET
+  PULSE_PROVIDER_MSP_ROOT_SPACECHECK_DIR
+  PULSE_PROVIDER_MSP_DOCKER_SPACECHECK_DIR
+)
+settle_host_settings() {
+  local env_path="${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env"
+  local key value example
+  for key in "${HOST_SETTING_KEYS[@]}"; do
+    value="$(env_value "${key}" "${env_path}")"
+    if [[ "${FIRST_RUN_ENV_CREATED}" -eq 1 && "${!key}" != "${value}" ]]; then
+      # Keep a value the operator typed into the new .env.
+      example="$(env_value "${key}" "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env.example")"
+      if [[ -z "${value}" || "${value}" == "${example}" ]]; then
+        set_env_value "${key}" "${!key}" "${env_path}"
+        value="${!key}"
+      fi
+    fi
+    [[ -n "${value}" ]] && printf -v "${key}" '%s' "${value}"
+  done
+  if [[ "${FIRST_RUN_ENV_CREATED}" -eq 1 && "$(env_value CP_TRUSTED_PROXY_CIDRS "${env_path}")" == "$(env_value CP_TRUSTED_PROXY_CIDRS "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env.example")" ]]; then
+    set_env_value CP_TRUSTED_PROXY_CIDRS "${PULSE_PROVIDER_MSP_DOCKER_SUBNET}" "${env_path}"
+  fi
+}
+
 validate_env_file() {
   local env_path="${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env"
   [[ -f "${env_path}" ]] || die "missing ${env_path}"
@@ -982,14 +1014,26 @@ start_provider_services() {
   log "starting provider MSP services"
   (cd "${PULSE_PROVIDER_MSP_INSTALL_DIR}" && docker compose up -d traefik docker-socket-proxy control-plane)
 
-  local attempt
+  # A crashing service counts as running for a moment between restarts, so ask
+  # for all three twice in a row.
+  local attempt service running stopped=() steady=0
   for attempt in $(seq 1 30); do
-    if (cd "${PULSE_PROVIDER_MSP_INSTALL_DIR}" && docker compose ps --services --status running 2>/dev/null) | grep -qx control-plane; then
-      return 0
+    running="$(cd "${PULSE_PROVIDER_MSP_INSTALL_DIR}" && docker compose ps --services --status running 2>/dev/null || true)"
+    stopped=()
+    for service in traefik docker-socket-proxy control-plane; do
+      grep -qx "${service}" <<<"${running}" || stopped+=("${service}")
+    done
+    if [[ "${#stopped[@]}" -eq 0 ]]; then
+      steady=$((steady + 1))
+      [[ "${steady}" -ge 2 ]] && return 0
+    else
+      steady=0
     fi
     sleep 2
   done
-  die "control plane did not reach running state; inspect: cd ${PULSE_PROVIDER_MSP_INSTALL_DIR} && docker compose logs control-plane"
+  [[ "${#stopped[@]}" -ne 0 ]] || stopped=(traefik docker-socket-proxy control-plane)
+  local IFS=' '
+  die "not running: ${stopped[*]}. Inspect: cd ${PULSE_PROVIDER_MSP_INSTALL_DIR} && docker compose logs ${stopped[*]}"
 }
 
 # What a provider must fix when Traefik reports an ACME failure, in their terms.
@@ -1253,6 +1297,7 @@ main() {
   install_ops_tools
   install_deploy_bundle
   ensure_env_file
+  settle_host_settings
   ensure_dns_credentials_file
   ensure_generated_secrets
   # After install_docker_ce, which provides the buildx used to read the

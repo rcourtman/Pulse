@@ -18,16 +18,25 @@ export const isNoOrganizationAccessResponse = async (response: Response): Promis
   }
 };
 
-/** Reports whether a failed bootstrap failed because the user can use no organization. */
-export const probeNoOrganizationAccess = async (): Promise<boolean> => {
+/**
+ * Why a failed bootstrap has no organization to open: the user belongs to none,
+ * or the ones they belong to are suspended or waiting to be deleted. Null means
+ * the failure had another cause.
+ */
+export type OrganizationRefusal = 'none' | 'suspended' | null;
+
+export const probeOrganizationRefusal = async (): Promise<OrganizationRefusal> => {
   try {
     const response = await apiFetch('/api/state/summary', {
       recoverDefaultOrg: true,
       headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
     });
-    return await isNoOrganizationAccessResponse(response);
+    if (await isNoOrganizationAccessResponse(response)) return 'none';
+    if (response.status !== 403) return null;
+    const body = await response.json();
+    return body?.error === 'org_suspended' ? 'suspended' : null;
   } catch {
-    return false;
+    return null;
   }
 };
 

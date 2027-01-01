@@ -1,7 +1,8 @@
 import type { JSX } from 'solid-js';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLookupResponse } from '@/types/api';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { InfrastructureInstallerSection } from '../InfrastructureInstallerSection';
 
 const START = Date.parse('2026-10-16T22:00:00Z');
@@ -44,6 +45,10 @@ vi.mock('../useInfrastructureOperationsState', () => ({
 }));
 
 describe('InfrastructureInstallerSection', () => {
+  beforeEach(() => {
+    syncSessionSettingsCapabilities({ requiresAuth: false });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -123,6 +128,17 @@ describe('InfrastructureInstallerSection', () => {
 
     fireEvent.click(checkbox);
     expect(stateOverrides.setEnableCommands).toHaveBeenCalledWith(true);
+    view.unmount();
+  });
+
+  it('does not send an organization admin to API Access, which they cannot open', () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, apiAccessWrite: false } as never,
+    });
+    const view = render(() => <InfrastructureInstallerSection />);
+    expect(screen.queryByText(/API Access/)).not.toBeInTheDocument();
+    expect(screen.getByText(/ask the person who runs this Pulse server/)).toBeInTheDocument();
     view.unmount();
   });
 

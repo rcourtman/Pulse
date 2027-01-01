@@ -19,7 +19,7 @@ The Community, Relay, Pro, and Business tiers do not include the `multi_tenant` 
 
 1. Set `PULSE_MULTI_TENANT_ENABLED=true` through your [deployment configuration](#applying-the-feature-flag).
 2. Activate your Enterprise license in **Settings → System → Plans & Billing**.
-3. Create the organization with the session-authenticated `POST /api/orgs` endpoint (see [Creating an Organization](#creating-an-organization)). This build has no Create Organization button in **Settings → Organization**.
+3. Create the organization in **Settings → Organization → Overview** (see [Creating an Organization](#creating-an-organization)).
 4. Assign infrastructure to the organization.
 5. Use the **Org Switcher** in the header bar to switch between organizations.
 
@@ -43,7 +43,7 @@ Each member has a role within an organization:
 | Role | Permissions |
 |---|---|
 | **Owner** | Full control. Can transfer ownership, delete the org. |
-| **Admin** | Manage members, shares, and org settings. Cannot transfer ownership. |
+| **Admin** | Manage members, shares, and org settings. Can delete the org. Cannot transfer ownership. |
 | **Editor** | Read/write access to org resources. Cannot manage members or shares. |
 | **Viewer** | Read-only access to all org data. |
 
@@ -57,7 +57,7 @@ Organizations can share specific resources with other organizations:
 
 ## Before Using the API
 
-Manage members and shares in the signed-in Pulse UI. Organizations are created through the session-authenticated `POST /api/orgs` endpoint; the UI has no create control.
+Create and delete organizations, and manage members and shares, in the signed-in Pulse UI.
 These changes require **session-based user authentication** and the relevant
 organization role; API tokens are rejected with `403 session_required`, even
 when they have `settings:write`. The UI handles the session and CSRF protection.
@@ -93,7 +93,11 @@ signed-in UI with its session and CSRF protection.
 
 ### Creating an Organization
 
-**UI:** none in this build; Settings → Organization has no create control.
+**UI:** Settings → Organization → Overview → **Create organization**. Enter a
+name. Pulse suggests an ID from it, which you can change before creating but not
+later. The new organization appears in the Org Switcher at once, and Pulse
+offers to switch to it. Only instance administrators see the button. Hosted
+workspaces have no create or delete control.
 
 **API contract:** `POST /api/orgs`, session authentication only:
 ```json
@@ -108,6 +112,20 @@ letters, digits, periods, underscores or hyphens, but not `.` or `..`. Use a
 simple lowercase/hyphen ID such as the example. `displayName` is the name
 shown in Pulse. `name` and `description` are not the creation fields.
 
+### Deleting an Organization
+
+**UI:** Settings → Organization → Overview → **Delete organization**, as an
+owner or admin of that organization. Type its name to confirm. This cannot be
+undone: Pulse deletes its monitoring data and history, alerts, settings,
+connections, notification destinations, audit log, membership and the resources
+it shares. Agents that use its tokens stop reporting. Pulse then selects another
+organization you can use.
+
+The `default` organization cannot be deleted. A suspended organization cannot be
+opened or deleted until whoever runs the Pulse server lifts the suspension.
+
+**API contract:** `DELETE /api/orgs/{id}`, session authentication only.
+
 Deleting an organization revokes API tokens bound to that organization ID
 before removing its data. Creating an organization also clears any stale
 credentials left bound to that ID, so old tokens cannot carry over if an ID is
@@ -120,7 +138,11 @@ organization-scoped monitoring and AI state, reconnects the live data stream,
 and requests the selected organization's data. This is not a new sign-in, a
 transfer of saved infrastructure or a grant of membership.
 
-Before switching, finish or deliberately discard any unsaved edit. If a change
+The list is in name order. Each browser tab keeps its own selection, so two
+tabs can show two organizations. A new tab opens on the last one selected.
+
+Before switching, finish or deliberately discard any unsaved edit. Pulse asks
+first when a switch would lose edits in Settings or Alerts. If a change
 is still being saved, or its result is uncertain, keep the selection unchanged
 and follow [unconfirmed changes](#a-settings-change-could-not-be-confirmed).
 Drafts must not be carried into a different organization.
@@ -148,7 +170,10 @@ Its API contract is `POST /api/orgs/{id}/members`, session authentication only:
 ```
 
 For a new member, the response is `202` with a pending invitation; the user
-must accept it in Pulse before gaining access. An existing member's role is
+must accept it in Pulse before gaining access. Someone with no organization yet
+sees the invitation after signing in. Someone who already uses another one finds
+it in **Settings → Organization → Access**. Pulse sends no message about it, so
+tell them. An existing member's role is
 updated by posting their `userId` and new role to the same endpoint, not by
 PATCHing a member URL:
 ```json
@@ -240,10 +265,10 @@ When multi-tenant is enabled, **Settings → Organization** shows:
 
 | Panel | Description |
 |---|---|
-| **Overview** | Organization display name (editable), org ID, creation date, member count |
+| **Overview** | Organization display name (editable), org ID, creation date, member count, create and delete organization |
 | **Access** | Member list, invite/remove members, change roles |
 | **Sharing** | Outgoing and incoming resource shares |
-| **Billing** | Organization plan, usage policies and subscription status (the "Billing & Usage" panel) |
+| **Billing** | Organization plan, usage policies and subscription status (the "Billing & Usage" panel). Instance administrators see it while the default organization is selected |
 
 **Org-scoped General Settings, branding, and hosted Portal navigation:** For
 organization-scoped sessions without instance-admin system-settings access
@@ -368,6 +393,10 @@ A hard refresh cannot restore membership or prove that a save failed, and it
 can discard an unsaved draft. Do not sign out of the working administrator
 session, restart Pulse or reinstall agents as a first response to this error.
 
+If an organization you had open was deleted or suspended, or you were removed
+from it, reloading the page opens an organization you can still use. If there
+is none, Pulse says so and lists any invitations.
+
 #### A settings change could not be confirmed
 
 A failed response does not prove that a write failed. Keep the same
@@ -384,6 +413,12 @@ existing logs privately and share only a relevant redacted excerpt. Keep member
 identities, resource inventories, tokens, cookies, HAR files and **Copy as cURL**
 output private; do not enable Debug logging or weaken HTTPS or scoped access
 just to collect a report.
+
+### An alert link opens the wrong organization
+
+Links in alert messages do not name the organization that sent them, so they
+open in the organization selected in that browser. Select the right one in the
+Org Switcher. The link's alert then opens.
 
 ### Shared resources not appearing
 

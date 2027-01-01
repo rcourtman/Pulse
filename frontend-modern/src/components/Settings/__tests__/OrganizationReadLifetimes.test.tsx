@@ -29,7 +29,11 @@ vi.mock('@/api/orgs', () => ({
   },
 }));
 vi.mock('@/utils/apiClient', () => ({ getOrgID: mocks.orgID }));
-vi.mock('@/stores/license', () => ({ isMultiTenantEnabled: mocks.enabled }));
+vi.mock('@/stores/license', () => ({
+  isMultiTenantEnabled: mocks.enabled,
+  isHostedModeEnabled: () => false,
+  getCloudPortalUrl: () => '',
+}));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesOrganizationSurfaces: mocks.hidden,
   presentationPolicyIsReadOnly: mocks.readOnly,

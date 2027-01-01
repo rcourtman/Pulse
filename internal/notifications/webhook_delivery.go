@@ -495,7 +495,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	data.Reason = reason
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
-	publicURL := n.GetPublicURL()
+	publicURL := n.linkBase()
 	data.AlertURL = firstNonEmpty(alertsPageURL(publicURL, alertList, false), data.Instance)
 	data.Mention = webhook.Mention
 	if webhook.Service == "ntfy" {
@@ -526,6 +526,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 		if link := alertsPageURL(publicURL, alertList, false); link != "" {
 			payload["alertUrl"] = link
 		}
+		addWebhookTenant(payload, data)
 		return json.Marshal(payload)
 	})
 	if err != nil {
@@ -534,6 +535,15 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 
 	// Send using same request logic
 	return n.sendWebhookRequest(webhook, jsonData, "grouped", webhookEventID(data.ID, data.Event))
+}
+
+// addWebhookTenant names the client or organization in the default JSON payload,
+// as the built-in generic template does.
+func addWebhookTenant(payload map[string]interface{}, data WebhookPayloadData) {
+	if data.TenantID == "" {
+		return
+	}
+	payload["tenant"] = map[string]string{"id": data.TenantID, "name": data.TenantName}
 }
 
 func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
@@ -585,7 +595,7 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 	data.NotRecovered = resolvedAlertsIncludeNotRecovered(alertList)
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
-	pulseAlertURL := alertsPageURL(pulseBase, alertList, true)
+	pulseAlertURL := alertsPageURL(n.linkBaseAt(pulseBase), alertList, true)
 	data.AlertURL = firstNonEmpty(pulseAlertURL, data.Instance)
 
 	// ntfy needs a plain-text body and headers, not JSON. Its URL can be a
@@ -662,6 +672,7 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 		if pulseAlertURL != "" {
 			payload["alertUrl"] = pulseAlertURL
 		}
+		addWebhookTenant(payload, data)
 		return json.Marshal(payload)
 	})
 	if err != nil {
@@ -1169,7 +1180,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Node:               alert.Node,
 		NodeDisplayName:    alertNodeDisplay(alert),
 		Instance:           instance,
-		AlertURL:           firstNonEmpty(alertLinkURL(publicURL, alert), instance),
+		AlertURL:           firstNonEmpty(alertLinkURL(n.linkBaseAt(publicURL), alert), instance),
 		Message:            alert.Message,
 		Value:              roundedValue,
 		Threshold:          roundedThreshold,

@@ -9,6 +9,7 @@ import { buildDockerPath } from '@/routing/resourceLinks';
 import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanManageAPIAccess } from '@/stores/sessionSettingsCapabilities';
 import { getUnifiedAgentLookupStatusPresentation } from '@/utils/unifiedAgentStatusPresentation';
 import {
   getUnifiedAgentClipboardCopyErrorMessage,
@@ -366,8 +367,12 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
           <details class="ml-6 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-200">
             <summary class="cursor-pointer font-medium">
               {state.enableCommands()
-                ? 'Command-capable token (root access on this host) · Revoke anytime in Settings → Security → API Access'
-                : 'Monitoring-only token · Revoke anytime in Settings → Security → API Access'}
+                ? 'Command-capable token (root access on this host)'
+                : 'Monitoring-only token'}
+              <Show when={sessionCanManageAPIAccess()}>
+                {' '}
+                · Revoke anytime in Settings → Security → API Access
+              </Show>
             </summary>
             <div class="mt-2 border-t border-blue-200/70 pt-2 dark:border-blue-800/70">
               <p class="mb-1.5 font-semibold text-blue-900 dark:text-blue-100">
@@ -391,9 +396,14 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                 <li class="flex items-start">
                   <span class="mr-2 mt-0.5 text-emerald-500">✓</span>
                   <span>
-                    Revoke the token any time from{' '}
-                    <span class="font-medium">Settings → Security → API Access</span>. The agent
-                    stops reporting immediately.
+                    <Show
+                      when={sessionCanManageAPIAccess()}
+                      fallback="To revoke the token, ask the person who runs this Pulse server. The agent stops reporting immediately."
+                    >
+                      Revoke the token any time from{' '}
+                      <span class="font-medium">Settings → Security → API Access</span>. The agent
+                      stops reporting immediately.
+                    </Show>
                   </span>
                 </li>
               </ul>
@@ -431,8 +441,11 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
               <p id="install-token-replacement-description" class="mt-1.5 leading-5">
                 Changing this choice prepares a new token and command. It does not reconfigure an
                 installed agent. Rerun the installer on the intended host with the new token.
-                Earlier tokens remain valid. Revoke them from Settings → Security → API Access only
-                when no agent still uses them.
+                Earlier tokens remain valid.{' '}
+                <Show when={sessionCanManageAPIAccess()}>
+                  Revoke them from Settings → Security → API Access only when no agent still uses
+                  them.
+                </Show>
               </p>
             </details>
           </div>

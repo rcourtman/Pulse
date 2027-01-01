@@ -118,7 +118,7 @@ func TestTenantMiddleware_SuspendGateSuspendedOrgBlocked(t *testing.T) {
 		Status:      models.OrgStatusSuspended,
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/state", nil)
 	req.Header.Set("X-Pulse-Org-ID", "acme-suspended")
 	rec := httptest.NewRecorder()
 
@@ -145,7 +145,7 @@ func TestTenantMiddleware_SuspendGatePendingDeletionOrgBlocked(t *testing.T) {
 		Status:      models.OrgStatusPendingDeletion,
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/state", nil)
 	req.Header.Set("X-Pulse-Org-ID", "acme-pending-delete")
 	rec := httptest.NewRecorder()
 
@@ -244,5 +244,40 @@ func TestTenantMiddleware_SuspendGateEmptyStatusTreatedAsActive(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected %d, got %d", http.StatusOK, rec.Code)
+	}
+}
+
+// A browser keeps the organization cookie after that organization is deleted
+// or suspended. The app shell must still load, and nothing else may.
+func TestTenantMiddleware_StaleOrgCookieStillLoadsAppShell(t *testing.T) {
+	mw := setupTenantMiddlewareStatusTest(t, &models.Organization{
+		ID:          "acme-suspended",
+		DisplayName: "Acme Suspended",
+		Status:      models.OrgStatusSuspended,
+	})
+
+	for _, tc := range []struct {
+		path, org string
+		want      int
+	}{
+		{"/", "deleted-org", http.StatusOK},
+		{"/alerts/history", "acme-suspended", http.StatusOK},
+		{"/api/state/summary", "deleted-org", http.StatusBadRequest},
+		{"/api/state/summary", "acme-suspended", http.StatusForbidden},
+		{"/ws", "acme-suspended", http.StatusForbidden},
+	} {
+		t.Run(tc.path+" "+tc.org, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.AddCookie(&http.Cookie{Name: CookieNameOrgID, Value: tc.org})
+			rec := httptest.NewRecorder()
+			mw.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := GetOrgID(r.Context()); got != "default" {
+					t.Errorf("organization = %q, want default", got)
+				}
+			})).ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+		})
 	}
 }

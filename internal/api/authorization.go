@@ -198,7 +198,8 @@ func hostedRuntimeHomeOrgID() string {
 // only names that workspace in a cookie, which a new browser session may not
 // carry. In self-hosted multi-organization mode, a user who cannot use the
 // default organization lands in the first organization, by ID, they belong
-// to. It returns "" when the default organization is the right landing or the
+// to. One that is suspended or waiting to be deleted is the last choice, since
+// it refuses every request and would shut them out of the others. It returns "" when the default organization is the right landing or the
 // user belongs to no organization.
 func (c *DefaultAuthorizationChecker) LandingOrgID(ctx context.Context, userID string) string {
 	userID = strings.TrimSpace(userID)
@@ -226,15 +227,30 @@ func (c *DefaultAuthorizationChecker) LandingOrgID(ctx context.Context, userID s
 		log.Warn().Err(err).Str("user_id", userID).Msg("Failed to list organizations for landing organization")
 		return ""
 	}
+	closed := ""
 	for _, orgID := range orgIDs {
-		if orgID == "default" {
+		if orgID == "default" || !c.UserCanAccessOrg(userID, orgID) {
 			continue
 		}
-		if c.UserCanAccessOrg(userID, orgID) {
-			return orgID
+		if org, err := c.loadOrganizationForAccess(orgID); err == nil && orgRefusesRequests(org) {
+			if closed == "" {
+				closed = orgID
+			}
+			continue
 		}
+		return orgID
 	}
-	return ""
+	return closed
+}
+
+// orgRefusesRequests reports whether an organization is suspended or waiting
+// to be deleted.
+func orgRefusesRequests(org *models.Organization) bool {
+	if org == nil {
+		return false
+	}
+	status := models.NormalizeOrgStatus(org.Status)
+	return status == models.OrgStatusSuspended || status == models.OrgStatusPendingDeletion
 }
 
 // TokenCanAccessOrg checks if an API token is authorized to access the specified organization.

@@ -5,7 +5,7 @@ import { OrganizationRoleBadge } from '@/components/shared/OrganizationBadges';
 import { PulseDataGrid } from '@/components/shared/PulseDataGrid';
 import { ORGANIZATION_MEMBER_ROLE_OPTIONS } from '@/utils/organizationRolePresentation';
 import { DEFAULT_ORG_SCOPE } from '@/utils/orgScope';
-import { formatOrgDate, normalizeRole } from '@/utils/orgUtils';
+import { formatOrgDate, memberLabel, normalizeRole } from '@/utils/orgUtils';
 import { getOrganizationAccessEmptyState } from '@/utils/organizationSettingsPresentation';
 import Trash2 from 'lucide-solid/icons/trash-2';
 import type { OrganizationMember, OrganizationRole } from '@/api/orgs';
@@ -22,7 +22,7 @@ export const OrganizationAccessMembersSection: Component<OrganizationAccessMembe
   <Show when={props.state.org()}>
     {(currentOrg) => (
       <PulseDataGrid
-        class="mt-4 [&_table]:table-fixed sm:[&_table]:table-auto [&_td]:px-2 sm:[&_td]:px-4 [&_th]:px-2 sm:[&_th]:px-4 [&_th:nth-child(2)]:w-24 sm:[&_th:nth-child(2)]:w-auto [&_th:last-child]:w-24 sm:[&_th:last-child]:w-auto"
+        class="mt-4 [&_table]:table-fixed sm:[&_table]:table-auto [&_td]:px-2 sm:[&_td]:px-4 [&_th]:px-2 sm:[&_th]:px-4 [&_th:nth-child(2)]:w-32 sm:[&_th:nth-child(2)]:w-auto [&_th:last-child]:w-24 sm:[&_th:last-child]:w-auto"
         data={props.state.members()}
         columns={[
           {
@@ -30,7 +30,7 @@ export const OrganizationAccessMembersSection: Component<OrganizationAccessMembe
             label: 'User',
             render: (member) => (
               <span class="block whitespace-normal text-base-content [overflow-wrap:anywhere]">
-                {member.userId}
+                {memberLabel(member)}
               </span>
             ),
           },
@@ -50,7 +50,7 @@ export const OrganizationAccessMembersSection: Component<OrganizationAccessMembe
                   fallback={<OrganizationRoleBadge role={role} />}
                 >
                   <FormSelect
-                    label={`Role for ${member.userId}`}
+                    label={`Role for ${memberLabel(member)}`}
                     data-org-access-action="role"
                     data-org-access-target={member.userId}
                     labelClass="sr-only"
@@ -108,7 +108,7 @@ export const OrganizationAccessMembersSection: Component<OrganizationAccessMembe
                     variant="dangerGhost"
                     size="xs"
                     class="gap-1"
-                    aria-label={`Remove ${member.userId} from organization`}
+                    aria-label={`Remove ${memberLabel(member)} from organization`}
                     data-org-access-action="remove"
                     data-org-access-target={member.userId}
                     onClick={() => {

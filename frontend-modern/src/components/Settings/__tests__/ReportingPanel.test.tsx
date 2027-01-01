@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { ReportingPanel } from '../ReportingPanel';
 import type { JSX } from 'solid-js';
 import { getPublicPricingUrl } from '@/utils/pricingHandoff';
@@ -521,6 +522,23 @@ describe('ReportingPanel', () => {
     exportButton.click();
     expect(handleExportVMInventory).toHaveBeenCalledOnce();
   });
+  it('offers an organization admin email delivery, not files on the server', async () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { reportingRead: true, systemSettingsRead: false } as never,
+    });
+    try {
+      useReportingPanelStateMock.mockReturnValue(buildState({ scheduleFormOpen: () => true }));
+      render(() => <ReportingPanel />);
+      expect(await screen.findByRole('option', { name: 'Email recipients' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Save to disk' })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Retention')).not.toBeInTheDocument();
+      expect(screen.queryByText(/on this (Pulse )?server/)).not.toBeInTheDocument();
+    } finally {
+      syncSessionSettingsCapabilities({ requiresAuth: false });
+    }
+  });
+
   it('keeps delivery failures and the remedy visible with an explicit retry action', () => {
     useReportingPanelStateMock.mockReturnValue(
       buildState({

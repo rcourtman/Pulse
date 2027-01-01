@@ -248,6 +248,7 @@ type ReportData struct {
 	TotalPoints  int
 	Summary      MetricSummary
 	Brand        *ReportBrand
+	ClientName   string
 
 	// Enrichment data (optional, for richer PDF reports)
 	Resource     *ResourceInfo
@@ -304,6 +305,7 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 		GeneratedAt:  time.Now(),
 		Metrics:      make(map[string][]MetricDataPoint),
 		Brand:        req.Branding.EffectiveBrand(),
+		ClientName:   req.ClientName,
 		Summary: MetricSummary{
 			ByMetric: make(map[string]MetricStats),
 		},
@@ -427,6 +429,7 @@ func (e *ReportEngine) GenerateMulti(req MultiReportRequest) (data []byte, conte
 		End:         req.End,
 		GeneratedAt: time.Now(),
 		Brand:       req.Branding.EffectiveBrand(),
+		ClientName:  req.ClientName,
 	}
 
 	if multiData.Title == "" {

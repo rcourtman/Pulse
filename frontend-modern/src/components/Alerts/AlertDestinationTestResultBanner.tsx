@@ -4,7 +4,10 @@ import CheckCircle2Icon from 'lucide-solid/icons/check-circle-2';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
 
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanReadSystemSettings,
+  sessionCanWriteAlertPolicy,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   ALERT_DESTINATION_TEST_DETAILS_LABEL,
   ALERT_DESTINATION_TEST_STALE_NOTE,
@@ -106,7 +109,8 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
     const status = props.result.status;
     return status === 'paused' || partial() ? 'warning' : status;
   };
-  const privateAddress = () => getAlertPrivateAddressDiagnosis(props.result);
+  const privateAddress = () =>
+    getAlertPrivateAddressDiagnosis(props.result, sessionCanReadSystemSettings());
   const diagnosis = () => {
     const blocked = privateAddress();
     if (blocked) return blocked;
@@ -203,7 +207,7 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
       </Show>
 
       {/* A new tab keeps the form the user is filling in. */}
-      <Show when={privateAddress()}>
+      <Show when={privateAddress() && sessionCanReadSystemSettings()}>
         <a
           href={PRIVATE_WEBHOOK_SETTINGS_URL}
           target="_blank"

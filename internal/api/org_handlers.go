@@ -266,7 +266,7 @@ func (h *OrgHandlers) HandleListOrgs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orgs, err := h.persistence.ListOrganizations()
+	orgs, err := h.listReadableOrganizations()
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "list_failed", "Failed to list organizations", nil)
 		return
@@ -440,6 +440,30 @@ func (h *OrgHandlers) HandleCreateOrg(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusCreated, org)
+}
+
+// listReadableOrganizations lists every organization whose metadata can be
+// read. The lists it serves only show a user what they belong to, so one
+// damaged organization must not hide all the others from everyone. It is not
+// for decisions that need every organization, such as the ownership limit.
+func (h *OrgHandlers) listReadableOrganizations() ([]*models.Organization, error) {
+	orgIDs, err := h.persistence.ListOrganizationIDs()
+	if err != nil {
+		return nil, err
+	}
+	orgs := make([]*models.Organization, 0, len(orgIDs))
+	for _, orgID := range orgIDs {
+		org, err := h.persistence.LoadOrganization(orgID)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			log.Error().Err(err).Str("org_id", orgID).Msg("Left an organization out of the list because its org.json cannot be read")
+			continue
+		}
+		orgs = append(orgs, org)
+	}
+	return orgs, nil
 }
 
 // admitOrganizationOwner reports whether owner may own one more organization,
@@ -996,7 +1020,7 @@ func (h *OrgHandlers) HandleListMyInvitations(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	orgs, err := h.persistence.ListOrganizations()
+	orgs, err := h.listReadableOrganizations()
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "list_failed", "Failed to list organizations", nil)
 		return

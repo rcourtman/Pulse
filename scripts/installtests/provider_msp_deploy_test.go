@@ -779,8 +779,6 @@ func TestProviderMSPSetupLeavesPlatformRunning(t *testing.T) {
 		"start_provider_services() {",
 		"docker compose up -d traefik docker-socket-proxy control-plane",
 		"docker compose ps --services --status running",
-		"grep -qx control-plane",
-		"control plane did not reach running state",
 		"Pulse Provider MSP is running.",
 	)
 	assertNotContainsAny(t, script, "Pulse Provider MSP setup prepared.")
@@ -1178,6 +1176,98 @@ validate_compose_config
 			}
 		})
 	}
+}
+
+func providerMSPSetupFixture(t *testing.T, dir, commands string, env ...string) (string, error) {
+	t.Helper()
+	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const entry = "\nmain \"$@\"\n"
+	script := string(scriptBytes)
+	if !strings.HasSuffix(script, entry) {
+		t.Fatal("cannot safely remove the installer entrypoint from the shell fixture")
+	}
+	cmd := exec.Command("bash", "-c", strings.TrimSuffix(script, entry)+"\n"+commands)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "PULSE_PROVIDER_MSP_INSTALL_DIR=" + dir}, env...)
+	output, err := cmd.CombinedOutput()
+	return string(output), err
+}
+
+// docker-socket-proxy can crash in a loop while the control plane stays up. Setup
+// used to look at the control plane only and say the platform was running.
+func TestProviderMSPSetupChecksEveryServiceIsRunning(t *testing.T) {
+	t.Parallel()
+	const fakes = `
+sleep() { :; }
+docker() {
+  [[ "$2" == ps ]] || return 0
+  tr ' ' '\n' <<<"${FAKE_RUNNING}"
+}
+start_provider_services && echo started
+`
+	output, err := providerMSPSetupFixture(t, t.TempDir(), fakes, "FAKE_RUNNING=traefik control-plane")
+	if err == nil || !strings.Contains(output, "not running: docker-socket-proxy") {
+		t.Fatalf("setup must name the service that is down: err=%v\n%s", err, output)
+	}
+	output, err = providerMSPSetupFixture(t, t.TempDir(), fakes, "FAKE_RUNNING=traefik docker-socket-proxy control-plane")
+	if err != nil || !strings.Contains(output, "started") {
+		t.Fatalf("setup must accept three running services: err=%v\n%s", err, output)
+	}
+}
+
+// Compose prefers a shell variable over .env. A data directory given only in the
+// shell started the control plane on one path while every later command used
+// another, so the portal did not know the owner account.
+func TestProviderMSPSetupKeepsHostSettingsInEnvFile(t *testing.T) {
+	t.Parallel()
+	example, err := os.ReadFile(repoFile("deploy", "provider-msp", ".env.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const show = `
+echo "data=$(env_value PULSE_PROVIDER_MSP_DATA_DIR "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env")"
+echo "proxy=$(env_value CP_TRUSTED_PROXY_CIDRS "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env")"
+bash -c 'echo "compose=${PULSE_PROVIDER_MSP_DATA_DIR}"'
+`
+	for name, tc := range map[string]struct {
+		firstRun string
+		want     []string
+	}{
+		"first run": {"1", []string{"data=/srv/msp", "proxy=10.9.0.0/24", "compose=/srv/msp"}},
+		"later run": {"0", []string{"data=/data", "compose=/data"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, file := range []string{".env", ".env.example"} {
+				if err := os.WriteFile(filepath.Join(dir, file), example, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			output, err := providerMSPSetupFixture(t, dir, "FIRST_RUN_ENV_CREATED="+tc.firstRun+"\nsettle_host_settings\n"+show,
+				"PULSE_PROVIDER_MSP_DATA_DIR=/srv/msp", "PULSE_PROVIDER_MSP_DOCKER_SUBNET=10.9.0.0/24")
+			if err != nil {
+				t.Fatalf("settle host settings: %v\n%s", err, output)
+			}
+			assertContainsAll(t, output, tc.want...)
+		})
+	}
+}
+
+// A one-off "docker compose run control-plane" container has the same labels as
+// the portal, so Traefik sent it half of the portal's requests. The socket proxy
+// cannot start on a host without IPv6 unless told not to use it.
+func TestProviderMSPComposeKeepsPortalUpDuringDayTwoCommands(t *testing.T) {
+	t.Parallel()
+	composeBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "docker-compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContainsAll(t, string(composeBytes),
+		"--providers.docker.constraints=!Label(`com.docker.compose.oneoff`,`True`)",
+		"DISABLE_IPV6=1",
+	)
 }
 
 // The control plane gives Traefik the portal's name on a client's network only when

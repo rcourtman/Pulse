@@ -27,7 +27,7 @@ Append `&reset=1` to reset a scenario back to its seed state.
 
 The preview server keeps scenario state in memory and stubs the main portal APIs so you can exercise:
 
-- workspace create/suspend/delete
+- workspace create/pause/resume/delete
 - access invite/change-role/remove
 - hosted billing handoff
 - self-hosted billing/license/privacy flows

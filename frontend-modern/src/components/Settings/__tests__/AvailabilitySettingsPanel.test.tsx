@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
 import { AvailabilitySettingsPanel } from '../AvailabilitySettingsPanel';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 
 const routeState = vi.hoisted(() => ({
@@ -466,4 +467,18 @@ it('ages loaded availability counts, copy and colour without another target read
     cleanup();
     vi.useRealTimers();
   }
+});
+
+it('replaces the checks when another organization is selected', async () => {
+  vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue(targets);
+  routeState.search = '';
+  render(() => <AvailabilitySettingsPanel />);
+  expect(await screen.findByText('MQTT broker')).toBeInTheDocument();
+  vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue([
+    { ...targets[1], id: 'birch-check', name: 'Birch check' },
+  ]);
+  eventBus.emit('org_switched', 'birch');
+  expect(screen.queryByText('MQTT broker')).not.toBeInTheDocument();
+  expect(await screen.findByText('Birch check')).toBeInTheDocument();
+  cleanup();
 });

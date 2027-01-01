@@ -1,3 +1,4 @@
+import { isMultiTenantEnabled } from '@/stores/license';
 import { Show, createSignal, onCleanup, createEffect } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 
@@ -80,6 +81,7 @@ export function HistoryTab(props: HistoryTabProps) {
       alertTitle: historyState.focusedAlert()?.title,
       resourceName: historyState.focusedAlert()?.resourceName,
       missing: historyState.focusedAlertMissing(),
+      severalOrganizations: isMultiTenantEnabled(),
       liveAlertsUnavailable: liveUnavailable(),
     });
 

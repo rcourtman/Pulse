@@ -8,7 +8,8 @@ export type EventType =
   | 'theme_changed'
   | 'websocket_reconnected'
   | 'org_switched'
-  | 'organizations_changed';
+  | 'organizations_changed'
+  | 'organization_selection_requested';
 
 // Event data types
 interface NodeAutoRegisteredData {
@@ -37,6 +38,7 @@ export type EventDataMap = {
   websocket_reconnected: void; // Emitted when WebSocket successfully reconnects
   org_switched: string; // The new org ID
   organizations_changed: void; // Emitted when org membership/invitation state changes
+  organization_selection_requested: string; // The org ID a page asks the shell to select
 };
 
 // Generic event handler

@@ -132,6 +132,7 @@ export interface SecurityStatus {
   requiresAuth: boolean;
   ssoEnabled?: boolean;
   hideLocalLogin?: boolean; // Login discovery metadata
+  portalSignInURL?: string; // Where a hosted workspace's people sign in; absent when Pulse checks a password
   ssoProviders?: SSOProviderInfo[];
   presentationPolicy?: SecurityStatusPresentationPolicy;
   apiTokenConfigured?: boolean;

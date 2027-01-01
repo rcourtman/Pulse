@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 
 import {
@@ -61,6 +62,19 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(link).toHaveAttribute('href', '/settings/system-network');
     expect(link).toHaveAttribute('target', '_blank');
     cleanup();
+
+    // Someone who cannot open that page is told who can help.
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, systemSettingsRead: false } as never,
+    });
+    render(() => <AlertDestinationTestResultBanner destinationType="webhook" result={blocked} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Ask the person who runs it to allow 192.168.1.20, or use a public address.',
+    );
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    cleanup();
+    syncSessionSettingsCapabilities({ requiresAuth: false });
 
     render(() => (
       <AlertDestinationTestResultBanner

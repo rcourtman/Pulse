@@ -13,7 +13,11 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
 }));
-vi.mock('@/stores/license', () => ({ isMultiTenantEnabled: mocks.enabled }));
+vi.mock('@/stores/license', () => ({
+  isMultiTenantEnabled: mocks.enabled,
+  isHostedModeEnabled: () => false,
+  getCloudPortalUrl: () => '',
+}));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyIsReadOnly: mocks.readOnly,
   presentationPolicyHidesOrganizationSurfaces: mocks.hidden,

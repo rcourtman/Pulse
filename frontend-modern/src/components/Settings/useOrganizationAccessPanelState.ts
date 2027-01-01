@@ -35,6 +35,7 @@ import {
   getOrganizationInvitationActionErrorMessage,
   getOrganizationMemberRoleUpdateErrorMessage,
   getOrganizationMemberRemoveConfirmMessage,
+  getOrganizationOwnRoleChangeConfirmMessage,
   getOrganizationMemberUserIdRequiredMessage,
   getOrganizationOwnerRoleLockedMessage,
   getOrganizationRemoveMemberErrorMessage,
@@ -369,6 +370,17 @@ export function useOrganizationAccessPanelState(props: OrganizationAccessPanelPr
     if (role === 'owner') {
       requestOwnershipTransfer(member);
       return;
+    }
+    // Giving up your own admin role takes effect at once, and only another
+    // admin can give it back.
+    if (member.userId === props.currentUser && role !== 'admin') {
+      if (
+        !confirm(
+          getOrganizationOwnRoleChangeConfirmMessage(role, currentOrg.displayName || currentOrg.id),
+        )
+      )
+        return;
+      if (org() !== currentOrg || !isCurrentMember(member) || !canManageCurrentOrg()) return;
     }
     await changeAccess(
       (options) =>

@@ -13,10 +13,12 @@ import { logger } from '@/utils/logger';
 import { normalizeOrgScope } from '@/utils/orgScope';
 import {
   ORGANIZATION_OVERVIEW_UNCONFIRMED_CHANGE_MESSAGE,
+  ORGANIZATION_SUSPENDED_MESSAGE,
   getOrganizationDisplayNameRequiredMessage,
   getOrganizationDisplayNameUpdateErrorMessage,
   getOrganizationDisplayNameUpdatedMessage,
   getOrganizationSettingsLoadErrorMessage,
+  isOrganizationSuspendedError,
 } from '@/utils/organizationSettingsPresentation';
 import { canManageOrg } from '@/utils/orgUtils';
 
@@ -135,7 +137,11 @@ export function useOrganizationOverviewPanelState(props: OrganizationOverviewPan
     } catch (error) {
       if (!isCurrent()) return;
       logger.error('Failed to load organization overview', error);
-      setLoadError(getOrganizationSettingsLoadErrorMessage('', 'overview'));
+      setLoadError(
+        isOrganizationSuspendedError(error)
+          ? ORGANIZATION_SUSPENDED_MESSAGE
+          : getOrganizationSettingsLoadErrorMessage('', 'overview'),
+      );
     } finally {
       if (!disposed && request === generation) {
         controller.abort();

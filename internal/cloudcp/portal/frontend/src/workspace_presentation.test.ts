@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { observePortalServerDateHeader, resetPortalServerClockOffset } from './server_clock';
 
 import {
+  workspaceActions,
+  workspaceStateLabel,
   formatWorkspaceAge,
   isWorkspaceHealthCheckStale,
   workspaceActiveAlertsUpdatedLabel,
@@ -36,11 +38,11 @@ function createWorkspace(overrides: Partial<PortalWorkspaceSummary> = {}): Porta
 }
 
 describe('workspace presentation', function() {
-  it('derives consistent literal copy for healthy, pending, unhealthy, and suspended workspaces', function() {
+  it('derives consistent literal copy for healthy, pending, unhealthy, and paused workspaces', function() {
     var healthy = createWorkspace({ setup_status: 'ready' });
     var checking = createWorkspace({ healthy: false, health_status: 'checking' });
     var unhealthy = createWorkspace({ healthy: false, health_status: 'unhealthy' });
-    var suspended = createWorkspace({ state: 'suspended', health_status: 'healthy' });
+    var paused = createWorkspace({ state: 'suspended', health_status: 'healthy' });
 
     expect(workspaceHealthState(healthy)).toBe('healthy');
     expect(workspaceStatusCopy(healthy)).toBe('Latest health check is healthy.');
@@ -57,16 +59,36 @@ describe('workspace presentation', function() {
     expect(workspaceHealthLabel(unhealthy)).toBe('Unhealthy');
     expect(workspaceRowNote(unhealthy)).toBe('Unhealthy');
 
-    expect(workspaceStatusCopy(suspended)).toBe('This workspace is suspended.');
-    expect(workspaceRowNote(suspended)).toBe('Suspended');
+    expect(workspaceHealthState(paused)).toBe('paused');
+    expect(workspaceStatusCopy(paused)).toBe('This workspace is paused. Health checks and upgrades are off. Its agents keep reporting.');
+    expect(workspaceHealthLabel(paused)).toBe('Not checked');
+    expect(workspaceRowNote(paused)).toBe('Paused');
+  });
+
+  it('keeps a suspension apart from a pause', function() {
+    var suspended = createWorkspace({ org_status: 'suspended' });
+    expect(workspaceStateLabel(createWorkspace())).toBe('Active');
+    expect(workspaceStateLabel(createWorkspace({ state: 'suspended' }))).toBe('Paused');
+    expect(workspaceStateLabel(suspended)).toBe('Suspended');
+    expect(workspaceStateLabel(createWorkspace({ state: 'suspended', org_status: 'suspended' }))).toBe('Suspended');
+    expect(workspaceStateLabel(createWorkspace({ org_status: 'pending_deletion' }))).toBe('Deletion requested');
+    expect(workspaceStatusCopy(suspended)).toContain('Its people and agents are refused');
+    expect(workspaceGuidanceCopy(suspended)).toContain('Resuming does not lift it');
+  });
+
+  it('offers a way back from a pause', function() {
+    expect(workspaceActions(createWorkspace())).toEqual(['suspend']);
+    expect(workspaceActions(createWorkspace({ state: 'suspended' }))).toEqual(['resume', 'delete']);
+    expect(workspaceActions(createWorkspace({ state: 'failed' }))).toEqual(['delete']);
+    expect(workspaceActions(createWorkspace({ state: 'deleting' }))).toEqual([]);
   });
 
   it('uses literal setup guidance instead of commentary', function() {
     expect(workspaceGuidanceCopy(createWorkspace({ setup_status: 'ready' }))).toBe('Open the workspace when you need to work inside this client boundary.');
     expect(workspaceGuidanceCopy(createWorkspace())).toBe('Open the workspace or install agents from the workspace-bound setup path.');
     expect(workspaceGuidanceCopy(createWorkspace({ healthy: false, health_status: 'checking' }))).toBe('This workspace is active. The latest health check is still pending, but the workspace can still own agent install commands.');
-    expect(workspaceGuidanceCopy(createWorkspace({ healthy: false, health_status: 'unhealthy' }))).toBe('The latest health check is unhealthy. Review the current state before suspending or deleting this workspace.');
-    expect(workspaceGuidanceCopy(createWorkspace({ state: 'suspended', health_status: 'healthy' }))).toBe('This workspace is suspended. The remaining destructive action here is deletion.');
+    expect(workspaceGuidanceCopy(createWorkspace({ healthy: false, health_status: 'unhealthy' }))).toBe('The latest health check is unhealthy. Review the current state before pausing or deleting this workspace.');
+    expect(workspaceGuidanceCopy(createWorkspace({ state: 'suspended', health_status: 'healthy' }))).toBe('Resume it to open it and restart health checks and upgrades. Delete it if the client has left.');
   });
 
   it('derives setup state from explicit status and optional setup counts', function() {
@@ -194,7 +216,7 @@ describe('workspace presentation', function() {
     expect(workspaceHealthTitle(oldUnhealthy, now)).toBe('Unhealthy · checked 1h ago');
 
     expect(isWorkspaceHealthCheckStale(oldSuspended, now)).toBe(false);
-    expect(workspaceHealthState(oldSuspended, now)).toBe('healthy');
+    expect(workspaceHealthState(oldSuspended, now)).toBe('paused');
   });
 
   it('formats relative ages concisely across minutes, hours, and days', function() {

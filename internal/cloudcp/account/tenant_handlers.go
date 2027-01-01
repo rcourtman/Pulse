@@ -153,6 +153,10 @@ func HandleCreateTenantWithWorkspaceLimitPolicy(reg *registry.TenantRegistry, pr
 		// Serialize workspace creation per account to prevent check-then-create races.
 		mu := accountCreateLock(accountID)
 		mu.Lock()
+		// A closed tab or a dropped connection must not undo a client that is
+		// half built: the portal lists it once the person is back.
+		provisionCtx, cancelProvision := context.WithTimeout(context.WithoutCancel(r.Context()), workspaceProvisionTimeout)
+		defer cancelProvision()
 		limitErr, tenant, provisionErr := func() (*workspaceLimitError, *registry.Tenant, error) {
 			defer mu.Unlock()
 			if le := enforceWorkspaceLimit(reg, accountID, workspaceLimitPolicy); le != nil {
@@ -164,11 +168,11 @@ func HandleCreateTenantWithWorkspaceLimitPolicy(reg *registry.TenantRegistry, pr
 				pErr error
 			)
 			if policyAware, ok := provisioner.(policyAwareWorkspaceProvisioner); ok {
-				t, pErr = policyAware.ProvisionWorkspaceForOwnerWithPolicy(r.Context(), accountID, displayName, ownerEmail, workspaceLimitPolicy)
+				t, pErr = policyAware.ProvisionWorkspaceForOwnerWithPolicy(provisionCtx, accountID, displayName, ownerEmail, workspaceLimitPolicy)
 			} else if ownerAware, ok := provisioner.(ownerAwareWorkspaceProvisioner); ok {
-				t, pErr = ownerAware.ProvisionWorkspaceForOwner(r.Context(), accountID, displayName, ownerEmail)
+				t, pErr = ownerAware.ProvisionWorkspaceForOwner(provisionCtx, accountID, displayName, ownerEmail)
 			} else {
-				t, pErr = provisioner.ProvisionWorkspace(r.Context(), accountID, displayName)
+				t, pErr = provisioner.ProvisionWorkspace(provisionCtx, accountID, displayName)
 			}
 			return nil, t, pErr
 		}()
@@ -214,6 +218,11 @@ func HandleCreateTenantWithWorkspaceLimitPolicy(reg *registry.TenantRegistry, pr
 				Str("display_name", displayName).
 				Str("reason", "provision_failed").
 				Msg("Tenant creation failed")
+			if errors.Is(provisionErr, registry.ErrStorageAdmission) {
+				writeTenantCreateError(w, http.StatusInsufficientStorage, "storage_low",
+					"The server that runs Pulse is low on disk space, so nothing was added. Try again once space has been freed.", 0, 0)
+				return
+			}
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
@@ -230,6 +239,10 @@ func HandleCreateTenantWithWorkspaceLimitPolicy(reg *registry.TenantRegistry, pr
 		encodeJSON(w, tenant)
 	}
 }
+
+// workspaceProvisionTimeout leaves room for a first image pull and the health
+// wait, and still ends a provisioning run that Docker never answers.
+const workspaceProvisionTimeout = 10 * time.Minute
 
 // workspaceLimitError describes why workspace creation was blocked.
 type workspaceLimitError struct {

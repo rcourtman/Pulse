@@ -64,13 +64,15 @@ Before you save or test a webhook in **Alerts → Notifications**, Pulse checks 
 
 For a **Generic** webhook, open **Message format** to write a Go template
 for the JSON payload. Clear the template to use **Default JSON** again.
+Default JSON from a client workspace or organization also has `tenant.id` and
+`tenant.name`, so one endpoint can tell clients apart.
 
 **Variables (common):**
 - `{{.ID}}`, `{{.Event}}`, `{{.MessageKey}}`, `{{.Level}}`, `{{.Type}}`
 - `{{.ResourceName}}`, `{{.ResourceID}}`, `{{.ResourceType}}`, `{{.Node}}`, `{{.NodeDisplayName}}`
 - `{{.Message}}`, `{{.Value}}`, `{{.Threshold}}`, `{{.Duration}}`, `{{.Timestamp}}`
 - `{{.Instance}}` (Pulse public URL if configured)
-- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification. Empty when no public URL is configured)
+- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification. Empty when no public URL is configured. In a multi-tenant organization the link also opens that organization for readers who belong to it)
 - `{{.TenantID}}`, `{{.TenantName}}` (tenant identity in multi-tenant orgs and MSP client runtimes; empty on plain single-tenant installs)
 - `{{.CustomFields.<name>}}` (user-defined fields in the UI)
 - `{{.Metadata}}` (alert metadata map)

@@ -11,6 +11,7 @@ import { portalRoleLabel } from './account_roles';
 import { preferredPortalShellSection } from './shell_section';
 import { PROVIDER_PLAN_ROOT_ID } from './provider_plan';
 import {
+  isWorkspaceSuspended,
   workspaceActiveAlertLabel,
   workspaceActiveAlertsUpdatedLabel,
   workspaceActiveAlertState,
@@ -25,6 +26,8 @@ import {
   workspaceOutputsActionLabel,
   workspaceOutputsTargetPath,
   workspaceSetupState,
+  workspaceParkedCopy,
+  workspaceStateLabel,
   workspaceStatusCopy,
 } from './workspace_presentation';
 
@@ -57,11 +60,6 @@ function escapeAttr(value: unknown): string {
 
 function hasSignupPath(signupPath: string): boolean {
   return String(signupPath || '').trim() !== '';
-}
-
-function titleCase(value: string): string {
-  if (!value) return '';
-  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function formatWorkspaceDate(value: unknown): string {
@@ -133,6 +131,10 @@ function suspendedWorkspaceChipLabel(count: number, clientLanguage = false): str
   return count === 1
     ? '1 suspended ' + workspaceEntityName(clientLanguage)
     : String(count) + ' suspended ' + workspaceEntityName(clientLanguage, true);
+}
+
+function pausedWorkspaceChipLabel(count: number, clientLanguage = false): string {
+  return String(count) + ' paused ' + workspaceEntityName(clientLanguage, count !== 1);
 }
 
 function setupNeededWorkspaceChipLabel(count: number, clientLanguage = false): string {
@@ -266,14 +268,6 @@ function collectWorkspaceSummaryEntries(accounts: PortalAccountSummary[]): Works
   return results;
 }
 
-function countWorkspacesByState(workspaces: PortalWorkspaceSummary[], state: string): number {
-  var count = 0;
-  for (var i = 0; i < workspaces.length; i += 1) {
-    if (String(workspaces[i].state || '') === state) count += 1;
-  }
-  return count;
-}
-
 function countReadyWorkspaces(workspaces: PortalWorkspaceSummary[]): number {
   var count = 0;
   for (var i = 0; i < workspaces.length; i += 1) {
@@ -361,6 +355,7 @@ function attentionWorkspaces(workspaces: PortalWorkspaceSummary[]): PortalWorksp
   var results: PortalWorkspaceSummary[] = [];
   for (var i = 0; i < workspaces.length; i += 1) {
     var status = workspaceHealthState(workspaces[i]);
+    if (isWorkspaceSuspended(workspaces[i])) continue;
     if (workspaceActiveAlertState(workspaces[i]) === 'critical' || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(workspaces[i]);
     }
@@ -368,8 +363,9 @@ function attentionWorkspaces(workspaces: PortalWorkspaceSummary[]): PortalWorksp
   return results;
 }
 
+// A suspended client's agents are refused, so its machines look offline.
 function hasCriticalAlerts(workspace: PortalWorkspaceSummary): boolean {
-  return workspaceActiveAlertState(workspace) === 'critical';
+  return !isWorkspaceSuspended(workspace) && workspaceActiveAlertState(workspace) === 'critical';
 }
 
 function accountContextRoleMeta(account: PortalAccountSummary): string {
@@ -495,7 +491,10 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
   var lastAgentAge = workspaceLastAgentAge(workspace);
   var metaParts = [];
   if (state) {
-    metaParts.push('<span class="workspace-meta-item">' + escapeHTML(titleCase(state)) + '</span>');
+    var parked = state === 'suspended' || (state === 'active' && isWorkspaceSuspended(workspace));
+    metaParts.push('<span class="' + (parked ? 'badge badge-suspended' : 'workspace-meta-item') + '"' +
+      (parked ? ' title="' + escapeAttr(workspaceParkedCopy(workspace, clientLanguage ? 'client' : 'workspace')) + '"' : '') +
+      '>' + escapeHTML(workspaceStateLabel(workspace)) + '</span>');
   }
   if (lastAgentAge) {
     metaParts.push('<span class="workspace-meta-item">Last agent ' + escapeHTML(lastAgentAge) + ' ago</span>');
@@ -505,7 +504,7 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
   }
 
   var openAction = '';
-  if (state === 'active') {
+  if (state === 'active' && !isWorkspaceSuspended(workspace)) {
     openAction =
       '<form method="POST" action="' +
       escapeAttr(workspaceHandoffActionPath(accountAPIBasePath, account.id, workspace.id)) +
@@ -515,7 +514,7 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
   }
 
   var installAction = '';
-  if (account.can_manage && state === 'active') {
+  if (account.can_manage && state === 'active' && !isWorkspaceSuspended(workspace)) {
     installAction =
       '<form method="POST" action="' +
       escapeAttr(workspaceHandoffActionPath(accountAPIBasePath, account.id, workspace.id, WORKSPACE_INSTALL_TARGET_PATH)) +
@@ -531,7 +530,7 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
       escapeAttr(account.id) +
       '" data-workspace-id="' +
       escapeAttr(workspace.id) +
-      '">' + escapeHTML(clientLanguage ? 'Client onboarding' : 'Setup checklist') + '</button>';
+      '">' + escapeHTML(clientLanguage ? 'Manage client' : 'Manage workspace') + '</button>';
   }
 
   return (
@@ -627,6 +626,7 @@ function attentionWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceS
   var results: WorkspaceSummaryEntry[] = [];
   for (var i = 0; i < entries.length; i += 1) {
     var status = workspaceHealthState(entries[i].workspace);
+    if (isWorkspaceSuspended(entries[i].workspace) && ['active', 'suspended'].includes(String(entries[i].workspace.state || ''))) continue;
     if (!['active', 'suspended'].includes(String(entries[i].workspace.state || '')) || hasCriticalAlerts(entries[i].workspace) || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(entries[i]);
     }
@@ -657,11 +657,15 @@ function readyWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceSumma
 function suspendedWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceSummaryEntry[] {
   var results: WorkspaceSummaryEntry[] = [];
   for (var i = 0; i < entries.length; i += 1) {
-    if (String(entries[i].workspace.state || '') === 'suspended') {
+    if (isWorkspaceSuspended(entries[i].workspace) && ['active', 'suspended'].includes(String(entries[i].workspace.state || ''))) {
       results.push(entries[i]);
     }
   }
   return results;
+}
+
+function pausedWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceSummaryEntry[] {
+  return entries.filter(function(entry) { return entry.workspace.state === 'suspended' && !isWorkspaceSuspended(entry.workspace); });
 }
 
 function setupNeededWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceSummaryEntry[] {
@@ -698,7 +702,8 @@ function workspaceSetupDiagnosticsLine(workspace: PortalWorkspaceSummary): strin
 function workspaceSummaryStatusCopy(workspace: PortalWorkspaceSummary, clientLanguage: boolean): string {
   if (!clientLanguage) return workspaceStatusCopy(workspace);
   var state = String(workspace.state || '');
-  if (state === 'suspended') return 'This client is suspended.';
+  var parked = workspaceParkedCopy(workspace, 'client');
+  if (parked && (state === 'active' || state === 'suspended')) return parked;
   if (state === 'failed') return 'This client is in a failed state.';
   if (state === 'canceled') return 'This client is canceled. Review billing before continuing setup; adding a client does not restore this one.';
   if (state !== 'active') return 'This client is ' + (state || 'in an unknown state') + '. Review its state before continuing setup.';
@@ -730,7 +735,7 @@ function renderWorkspaceSummaryDecision(
   var clientLanguage = accountsUseClientLanguage(accounts);
   var critical = criticalAlertWorkspaceEntries(entries);
   var attention = attentionWorkspaceEntries(entries);
-  var suspended = suspendedWorkspaceEntries(entries);
+  var suspended = suspendedWorkspaceEntries(entries).concat(pausedWorkspaceEntries(entries));
   var setupNeeded = setupNeededWorkspaceEntries(entries);
   var ready = readyWorkspaceEntries(entries);
   var primaryAction = '';
@@ -783,7 +788,7 @@ function renderWorkspaceSummaryDecision(
       : attentionEntry.account.has_billing
         ? '<button class="btn-secondary btn-compact" type="button" data-shell-action="activate-section" data-shell-section="billing">Review billing</button>'
         : '<button class="btn-secondary btn-compact" type="button" data-shell-action="activate-section" data-shell-section="access">Open Access</button>';
-  } else if (suspended.length) {
+  } else if (suspended.length && !setupNeeded.length && !ready.length) {
     var suspendedEntry = suspended[0];
     title = 'Review ' + suspendedEntry.workspace.display_name;
     description = workspaceSummaryContext(suspendedEntry, accounts.length > 1, workspaceSummaryStatusCopy(suspendedEntry.workspace, clientLanguage));
@@ -972,6 +977,7 @@ function renderWorkspaceSummaryFacts(accounts: PortalAccountSummary[], entries: 
     setupNeededWorkspaceChipLabel(setupNeededWorkspaceEntries(entries).length, clientLanguage),
     criticalWorkspaceChipLabel(criticalAlertWorkspaceEntries(entries).length, clientLanguage),
     reviewWorkspaceChipLabel(attentionWorkspaceEntries(entries).length, clientLanguage),
+    pausedWorkspaceChipLabel(pausedWorkspaceEntries(entries).length, clientLanguage),
     suspendedWorkspaceChipLabel(suspendedWorkspaceEntries(entries).length, clientLanguage),
   ];
   if (accounts.length === 1 && accounts[0].hosted_plan) {
@@ -1110,8 +1116,8 @@ function workspaceSectionHeaderCopy(accounts: PortalAccountSummary[], entries: W
       : 'Review hosted workspace health here and open ready workspaces. An owner or admin must handle setup and workspace changes.';
   }
   return clientLanguage
-    ? 'Review clients here, use Client onboarding for setup, and keep destructive client actions separate from daily monitoring. Each client remains an isolated workspace.'
-    : 'Review client workspaces here, use the setup checklist for onboarding, and keep destructive workspace actions separate from daily workspace work.';
+    ? 'Review clients here, and use Manage client to set up, pause or delete one. Each client remains an isolated workspace.'
+    : 'Review client workspaces here, and use Manage workspace to set up, pause or delete one.';
 }
 
 export function renderWorkspaceSummarySection(context: ShellViewContext): string {
@@ -1182,12 +1188,11 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
   var clientLanguage = accountUsesClientLanguage(account);
   var addEntityLabel = clientLanguage ? 'Add client' : 'Create workspace';
   var openEntityLabel = clientLanguage ? 'Open client' : 'Open workspace';
-  var onboardingLabel = clientLanguage ? 'Client onboarding' : 'Setup checklist';
+  var managementLabel = clientLanguage ? 'Manage client' : 'Manage workspace';
   var readyCount = countReadyWorkspaces(workspaces);
   var attentionCount = attentionWorkspaces(workspaces).length;
-  var suspendedCount = countWorkspacesByState(workspaces, 'suspended');
   var workspaceListSummary = account.can_manage
-    ? (clientLanguage ? 'Open a client to work inside its isolated workspace boundary, or use Client onboarding to finish setup.' : 'Open a workspace to work in it, or use Setup checklist when onboarding a client.')
+    ? (clientLanguage ? 'Open a client to work inside its isolated workspace boundary, or use Manage client to finish setup, pause or delete it.' : 'Open a workspace to work in it, or use Manage workspace to finish setup, pause or delete it.')
     : 'Open a workspace here. An owner or admin must create or change hosted workspaces.';
   var workspaceManagementEmptyNote = account.has_billing
     ? 'Access changes stay in Access. Billing changes stay in Billing.'
@@ -1261,7 +1266,7 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
       '" hidden>' +
         '<div class="workspace-management-header">' +
           '<div>' +
-            '<h3>' + escapeHTML(onboardingLabel) + '</h3>' +
+            '<h3>' + escapeHTML(managementLabel) + '</h3>' +
             '<p>' + escapeHTML(clientLanguage ? 'Finish setup while each client keeps a separate workspace boundary.' : 'Finish the client setup steps without mixing client data across workspaces.') + '</p>' +
           '</div>' +
           '<button type="button" class="btn-secondary btn-compact" id="workspace-management-close-' +
@@ -1423,6 +1428,11 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
             '</div>' +
           '</div>' +
           '<div class="workspace-management-actions">' +
+            '<button type="button" class="btn-primary" id="workspace-management-resume-' +
+            escapeAttr(account.id) +
+            '" data-action="workspace-action" data-workspace-action="resume" data-account-id="' +
+            escapeAttr(account.id) +
+            '" hidden>' + escapeHTML(clientLanguage ? 'Resume client' : 'Resume workspace') + '</button>' +
             '<button type="button" class="btn-danger" id="workspace-management-action-' +
             escapeAttr(account.id) +
             '" data-action="workspace-action" data-account-id="' +

@@ -12,6 +12,7 @@ import {
   ORGANIZATION_SETTINGS_UNAVAILABLE_MESSAGE,
 } from '@/utils/organizationSettingsPresentation';
 import { OrganizationOverviewDetailsSection } from './OrganizationOverviewDetailsSection';
+import { OrganizationOverviewLifecycleSection } from './OrganizationOverviewLifecycleSection';
 import { OrganizationOverviewLoadingState } from './OrganizationOverviewLoadingState';
 import { OrganizationOverviewMembersSection } from './OrganizationOverviewMembersSection';
 import { useOrganizationOverviewPanelState } from './useOrganizationOverviewPanelState';
@@ -179,6 +180,8 @@ export const OrganizationOverviewPanel: Component<OrganizationOverviewPanelProps
               </Show>
             </Show>
           </div>
+          {/* Outside the saved read: creating an organization refreshes it. */}
+          <OrganizationOverviewLifecycleSection state={state} currentUser={props.currentUser} />
         </SettingsPanel>
       </div>
     </Show>

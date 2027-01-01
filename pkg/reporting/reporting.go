@@ -23,6 +23,9 @@ type MetricReportRequest struct {
 	Format       ReportFormat
 	Title        string
 	Branding     ReportBranding
+	// ClientName is the organization named on the cover. Empty when the
+	// server watches a single, unnamed estate.
+	ClientName string
 
 	// OrgID is the organization the report is generated for. An engine that
 	// resolves metrics per organization reads only this organization's
@@ -206,6 +209,8 @@ type MultiReportRequest struct {
 	Title      string
 	MetricType string
 	Branding   ReportBranding
+	// ClientName is the organization named on the cover.
+	ClientName string
 
 	// OrgID is the organization the report is generated for. It applies to
 	// every resource in Resources, overriding any OrgID they carry.
@@ -231,6 +236,7 @@ type MultiReportData struct {
 	Resources   []*ReportData // Reuse existing ReportData per resource
 	TotalPoints int
 	Brand       *ReportBrand
+	ClientName  string
 
 	// Fleet-level narrative interpretation, populated by the engine when
 	// the request supplies a FleetNarrator (or always populated with the

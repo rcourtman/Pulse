@@ -4,6 +4,8 @@ import type { PortalAPI } from './api';
 import { focusElement, getElement, renderAccountUI as renderAccountUIState } from './account_view';
 import { ensurePortalAccountUIEntry } from './state';
 import type { PortalStore } from './store';
+import { workspaceActionConfirmation, workspaceActions, workspaceStateLabel } from './workspace_presentation';
+import type { PortalWorkspaceAction } from './workspace_presentation';
 import type { PortalAccessJob, PortalAccessMember, PortalWorkspaceMutationState } from './types';
 
 export interface AccountRuntimeDeps {
@@ -251,13 +253,10 @@ export function installAccountRuntime(deps: AccountRuntimeDeps): AccountRuntime 
     return deps.store.getBootstrap().accounts.find(function(account) { return account.id === accountID; });
   }
 
-  function currentWorkspaceAction(accountID: string, workspaceID: string): string {
+  function workspaceActionAllowed(accountID: string, workspaceID: string, action: string): boolean {
     var account = findAccount(accountID);
     var workspace = account?.workspaces.find(function(item) { return item.id === workspaceID; });
-    if (!account?.can_manage || !workspace) return '';
-    if (workspace.state === 'active') return 'suspend';
-    if (workspace.state === 'suspended' || workspace.state === 'failed') return 'delete';
-    return '';
+    return !!account?.can_manage && !!workspace && workspaceActions(workspace).includes(action as PortalWorkspaceAction);
   }
 
   // Do not steal focus from someone who moved on while the request was pending.
@@ -291,7 +290,7 @@ export function installAccountRuntime(deps: AccountRuntimeDeps): AccountRuntime 
       request.recoveryRequired = false;
       request.error = '';
       request.notice = workspace
-        ? 'Latest state for "' + workspace.display_name + '": ' + workspace.state + '. No action was repeated.'
+        ? 'Latest state for "' + workspace.display_name + '": ' + workspaceStateLabel(workspace).toLowerCase() + '. No action was repeated.'
         : '"' + request.workspaceName + '" is no longer listed in this account. No action was repeated.';
       // A result for A must not close the panel the reader opened for B.
       if (!workspace && entry.selectedWorkspaceID === request.workspaceID) entry.selectedWorkspaceID = '';
@@ -319,30 +318,29 @@ export function installAccountRuntime(deps: AccountRuntimeDeps): AccountRuntime 
 
   var manageWorkspaceAction = async function(accountID: string, tenantID: string, action: string, name: string): Promise<void> {
     var entry = deps.store.getAccountState().byAccountID[accountID];
-    if (action !== 'suspend' && action !== 'delete') return;
     if (!entry || entry.manageWorkspace.pending || entry.manageWorkspace.recoveryRequired) return;
-    if (action !== currentWorkspaceAction(accountID, tenantID)) return;
+    if (!workspaceActionAllowed(accountID, tenantID, action)) return;
     var workspace = findAccount(accountID)?.workspaces.find(function(item) { return item.id === tenantID; });
     if (!workspace) return;
     name = workspace.display_name;
-    var verb = action === 'suspend' ? 'Suspend' : 'Delete';
     var entityName = accountUsesClientLanguage(accountID) ? 'client' : 'workspace';
-    if (!window.confirm(verb + ' ' + entityName + ' "' + name + '"?')) return;
+    if (!window.confirm(workspaceActionConfirmation(action as PortalWorkspaceAction, entityName, name))) return;
     // Confirmation is not authority: the current identity/state still decides.
-    if (deps.store.getAccountState().byAccountID[accountID] !== entry || action !== currentWorkspaceAction(accountID, tenantID) || entry.manageWorkspace.pending || entry.manageWorkspace.recoveryRequired) return;
+    if (deps.store.getAccountState().byAccountID[accountID] !== entry || !workspaceActionAllowed(accountID, tenantID, action) || entry.manageWorkspace.pending || entry.manageWorkspace.recoveryRequired) return;
     var request = entry.manageWorkspace;
     var finishFocus = trackWorkspaceFocus(accountID);
     deps.store.updateAccountState(function() {
       beginMutationState(request);
       request.workspaceID = tenantID;
       request.workspaceName = name;
-      request.action = action as 'suspend' | 'delete';
+      request.action = action as PortalWorkspaceAction;
       request.notice = '';
       request.outcome = 'unknown';
     });
     var accepted = false;
     try {
       if (action === 'suspend') await deps.api.suspendWorkspace(accountID, tenantID);
+      else if (action === 'resume') await deps.api.resumeWorkspace(accountID, tenantID);
       else await deps.api.deleteWorkspace(accountID, tenantID);
       accepted = true;
       if (!isCurrentWorkspaceRequest(accountID, request)) return;
@@ -351,12 +349,12 @@ export function installAccountRuntime(deps: AccountRuntimeDeps): AccountRuntime 
       if (!isCurrentWorkspaceRequest(accountID, request)) return;
       if (!refreshed || !recordWorkspaceRead(accountID, request)) throw new Error('Could not load the latest account state.');
       var current = findAccount(accountID)?.workspaces.find(function(item) { return item.id === tenantID; });
-      if (action === 'suspend' ? current?.state === 'suspended' : !current) {
+      if (action === 'suspend' ? current?.state === 'suspended' : action === 'resume' ? current?.state === 'active' : !current) {
         deps.store.updateAccountState(function(state) {
           var currentEntry = ensurePortalAccountUIEntry(state, accountID);
           if (currentEntry.selectedWorkspaceID === tenantID) currentEntry.selectedWorkspaceID = '';
         });
-        deps.showToast((action === 'suspend' ? 'Suspended' : 'Deleted') + ' ' + entityName + '.');
+        deps.showToast((action === 'suspend' ? 'Paused' : action === 'resume' ? 'Resumed' : 'Deleted') + ' ' + entityName + '.');
       }
     } catch (error) {
       if (!isCurrentWorkspaceRequest(accountID, request)) return;

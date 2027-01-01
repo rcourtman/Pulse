@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import EyeIcon from 'lucide-solid/icons/eye';
@@ -12,6 +12,7 @@ import { PATROL_AUTONOMY_FEATURE_KEY } from '@/features/patrol/patrolAutonomyAva
 import { PATROL_PATH } from '@/routing/resourceLinks';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
+import { eventBus } from '@/stores/events';
 import { hasFeature } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
@@ -77,6 +78,15 @@ export function Actions() {
   const [patrolWatchOnly, setPatrolWatchOnly] = createSignal(false);
   const canReviewActions = createMemo(() => sessionCanApproveActions());
   const canReadPatrolAutonomy = createMemo(() => canReviewActions() && sessionCanDiscoverNodes());
+  // Actions belong to one organization. Selecting another clears the last
+  // one's rows at once and reads again.
+  const [organizationRevision, setOrganizationRevision] = createSignal(0);
+  onCleanup(
+    eventBus.on('org_switched', () => {
+      setActions([]);
+      setOrganizationRevision((revision) => revision + 1);
+    }),
+  );
   let listRequestGeneration = 0;
   let detailRequestGeneration = 0;
   let patrolAutonomyGeneration = 0;
@@ -87,6 +97,7 @@ export function Actions() {
   // Only query /api/ai/patrol/autonomy when the session carries admin
   // settings:write authority so viewer/scoped sessions do not trigger 403s.
   createEffect(() => {
+    organizationRevision();
     const generation = ++patrolAutonomyGeneration;
     if (!canReadPatrolAutonomy()) {
       setPatrolWatchOnly(false);
@@ -205,11 +216,13 @@ export function Actions() {
 
   createEffect(() => {
     view();
+    organizationRevision();
     canReviewActions();
     void loadActions();
   });
 
   createEffect(() => {
+    organizationRevision();
     const actionId = parseActionReviewId(location.search);
     const generation = ++detailRequestGeneration;
     setSelected(null);

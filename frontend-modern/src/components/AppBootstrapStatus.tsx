@@ -12,7 +12,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { NoOrganizationAccess } from '@/components/NoOrganizationAccess';
 import { SSOReturnError } from '@/components/SSOReturnError';
 import {
-  probeNoOrganizationAccess,
+  probeOrganizationRefusal,
   signOutWithoutOrganization,
 } from '@/stores/organizationAccessBootstrap';
 import { apiFetch } from '@/utils/apiClient';
@@ -64,9 +64,9 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
   const [slowStartHealth, setSlowStartHealth] = createSignal<SlowStartHealth>('unknown');
   // A signed-in user with no usable organization is not a connection failure:
   // offer their invitations instead.
-  const [noOrganizationAccess] = createResource(
+  const [organizationRefusal] = createResource(
     () => props.failed || undefined,
-    probeNoOrganizationAccess,
+    probeOrganizationRefusal,
   );
 
   onMount(() => {
@@ -123,12 +123,46 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
 
   return (
     <Show
-      when={props.failed && noOrganizationAccess() === true}
-      fallback={renderConnectionStatus()}
+      when={props.failed && organizationRefusal() === 'none'}
+      fallback={
+        <Show
+          when={props.failed && organizationRefusal() === 'suspended'}
+          fallback={renderConnectionStatus()}
+        >
+          {renderSuspended()}
+        </Show>
+      }
     >
       <NoOrganizationAccess onSignOut={signOutWithoutOrganization} />
     </Show>
   );
+
+  function renderSuspended() {
+    return (
+      <main
+        class="flex min-h-screen items-center justify-center px-4 py-8 text-base-content"
+        aria-labelledby="app-bootstrap-title"
+      >
+        <div class="w-full max-w-md rounded-md border border-border bg-surface p-6 text-center shadow-xs sm:p-8">
+          <h1 id="app-bootstrap-title" class="text-lg font-medium text-heading tracking-tight">
+            Your organization is suspended
+          </h1>
+          <p class="mt-2 text-sm leading-6 text-muted" role="status">
+            Nobody can open it and its agents cannot report until the suspension ends. Ask the
+            administrator of this Pulse service.
+          </p>
+          <div class="mt-5 flex flex-wrap justify-center gap-3 border-t border-border pt-5">
+            <Button variant="primary" size="md" onClick={retry}>
+              Check again
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => void signOutWithoutOrganization()}>
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   function renderConnectionStatus() {
     return (

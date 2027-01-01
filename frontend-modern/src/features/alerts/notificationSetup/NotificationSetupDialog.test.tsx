@@ -31,6 +31,7 @@ vi.mock('@/stores/alertsActivation', () => ({
 vi.mock('@/stores/sessionSettingsCapabilities', () => ({
   sessionCanAccessAlertDestinations: () => session.allowed,
   sessionCanWriteAlertPolicy: () => session.allowed,
+  sessionCanReadSystemSettings: () => session.allowed,
 }));
 
 const open = (openAlerts = 0) => {

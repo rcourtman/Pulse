@@ -6800,6 +6800,24 @@ func dockerAgentHealthWindow(interval int) time.Duration {
 	return dockerAgentReportLease.Window(interval)
 }
 
+// noteRefusedAgents records that Pulse is refusing this organization's agents.
+func (m *Monitor) noteRefusedAgents(now time.Time) {
+	if m.agentReportsRefused != nil && m.agentReportsRefused() {
+		m.agentsRefusedAt.Store(now.UnixNano())
+	}
+}
+
+// silenceIsOurs reports whether an agent may be silent only because Pulse was
+// not running, or refused its reports, within the agent's reporting window.
+func (m *Monitor) silenceIsOurs(now time.Time, window time.Duration) bool {
+	return now.Sub(m.startTime) <= window || m.agentsWereRefused(now, window)
+}
+
+func (m *Monitor) agentsWereRefused(now time.Time, window time.Duration) bool {
+	refusedAt := m.agentsRefusedAt.Load()
+	return refusedAt != 0 && now.Sub(time.Unix(0, refusedAt)) <= window
+}
+
 // evaluateDockerAgents updates health for Docker hosts based on last report time.
 func (m *Monitor) evaluateDockerAgents(now time.Time) {
 	hosts := m.state.DockerAgentLiveness(now, dockerAgentReportLease)
@@ -6816,7 +6834,7 @@ func (m *Monitor) evaluateDockerAgents(now time.Time) {
 			}
 		} else {
 			m.state.SetDockerHostStatus(host.ID, "offline")
-			if m.alertManager != nil {
+			if m.alertManager != nil && !m.agentsWereRefused(now, dockerAgentHealthWindow(host.Expired.IntervalSeconds)) {
 				hostCopy := *host.Expired
 				hostCopy.Status = "offline"
 				if dockerHostAwaitingHandover(hostCopy, m.state.GetDockerHosts(), now) {
@@ -6937,7 +6955,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 			} else {
 				hostCopy.Status = "offline"
 			}
-			if m.alertManager != nil {
+			if m.alertManager != nil && !m.agentsWereRefused(now, hostAgentHealthWindow(host.IntervalSeconds)) {
 				m.alertManager.HandleHostOfflineWithCorrelation(
 					hostCopy,
 					offlineCorrelation(hostCopy),
@@ -6957,8 +6975,8 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 		window := hostAgentHealthWindow(entry.IntervalSeconds)
 		healthy := !entry.LastSeen.IsZero() && now.Sub(entry.LastSeen) <= window
 		m.state.SetConnectionHealth(hostConnectionPrefix+entry.HostID, healthy)
-		// The silence may be Pulse's own: it was not running to hear a report.
-		if healthy || now.Sub(m.startTime) <= window {
+		// The silence may be Pulse's own: it was not there to hear a report.
+		if healthy || m.silenceIsOurs(now, window) {
 			continue
 		}
 		host := hostFromContinuityEntry(entry)

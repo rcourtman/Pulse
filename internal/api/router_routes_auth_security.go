@@ -40,12 +40,15 @@ type securityStatusSSOProvider struct {
 // login and first-run routing. Deployment, network, credential, and operator
 // configuration details must never be added to this type.
 type publicSecurityStatusResponse struct {
-	DetailLevel        string                           `json:"detailLevel"`
-	HasAuthentication  bool                             `json:"hasAuthentication"`
-	RequiresAuth       bool                             `json:"requiresAuth"`
-	SSOEnabled         bool                             `json:"ssoEnabled"`
-	HideLocalLogin     bool                             `json:"hideLocalLogin"`
-	SSOProviders       []securityStatusSSOProvider      `json:"ssoProviders,omitempty"`
+	DetailLevel       string                      `json:"detailLevel"`
+	HasAuthentication bool                        `json:"hasAuthentication"`
+	RequiresAuth      bool                        `json:"requiresAuth"`
+	SSOEnabled        bool                        `json:"ssoEnabled"`
+	HideLocalLogin    bool                        `json:"hideLocalLogin"`
+	SSOProviders      []securityStatusSSOProvider `json:"ssoProviders,omitempty"`
+	// PortalSignInURL is where a hosted workspace's people sign in. It is set
+	// only when the runtime has no local password for the sign-in form to check.
+	PortalSignInURL    string                           `json:"portalSignInURL,omitempty"`
 	PresentationPolicy securityStatusPresentationPolicy `json:"presentationPolicy"`
 }
 
@@ -364,6 +367,7 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			SSOEnabled:         hasEnabledSSO,
 			HideLocalLogin:     r.config.HideLocalLogin,
 			SSOProviders:       ssoProviders,
+			PortalSignInURL:    hostedPortalSignInURL(r.config, r.hostedMode),
 			PresentationPolicy: r.securityStatusPresentationPolicy(req.Context()),
 		}
 

@@ -46,7 +46,9 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 	branding := job.EmailConfig.Branding()
-	publicURL := n.GetPublicURL()
+	_, branding.ClientName = n.TenantIdentity()
+	branding = NormalizeEmailBranding(branding)
+	publicURL := n.linkBase()
 	var subject, htmlBody, textBody string
 	if job.Event == eventResolved {
 		subject, htmlBody, textBody = resolvedContentWithBranding(job.Alerts, job.ResolvedAt, publicURL, branding)

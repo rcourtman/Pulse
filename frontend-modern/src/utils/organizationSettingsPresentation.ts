@@ -102,6 +102,65 @@ export function getOrganizationSharingReloadMessage(orgId: string): string {
 export const ORGANIZATION_OVERVIEW_UNCONFIRMED_CHANGE_MESSAGE =
   'The last name change could not be confirmed. Reload saved organization details before making another change.';
 
+export const ORGANIZATION_SUSPENDED_MESSAGE =
+  'This organization is suspended, so its details and data cannot be opened and it cannot be deleted. Ask whoever runs this Pulse server to lift the suspension.';
+
+// The server accepts more, but this is the form the documentation recommends.
+export function suggestOrganizationID(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 64)
+    .replace(/^-+|-+$/g, '');
+}
+
+export function isValidOrganizationID(id: string): boolean {
+  return /^[A-Za-z0-9._-]{1,64}$/.test(id) && id !== '.' && id !== '..';
+}
+
+export const ORGANIZATION_ID_INVALID_MESSAGE =
+  'Use 1 to 64 letters, digits, periods, underscores or hyphens for the ID.';
+
+const errorCode = (error: unknown) =>
+  error instanceof Error && 'code' in error ? error.code : undefined;
+
+export function isOrganizationSuspendedError(error: unknown): boolean {
+  return (
+    errorCode(error) === 'org_suspended' ||
+    // The organization check in front of every route sends no separate code.
+    (error instanceof Error && error.message === 'Organization is suspended')
+  );
+}
+
+export function getOrganizationCreateErrorMessage(error: unknown, id: string): string {
+  switch (errorCode(error)) {
+    case 'already_exists':
+      return `The ID ${id} is already used by another organization. Choose a different ID.`;
+    case 'organization_limit_reached':
+      return 'You already own as many organizations as one person can. Delete one you own or transfer it to someone else, then try again.';
+    case 'invalid_id':
+      return ORGANIZATION_ID_INVALID_MESSAGE;
+    case 'invalid_display_name':
+      return 'Enter a name.';
+    default:
+      return 'Pulse could not confirm that the organization was created. Check the organization list before trying again.';
+  }
+}
+
+export function getOrganizationDeleteErrorMessage(error: unknown): string {
+  if (isOrganizationSuspendedError(error)) return ORGANIZATION_SUSPENDED_MESSAGE;
+  switch (errorCode(error)) {
+    case 'access_denied':
+      return 'Only an owner or admin of this organization can delete it.';
+    case 'tenant_shutdown_incomplete':
+      return 'Pulse could not stop monitoring this organization, so nothing was deleted. Try again in a minute.';
+    default:
+      return 'Pulse could not confirm that the organization was deleted. Check the organization list before trying again.';
+  }
+}
+
 export type OrganizationSettingsLoadContext =
   'access' | 'overview' | 'sharing' | 'billing' | 'billing-admin';
 
@@ -198,7 +257,7 @@ export function getOrganizationAccessInvitationSavedMessage(
   userId: string,
   role: Exclude<OrganizationRole, 'owner'>,
 ): string {
-  return `Saved a pending ${role} invitation for ${userId}.`;
+  return `Saved a pending ${role} invitation for ${userId}. They accept it after signing in, or in Settings → Organization → Access if they already use another organization.`;
 }
 
 export function getOrganizationAccessInvitationAcceptedMessage(userId: string): string {
@@ -226,6 +285,13 @@ export function getOrganizationMemberRemoveConfirmMessage(
   organizationName: string,
 ): string {
   return `Remove ${userId} from ${organizationName}?`;
+}
+
+export function getOrganizationOwnRoleChangeConfirmMessage(
+  role: string,
+  organizationName: string,
+): string {
+  return `Change your own role in ${organizationName} to ${role}? You will no longer be able to manage it. Only another admin or the owner can change this back.`;
 }
 
 export function getOrganizationAccessMemberRemovedMessage(userId: string): string {

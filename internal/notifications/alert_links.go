@@ -18,22 +18,55 @@ const (
 	// Patrol findings reach notifications as synthetic alerts that Alert
 	// History never stores, so they link to the Patrol page instead.
 	patrolPath = "/patrol"
+	// The page opens the named organization first when the reader belongs to
+	// it. The frontend reads the same parameter (ORGANIZATION_LINK_PARAM).
+	organizationLinkKey = "org"
 )
 
 func trimmedPublicURL(publicURL string) string {
 	return strings.TrimRight(strings.TrimSpace(publicURL), "/")
 }
 
+// organizationLinkBase adds the organization to the address notification
+// links are built from. Someone who works for several organizations would
+// otherwise open the link in whichever one they used last.
+func organizationLinkBase(publicURL, orgID string) string {
+	base := trimmedPublicURL(publicURL)
+	if base == "" || orgID == "" {
+		return base
+	}
+	return base + "/?" + url.Values{organizationLinkKey: {orgID}}.Encode()
+}
+
+// pulseLink joins a page and its parameters to a link base, keeping the
+// organization when the base names one.
+func pulseLink(publicURL, path string, params url.Values) string {
+	address, query, _ := strings.Cut(publicURL, "?")
+	base := trimmedPublicURL(address)
+	if base == "" {
+		return ""
+	}
+	if encoded := params.Encode(); encoded != "" {
+		if query != "" {
+			query += "&"
+		}
+		query += encoded
+	}
+	if query != "" {
+		query = "?" + query
+	}
+	return base + path + query
+}
+
 // alertHistoryURL is the Pulse address that opens one alert in Alert
 // History. It is empty when no public URL is configured or the alert has no
 // identifier, so callers keep their existing fallback.
 func alertHistoryURL(publicURL, alertID string) string {
-	base := trimmedPublicURL(publicURL)
 	id := strings.TrimSpace(alertID)
-	if base == "" || id == "" {
+	if id == "" {
 		return ""
 	}
-	return base + alertHistoryPath + "?" + url.Values{alertHistoryAlertKey: {id}}.Encode()
+	return pulseLink(publicURL, alertHistoryPath, url.Values{alertHistoryAlertKey: {id}})
 }
 
 // alertLinkURL is the Pulse address for one notified alert: its Alert
@@ -43,16 +76,10 @@ func alertLinkURL(publicURL string, alert *alerts.Alert) string {
 		return ""
 	}
 	if id := rehearsalID(alert); id != "" {
-		if base := trimmedPublicURL(publicURL); base != "" {
-			return base + "/alerts/notifications?" + url.Values{"rehearsal": {id}}.Encode()
-		}
-		return ""
+		return pulseLink(publicURL, "/alerts/notifications", url.Values{"rehearsal": {id}})
 	}
 	if isPatrolFindingAlert(alert) {
-		if base := trimmedPublicURL(publicURL); base != "" {
-			return base + patrolPath
-		}
-		return ""
+		return pulseLink(publicURL, patrolPath, nil)
 	}
 	if alert.DeliveryID != "" && alert.CanonicalState != "" {
 		// Alert History lists a moved guest's alert under its current ID.
@@ -65,8 +92,7 @@ func alertLinkURL(publicURL string, alert *alerts.Alert) string {
 // opens in Alert History; several open the page that lists them, the
 // overview while they fire and History once they have resolved.
 func alertsPageURL(publicURL string, alertList []*alerts.Alert, resolved bool) string {
-	base := trimmedPublicURL(publicURL)
-	if base == "" {
+	if trimmedPublicURL(publicURL) == "" {
 		return ""
 	}
 	var first *alerts.Alert
@@ -81,19 +107,19 @@ func alertsPageURL(publicURL string, alertList []*alerts.Alert, resolved bool) s
 		}
 	}
 	if count == 1 {
-		if link := alertLinkURL(base, first); link != "" {
+		if link := alertLinkURL(publicURL, first); link != "" {
 			return link
 		}
 	}
 	// Alerts lists no Patrol findings, so a batch goes where its first entry,
 	// which the message leads with, can be read.
 	if isPatrolFindingAlert(first) {
-		return base + patrolPath
+		return pulseLink(publicURL, patrolPath, nil)
 	}
 	if resolved {
-		return base + alertHistoryPath
+		return pulseLink(publicURL, alertHistoryPath, nil)
 	}
-	return base + alertsOverviewPath
+	return pulseLink(publicURL, alertsOverviewPath, nil)
 }
 
 func firstNonEmpty(values ...string) string {

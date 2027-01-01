@@ -1,6 +1,7 @@
 // Centralized API client with authentication support
 // This replaces the three separate auth utilities (api.ts, auth.ts, authInterceptor.ts)
 
+import { eventBus } from '@/stores/events';
 import { logger } from '@/utils/logger';
 import {
   notificationConnectionIssue,
@@ -143,9 +144,10 @@ interface FetchOptions extends Omit<RequestInit, 'headers'> {
   preferSessionAuth?: boolean;
   skipAuth?: boolean;
   skipOrgContext?: boolean;
-  // Only the two unbound session-bootstrap summary probes may recover a
-  // stale default selection. Established readers must never change tenants
-  // merely because access to their selected organization ended.
+  // Only the unbound session-bootstrap reads may recover a stale selection:
+  // the summary probes for default without access, and the first status read
+  // for an organization the user has left or that is suspended. Established readers must never change tenants merely because
+  // access to their selected organization ended.
   recoverDefaultOrg?: boolean;
   // Reviewed destructive operations can opt out of auth/CSRF/rate-limit
   // retries and bind dispatch to the organisation whose data was confirmed.
@@ -531,6 +533,15 @@ class ApiClient {
     this.syncOrgCookie(normalizedOrgID);
   }
 
+  // The cookie is shared by every tab, but each tab has its own selection. A
+  // request that cannot send the organization header (a WebSocket or an
+  // EventSource) has to claim the cookie first, or it opens whichever
+  // organization another tab selected last.
+  claimOrgCookie() {
+    const orgID = this.getOrgID();
+    if (orgID && readOrgCookie() !== orgID) this.syncOrgCookie(orgID);
+  }
+
   setOrgID(orgID: string | null) {
     const normalized = sanitizeOrgID(orgID);
     this.orgID = normalized;
@@ -819,8 +830,8 @@ class ApiClient {
       if (responseIsRetired()) return response;
     }
 
-    // Recover a missing org as before. A default-membership refusal is only
-    // recoverable during the unbound session-bootstrap summary check, before
+    // Recover a missing org as before. A membership refusal is only
+    // recoverable during the unbound session-bootstrap checks, before
     // the shell activates an organization or acquires its socket. Never
     // retarget established readers, including polls after monitoring4403.
     // This precedes CSRF retry, which otherwise returns the same denial early.
@@ -828,15 +839,25 @@ class ApiClient {
       response.status === 400 &&
       !!finalHeaders[ORG_HEADER_NAME] &&
       finalHeaders[ORG_HEADER_NAME] !== 'default';
-    const bootstrapDefaultDenied =
+    const bootstrapDenied =
       recoverDefaultOrg &&
-      url === '/api/state/summary' &&
+      (url === '/api/state/summary' || url === '/api/security/status') &&
       (method === 'GET' || method === 'HEAD') &&
-      response.status === 403 &&
+      response.status === 403;
+    const bootstrapDefaultDenied =
+      bootstrapDenied &&
       finalHeaders[ORG_HEADER_NAME] === 'default' &&
       this.getOrgID() === 'default';
+    // A suspended organization, or one this person has left, would stop the app
+    // from opening at all, so the selection is dropped at the same point. A
+    // person without another one still sees why.
+    const bootstrapTenantDenied =
+      bootstrapDenied &&
+      !!finalHeaders[ORG_HEADER_NAME] &&
+      finalHeaders[ORG_HEADER_NAME] !== 'default' &&
+      this.getOrgID() === finalHeaders[ORG_HEADER_NAME];
     if (
-      (missingOrg || bootstrapDefaultDenied) &&
+      (missingOrg || bootstrapDefaultDenied || bootstrapTenantDenied) &&
       retry &&
       expectedOrgID === undefined &&
       !skipOrgContext &&
@@ -849,13 +870,20 @@ class ApiClient {
         const parsed = JSON.parse(text);
         recoverableOrg = missingOrg
           ? parsed?.error === 'invalid_org'
-          : parsed?.error === 'default_org_access_denied';
+          : bootstrapTenantDenied
+            ? parsed?.error === 'org_suspended' ||
+              (parsed?.error === 'access_denied' && url === '/api/security/status')
+            : parsed?.error === 'default_org_access_denied';
       } catch {
         recoverableOrg = false;
       }
 
       if (recoverableOrg) {
         this.setOrgID(null);
+        // Someone deleted the selected organization. A running shell still
+        // shows its name, and this retry answers for another one: have it
+        // read the list again and select an organization that exists.
+        if (missingOrg) eventBus.emit('organizations_changed');
         const retryHeaders: Record<string, string> = { ...finalHeaders };
         delete retryHeaders[ORG_HEADER_NAME];
         return await fetchWithServerClockSync(url, {
@@ -1018,3 +1046,4 @@ export const clearApiToken = () => apiClient.clearApiToken();
 export const hasAuth = () => apiClient.hasAuth();
 export const setOrgID = (orgID: string | null) => apiClient.setOrgID(orgID);
 export const getOrgID = () => apiClient.getOrgID();
+export const claimOrgCookie = () => apiClient.claimOrgCookie();

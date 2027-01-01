@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 )
 
@@ -348,5 +349,72 @@ func TestTenantDirWorkspaceSetupFactReaderCountsRuntimePersistedReportSchedules(
 	}
 	if facts.DisabledReportScheduleCount == nil || *facts.DisabledReportScheduleCount != 1 {
 		t.Fatalf("DisabledReportScheduleCount = %v, want 1", facts.DisabledReportScheduleCount)
+	}
+}
+
+func TestTenantDirWorkspaceSetupFactReaderUsesSavedAgentReports(t *testing.T) {
+	tenantsDir := t.TempDir()
+	tenantDir := filepath.Join(tenantsDir, "ws_one")
+	orgDir := filepath.Join(tenantDir, "orgs", "ws_one")
+	created := time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC)
+	lastSeen := created.Add(2 * time.Hour)
+	// The runtime saves a token before its first use, and keeps later uses in memory.
+	writeSetupFactJSON(t, tenantDir, "api_tokens.json", []config.APITokenRecord{
+		{ID: "site", Hash: "h1", OrgID: "ws_one", CreatedAt: created, Scopes: []string{config.ScopeAgentReport}},
+		{ID: "unused", Hash: "h2", OrgID: "ws_one", CreatedAt: created, Scopes: []string{config.ScopeAgentReport}},
+	})
+	writeSetupFactJSON(t, orgDir, "host_continuity.json", map[string]config.HostContinuityEntry{
+		"a": {HostID: "a", TokenID: "site", LastSeen: lastSeen.Add(-time.Hour)},
+		"b": {HostID: "b", TokenID: "site", LastSeen: lastSeen},
+		"c": {HostID: "c", TokenID: "unused", LastSeen: lastSeen.Add(time.Hour), RemovedAt: lastSeen.Add(time.Hour)},
+	})
+
+	facts := NewTenantDirWorkspaceSetupFactReader(tenantsDir).FactsForWorkspace("ws_one")
+	if facts.AgentCount == nil || *facts.AgentCount != 2 {
+		t.Fatalf("AgentCount = %v, want the 2 machines that report", facts.AgentCount)
+	}
+	if facts.UnusedAgentTokenCount == nil || *facts.UnusedAgentTokenCount != 1 {
+		t.Fatalf("UnusedAgentTokenCount = %v, want 1", facts.UnusedAgentTokenCount)
+	}
+	if facts.LastAgentSeenAt == nil || !facts.LastAgentSeenAt.Equal(lastSeen) {
+		t.Fatalf("LastAgentSeenAt = %v, want %v", facts.LastAgentSeenAt, lastSeen)
+	}
+}
+
+func TestTenantDirWorkspaceSetupFactReaderReportsSuspension(t *testing.T) {
+	tenantsDir := t.TempDir()
+	orgDir := filepath.Join(tenantsDir, "ws_one", "orgs", "ws_one")
+	reader := NewTenantDirWorkspaceSetupFactReader(tenantsDir)
+	for status, want := range map[models.OrgStatus]string{
+		"":                              "",
+		models.OrgStatusActive:          "",
+		models.OrgStatusSuspended:       "suspended",
+		models.OrgStatusPendingDeletion: "pending_deletion",
+	} {
+		writeSetupFactJSON(t, orgDir, "org.json", models.Organization{ID: "ws_one", Status: status, SuspendReason: "private note"})
+		if got := reader.FactsForWorkspace("ws_one").OrgStatus; got != want {
+			t.Errorf("status %q: OrgStatus = %q, want %q", status, got, want)
+		}
+	}
+}
+
+func TestParkedWorkspacesDoNotLeadTheClientList(t *testing.T) {
+	three, zero := 3, 0
+	workspaces := []portalPageWorkspace{
+		{ID: "suspended", DisplayName: "A", State: "active", OrgStatus: "suspended", ActiveCriticalAlertCount: &three},
+		{ID: "paused", DisplayName: "B", State: "suspended", ActiveCriticalAlertCount: &three},
+		{ID: "fine", DisplayName: "C", State: "active", Healthy: true, ActiveCriticalAlertCount: &zero},
+	}
+	sortPortalPageWorkspaces(workspaces)
+	if workspaces[0].ID != "fine" {
+		t.Fatalf("first client = %q, want the one that is monitored", workspaces[0].ID)
+	}
+	summaries := []workspaceSummaryItem{
+		{ID: "suspended", DisplayName: "A", State: "active", OrgStatus: "suspended", ActiveCriticalAlertCount: &three},
+		{ID: "fine", DisplayName: "C", State: "active", HealthCheckOK: true, ActiveCriticalAlertCount: &zero},
+	}
+	sortWorkspaceSummaries(summaries)
+	if summaries[0].ID != "fine" {
+		t.Fatalf("first summary = %q, want the one that is monitored", summaries[0].ID)
 	}
 }

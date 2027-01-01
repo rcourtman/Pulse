@@ -317,6 +317,7 @@ func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monit
 		Persistence: r.multiTenant,
 		AuthChecker: r.orgAccess,
 		HostedMode:  r.hostedMode,
+		PortalURL:   hostedPortalSignInURL(cfg, r.hostedMode),
 	})
 
 	// Per-tenant rate limiting (hosted mode only).
@@ -1485,6 +1486,9 @@ func (r *Router) StartBackgroundWorkers() {
 		r.startLifecycleWorker(func() {
 			r.runPeriodicExecutingActionRecovery(r.lifecycleCtx)
 		})
+		r.startLifecycleWorker(func() {
+			monitoring.KeepOrganizationsMonitored(r.lifecycleCtx, r.currentMultiTenantMonitor)
+		})
 		if r.reportingHandlers != nil {
 			r.startLifecycleWorker(func() {
 				r.reportingHandlers.RunReportScheduleScheduler(r.lifecycleCtx)
@@ -1550,15 +1554,10 @@ func (r *Router) recoverExecutingActions(actor string) {
 	}
 	orgIDs := []string{"default"}
 	if r.multiTenant != nil {
-		if orgs, err := r.multiTenant.ListOrganizations(); err != nil {
+		if ids, err := r.multiTenant.ListOrganizationIDs(); err != nil {
 			log.Warn().Err(err).Msg("Executing-action recovery could not list organizations; recovering default org only")
 		} else {
-			orgIDs = orgIDs[:0]
-			for _, org := range orgs {
-				if org != nil {
-					orgIDs = append(orgIDs, org.ID)
-				}
-			}
+			orgIDs = ids
 		}
 	}
 	lifecycle := r.resourceHandlers.ActionLifecycle()
@@ -1585,6 +1584,13 @@ func (r *Router) recoverExecutingActions(actor string) {
 			log.Info().Int("recovered", terminal).Int("examined", len(recovered)).Str("org_id", orgID).Str("actor", actor).Msg("Recovered executing actions from durable dispatch state")
 		}
 	}
+}
+
+// currentMultiTenantMonitor returns the manager in use. A reload replaces it.
+func (r *Router) currentMultiTenantMonitor() *monitoring.MultiTenantMonitor {
+	r.monitorMu.RLock()
+	defer r.monitorMu.RUnlock()
+	return r.mtMonitor
 }
 
 func (r *Router) startLifecycleWorker(worker func()) {

@@ -1021,3 +1021,110 @@ func TestRuntimeInspectRequiresExplicitStoppedState(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateAndStartRemovesNetworkWhenContainerCannotBeCreated(t *testing.T) {
+	t.Run("new client", func(t *testing.T) { testNetworkAfterFailedCreate(t, `[]`, true) })
+	// An upgrade keeps the previous container stopped. It needs this network to
+	// start again when the new one fails.
+	t.Run("upgrade", func(t *testing.T) { testNetworkAfterFailedCreate(t, `[{"Id":"previous"}]`, false) })
+}
+
+func testNetworkAfterFailedCreate(t *testing.T, otherContainers string, wantRemoved bool) {
+	const networkName = "provider-a-tenant-t-acme"
+	var created, removed bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Api-Version", "1.47")
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			_, _ = w.Write([]byte("OK"))
+		case strings.Contains(r.URL.Path, "/images/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"Id": "sha256:test"})
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/networks/create"):
+			created = true
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"Id": "net-1"})
+		case strings.HasSuffix(r.URL.Path, "/networks/"+networkName):
+			if r.Method == http.MethodDelete {
+				removed = true
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			if !created {
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(map[string]any{"message": "not found"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"Name": networkName, "Labels": map[string]string{
+				"pulse.tenant.id": "t-acme", tenantRuntimeNetworkLabel: tenantRuntimeNetworkLabelValue,
+			}})
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			_, _ = w.Write([]byte(otherContainers))
+		case strings.HasSuffix(r.URL.Path, "/containers/create"):
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": "no space left on device"})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": "not found"})
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DOCKER_HOST", "tcp://"+strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("DOCKER_TLS_VERIFY", "")
+	t.Setenv("DOCKER_CERT_PATH", "")
+
+	mgr, err := NewManager(ManagerConfig{
+		Image: "pulse:test", Network: "provider-a", IsolateTenantNetworks: true,
+		TenantRuntimeUID: os.Getuid(), TenantRuntimeGID: os.Getgid(),
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	t.Cleanup(func() { _ = mgr.Close() })
+
+	tenantDataDir := t.TempDir()
+	for _, name := range []string{"billing.json", "secrets/handoff.key", ".cloud_handoff_key"} {
+		path := filepath.Join(tenantDataDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := mgr.CreateAndStart(context.Background(), "t-acme", tenantDataDir)
+	if err == nil || id != "" {
+		t.Fatalf("CreateAndStart = %q, %v, want a create failure without a container", id, err)
+	}
+	if !created || removed != wantRemoved {
+		t.Fatalf("network created = %v, removed = %v, want removed %v (%v)", created, removed, wantRemoved, err)
+	}
+}
+
+func TestRemoveKeepsTheNetworkAnotherContainerNeeds(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Api-Version", "1.47")
+		if strings.HasSuffix(r.URL.Path, "/_ping") {
+			_, _ = w.Write([]byte("OK"))
+			return
+		}
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DOCKER_HOST", "tcp://"+strings.TrimPrefix(srv.URL, "http://"))
+	t.Setenv("DOCKER_TLS_VERIFY", "")
+	t.Setenv("DOCKER_CERT_PATH", "")
+	mgr, err := NewManager(ManagerConfig{Image: "pulse:test", Network: "provider-a", IsolateTenantNetworks: true})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	t.Cleanup(func() { _ = mgr.Close() })
+	if err := mgr.Remove(context.Background(), "replacement"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if len(calls) != 1 || !strings.HasSuffix(calls[0], "/containers/replacement") {
+		t.Fatalf("Docker calls = %v, want only the container removed", calls)
+	}
+}
