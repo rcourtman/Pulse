@@ -307,6 +307,10 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 		// Every Gotify send passes here so message is never blank (Gotify binds
 		// message as required and rejects empty strings with HTTP 400).
 		return fitGotifyPayload(jsonData), nil
+	case "connectwise":
+		// Every ConnectWise send passes here because ConnectWise refuses a
+		// ticket whose summary is longer than 100 characters.
+		return fitConnectWisePayload(jsonData), nil
 	default:
 		return jsonData, nil
 	}

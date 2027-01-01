@@ -255,6 +255,8 @@ func checkAwkwardBody(service, body string) error {
 			}
 		}
 		return textUpTo(v["dedup_key"], 255)
+	case "connectwise":
+		return textUpTo(v["summary"], 100)
 	}
 	return nil
 }

@@ -3339,4 +3339,6 @@ Markdown, HTML, mentions, emoji, control characters and very long text through e
 built-in webhook, custom templates, the default payload, Apprise and email, as single and
 grouped firings, reminders, escalations and recoveries. It checks each body against the
 receiver's own rules. The Mattermost detail table passes names through `tableText`, so a
-pipe or line break stays inside its cell.
+pipe or line break stays inside its cell. `fitConnectWisePayload` shortens a ticket
+`summary` longer than ConnectWise's 100 characters; shorter summaries, which ticket rules
+match, are unchanged.
