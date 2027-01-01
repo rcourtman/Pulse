@@ -836,6 +836,13 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		return
 	}
 
+	// Only now: the reads above need names that PBS listed in this poll.
+	if datastoreDiscoveryErr != nil {
+		pbsInst.Datastores = slices.DeleteFunc(m.lastPBSDatastores(pbsInst.ID), func(ds models.PBSDatastore) bool {
+			return !includeDatastore(ds.Name)
+		})
+	}
+
 	// Convert PBS datastores to Storage entries for unified storage view.
 	// Reconcile the instance's storage slice whenever datastore discovery
 	// succeeded, including an authoritative empty or fully excluded list, so
@@ -1106,6 +1113,24 @@ func (m *Monitor) publishPBSConnectionOutcome(instance models.PBSInstance, pollE
 	}
 }
 
+// lastPBSDatastores returns the last known datastores for a poll that could not
+// list them. Their figures keep the time they were read at, and a datastore
+// that was fine then is now in an unknown state. One that had a problem keeps
+// it: nothing has shown that the problem is over.
+func (m *Monitor) lastPBSDatastores(instanceID string) []models.PBSDatastore {
+	previous, _ := m.state.PBSInstanceByID(instanceID)
+	for i := range previous.Datastores {
+		ds := &previous.Datastores[i]
+		if ds.LastSeen.IsZero() {
+			ds.LastSeen = previous.LastSeen
+		}
+		if strings.EqualFold(ds.Status, "available") {
+			ds.Status = "unknown"
+		}
+	}
+	return previous.Datastores
+}
+
 // keepLastPBSReading carries the last datastores, version and reading time into
 // a failed poll. A server that does not answer has not lost its datastores, and
 // moving LastSeen forward would present the old figures as current.
@@ -1116,7 +1141,7 @@ func (m *Monitor) keepLastPBSReading(instance models.PBSInstance) models.PBSInst
 	}
 	instance.LastSeen = previous.LastSeen
 	if len(instance.Datastores) == 0 {
-		instance.Datastores = previous.Datastores
+		instance.Datastores = m.lastPBSDatastores(instance.ID)
 	}
 	if instance.Version == "" || instance.Version == "unknown" {
 		instance.Version = previous.Version

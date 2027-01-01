@@ -3215,6 +3215,9 @@ type PBSDatastore struct {
 	Error               string         `json:"error,omitempty"`
 	Namespaces          []PBSNamespace `json:"namespaces"`
 	DeduplicationFactor float64        `json:"deduplicationFactor,omitempty"`
+	// LastSeen is set on a row carried over from an earlier poll: the time its
+	// figures were read. Otherwise they are as old as the instance's reading.
+	LastSeen time.Time `json:"-"`
 }
 
 func (d PBSDatastore) NormalizeCollections() PBSDatastore {
