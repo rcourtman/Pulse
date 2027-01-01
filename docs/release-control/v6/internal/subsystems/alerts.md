@@ -1422,7 +1422,9 @@ the Proxmox default.
 QEMU guest-agent filesystems have their own threshold identity:
 `guest-disk:<stable-guest-key>/disk:<mount-device-key>`. The stable guest key
 must use the same cluster-aware alias chain as guest thresholds so a VM node
-move does not strand its filesystem settings. A filesystem override may disable
+move does not strand its filesystem settings. The connection part of a guest
+key is the connection's name and may itself contain colons, as an IPv6 address
+does, so guest and override keys are always split from the right. A filesystem override may disable
 that mount or supply its own disk threshold. Once a mount has a dedicated
 override, it is evaluated only against that override and is excluded from the
 guest aggregate disk alert; otherwise the aggregate would still fire at the

@@ -1198,11 +1198,13 @@ func enrichWithPersistedMetadata(metadataStore *config.GuestMetadataStore, byVMI
 		// We need to extract instance, node, and vmid
 		var instance, node string
 		parts := strings.Split(guestKey, ":")
-		if len(parts) != 3 {
+		if len(parts) < 3 {
 			continue
 		}
-		instance, node = parts[0], parts[1]
-		vmid, err := strconv.Atoi(parts[2])
+		// The instance is the connection's name and may contain colons itself.
+		last := len(parts) - 1
+		instance, node = strings.Join(parts[:last-1], ":"), parts[last-1]
+		vmid, err := strconv.Atoi(parts[last])
 		if err != nil {
 			continue
 		}
