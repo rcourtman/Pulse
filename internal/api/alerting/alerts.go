@@ -438,6 +438,14 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 	config.ActivationState = alerts.ActivationActive
 	config.ActivationTime = &now
 
+	// Save first. Alerts that are active but not saved would make a retry
+	// answer "already activated" and stop sending after the next restart.
+	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
+		log.Error().Err(err).Msg("Failed to save alert configuration for activation")
+		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+		return
+	}
+
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
 	notificationMgr := monitor.GetNotificationManager()
@@ -448,13 +456,6 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 		waiting = notificationMgr.WaitingFirings()
 	}
 	monitor.GetAlertManager().NotifyOpenAlerts(waiting)
-
-	// Save to persistent storage
-	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
-		log.Error().Err(err).Msg("Failed to save alert configuration after activation")
-		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
-		return
-	}
 
 	log.Info().Msg("Alert notifications activated")
 
