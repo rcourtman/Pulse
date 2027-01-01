@@ -223,40 +223,38 @@ describe('frontend dependency security floors', () => {
     expect(vite6GraphIsPatched(range, versions)).toBe(false);
   });
 
-  it('keeps every js-yaml copy above the empty-merge CPU exhaustion floor', () => {
-    // GHSA-2883-xcg3-v3hh: our override keeps every transitive copy on patched 4.x.
-    // The Kubernetes docs tests parse the actual copied RBAC YAML. Declare that
-    // consumer directly instead of relying on legacy ESLint's transitive copy.
-    expect(manifest.devDependencies['js-yaml']).toBe('^4.3.2');
-    expect(manifest.overrides['js-yaml']).toBe('^4.3.2');
-    const versions = lockedVersions('js-yaml');
-    expect(versions, 'the Kubernetes docs parser must be installed').not.toHaveLength(0);
-    for (const version of versions) {
-      expect(version).not.toContain('-');
-      expect(atLeast(version, [4, 3, 2]), `js-yaml ${version} is vulnerable`).toBe(true);
-    }
+  it('keeps js-yaml out of the dependency graph', () => {
+    // GHSA-2883-xcg3-v3hh and GHSA-2xrw-5p2q-h55j. No tool needs it since ESLint
+    // 10; our docs test was the last consumer and now reads the recipe itself.
+    expect(lockedVersions('js-yaml')).toEqual([]);
   });
 
   it('keeps modern glob consumers above the minimatch amplification floor', () => {
     // The 11.x line must include the fixes for GHSA-c859-jr93-m5j4, GHSA-cf2h-pxjq-68xw, and GHSA-3924-r96c-gp9w.
-    // Scope the override to modern v10 edges, not callable/default v3 consumers.
-    expect(manifest.overrides['minimatch@^10.0.0']).toBe('11.0.10');
+    // GHSA-69rp-mmxg-f33g and the December 2026 advisories need 11.0.25 or later,
+    // with nonrecursive-glob-match 1.1.11 or later.
     expect(manifest.overrides.minimatch).toBeUndefined();
     expect(lockedVersions('@eslint/eslintrc')).toEqual([]);
     const versions = lockedVersions('minimatch');
     expect(versions).not.toHaveLength(0);
     for (const version of versions) {
       expect(version).toMatch(/^11\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
-      expect(atLeast(version, [11, 0, 10]), `minimatch ${version} is vulnerable`).toBe(true);
+      expect(atLeast(version, [11, 0, 25]), `minimatch ${version} is vulnerable`).toBe(true);
+    }
+    const globMatch = lockedVersions('@isaacs/nonrecursive-glob-match');
+    expect(globMatch).not.toHaveLength(0);
+    for (const version of globMatch) {
+      expect(version).not.toContain('-');
+      expect(atLeast(version, [1, 1, 11]), `glob-match ${version} is vulnerable`).toBe(true);
     }
   });
 
-  it('keeps every ws 8.x copy above the GHSA-37g9-w4hg-h9qr floor', () => {
+  it('keeps every ws 8.x copy above the GHSA-25qv-j4h4-x525 floor', () => {
     const versions = lockedVersions('ws');
     expect(versions, 'the jsdom WebSocket dependency must be locked').not.toHaveLength(0);
     for (const version of versions) {
       expect(version).toMatch(/^8\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
-      expect(atLeast(version, [8, 23, 0]), `ws ${version} is below 8.23.0`).toBe(true);
+      expect(atLeast(version, [8, 23, 4]), `ws ${version} is below 8.23.4`).toBe(true);
     }
   });
 
