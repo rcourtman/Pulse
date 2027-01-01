@@ -1,10 +1,11 @@
-import { Show, lazy, createSignal, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
+import { Show, createSignal, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { Router, Route, useNavigate, useLocation } from '@solidjs/router';
 import { ToastContainer } from './components/Toast/Toast';
 import { ErrorBoundary, RouteErrorBoundary } from './components/ErrorBoundary';
 import { SecurityWarning } from './components/SecurityWarning';
 import { Login } from './components/Login';
+import { lazy } from './utils/lazyView';
 import { logger } from './utils/logger';
 import { UpdateBanner } from './components/UpdateBanner';
 import { SkipToContentLink } from './components/shared/SkipToContentLink';
