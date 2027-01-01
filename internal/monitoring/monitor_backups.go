@@ -1533,7 +1533,13 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		}
 	}
 
-	fetchSnapshots := func(target guestSnapshotPollTarget) ([]proxmox.Snapshot, error) {
+	fetchSnapshots := func(target guestSnapshotPollTarget) (snapshots []proxmox.Snapshot, err error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				logRecoveredPanic("guestSnapshots-"+instanceName, recovered)
+				snapshots, err = nil, errPollPanic
+			}
+		}()
 		if target.guestType == "lxc" {
 			return client.GetContainerSnapshots(snapshotCtx, target.node, target.vmid)
 		}
@@ -2746,7 +2752,7 @@ func (m *Monitor) fetchPBSBackupSnapshots(ctx context.Context, client *pbs.Clien
 				var snapshots []pbs.BackupSnapshot
 				err := ctx.Err()
 				if err == nil {
-					snapshots, err = client.ListBackupSnapshots(ctx, req.datastore, req.namespace, req.group.BackupType, req.group.BackupID)
+					snapshots, err = listPBSGroupSnapshots(ctx, client, req.datastore, req.namespace, req.group.BackupType, req.group.BackupID)
 					if ctx.Err() != nil {
 						err = ctx.Err()
 					}
@@ -2816,6 +2822,16 @@ func (m *Monitor) fetchPBSBackupSnapshots(ctx context.Context, client *pbs.Clien
 	}
 
 	return combined
+}
+
+func listPBSGroupSnapshots(ctx context.Context, client *pbs.Client, datastore, namespace, backupType, backupID string) (snapshots []pbs.BackupSnapshot, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			logRecoveredPanic("pbsBackupSnapshots", recovered)
+			snapshots, err = nil, errPollPanic
+		}
+	}()
+	return client.ListBackupSnapshots(ctx, datastore, namespace, backupType, backupID)
 }
 
 func convertPBSSnapshots(instanceName, datastore, namespace string, snapshots []pbs.BackupSnapshot) []models.PBSBackup {

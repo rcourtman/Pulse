@@ -6372,11 +6372,7 @@ const (
 // This prevents a panic in one component from crashing the entire monitoring system.
 func recoverFromPanic(goroutineName string) {
 	if r := recover(); r != nil {
-		log.Error().
-			Str("goroutine", goroutineName).
-			Interface("panic", r).
-			Stack().
-			Msg("Recovered from panic in monitoring goroutine")
+		logRecoveredPanic(goroutineName, r)
 	}
 }
 

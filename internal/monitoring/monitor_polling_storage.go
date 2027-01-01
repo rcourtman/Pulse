@@ -348,6 +348,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	statusSlots := make(chan struct{}, 4)
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	// Count online nodes for logging
 	onlineNodes := 0
@@ -395,6 +396,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		wg.Add(1)
 		go func(n proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			nodeStart := time.Now()
 
@@ -418,6 +420,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 				readCtx, cancel := context.WithCancel(listCtx)
 				if clusterConfigRead && isStorageQueryTimeoutError(err) {
 					recovery.Go(func() {
+						defer panics.capture()
 						readings = recoverStorageReadings(readCtx, client, n.Node, clusterStorages, statusSlots)
 					})
 				}
@@ -727,6 +730,8 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 		}
 	}
+
+	panics.rethrow()
 
 	// Keep all three membership fields in sync for live, retained and
 	// configuration-only rows. A restricted share with no selected peers

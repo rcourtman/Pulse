@@ -27,6 +27,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	// Count online nodes for logging
 	onlineNodes := 0
@@ -58,6 +59,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 		wg.Add(1)
 		go func(n proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			nodeStart := time.Now()
 
@@ -372,6 +374,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 			}
 		}
 	}
+	panics.rethrow()
 	if failedNodes == 0 && successfulNodes > 0 {
 		stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsForType(instanceName, "lxc", lxcTemplateSubjects) })
 	}

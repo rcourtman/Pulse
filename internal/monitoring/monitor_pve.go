@@ -747,6 +747,7 @@ func (m *Monitor) pollPVENodesParallel(
 
 	resultChan := make(chan nodePollResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	if debugEnabled {
 		log.Debug().
@@ -759,6 +760,7 @@ func (m *Monitor) pollPVENodesParallel(
 		wg.Add(1)
 		go func(node proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			modelNode, effectiveStatus, diskSource, _ := m.pollPVENode(ctx, instanceName, instanceCfg, client, node, connectionHealthStr, prevInstanceNodes)
 			if haState, ok := haStates[strings.ToLower(strings.TrimSpace(modelNode.Name))]; ok {
@@ -775,6 +777,7 @@ func (m *Monitor) pollPVENodesParallel(
 	}
 
 	wg.Wait()
+	panics.rethrow()
 	close(resultChan)
 
 	for res := range resultChan {
@@ -1961,8 +1964,6 @@ func proxmoxDiskFromPhysicalDisk(disk models.PhysicalDisk) proxmox.Disk {
 
 // pollPVEInstance polls a single PVE instance
 func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, client PVEClientInterface) {
-	defer recoverFromPanic(fmt.Sprintf("pollPVEInstance-%s", instanceName))
-
 	start := time.Now()
 	debugEnabled := logging.IsLevelEnabled(zerolog.DebugLevel)
 	var pollErr error
@@ -1992,6 +1993,13 @@ func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, clie
 	ctx, reads := withPVEPollReads(ctx)
 	defer func() {
 		m.recordTaskOutcome(InstanceTypePVE, instanceName, pollErr, reads.failure())
+	}()
+	// Runs before the outcome is recorded above, so that it counts as failed.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pollErr = errPollPanic
+			logRecoveredPanic(fmt.Sprintf("pollPVEInstance-%s", instanceName), recovered)
+		}
 	}()
 
 	// Check if context is cancelled

@@ -583,6 +583,12 @@ func (m *Monitor) checkDockerParallel(ctx context.Context, checker DockerChecker
 		wg.Add(1)
 		go func(idx int, chk containerDockerCheck) {
 			defer wg.Done()
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					logRecoveredPanic("checkDocker-"+chk.container.ID, recovered)
+					results[idx] = containerDockerResult{index: chk.index, err: errPollPanic}
+				}
+			}()
 
 			// Acquire semaphore
 			select {
@@ -692,6 +698,12 @@ func (m *Monitor) CollectProxmoxGuestDockerInventory(ctx context.Context, contai
 		go func(container models.Container) {
 			defer wg.Done()
 			claimKey := dockerInventoryClaimKey(container.ID)
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					logRecoveredPanic("dockerInventory-"+container.ID, recovered)
+					m.releaseDockerProbe(claimKey, false)
+				}
+			}()
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()

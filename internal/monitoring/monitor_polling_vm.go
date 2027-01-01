@@ -24,6 +24,7 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	onlineNodes := 0
 	for _, node := range nodes {
@@ -53,6 +54,7 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 		wg.Add(1)
 		go func(n proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			nodeStart := time.Now()
 			vms, err := readPVENodeGuestList(ctx, n.Node, client.GetVMs)
@@ -112,6 +114,7 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 			qemuTemplateSubjects[key] = struct{}{}
 		}
 	}
+	panics.rethrow()
 	if failedNodes == 0 && successfulNodes > 0 {
 		stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsForType(instanceName, "qemu", qemuTemplateSubjects) })
 	}

@@ -228,10 +228,12 @@ func (m *Monitor) collectGuestsFromClusterResources(
 	// on a large mixed cluster and permanently starve the other type.
 	allVMs, allContainers := []models.VM{}, []models.Container{}
 	var collectionWG sync.WaitGroup
+	var panics pollPanics
 	if containerResources.size() > 0 {
 		collectionWG.Add(1)
 		go func() {
 			defer collectionWG.Done()
+			defer panics.capture()
 			allContainers = m.collectClusterContainerResources(ctx, instanceName, containerResources, client, prevContainerIsOCI, prevContainerByID, vmIDToHostAgent)
 		}()
 	}
@@ -239,10 +241,12 @@ func (m *Monitor) collectGuestsFromClusterResources(
 		collectionWG.Add(1)
 		go func() {
 			defer collectionWG.Done()
+			defer panics.capture()
 			allVMs = m.collectClusterVMResources(ctx, instanceName, vmResources, client, prevVMByID, vmIDToHostAgent)
 		}()
 	}
 	collectionWG.Wait()
+	panics.rethrow()
 
 	return allVMs, allContainers
 }
@@ -408,35 +412,40 @@ func (m *Monitor) collectClusterVMResources(
 	jobCh := make(chan int, workerCount)
 	orderedVMs := make([]models.VM, count)
 	orderedOK := make([]bool, count)
+	var panics pollPanics
+	collect := func(index int) {
+		// Per guest: the sender below blocks for ever once no worker is left.
+		defer panics.capture()
+		res := resources.row(index)
+		guestID := makeGuestID(instanceName, res.Node, res.VMID)
+		guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
+		defer cancel()
+		previous := prevVMByID[guestID]
+		var vm models.VM
+		var ok bool
+		build := func(workCtx context.Context) {
+			vm, ok = m.handleClusterVMResource(workCtx, instanceName, res, guestID, client, previous, vmIDToHostAgent)
+		}
+		if !m.runGuestAgentVMWork(guestCtx, build) {
+			// Do not turn an exhausted detail budget into missing inventory.
+			// Re-run only the builder with the canceled context so it emits the
+			// current cluster/resources row without remote enrichment.
+			build(guestCtx)
+		}
+		if !ok {
+			return
+		}
+		if guestCtx.Err() != nil {
+			vm = preserveVMOptionalEnrichment(vm, previous)
+		}
+		orderedVMs[index] = vm
+		orderedOK[index] = true
+	}
 	var wg sync.WaitGroup
 	for range workerCount {
 		wg.Go(func() {
 			for index := range jobCh {
-				res := resources.row(index)
-				guestID := makeGuestID(instanceName, res.Node, res.VMID)
-				guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
-				previous := prevVMByID[guestID]
-				var vm models.VM
-				var ok bool
-				build := func(workCtx context.Context) {
-					vm, ok = m.handleClusterVMResource(workCtx, instanceName, res, guestID, client, previous, vmIDToHostAgent)
-				}
-				if !m.runGuestAgentVMWork(guestCtx, build) {
-					// Do not turn an exhausted detail budget into missing inventory.
-					// Re-run only the builder with the canceled context so it emits the
-					// current cluster/resources row without remote enrichment.
-					build(guestCtx)
-				}
-				expired := guestCtx.Err() != nil
-				cancel()
-				if !ok {
-					continue
-				}
-				if expired {
-					vm = preserveVMOptionalEnrichment(vm, previous)
-				}
-				orderedVMs[index] = vm
-				orderedOK[index] = true
+				collect(index)
 			}
 		})
 	}
@@ -449,6 +458,7 @@ func (m *Monitor) collectClusterVMResources(
 	}
 	close(jobCh)
 	wg.Wait()
+	panics.rethrow()
 	return compactClusterGuestRows(orderedVMs, orderedOK)
 }
 

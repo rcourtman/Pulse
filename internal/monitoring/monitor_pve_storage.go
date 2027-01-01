@@ -49,6 +49,7 @@ func (m *Monitor) startStorageFallback(
 
 	go func() {
 		defer close(sf.done)
+		defer recoverFromPanic(fmt.Sprintf("storageFallback-%s", instanceName))
 
 		// Use a short timeout for storage fallback - it's an optimization, not critical
 		storageFallbackTimeout := 10 * time.Second
