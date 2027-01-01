@@ -216,7 +216,11 @@ type smartctlJSON struct {
 	} `json:"power_on_time"`
 	SCSIGrownDefectList                  *int64 `json:"scsi_grown_defect_list"`
 	SCSIPercentageUsedEnduranceIndicator *int   `json:"scsi_percentage_used_endurance_indicator"`
-	Temperature                          struct {
+	// smartctl 7.4 and later report the SCSI endurance figure here instead.
+	EnduranceUsed struct {
+		CurrentPercent *int `json:"current_percent"`
+	} `json:"endurance_used"`
+	Temperature struct {
 		Current int `json:"current"`
 	} `json:"temperature"`
 	ATASmartAttributes struct {
@@ -2547,9 +2551,13 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 			defects := *data.SCSIGrownDefectList
 			attrs.ReallocatedSectors = &defects
 		}
-		if data.SCSIPercentageUsedEnduranceIndicator != nil {
+		enduranceUsed := data.SCSIPercentageUsedEnduranceIndicator
+		if enduranceUsed == nil {
+			enduranceUsed = data.EnduranceUsed.CurrentPercent
+		}
+		if enduranceUsed != nil {
 			hasData = true
-			used := *data.SCSIPercentageUsedEnduranceIndicator
+			used := *enduranceUsed
 			attrs.PercentageUsed = &used
 		}
 	} else {
