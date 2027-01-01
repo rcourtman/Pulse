@@ -334,6 +334,8 @@ export interface BackupThresholds {
   freshHoursFromOverride?: boolean;
   /** The guest's own backup override set Stale Hours, not the global default. */
   staleHoursFromOverride?: boolean;
+  /** Someone left this guest out of Recovery Coverage on purpose. */
+  excludedFromCoverage?: boolean;
 }
 
 /** The fresh and stale limits a backup is judged by, defaults filled in. */

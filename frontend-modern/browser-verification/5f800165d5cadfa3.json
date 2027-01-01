@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "3d1475261aa0c87041e7777131613d5ad2239e21",
+  "verified_at": "2027-01-01T23:52:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTablePresentation.ts",
+    "frontend-modern/src/types/recovery.ts",
+    "frontend-modern/src/utils/format.ts",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/protectionPostureResponse.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "fd07b8dba5d48a75b1d0a831c63176df3a18241f8a1a8cbeccfe7207dfb5edf5",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "fb7d1a5f791e16f82da277175a8099be7f3c122466d2f88a5283411ac0a41fcc",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "4810c24a42989b1124a0e54ffbafa5f1b8e9988cb5108eeb278c3b2b63efeca3",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "e3cdd36d14fde2ba7361c2e1e909813803a5da23bf8663bab0feb7e12f4dad40",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts": "75b42d9d2d1963f5ff9cbb2ba8ce6101885d90cbdb6882358789919c02311d83",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTablePresentation.ts": "95e97307c0cd07b311e7029120faad03763f4fdb8aa1b53a8a77876802fc16fb",
+    "frontend-modern/src/types/recovery.ts": "fa47ee1f65258a671f8eae74f6393a1aae35687a5149db30c6d9fc9e39ef4975",
+    "frontend-modern/src/utils/format.ts": "aca1a58471077e0ab02160c53fb036ffb11511aeacecfbf75eca60e9db5ab9b9",
+    "frontend-modern/src/utils/metricThresholds.ts": "8a77f41ec6cd4dce5a23fe145f63bcf6997dddb2f258af530f2de341d66086bd",
+    "frontend-modern/src/utils/protectionPostureResponse.ts": "8b2984c2cfd3abe703a682240b3426a5c2f69e918afcc5710001ac64a98ba61c",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "887d1fcdf30ea9540d4ce718b669ab51332c76f2c46f056c518dadd022919ab2"
+  },
+  "routes": ["/proxmox/workloads", "/proxmox/backups", "/alerts/thresholds/backups"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build against the mock server, light theme, signed in as admin",
+    "A VM with its own Stale Hours of 500 and a 14-day-old backup, and a VM excluded from Recovery Coverage, both saved through the alert settings API",
+    "Disk I/O history with no source marker, one change of source and three. The mock server stores no marker, so the test added it to the history response"
+  ],
+  "interactions": [
+    "Found each VM by search: the excluded one has a grey mark and its tooltip says Pulse expects no backup, the one with its own limit keeps the amber mark",
+    "Opened the VM drawer: no line without a marker, one line and its text for one change, three lines and a count for three. On the phone width the chart was opened with Show Network I/O, Disk I/O",
+    "Opened Backups, where one workload is counted as excluded, and the per-guest freshness card with its new text, and watched for page errors: none"
+  ]
+}

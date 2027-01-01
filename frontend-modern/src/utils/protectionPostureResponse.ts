@@ -91,6 +91,7 @@ const postureShape = {
   reason: optionalText,
   explanation: text,
   evaluatedAt: timestamp,
+  freshnessWindowSeconds: (value: unknown) => value === undefined || positiveSeconds(value),
 };
 const policyShape = {
   freshnessWindowSeconds: positiveSeconds,

@@ -725,6 +725,24 @@ describe('guestDrawerModel (branch coverage)', () => {
   });
 
   describe('getGuestDrawerBackupPresentation', () => {
+    // #4909: no caution for a guest left out of Recovery Coverage.
+    it('shows an excluded guest in a neutral tone', () => {
+      const now = Date.UTC(2026, 11, 25);
+      const thresholds = { freshHours: 24, staleHours: 72, excludedFromCoverage: true };
+      expect(getGuestDrawerBackupPresentation(0, thresholds, now)).toMatchObject({
+        ageClass: 'text-muted',
+        ageLabel: 'Excluded from Recovery Coverage',
+      });
+      const old = now - 9 * 86_400_000;
+      expect(getGuestDrawerBackupPresentation(old, thresholds, now)).toMatchObject({
+        ageClass: 'text-muted',
+        ageLabel: '9d ago',
+      });
+      expect(getGuestDrawerBackupPresentation(now - 3_600_000, thresholds, now).ageClass).toContain(
+        'green',
+      );
+    });
+
     const now = new Date(2024, 5, 15, 12, 0, 0); // 2024-06-15T12:00:00 local
     const dayMs = 1000 * 60 * 60 * 24;
     const backupNDaysAgo = (days: number): Date => new Date(now.getTime() - days * dayMs);

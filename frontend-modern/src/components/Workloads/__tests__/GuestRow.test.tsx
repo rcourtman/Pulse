@@ -2660,6 +2660,33 @@ describe('GuestRow', () => {
       }
     });
 
+    // #4909: a guest left out of Recovery Coverage is not a problem here either.
+    it.each([
+      [0, 'Backup status: Excluded from Recovery Coverage'],
+      [Date.now() - 9 * 24 * 3_600_000, /^Backup status: Excluded from Recovery Coverage, last/],
+    ])('shows an excluded guest without a caution (last backup %s)', (lastBackup, name) => {
+      getBackupThresholdsMock.mockImplementation(() => ({
+        freshHours: 24,
+        staleHours: 72,
+        excludedFromCoverage: true,
+      }));
+      try {
+        const guest = makeGuest({ type: 'qemu', workloadType: 'vm', lastBackup });
+        renderGuestRow({ guest, visibleColumnIds: ['name', 'backup'] });
+        const badge = screen.getByRole('button', { name });
+        expect(badge.className).not.toContain('yellow');
+        fireEvent.click(badge);
+        const dialog = screen.getByRole('dialog', {
+          name: `Backup status details for ${guest.name}`,
+        });
+        expect(dialog).toHaveTextContent('Pulse does not expect a backup of this guest.');
+        expect(dialog).not.toHaveTextContent('Shown amber');
+      } finally {
+        getBackupThresholdsMock.mockReset();
+        getBackupThresholdsMock.mockImplementation(() => ({ staleHours: 48, criticalHours: 168 }));
+      }
+    });
+
     it('keeps the 44px touch target on the Backup column badge', () => {
       renderGuestRow({
         guest: makeGuest({ type: 'qemu', workloadType: 'vm', lastBackup: Date.now() }),

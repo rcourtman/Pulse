@@ -37,6 +37,7 @@ import {
   buildGuestDrawerHistoryPath,
   getEffectiveHiddenHistoryMetrics,
   getGuestDrawerHistoryRangeBounds,
+  getDiskIOSourceChanges,
   getGuestDrawerHistoryScale,
   getGuestDrawerHistorySegments,
   getGuestDrawerHistoryValueLabel,
@@ -705,6 +706,20 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     return labels.length > 0
       ? `Missing observations: ${labels.join(', ')}. Lines break where a reading is missing.`
       : null;
+  });
+  const sourceChanges = createMemo(() =>
+    props.group.id === 'disk-io'
+      ? getDiskIOSourceChanges(props.metrics, panelObservationTimes())
+      : [],
+  );
+  const sourceChangeMessage = createMemo(() => {
+    const changes = sourceChanges();
+    const latest = changes.at(-1);
+    if (!latest) return null;
+    const step = `${latest.toAgent ? 'Proxmox to Pulse agent' : 'Pulse agent to Proxmox'}, ${formatObservationTime(latest.timestamp)}`;
+    return changes.length === 1
+      ? `Source changed: ${step}.`
+      : `Source changed ${changes.length} times. Latest: ${step}.`;
   });
   const drawableSeries = createMemo(() =>
     segmentedSeries().flatMap((item) =>
@@ -1439,6 +1454,29 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           <Show when={bounds()}>
             {(rangeBounds) => (
               <>
+                <For each={sourceChanges()}>
+                  {(change) => {
+                    const x = () =>
+                      getGuestDrawerHistoryX(
+                        change.timestamp,
+                        rangeBounds().startTime,
+                        rangeBounds().endTime,
+                      );
+                    return (
+                      <line
+                        data-history-source-change={change.toAgent ? 'agent' : 'proxmox'}
+                        x1={x()}
+                        x2={x()}
+                        y1={GUEST_DRAWER_HISTORY_PLOT_TOP}
+                        y2={GUEST_DRAWER_HISTORY_PLOT_TOP + plotHeight}
+                        stroke="currentColor"
+                        class="text-muted"
+                        stroke-width="1"
+                        vector-effect="non-scaling-stroke"
+                      />
+                    );
+                  }}
+                </For>
                 <For each={drawableSeries()}>
                   {(item) => (
                     <Show
@@ -1702,6 +1740,17 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           >
             <span>Missing observations: {gapLabels().join(', ')}.</span>
             <span class="sr-only"> Lines break where a reading is missing.</span>
+          </p>
+        )}
+      </Show>
+      <Show when={sourceChangeMessage()}>
+        {(message) => (
+          <p
+            class="mt-1 truncate text-[10px] leading-tight text-muted"
+            title={`${message()} A step in the chart there can be the change of source.`}
+            data-history-source-changes
+          >
+            {message()}
           </p>
         )}
       </Show>

@@ -9,17 +9,21 @@ import { getServerNow } from '@/utils/relativeTimeClock';
 // The age-derived BackupStatus plus the overlay state for a backup that is
 // running right now. 'running' never comes from getBackupInfo (which only
 // knows ages); callers overlay it from the guest's backupInProgress flag.
-export type WorkloadsGuestBackupDisplayStatus = BackupStatus | 'running';
+// 'excluded' replaces the caution states for a guest left out of Recovery
+// Coverage: an old or missing backup is what its owner chose.
+export type WorkloadsGuestBackupDisplayStatus = BackupStatus | 'running' | 'excluded';
+
+export const EXCLUDED_BACKUP_LABEL = 'Excluded from Recovery Coverage';
 
 interface WorkloadsGuestBackupStatusPresentation {
   color: string;
   bgColor: string;
-  icon: 'check' | 'warning' | 'x' | 'running';
+  icon: 'check' | 'warning' | 'x' | 'running' | 'excluded';
 }
 
 interface WorkloadsGuestProtectionPresentation {
   label: string;
-  tone: 'success' | 'warning' | 'danger';
+  tone?: 'success' | 'warning' | 'danger';
 }
 
 const BACKUP_STATUS_PRESENTATION: Record<
@@ -58,7 +62,20 @@ const BACKUP_STATUS_PRESENTATION: Record<
     bgColor: 'bg-blue-100 dark:bg-blue-900/25',
     icon: 'running',
   },
+  excluded: {
+    color: 'text-muted',
+    bgColor: 'bg-surface-alt',
+    icon: 'excluded',
+  },
 };
+
+export function getWorkloadsGuestBackupDisplayStatus(
+  status: BackupStatus,
+  options: { backupRunning?: boolean; excludedFromCoverage?: boolean } = {},
+): WorkloadsGuestBackupDisplayStatus {
+  if (options.backupRunning) return 'running';
+  return options.excludedFromCoverage && status !== 'fresh' ? 'excluded' : status;
+}
 
 export function getWorkloadsGuestBackupStatusPresentation(
   status: WorkloadsGuestBackupDisplayStatus,
@@ -127,6 +144,9 @@ export function getWorkloadsGuestProtectionPresentation(options: {
 }): WorkloadsGuestProtectionPresentation {
   if (!options.ageLabel) {
     return { label: 'No completed backup reported', tone: 'warning' };
+  }
+  if (options.ageClass === BACKUP_STATUS_PRESENTATION.excluded.color) {
+    return { label: options.ageLabel };
   }
   return {
     label: options.ageLabel,
@@ -285,4 +305,4 @@ export function getWorkloadGuestDiskRead(
 
 export const DISK_IO_FROM_AGENT_LABEL = 'Latest from Pulse agent';
 export const DISK_IO_FROM_AGENT_DESCRIPTION =
-  "Read by the Pulse agent in this VM, which also sees passed-through disks. Earlier points may be Proxmox's.";
+  "Read by the Pulse agent in this VM, which also sees passed-through disks. Earlier points may be Proxmox's. A vertical line marks a change.";

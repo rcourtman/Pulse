@@ -75,6 +75,22 @@ describe('buildBackupVerdict', () => {
     expect(verdict.exceptions[1].rows.map((r) => r.workload.label)).toEqual(['db-01', 'db-02']);
   });
 
+  // Reported in #5915: guests can have their own backup age limit.
+  it('names an age limit for overdue guests only when it is true of all of them', () => {
+    const stale = (label: string, freshnessWindowSeconds?: number) => {
+      const base = row(label, 'attention', 'stale');
+      return {
+        ...base,
+        protectionPosture: { ...base.protectionPosture!, freshnessWindowSeconds },
+      };
+    };
+    const label = (...rows: WorkloadCoverageRow[]) =>
+      buildBackupVerdict(rows, protectionPolicy).exceptions[0].label;
+    expect(label(stale('weekly', 777_600), stale('weekly-2', 777_600))).toBe('No backup in 9 days');
+    expect(label(stale('weekly', 777_600), stale('plain'))).toBe('Backup overdue');
+    expect(label(stale('plain'))).toBe('No backup in 7 days');
+  });
+
   it('falls back to one group per state when the reason is missing or unknown', () => {
     const verdict = buildBackupVerdict(
       [row('old', 'attention'), row('future', 'attention', 'a-reason-from-a-newer-server')],

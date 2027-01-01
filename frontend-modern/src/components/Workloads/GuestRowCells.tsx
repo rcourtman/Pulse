@@ -32,14 +32,19 @@ import {
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { AvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
 import {
+  EXCLUDED_BACKUP_LABEL,
   getWorkloadsGuestBackupAgeRule,
+  getWorkloadsGuestBackupDisplayStatus,
   getWorkloadsGuestBackupStatusPresentation,
   getWorkloadsGuestBackupTooltip,
   getWorkloadsGuestNetworkEmptyState,
   type WorkloadsGuestBackupDisplayStatus,
 } from '@/utils/workloadGuestPresentation';
 
-function BackupShieldIcon(props: { icon: 'check' | 'warning' | 'x' | 'running'; pulse?: boolean }) {
+function BackupShieldIcon(props: {
+  icon: 'check' | 'warning' | 'x' | 'running' | 'excluded';
+  pulse?: boolean;
+}) {
   return (
     <svg
       class="h-3.5 w-3.5 shrink-0"
@@ -61,6 +66,9 @@ function BackupShieldIcon(props: { icon: 'check' | 'warning' | 'x' | 'running'; 
       </Show>
       <Show when={props.icon === 'x'}>
         <path d="M10 10l4 4M14 10l-4 4" />
+      </Show>
+      <Show when={props.icon === 'excluded'}>
+        <path d="M9 12h6" />
       </Show>
       <Show when={props.icon === 'running'}>
         <path d="M8 12h.01M12 12h.01M16 12h.01" />
@@ -124,6 +132,8 @@ function getBackupAgeBadgeClass(status: WorkloadsGuestBackupDisplayStatus): stri
     case 'unknown':
     case 'never':
       return `${pill} border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-900/70 dark:bg-yellow-950/40 dark:text-yellow-300`;
+    case 'excluded':
+      return `${pill} border-border bg-surface-alt text-muted`;
     // A running backup is work underway, not success (green would claim a
     // completed backup) and not absence (hiding it would look like nothing
     // is happening). Blue matches the Backups page's running-task tone.
@@ -356,13 +366,18 @@ function BackupStatusCell(props: {
   // hide that the situation is being remediated. The age itself still
   // reflects the latest COMPLETED backup and is kept in the tooltip.
   const displayStatus = createMemo<WorkloadsGuestBackupDisplayStatus>(() =>
-    props.backupRunning ? 'running' : info().status,
+    getWorkloadsGuestBackupDisplayStatus(info().status, {
+      backupRunning: props.backupRunning,
+      excludedFromCoverage: thresholds()?.excludedFromCoverage,
+    }),
   );
   const config = createMemo(() => getWorkloadsGuestBackupStatusPresentation(displayStatus()));
   const badgeLabel = createMemo(() =>
     displayStatus() === 'running'
       ? 'Running'
-      : getBackupAgeBadgeLabel(props.lastBackup, info(), now()),
+      : displayStatus() === 'excluded' && info().ageMs === null
+        ? 'Excluded'
+        : getBackupAgeBadgeLabel(props.lastBackup, info(), now()),
   );
   const hasCompletedBackup = createMemo(() => info().ageMs !== null);
   // Parse/format only when the evidence is disclosed, not for every closed
@@ -372,6 +387,11 @@ function BackupStatusCell(props: {
   const ageRule = createMemo(() => getWorkloadsGuestBackupAgeRule(info().status, thresholds()));
   const ariaLabel = createMemo(() => {
     const currentInfo = info();
+    if (displayStatus() === 'excluded') {
+      return hasCompletedBackup()
+        ? `Backup status: ${EXCLUDED_BACKUP_LABEL}, last backup ${currentInfo.ageFormatted}`
+        : `Backup status: ${EXCLUDED_BACKUP_LABEL}`;
+    }
     if (props.indicator) {
       return getWorkloadsGuestBackupTooltip(
         currentInfo.status,
@@ -409,6 +429,11 @@ function BackupStatusCell(props: {
       <Show when={props.backupRunning}>
         <p class="text-blue-700 dark:text-blue-300">Backup running now…</p>
       </Show>
+      <Show when={thresholds()?.excludedFromCoverage}>
+        <p class="text-base-content">
+          {EXCLUDED_BACKUP_LABEL}. Pulse does not expect a backup of this guest.
+        </p>
+      </Show>
       <Show when={completionTime()}>
         {(completion) => (
           <div class="space-y-1">
@@ -420,7 +445,7 @@ function BackupStatusCell(props: {
               {completion().dateLabel}
             </time>
             <div class="text-base-content">{info().ageFormatted}</div>
-            <Show when={ageRule()}>
+            <Show when={displayStatus() !== 'excluded' && ageRule()}>
               {(rule) => (
                 <p class="text-muted" data-backup-age-rule>
                   {rule()}
@@ -442,7 +467,7 @@ function BackupStatusCell(props: {
       <Show when={info().status === 'unknown'}>
         <p class="text-amber-700 dark:text-amber-300">{info().ageFormatted}</p>
       </Show>
-      <Show when={info().status === 'never'}>
+      <Show when={info().status === 'never' && !thresholds()?.excludedFromCoverage}>
         <p class="text-amber-700 dark:text-amber-300">
           No completed backup is reported in the current inventory. Missing data does not mean no
           backups exist.

@@ -1387,6 +1387,23 @@ describe('metricThresholds', () => {
       });
     });
 
+    it('says when a guest was left out of Recovery Coverage', () => {
+      const excluded = {
+        ...config,
+        overrides: {
+          'guest:pve1:103': {
+            backup: { enabled: true, warningDays: 0, criticalDays: 0, excludeFromCoverage: true },
+          },
+        },
+      } as unknown as AlertConfig;
+      expect(resolveBackupDisplayThresholds(excluded, 'guest:pve1:103').excludedFromCoverage).toBe(
+        true,
+      );
+      expect(
+        resolveBackupDisplayThresholds(excluded, 'guest:pve2:103').excludedFromCoverage,
+      ).toBeUndefined();
+    });
+
     it('inherits an unset limit and never leaves Stale Hours below Fresh Hours', () => {
       // Fresh Hours from the override is past the global Stale Hours (72).
       expect(resolveBackupDisplayThresholds(config, 'pve1:node1:102')).toEqual({
