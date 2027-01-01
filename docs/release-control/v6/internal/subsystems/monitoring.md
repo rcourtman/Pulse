@@ -11213,6 +11213,14 @@ finishes with its existing consent barriers and replacement ordering. This
 does not change teardown time limits, ordinary success and config errors, or
 router refresh ordering. `Stop` alone is not parent-context cancellation.
 
+A reload that stopped the previous runtime but could not finish its handover
+still returns its error, and monitoring is off until a replacement runs. The
+reload watcher then retries after one second, backing off to 30, until it
+succeeds, and refreshes the holders of the previous monitor through the hook
+set with `SetRecoveredHook`. The stop rules do not change: a retry opens no
+replacement while the old loops or writers run. `Stop` ends the retries
+(`TestReloadRecoversOnceASlowMonitoringLoopHasStopped`).
+
 `internal/monitoring/reload_test.go` exercises cancellation before submission,
 without a request consumer, and after acceptance, plus late completion and
 success/error propagation. `TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains`
