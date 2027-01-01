@@ -64,6 +64,10 @@ ID before `limit` and `offset` apply.
 points and count every match among them, whatever the page size. `backup_tasks`
 honours `offset`. `pulse_kubernetes` `deployments` counts every match too.
 
+`pulse_pmg` `mail_stats`, `queues` and `spam` without an `instance` answer for
+every mail gateway. Several gateways come back under `instances`, and one
+comes back in the same shape as before.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.

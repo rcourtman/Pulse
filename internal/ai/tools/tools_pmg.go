@@ -23,7 +23,7 @@ func (e *PulseToolExecutor) registerPMGTools() {
 					},
 					"instance": {
 						Type:        "string",
-						Description: "Optional: specific PMG instance name or ID",
+						Description: "Optional: specific PMG instance name or ID. Without it, several gateways are returned together under instances",
 					},
 				},
 				Required: []string{"type"},
@@ -126,6 +126,15 @@ func (e *PulseToolExecutor) executeGetPMGStatus(_ context.Context, args map[stri
 	return NewJSONResult(response.NormalizeCollections()), nil
 }
 
+// pmgInstancesResult returns one gateway's answer as it is, and several under
+// "instances".
+func pmgInstancesResult[T any](results []T, instanceFilter string) CallToolResult {
+	if instanceFilter != "" || len(results) == 1 {
+		return NewJSONResult(results[0])
+	}
+	return NewJSONResult(map[string][]T{"instances": results})
+}
+
 func (e *PulseToolExecutor) executeGetMailStats(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	if !e.hasReadState() {
 		return NewTextResult("State provider not available."), nil
@@ -155,7 +164,7 @@ func (e *PulseToolExecutor) executeGetMailStats(_ context.Context, args map[stri
 		return NewTextResult("No Proxmox Mail Gateway instances found. PMG monitoring may not be configured."), nil
 	}
 
-	// If filtering, find that specific instance
+	var results []MailStatsResponse
 	for _, pmg := range rs.PMGInstances() {
 		if instanceFilter != "" {
 			if (wantID != "" || wantName != "") && pmg.ID() != wantID && pmg.Name() != wantName {
@@ -174,7 +183,7 @@ func (e *PulseToolExecutor) executeGetMailStats(_ context.Context, args map[stri
 			continue
 		}
 
-		response := MailStatsResponse{
+		results = append(results, MailStatsResponse{
 			Instance: pmg.Name(),
 			Stats: PMGMailStatsSummary{
 				Timeframe:            stats.Timeframe,
@@ -192,9 +201,10 @@ func (e *PulseToolExecutor) executeGetMailStats(_ context.Context, args map[stri
 				RBLRejects:           stats.RBLRejects,
 				AverageProcessTimeMs: stats.AverageProcessTimeMs,
 			},
-		}
-
-		return NewJSONResult(response), nil
+		})
+	}
+	if len(results) > 0 {
+		return pmgInstancesResult(results, instanceFilter), nil
 	}
 
 	if instanceFilter != "" {
@@ -234,6 +244,7 @@ func (e *PulseToolExecutor) executeGetMailQueues(_ context.Context, args map[str
 	}
 
 	// Collect queue data from all instances (or filtered instance)
+	var results []MailQueuesResponse
 	for _, pmg := range rs.PMGInstances() {
 		if instanceFilter != "" {
 			if (wantID != "" || wantName != "") && pmg.ID() != wantID && pmg.Name() != wantName {
@@ -269,8 +280,10 @@ func (e *PulseToolExecutor) executeGetMailQueues(_ context.Context, args map[str
 		response := EmptyMailQueuesResponse()
 		response.Instance = pmg.Name()
 		response.Queues = queues
-
-		return NewJSONResult(response.NormalizeCollections()), nil
+		results = append(results, response.NormalizeCollections())
+	}
+	if len(results) > 0 {
+		return pmgInstancesResult(results, instanceFilter), nil
 	}
 
 	if instanceFilter != "" {
@@ -309,6 +322,7 @@ func (e *PulseToolExecutor) executeGetSpamStats(_ context.Context, args map[stri
 		return NewTextResult("No Proxmox Mail Gateway instances found. PMG monitoring may not be configured."), nil
 	}
 
+	var results []SpamStatsResponse
 	for _, pmg := range rs.PMGInstances() {
 		if instanceFilter != "" {
 			if (wantID != "" || wantName != "") && pmg.ID() != wantID && pmg.Name() != wantName {
@@ -343,8 +357,10 @@ func (e *PulseToolExecutor) executeGetSpamStats(_ context.Context, args map[stri
 		response.Instance = pmg.Name()
 		response.Quarantine = quarantine
 		response.Distribution = distribution
-
-		return NewJSONResult(response.NormalizeCollections()), nil
+		results = append(results, response.NormalizeCollections())
+	}
+	if len(results) > 0 {
+		return pmgInstancesResult(results, instanceFilter), nil
 	}
 
 	if instanceFilter != "" {
