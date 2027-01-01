@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"github.com/rs/zerolog"
 )
 
@@ -93,7 +94,7 @@ func writeTempExec(t *testing.T) (string, string) {
 
 	dir := t.TempDir()
 	execPath := filepath.Join(dir, "agent")
-	if err := os.WriteFile(execPath, []byte("old-binary"), 0755); err != nil {
+	if err := execfile.Write(execPath, []byte("old-binary"), 0755); err != nil {
 		t.Fatalf("write exec: %v", err)
 	}
 	return dir, execPath
@@ -1450,7 +1451,7 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	qnapGetcfgPath = filepath.Join(tmpDir, "getcfg")
-	if err := os.WriteFile(qnapGetcfgPath, []byte("#!/bin/sh\n"), 0755); err != nil {
+	if err := execfile.Write(qnapGetcfgPath, []byte("#!/bin/sh\n"), 0755); err != nil {
 		t.Fatalf("write qnap marker: %v", err)
 	}
 	qnapQpkgConfPath = filepath.Join(tmpDir, "qpkg.conf")

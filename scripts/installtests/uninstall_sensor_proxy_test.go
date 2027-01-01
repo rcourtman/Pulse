@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestUninstallSensorProxyScriptContract(t *testing.T) {
@@ -55,7 +57,7 @@ func TestUninstallSensorProxyRemoteCleanupUsesProvisionedHostKeys(t *testing.T) 
 printf '%s\n' "$@" >"$SSH_ARGS_LOG"
 exit "${SSH_EXIT_STATUS:-0}"
 `
-	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
 		t.Fatalf("write ssh stub: %v", err)
 	}
 	if err := os.WriteFile(knownHosts, []byte("node ssh-ed25519 AAAAtest\n"), 0o600); err != nil {
@@ -111,7 +113,7 @@ func TestUninstallSensorProxyRemoteCleanupUsesStrictConfiguredTrustByDefault(t *
 printf '%s\n' "$@" >"$SSH_ARGS_LOG"
 exit 0
 `
-	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
 		t.Fatalf("write ssh stub: %v", err)
 	}
 
@@ -158,7 +160,7 @@ func TestUninstallSensorProxyRemoteCleanupFailsWithoutProvisionedTrust(t *testin
 printf '%s\n' "$@" >"$SSH_ARGS_LOG"
 exit 0
 `
-	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "ssh"), []byte(sshStub), 0o755); err != nil {
 		t.Fatalf("write ssh stub: %v", err)
 	}
 
@@ -192,7 +194,7 @@ func TestUninstallSensorProxyRemoteCleanupRejectsHostKeyMismatch(t *testing.T) {
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatalf("mkdir bin dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte("#!/bin/sh\nexit 255\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "ssh"), []byte("#!/bin/sh\nexit 255\n"), 0o755); err != nil {
 		t.Fatalf("write ssh stub: %v", err)
 	}
 	if err := os.WriteFile(knownHosts, []byte("node ssh-ed25519 AAAAold\n"), 0o600); err != nil {
@@ -278,10 +280,10 @@ func TestUninstallSensorProxyScriptRemovesTempFootprintAndManagedKeys(t *testing
 	if err := os.MkdirAll(binDir, 0755); err != nil {
 		t.Fatalf("mkdir bin dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "systemctl"), []byte("#!/bin/sh\ncase \"$1\" in show) echo not-found;; esac\nexit 0\n"), 0755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "systemctl"), []byte("#!/bin/sh\ncase \"$1\" in show) echo not-found;; esac\nexit 0\n"), 0755); err != nil {
 		t.Fatalf("write systemctl stub: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "pct"), []byte("#!/bin/sh\necho \"VMID Status Lock Name\"\nexit 0\n"), 0755); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "pct"), []byte("#!/bin/sh\necho \"VMID Status Lock Name\"\nexit 0\n"), 0755); err != nil {
 		t.Fatalf("write pct stub: %v", err)
 	}
 

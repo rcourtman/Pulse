@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Run the real rewriter in the conditional context used by its installer
@@ -26,7 +28,7 @@ func TestConfigureAutoUpdateRepositoryPublication(t *testing.T) {
 			if fault == "syntax" {
 				original += "if\n"
 			}
-			if err := os.WriteFile(dest, []byte(original), 0751); err != nil {
+			if err := execfile.Write(dest, []byte(original), 0751); err != nil {
 				t.Fatal(err)
 			}
 			script := `set -euo pipefail
@@ -118,7 +120,7 @@ func TestInstallAutoUpdateAssetsRejectsRepositoryRewriteFailure(t *testing.T) {
 		timer:   "previous-timer\n",
 	}
 	for path, data := range before {
-		if err := os.WriteFile(path, []byte(data), 0751); err != nil {
+		if err := execfile.Write(path, []byte(data), 0751); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -217,7 +219,7 @@ func TestRootAutoUpdateSetupCompletion(t *testing.T) {
 						t.Fatal(err)
 					}
 					// timeout executes this ordinary child, never host systemctl.
-					if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(`#!/bin/bash
+					if err := execfile.Write(filepath.Join(bin, "systemctl"), []byte(`#!/bin/bash
 printf '%s\n' "$*" >> "$FIXTURE/actions"
 if [[ "$1" == enable && "$FAULT" == enable || "$1" == start && "$FAULT" == start ]]; then exit 17; fi
 if [[ "$1" == enable && "$FAULT" == enable-timeout || "$1" == start && "$FAULT" == start-timeout ]]; then exit 124; fi

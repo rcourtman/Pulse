@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestDemoReachabilityStopsBeforeUnreadyOrFailedTailnetProbes(t *testing.T) {
@@ -78,7 +80,7 @@ echo 'private-data-never-log' >&2
 exit "$TCP_EXIT"
 `,
 			} {
-				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+				if err := execfile.Write(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}

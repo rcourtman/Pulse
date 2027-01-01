@@ -20,6 +20,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostmetrics"
 	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog"
 	gohost "github.com/shirou/gopsutil/v4/host"
@@ -198,7 +199,7 @@ func TestUpdateToFirstHostReportCarriesPreviousVersionOnce(t *testing.T) {
 
 	tempDir := t.TempDir()
 	execPath := filepath.Join(tempDir, "pulse-agent")
-	if err := os.WriteFile(execPath, []byte("old-binary"), 0o755); err != nil {
+	if err := execfile.Write(execPath, []byte("old-binary"), 0o755); err != nil {
 		t.Fatalf("write exec path: %v", err)
 	}
 
@@ -299,7 +300,7 @@ func TestCheckAndUpdateToFirstHostReportCarriesPreviousVersionOnce(t *testing.T)
 
 	tempDir := t.TempDir()
 	execPath := filepath.Join(tempDir, "pulse-agent")
-	if err := os.WriteFile(execPath, []byte("old-binary"), 0o755); err != nil {
+	if err := execfile.Write(execPath, []byte("old-binary"), 0o755); err != nil {
 		t.Fatalf("write exec path: %v", err)
 	}
 

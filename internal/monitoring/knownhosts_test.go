@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func resetKnownHostsFns() {
@@ -724,7 +726,7 @@ func TestKeyscanCmdRunnerDefault(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "ssh-keyscan")
 	script := []byte("#!/bin/sh\necho example.com ssh-ed25519 AAAA\n")
-	if err := os.WriteFile(scriptPath, script, 0700); err != nil {
+	if err := execfile.Write(scriptPath, script, 0700); err != nil {
 		t.Fatalf("failed to write script: %v", err)
 	}
 

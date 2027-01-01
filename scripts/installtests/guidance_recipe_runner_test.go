@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 type guidanceLimits struct{ preparation, request, completion time.Duration }
@@ -67,7 +69,7 @@ curl_exit=$?
 printf 'curl-end %d\n' "$curl_exit" >&3
 exit "$curl_exit"
 `
-	if err := os.WriteFile(filepath.Join(shimDir, "curl"), []byte(shim), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(shimDir, "curl"), []byte(shim), 0700); err != nil {
 		return result, err
 	}
 	reader, writer, err := os.Pipe()
@@ -225,7 +227,7 @@ exit "$curl_exit"
 func guidanceRunnerFixture(t *testing.T, curlScript string) (home, bin, childFile string) {
 	t.Helper()
 	home, bin = t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\n"+curlScript), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(bin, "curl"), []byte("#!/bin/sh\n"+curlScript), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return home, bin, filepath.Join(home, "child-pid")

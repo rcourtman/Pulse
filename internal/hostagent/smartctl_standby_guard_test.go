@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // The -n standby guard exists to avoid spinning up sleeping rotational disks.
@@ -259,7 +261,7 @@ func setupIssue6451Smartctl(t *testing.T, mode string) string {
 	t.Setenv("PULSE_SMARTCTL_PATH", executable)
 	t.Setenv("PULSE_TEST_SMARTCTL_PROBE_LOG", probeLog)
 	t.Setenv("PULSE_TEST_SMARTCTL_MODE", mode)
-	if err := os.WriteFile(executable, []byte(`#!/bin/sh
+	if err := execfile.Write(executable, []byte(`#!/bin/sh
 if [ "$*" = "--scan" ]; then
   printf '%s\n' '/dev/sdb -d scsi # /dev/sdb, SCSI device'
   exit 0

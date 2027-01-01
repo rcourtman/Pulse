@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 const renderedInstallerKeyPlaceholder = "__PULSE_INSTALLER_SSH_PUBLIC_KEY__"
@@ -348,10 +350,10 @@ func TestRenderInstallersRefuseChangedSignaturePinTemplate(t *testing.T) {
 				t.Fatal("fixture did not change install.sh")
 			}
 			sourceDir, outputDir := t.TempDir(), t.TempDir()
-			if err := os.WriteFile(filepath.Join(sourceDir, "install.sh"), []byte(changed), 0o755); err != nil {
+			if err := execfile.Write(filepath.Join(sourceDir, "install.sh"), []byte(changed), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(sourceDir, "install.ps1"), installPS1, 0o755); err != nil {
+			if err := execfile.Write(filepath.Join(sourceDir, "install.ps1"), installPS1, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			out, err := renderInstallersForTest(binary, sourceDir, outputDir, "--installer-ssh-public-key", publicKey)
