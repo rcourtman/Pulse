@@ -6760,6 +6760,15 @@ on add, because monitoring keys its clients by name. `POST /api/config/import`
 accepts 32 MiB and answers `413` above that. Proof:
 `internal/api/configapi/config_node_requests_test.go`.
 
+### Agent read errors (1 January 2027)
+
+The agent context, fleet, capabilities, changes, metric history, topology and
+Patrol control reads answer every error they write as `{"error","message"}`. Bad
+input is `invalid_request`, an unknown resource `resource_not_found`, and a
+resource without recorded metrics `metric_history_not_recorded`. The manifest
+declares these codes, and the error code contract test reads the files that send
+them. Statuses are unchanged.
+
 ### MCP error codes (1 January 2027)
 
 `internal/agentcapabilities` marks errors a caller can fix as invalid params, and

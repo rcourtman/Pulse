@@ -4317,6 +4317,12 @@ verdict on its own check.
 
 ## Current State
 
+### Agent read errors (1 January 2027)
+
+The capabilities manifest declares `invalid_request` for the changes, metric
+history and topology reads, and `resource_not_found` and
+`metric_history_not_recorded` for metric history.
+
 ### MCP error codes (1 January 2027)
 
 Pulse MCP answers mistakes in a request with the JSON-RPC code for them: `-32602`

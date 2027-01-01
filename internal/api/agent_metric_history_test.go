@@ -101,17 +101,20 @@ func TestAgentMetricHistory_RejectsWhatItCannotServe(t *testing.T) {
 	for _, tc := range []struct {
 		values url.Values
 		status int
+		code   string
 	}{
-		{url.Values{}, http.StatusBadRequest},
-		{url.Values{"resourceId": {"vm:101"}, "range": {"2y"}}, http.StatusBadRequest},
-		{url.Values{"resourceId": {"vm:101"}, "maxPoints": {"0"}}, http.StatusBadRequest},
-		{url.Values{"resourceId": {"vm:101"}, "maxPoints": {"ten"}}, http.StatusBadRequest},
-		{url.Values{"resourceId": {"vm:999"}}, http.StatusNotFound},
-		{url.Values{"resourceId": {"app:1"}}, http.StatusNotFound},
+		{url.Values{}, http.StatusBadRequest, "invalid_request"},
+		{url.Values{"resourceId": {"vm:101"}, "range": {"2y"}}, http.StatusBadRequest, "invalid_request"},
+		{url.Values{"resourceId": {"vm:101"}, "maxPoints": {"0"}}, http.StatusBadRequest, "invalid_request"},
+		{url.Values{"resourceId": {"vm:101"}, "maxPoints": {"ten"}}, http.StatusBadRequest, "invalid_request"},
+		{url.Values{"resourceId": {"vm:999"}}, http.StatusNotFound, "resource_not_found"},
+		{url.Values{"resourceId": {"app:1"}}, http.StatusNotFound, "metric_history_not_recorded"},
 	} {
-		if rec := getAgentMetricHistory(router, tc.values); rec.Code != tc.status {
+		rec := getAgentMetricHistory(router, tc.values)
+		if rec.Code != tc.status {
 			t.Errorf("%s: status = %d, body=%s; want %d", tc.values.Encode(), rec.Code, rec.Body.String(), tc.status)
 		}
+		assertAgentErrorEnvelope(t, rec, tc.code)
 	}
 }
 

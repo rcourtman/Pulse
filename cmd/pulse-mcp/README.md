@@ -372,7 +372,9 @@ Capability-specific stable codes are advertised by the manifest:
 <!-- pulse-mcp-errors:start -->
 - `get_resource_context`: `resource_not_found`
 - `list_resource_capabilities`: `resource_not_found`
-- `get_topology`: `resource_not_found`
+- `get_topology`: `invalid_request` and `resource_not_found`
+- `list_recent_changes`: `invalid_request`
+- `get_metric_history`: `invalid_request`, `resource_not_found`, and `metric_history_not_recorded`
 - `get_operator_state`: `operator_state_not_set`
 - `set_operator_state`: `operator_state_invalid`
 - `acknowledge_finding`: `invalid_finding_request`, `finding_not_found`, `finding_action_not_allowed`, and `patrol_unavailable`

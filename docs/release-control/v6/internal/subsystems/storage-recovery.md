@@ -5501,6 +5501,11 @@ an address or ID that `internal/api/vmware_handlers.go` or
 export of a large installation exceeds, so such a backup could not be restored. A
 larger one answers `413` and nothing is imported.
 
+### Agent read errors (1 January 2027)
+
+The agent context reads answer errors in the shared JSON envelope, also for storage
+and backup resources. Backup and recovery endpoints are unchanged.
+
 ### Planned actions in agent context (1 January 2027)
 
 `agent_resource_context.go` counts planned actions that wait for a decision as

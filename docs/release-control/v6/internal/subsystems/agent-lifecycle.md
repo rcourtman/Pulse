@@ -6489,6 +6489,12 @@ not change agent registration. Auto-register still names a connection through
 `disambiguateNodeNameInSlices`, which now also adds the port when the address alone
 does not tell two connections apart.
 
+### Agent read errors (1 January 2027)
+
+The `agent_*.go` context reads send their errors through
+`writeAgentContextError`. These are reads for external agents. Enrolment, command
+delivery and agent reports keep their own error answers.
+
 ### Planned actions in agent context (1 January 2027)
 
 `agent_resource_context.go` counts planned actions that wait for a decision as

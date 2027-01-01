@@ -6,6 +6,8 @@ import "encoding/json"
 // agent-surface error envelope and advertised in manifest errorCodes.
 const (
 	AgentErrCodeResourceNotFound           = "resource_not_found"
+	AgentErrCodeInvalidRequest             = "invalid_request"
+	AgentErrCodeMetricHistoryNotRecorded   = "metric_history_not_recorded"
 	AgentErrCodeOperatorStateNotSet        = "operator_state_not_set"
 	AgentErrCodeOperatorStateInvalid       = "operator_state_invalid"
 	AgentErrCodeInvalidFindingRequest      = "invalid_finding_request"

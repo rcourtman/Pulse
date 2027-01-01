@@ -606,23 +606,23 @@ func (h *AgentContextHandler) SetExternalAgentReadinessProvider(p AgentExternalA
 // available via the existing per-resource action audit endpoints.
 func (h *AgentContextHandler) HandleResourceContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	resourceID := extractAgentResourceContextID(r.URL.Path)
 	if resourceID == "" {
-		http.Error(w, "Resource ID required", http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, "Resource ID required")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	resource, resourceID, ok := resourceapi.PresentationResourceByReference(registry, resourceID)
@@ -634,7 +634,7 @@ func (h *AgentContextHandler) HandleResourceContext(w http.ResponseWriter, r *ht
 
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 
@@ -734,23 +734,23 @@ func buildAgentResourceContextSections(resource unified.Resource, store unified.
 // plan_action validates against.
 func (h *AgentContextHandler) HandleResourceCapabilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	resourceID := extractAgentResourceCapabilitiesID(r.URL.Path)
 	if resourceID == "" {
-		http.Error(w, "Resource ID required", http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, "Resource ID required")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	resource, resourceID, ok := resourceapi.PresentationResourceByReference(registry, resourceID)
@@ -831,22 +831,22 @@ func extractAgentResourceCapabilitiesID(path string) string {
 // reads, not O(N*M) approval scans.
 func (h *AgentContextHandler) HandleFleetContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 
@@ -992,23 +992,23 @@ func fleetContextFilterMatches(f fleetContextFilter, s AgentFleetResourceSummary
 // output, or resource names.
 func (h *AgentContextHandler) HandleOperationsLoopStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 

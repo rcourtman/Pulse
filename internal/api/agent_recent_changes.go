@@ -42,35 +42,35 @@ type AgentRecentChanges struct {
 // change store. It records nothing, so it adds no disk writes.
 func (h *AgentContextHandler) HandleRecentChanges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
 	now := time.Now().UTC()
 	query, parseError := parseAgentRecentChangesQuery(r, now)
 	if parseError != "" {
-		http.Error(w, parseError, http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, parseError)
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	changes, err := store.GetRecentChangesFiltered(query.resourceID, query.since, query.limit, query.filters)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	count, err := store.CountRecentChangesFiltered(query.resourceID, query.since, query.filters)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 

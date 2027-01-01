@@ -1024,7 +1024,7 @@ var canonicalManifest = Manifest{
 			ResponseShape:  "AgentTopology",
 			InputSchema:    topologyInputSchema(),
 			OutputSchema:   topologyOutputSchema(),
-			ErrorCodes:     []string{AgentErrCodeResourceNotFound},
+			ErrorCodes:     []string{AgentErrCodeInvalidRequest, AgentErrCodeResourceNotFound},
 		},
 		{
 			Name:           ListRecentChangesCapabilityName,
@@ -1039,6 +1039,7 @@ var canonicalManifest = Manifest{
 			ResponseShape:  "AgentRecentChanges",
 			InputSchema:    recentChangesInputSchema(),
 			OutputSchema:   recentChangesOutputSchema(),
+			ErrorCodes:     []string{AgentErrCodeInvalidRequest},
 		},
 		{
 			Name:           GetMetricHistoryCapabilityName,
@@ -1053,6 +1054,7 @@ var canonicalManifest = Manifest{
 			ResponseShape:  "MetricsHistory",
 			InputSchema:    metricHistoryInputSchema(),
 			OutputSchema:   metricHistoryOutputSchema(),
+			ErrorCodes:     []string{AgentErrCodeInvalidRequest, AgentErrCodeResourceNotFound, AgentErrCodeMetricHistoryNotRecorded},
 		},
 		{
 			Name:           OperationsLoopStatusCapabilityName,
