@@ -8983,6 +8983,11 @@ is in `applyLicensedFeatureConfigSnapshot`
 (`pkg/server/telemetry_licensed_features.go`), pinned by
 `TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles`.
 
+Agent profile writes in `internal/api/config_profiles.go` now record their author
+and refuse missing or looping parents, blank names and intervals under one second.
+Saved profiles keep their stored form and are not rewritten, so an existing
+backup restores as before.
+
 ### Single-resource report AI narration requires POST
 
 `internal/api/metrics_reporting_handlers.go` now accepts `POST` with a JSON

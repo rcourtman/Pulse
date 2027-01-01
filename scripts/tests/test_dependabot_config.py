@@ -4,6 +4,7 @@
 from fnmatch import fnmatchcase
 import json
 from pathlib import Path
+import re
 import unittest
 
 import yaml
@@ -242,8 +243,27 @@ class DependabotConfigTest(unittest.TestCase):
                 "update-types": ["minor", "patch"],
             },
         )
-        # Separating review scope must not suppress updates or advisories.
-        self.assertEqual(gomod.get("ignore", []), [])
+        # Separating review scope must not suppress updates or advisories. The
+        # one exception is the Kubernetes minor line that needs Go 1.27, and it
+        # must go when go.mod gets there. Naming only a version-update type
+        # keeps its patches and security updates eligible.
+        go_line = tuple(
+            int(part)
+            for part in re.search(
+                r"^go (\d+)\.(\d+)", (ROOT / "go.mod").read_text(encoding="utf-8"), re.MULTILINE
+            ).groups()
+        )
+        self.assertEqual(
+            gomod.get("ignore", []),
+            [
+                {
+                    "dependency-name": "k8s.io/*",
+                    "update-types": ["version-update:semver-minor"],
+                }
+            ]
+            if go_line < (1, 27)
+            else [],
+        )
         self.assertEqual(
             set(groups),
             {"go-minor-patch", "go-kubernetes", "go-saml", "go-storage-runtime", "go-security"},
