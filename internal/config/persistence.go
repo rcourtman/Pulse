@@ -2445,6 +2445,9 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 	}
 
 	plaintextMigrated := false
+	// Set while an unreadable file is still in place. It may be the only good
+	// copy of the connections, so nothing here may write over it.
+	unreadableInPlace := false
 	// Decrypt if crypto manager is available
 	if c.crypto != nil {
 		decrypted, err := c.crypto.Decrypt(data)
@@ -2474,13 +2477,17 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 						// Move corrupted file out of the way with timestamp
 						corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
 						if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-							log.Warn().Err(renameErr).Msg("Failed to rename corrupted file")
+							log.Warn().Err(renameErr).Str("backup", backupFile).
+								Msg("Failed to rename corrupted file. Leaving it in place and running from the backup")
+							unreadableInPlace = true
 						} else {
 							log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
 						}
 
 						// Restore backup as current file
-						if writeErr := c.fs.WriteFile(c.nodesFile, backupData, 0600); writeErr != nil {
+						if unreadableInPlace {
+							// Keep it: the right encryption key may still open it.
+						} else if writeErr := c.fs.WriteFile(c.nodesFile, backupData, 0600); writeErr != nil {
 							log.Error().Err(writeErr).Msg("Failed to restore backup as current file")
 						} else {
 							log.Info().Msg("Successfully restored nodes config from backup")
@@ -2497,15 +2504,15 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 
 						// Move corrupted file with timestamp for forensics
 						corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
+						// Create empty but valid config so system can start. Save it only
+						// once the unreadable file is out of the way.
+						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 						if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-							log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
+							log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery. Leaving it in place")
 						} else {
 							log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+							c.persistEmptyRecoveryConfig(&emptyConfig)
 						}
-
-						// Create empty but valid config so system can start
-						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
-						c.persistEmptyRecoveryConfig(&emptyConfig)
 
 						return &emptyConfig, false, nil
 					}
@@ -2519,15 +2526,15 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 
 					// Move corrupted file with timestamp for forensics
 					corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
+					// Create empty but valid config so system can start. Save it only
+					// once the unreadable file is out of the way.
+					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 					if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-						log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
+						log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery. Leaving it in place")
 					} else {
 						log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+						c.persistEmptyRecoveryConfig(&emptyConfig)
 					}
-
-					// Create empty but valid config so system can start
-					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
-					c.persistEmptyRecoveryConfig(&emptyConfig)
 
 					return &emptyConfig, false, nil
 				}
@@ -2693,7 +2700,7 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 		Bool("encrypted", c.crypto != nil).
 		Msg("Nodes configuration loaded")
 
-	return &config, migrationApplied, nil
+	return &config, migrationApplied && !unreadableInPlace, nil
 }
 
 // InitializeSystemSettings creates first-run settings without replacing existing
