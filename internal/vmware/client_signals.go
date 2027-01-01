@@ -227,7 +227,7 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	for i := range snapshot.Hosts {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "HostSystem", snapshot.Hosts[i].Host, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "host", snapshot.Hosts[i].Host, err); ok {
 				recordIssue(issue)
@@ -247,11 +247,11 @@ func (c *Client) enrichInventorySnapshot(
 			snapshot.Hosts[i].RecentEvents = signals.RecentEvents
 			snapshot.Hosts[i].Metrics = metrics
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.VMs {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "VirtualMachine", snapshot.VMs[i].VM, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, err); ok {
 				recordIssue(issue)
@@ -302,11 +302,11 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.VMs[i].Metrics = metrics
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Datastores {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Datastore", snapshot.Datastores[i].Datastore, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "storage", snapshot.Datastores[i].Datastore, err); ok {
 				recordIssue(issue)
@@ -319,11 +319,11 @@ func (c *Client) enrichInventorySnapshot(
 			snapshot.Datastores[i].RecentTasks = signals.RecentTasks
 			snapshot.Datastores[i].RecentEvents = signals.RecentEvents
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Networks {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Network", snapshot.Networks[i].Network, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "network", snapshot.Networks[i].Network, err); ok {
 				recordIssue(issue)
@@ -336,7 +336,7 @@ func (c *Client) enrichInventorySnapshot(
 			snapshot.Networks[i].RecentTasks = signals.RecentTasks
 			snapshot.Networks[i].RecentEvents = signals.RecentEvents
 			return nil
-		})
+		}))
 	}
 
 	if err := group.Wait(); err != nil {

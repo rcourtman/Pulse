@@ -473,9 +473,9 @@ func (p *Provider) Refresh(ctx context.Context) error {
 	sortInventorySnapshot(snapshot)
 
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	keepUnreadAlarms(snapshot, p.lastSnapshot)
 	p.lastSnapshot = cloneInventorySnapshot(snapshot)
-	p.mu.Unlock()
 	return nil
 }
 

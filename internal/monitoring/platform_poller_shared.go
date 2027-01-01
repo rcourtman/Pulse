@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -26,6 +27,7 @@ func pollConnectionsTogether[T any](ctx context.Context, connections []T, poll f
 			break
 		}
 		group.Go(func() error {
+			defer recoverFromPanic("platform connection poll")
 			if !errors.Is(ctx.Err(), context.Canceled) {
 				poll(connection)
 			}
@@ -33,6 +35,19 @@ func pollConnectionsTogether[T any](ctx context.Context, connections []T, poll f
 		})
 	}
 	_ = group.Wait()
+}
+
+// refreshRecovered reads one connection. A panic counts as a failed read, so
+// that connection shows as failing and the others go on.
+func refreshRecovered(ctx context.Context, refresh func(context.Context) error) (err error) {
+	defer func() {
+		if panicked := recover(); panicked != nil {
+			log.Error().Str("component", "platform_poller").Interface("panic", panicked).Stack().
+				Msg("Recovered from panic while polling a connection")
+			err = errors.New("Pulse hit an internal error while reading this connection; see the Pulse log")
+		}
+	}()
+	return refresh(ctx)
 }
 
 // failingConnectionsLast lets connections that answered last time go first, so
@@ -81,6 +96,19 @@ func startPollerLoop(
 	stopped := *stoppedSlot
 	mu.Unlock()
 
+	// A panic ends only the step it happened in, and the next turn tries again.
+	// That turn can be due already, so panicked keeps it from coming at once.
+	panicked := false
+	step := func(name string, run func()) {
+		finished := false
+		defer func() { panicked = panicked || !finished }()
+		defer recoverFromPanic(name)
+		run()
+		finished = true
+	}
+	syncStep := func() { step("platform connection sync", syncConnections) }
+	pollStep := func() { step("platform poll", func() { pollAll(runCtx) }) }
+
 	go func() {
 		defer close(stopped)
 		defer func() {
@@ -96,13 +124,16 @@ func startPollerLoop(
 		if runCtx.Err() != nil {
 			return
 		}
-		syncConnections()
+		syncStep()
 		if runCtx.Err() != nil {
 			return
 		}
-		pollAll(runCtx)
+		pollStep()
 		for runCtx.Err() == nil {
 			wait := nextWaitDuration(time.Now())
+			if panicked {
+				wait, panicked = max(wait, 10*time.Second), false
+			}
 			if runCtx.Err() != nil {
 				return
 			}
@@ -125,11 +156,11 @@ func startPollerLoop(
 			if runCtx.Err() != nil {
 				return
 			}
-			syncConnections()
+			syncStep()
 			if runCtx.Err() != nil {
 				return
 			}
-			pollAll(runCtx)
+			pollStep()
 		}
 	}()
 }

@@ -586,7 +586,7 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 			start := time.Now()
 			pollCtx, cancel := context.WithTimeout(ctx, trueNASPollTimeout())
 			defer cancel()
-			err := entry.provider.Refresh(pollCtx)
+			err := refreshRecovered(pollCtx, entry.provider.Refresh)
 			reads <- pollRead{entry: entry, start: start, end: time.Now(), err: err}
 		})
 	}()
@@ -609,33 +609,48 @@ func (p *TrueNASPoller) finishRead(
 	start, end time.Time,
 	err error,
 ) {
-	if err != nil {
-		p.mu.Lock()
-		current := p.providersByOrg[orgID][connID] == provider
-		if current {
-			p.recordConnectionFailureLocked(orgID, connID, instance, err, end)
-		}
-		p.mu.Unlock()
-		if !current {
-			return
-		}
-		pm.RecordResult(PollResult{
-			InstanceName: connID,
-			InstanceType: "truenas",
-			Success:      false,
-			Error:        classifyTrueNASError(err, connID),
-			StartTime:    start,
-			EndTime:      end,
+	if err == nil {
+		err = refreshRecovered(ctx, func(ctx context.Context) error {
+			p.publishRead(ctx, pm, orgID, connID, instance, provider, start, end)
+			return nil
 		})
-		log.Warn().
-			Str("component", "truenas_poller").
-			Str("action", "refresh_connection").
-			Str("connection_id", connID).
-			Err(err).
-			Msg("TrueNAS poller refresh failed")
+	}
+	if err == nil {
 		return
 	}
+	p.mu.Lock()
+	current := p.providersByOrg[orgID][connID] == provider
+	if current {
+		p.recordConnectionFailureLocked(orgID, connID, instance, err, end)
+	}
+	p.mu.Unlock()
+	if !current {
+		return
+	}
+	pm.RecordResult(PollResult{
+		InstanceName: connID,
+		InstanceType: "truenas",
+		Success:      false,
+		Error:        classifyTrueNASError(err, connID),
+		StartTime:    start,
+		EndTime:      end,
+	})
+	log.Warn().
+		Str("component", "truenas_poller").
+		Str("action", "refresh_connection").
+		Str("connection_id", connID).
+		Err(err).
+		Msg("TrueNAS poller refresh failed")
+}
 
+func (p *TrueNASPoller) publishRead(
+	ctx context.Context,
+	pm *PollMetrics,
+	orgID, connID string,
+	instance config.TrueNASInstance,
+	provider *truenas.Provider,
+	start, end time.Time,
+) {
 	snapshot := provider.Snapshot()
 	p.mu.Lock()
 	current := p.providersByOrg[orgID][connID] == provider

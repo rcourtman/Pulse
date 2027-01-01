@@ -6403,6 +6403,10 @@ service-history reads plus denial/recovery without fabricated samples.
    lifecycle and config-resolution scaffold through
    `internal/monitoring/platform_poller_shared.go`: `startPollerLoop` owns
    the double-start guard, stopped-channel handshake, and sync+poll cadence,
+   and recovers a panic at the step it happened in, while `refreshRecovered`
+   records one in a connection's read or projection as a failed poll of that
+   connection (`TestPlatformPollerLoopSurvivesPanics`,
+   `TestPlatformPollersReportAPanickingConnectionAndPollTheOthers`),
    and `loadActiveInstanceConfigs` owns the "enabled instances keyed by
    trimmed connection ID with defaults applied" active-connection policy. A
    new platform poller of this family must reuse both rather than copying

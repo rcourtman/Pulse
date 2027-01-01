@@ -279,7 +279,7 @@ func (c *Client) enrichInventoryTopology(
 	}
 
 	for i := range snapshot.Hosts {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			host, hostIssues, err := c.enrichHostTopology(ctx, release, sessionID, snapshot.Hosts[i], cache, datastoreNamesByID, clusterDetailsByID)
 			if err != nil {
 				return err
@@ -287,11 +287,11 @@ func (c *Client) enrichInventoryTopology(
 			recordIssues(hostIssues)
 			snapshot.Hosts[i] = host
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.VMs {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			vm, vmIssues, err := c.enrichVMTopology(
 				ctx,
 				automationSessionID,
@@ -309,11 +309,11 @@ func (c *Client) enrichInventoryTopology(
 			recordIssues(vmIssues)
 			snapshot.VMs[i] = vm
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Datastores {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			datastore, datastoreIssues, err := c.enrichDatastoreTopology(ctx, release, sessionID, snapshot.Datastores[i], cache, hostNamesByID, vmNamesByID)
 			if err != nil {
 				return err
@@ -321,11 +321,11 @@ func (c *Client) enrichInventoryTopology(
 			recordIssues(datastoreIssues)
 			snapshot.Datastores[i] = datastore
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Networks {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			network, networkIssues, err := c.enrichNetworkTopology(ctx, release, sessionID, snapshot.Networks[i], cache, hostNamesByID, vmNamesByID)
 			if err != nil {
 				return err
@@ -333,7 +333,7 @@ func (c *Client) enrichInventoryTopology(
 			recordIssues(networkIssues)
 			snapshot.Networks[i] = network
 			return nil
-		})
+		}))
 	}
 
 	if err := group.Wait(); err != nil {

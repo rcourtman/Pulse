@@ -452,7 +452,18 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 	defer cancel()
 
 	at := time.Now().UTC()
-	if err := entry.provider.Refresh(pollCtx); err != nil {
+	var records []unifiedresources.IngestRecord
+	var changes []unifiedresources.ResourceChange
+	var snapshot *vmware.InventorySnapshot
+	if err := refreshRecovered(pollCtx, func(ctx context.Context) error {
+		if err := entry.provider.Refresh(ctx); err != nil || errors.Is(ctx.Err(), context.Canceled) {
+			return err
+		}
+		records = cloneIngestRecords(entry.provider.Records())
+		changes = cloneResourceChanges(entry.provider.ActivityChanges())
+		snapshot = entry.provider.Snapshot()
+		return nil
+	}); err != nil {
 		deadline := errors.Is(pollCtx.Err(), context.DeadlineExceeded)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
@@ -485,10 +496,6 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
-
-	records := cloneIngestRecords(entry.provider.Records())
-	changes := cloneResourceChanges(entry.provider.ActivityChanges())
-	snapshot := entry.provider.Snapshot()
 
 	p.mu.Lock()
 	if entry.tracked && p.providersByOrg[entry.orgID][entry.connectionID] != entry.provider {
