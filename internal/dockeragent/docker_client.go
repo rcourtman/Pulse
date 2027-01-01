@@ -1,6 +1,7 @@
 package dockeragent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,6 +24,7 @@ import (
 	systemtypes "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+	"github.com/moby/moby/client/pkg/versions"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe"
 )
@@ -267,7 +271,30 @@ func (m *mobyDockerClient) ContainerInspect(ctx context.Context, containerID str
 	if err != nil {
 		return containertypes.InspectResponse{}, err
 	}
+	restoreConfiguredMAC(&result.Container, result.Raw)
 	return result.Container, nil
+}
+
+// restoreConfiguredMAC puts the MAC address a container was created with on its
+// main network. Up to API 1.51 the daemon reports it in the configuration, which
+// the client no longer decodes, and a stopped container has it nowhere else.
+func restoreConfiguredMAC(inspect *containertypes.InspectResponse, raw []byte) {
+	var configured struct{ Config struct{ MacAddress string } }
+	if json.Unmarshal(raw, &configured) != nil || configured.Config.MacAddress == "" ||
+		inspect.HostConfig == nil || inspect.NetworkSettings == nil {
+		return
+	}
+	mac, err := net.ParseMAC(configured.Config.MacAddress)
+	if err != nil {
+		return
+	}
+	mode := string(inspect.HostConfig.NetworkMode)
+	if mode == "" || mode == "default" {
+		mode = "bridge"
+	}
+	if endpoint := inspect.NetworkSettings.Networks[mode]; endpoint != nil && len(endpoint.MacAddress) == 0 {
+		endpoint.MacAddress = network.HardwareAddr(mac)
+	}
 }
 
 func (m *mobyDockerClient) ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error) {
@@ -329,6 +356,13 @@ func (m *mobyDockerClient) ContainerRename(ctx context.Context, containerID, new
 }
 
 func (m *mobyDockerClient) ContainerCreate(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName string) (containertypes.CreateResponse, error) {
+	if versions.LessThan(m.Client.ClientVersion(), "1.44") && networkingConfig != nil && !strings.HasPrefix(m.DaemonHost(), "http") {
+		for _, endpoint := range networkingConfig.EndpointsConfig {
+			if endpoint != nil && len(endpoint.MacAddress) != 0 {
+				return m.createWithConfigMAC(ctx, config, hostConfig, networkingConfig, platform, containerName, endpoint.MacAddress.String())
+			}
+		}
+	}
 	result, err := m.Client.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config:           config,
 		HostConfig:       hostConfig,
@@ -340,6 +374,58 @@ func (m *mobyDockerClient) ContainerCreate(ctx context.Context, config *containe
 		return containertypes.CreateResponse{}, err
 	}
 	return containertypes.CreateResponse{ID: result.ID, Warnings: result.Warnings}, nil
+}
+
+// createWithConfigMAC creates a container with a MAC address of its own on
+// Docker 24 and older. Those read it from the container configuration only,
+// where the client can no longer put it, and ignore it on the network.
+func (m *mobyDockerClient) createWithConfigMAC(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName, mac string) (containertypes.CreateResponse, error) {
+	var created containertypes.CreateResponse
+	encoded, err := json.Marshal(containertypes.CreateRequest{Config: config, HostConfig: hostConfig, NetworkingConfig: networkingConfig})
+	if err != nil {
+		return created, err
+	}
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	if err := decoder.Decode(&fields); err != nil {
+		return created, err
+	}
+	fields["MacAddress"] = mac
+	if encoded, err = json.Marshal(fields); err != nil {
+		return created, err
+	}
+	query := url.Values{"name": {containerName}}
+	if platform != nil {
+		query.Set("platform", path.Join(platform.OS, platform.Architecture, platform.Variant))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://docker/v"+m.Client.ClientVersion()+"/containers/create?"+query.Encode(), bytes.NewReader(encoded))
+	if err != nil {
+		return created, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	dial := m.Client.Dialer()
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+	}
+	resp, err := (&http.Client{Transport: transport}).Do(req)
+	if err != nil {
+		return created, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return created, err
+	}
+	if resp.StatusCode != http.StatusCreated {
+		var failure struct{ Message string }
+		if json.Unmarshal(body, &failure) != nil || failure.Message == "" {
+			failure.Message = resp.Status
+		}
+		return created, fmt.Errorf("Error response from daemon: %s", failure.Message)
+	}
+	return created, json.Unmarshal(body, &created)
 }
 
 func (m *mobyDockerClient) NetworkConnect(ctx context.Context, networkID, containerID string, config *network.EndpointSettings) error {
