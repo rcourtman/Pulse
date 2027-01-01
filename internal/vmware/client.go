@@ -486,6 +486,11 @@ func (c *Client) listAutomationResources(
 	if err := c.getAutomationJSON(ctx, sessionID, path, label, &body); err != nil {
 		return err
 	}
+	// An inventory with nothing in it is "[]". An empty or null answer, as from
+	// a vCenter that is still starting, must not read as everything deleted.
+	if trimmed := bytes.TrimSpace(body); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return &ConnectionError{Category: "endpoint", Message: fmt.Sprintf("VMware %s response was empty", label)}
+	}
 	if jsonListExceeds(body, inventoryListEntryLimit) {
 		return &ConnectionError{
 			Category: "endpoint",
