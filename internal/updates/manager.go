@@ -1155,7 +1155,8 @@ func (m *Manager) getLatestReleaseForChannel(ctx context.Context, channel string
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusForbidden {
+	// GitHub documents both statuses for a rate-limited request.
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		detail := strings.TrimSpace(string(body))
 		if detail == "" {

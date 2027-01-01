@@ -87,7 +87,7 @@ func (m *Manager) GetReleaseNotes(ctx context.Context, version string) (*Release
 	case resp.StatusCode == http.StatusNotFound:
 		m.cacheReleaseNotes(tag, nil)
 		return nil, fmt.Errorf("%w: %s", ErrReleaseNotFound, tag)
-	case resp.StatusCode == http.StatusForbidden:
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
 		return nil, fmt.Errorf("%w: fetching release notes for %s", errGitHubRateLimited, tag)
 	case resp.StatusCode != http.StatusOK:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
