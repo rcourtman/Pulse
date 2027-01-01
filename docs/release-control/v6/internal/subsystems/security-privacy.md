@@ -2986,6 +2986,13 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 `TestSQLiteManagerUsesSharedPageCacheBound` pin the effective value, and
 `TestNoStoreSetsItsOwnPageCache` rejects any other `cache_size` in production code.
 
+`pkg/auth` role stores report why a role change was refused through
+`ErrRoleNotFound`, `ErrBuiltInRole` and `ErrRoleInheritsSelf` in
+`pkg/auth/rbac.go`, in both the file and SQLite managers, so a caller can
+separate an invalid request from a storage failure. Creating a role never
+replaces the permissions of a role that users already hold. Permission
+evaluation and stored roles are unchanged.
+
 14. Security posture presentation must never be computed from a payload the
     caller was not authorized to read. `/api/security/status` truncates its
     response by authority and declares which tier it returned through

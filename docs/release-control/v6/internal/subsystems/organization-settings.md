@@ -867,6 +867,13 @@ retire on reader change. Matched desktop and phone browser proof covers the
 form and its transport using a synthetic inventory; no permission evaluation
 changes.
 
+The server refuses the same collision for a writer that got there after the
+read. When it answers `role_exists` or `invalid_role_id`, the editor keeps the
+draft and `getRolesSaveErrorMessage` in
+`frontend-modern/src/utils/rbacPresentation.ts` names what to change, in Pulse's
+own words, never the server's text. Any other rejection keeps the general save
+message. `rbacPresentation.test.ts` covers the three messages.
+
 
 ### Overview reads and name changes belong to the selected organization
 
