@@ -77,6 +77,21 @@ func TestWebhookShortResponseNeedsACompleteServiceReceipt(t *testing.T) {
 		{"no body", "discord", ""},
 		{"no contract", "generic", "ok"},
 		{"other API", "apprise", `{"success":true}`},
+		{"apprise missing error", "apprise", `{"details":[]}`},
+		{"apprise missing logs", "apprise", `{"error":null}`},
+		{"apprise invalid log", "apprise", `{"error":null,"details":[["INFO"]]}`},
+		{"apprise null details", "apprise", `{"error":null,"details":null}`},
+		{"apprise failed", "apprise", `{"error":"not delivered","details":[]}`},
+		{"apprise duplicate", "apprise", `{"error":"failed","error":null,"details":[]}`},
+		{"apprise conflict", "apprise", `{"error":null,"details":[],"success":false}`},
+		{"apprise partial", "apprise", `{"error":null,"details":[`},
+		{"discord empty message", "discord", `{"id":"321"}`},
+		{"discord zero channel", "discord", `{"id":"321","channel_id":"0","webhook_id":"987","author":{"id":"987"},"type":0}`},
+		{"discord invalid id", "discord", `{"id":"bad","channel_id":"654","webhook_id":"987","author":{"id":"987"},"type":0}`},
+		{"discord conflicting author", "discord", `{"id":"321","channel_id":"654","webhook_id":"986","author":{"id":"987"},"type":0}`},
+		{"discord api error", "discord", `{"code":50035,"id":"321","channel_id":"654","webhook_id":"987","author":{"id":"987"},"type":0}`},
+		{"discord duplicate", "discord", `{"id":"0","id":"321","channel_id":"654","webhook_id":"987","author":{"id":"987"},"type":0}`},
+		{"echo of another service", "generic", `{"id":"321","channel_id":"654","webhook_id":"987","author":{"id":"987"},"type":0}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := &trackedWebhookResponse{reader: strings.NewReader(tc.body), cause: io.ErrUnexpectedEOF}

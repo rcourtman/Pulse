@@ -84,15 +84,52 @@ const webhookVerdictBytes = 4 << 10
 // advertised HTTP length. A 200 alone or an echoed request is not a receipt.
 func webhookReceiptService(service string) bool {
 	switch service {
-	case "pushover", "telegram", "ntfy", "gotify", "slack":
+	case "pushover", "telegram", "ntfy", "gotify", "slack", "apprise", "discord":
 		return true
 	}
 	return false
 }
 
 func confirmsWebhookSend(service string, body []byte) bool {
-	if service == "slack" {
+	switch service {
+	case "slack":
 		return bytes.Equal(bytes.TrimSpace(body), []byte("ok"))
+	case "apprise":
+		// Both notify endpoints return an explicit null error and an array
+		// of log entries. The text of a log entry is never a verdict.
+		var result struct {
+			Error   json.RawMessage `json:"error"`
+			Details [][]string      `json:"details"`
+		}
+		problems, err := strictjson.UnmarshalStrict(body, &result)
+		if err != nil || len(problems) != 0 || string(result.Error) != "null" || result.Details == nil {
+			return false
+		}
+		for _, entry := range result.Details {
+			if len(entry) != 3 {
+				return false
+			}
+		}
+		return true
+	case "discord":
+		// A webhook that waits for confirmation gets the posted message,
+		// including the webhook's own ID as the author.
+		var message struct {
+			ID        uint64 `json:"id,string"`
+			ChannelID uint64 `json:"channel_id,string"`
+			WebhookID uint64 `json:"webhook_id,string"`
+			Author    struct {
+				ID uint64 `json:"id,string"`
+			} `json:"author"`
+			Code      json.RawMessage `json:"code"`
+			Error     json.RawMessage `json:"error"`
+			Errors    json.RawMessage `json:"errors"`
+			ErrorCode json.RawMessage `json:"error_code"`
+		}
+		problems, err := strictjson.UnmarshalStrict(body, &message, strictjson.DisallowDuplicateFields)
+		return err == nil && len(problems) == 0 && message.ID > 0 && message.ChannelID > 0 &&
+			message.WebhookID > 0 && message.WebhookID == message.Author.ID &&
+			message.Code == nil && message.Error == nil && message.Errors == nil && message.ErrorCode == nil
 	}
 	var reply struct {
 		Status int  `json:"status"`
