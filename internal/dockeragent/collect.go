@@ -346,6 +346,10 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 		return nil, fmt.Errorf("failed to list containers: %w", annotateDockerConnectionError(err))
 	}
 
+	if a.runtime == RuntimePodman && len(list) > 0 {
+		a.refreshPodmanPods(ctx)
+	}
+
 	sources, sourceErr := loadComposeSources(a.cfg.ComposeSourcesFile)
 	containers := make([]agentsdocker.Container, 0, len(list))
 	active := make(map[string]struct{}, len(list))
@@ -991,7 +995,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	}
 
 	if a.runtime == RuntimePodman {
-		if meta := extractPodmanMetadata(labels); meta != nil {
+		if meta := a.withPodmanPod(extractPodmanMetadata(labels), summary.ID); meta != nil {
 			container.Podman = meta
 		}
 	}
@@ -1127,6 +1131,14 @@ func (a *Agent) readContainerStats(ctx context.Context, containerID string) (con
 	payload, err := readBodyWithLimit(resp.Body, maxContainerStatsBodyBytes)
 	if err != nil {
 		return containertypes.StatsResponse{}, fmt.Errorf("read stats: %w", err)
+	}
+	if a.runtime == RuntimePodman && podmanStatsFailed(payload) {
+		stats, err := a.readPodmanStats(ctx, containerID)
+		if err == nil {
+			return stats, nil
+		}
+		// Keep the container in the inventory without its usage.
+		a.logger.Debug().Err(err).Str("container", containerID).Msg("Podman could not read the container's usage")
 	}
 	stats, err := decodeContainerStatsPayload(payload)
 	if err != nil {

@@ -12716,3 +12716,17 @@ lists the node, so the incident is not repeated as an inventory row.
 Proof: `TestNodePressureListsOnlyConditionsThatHold`,
 `TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
 of" in `kubernetesPageModel.test.ts`.
+
+### Podman's own API (1 January 2027)
+
+On Podman the agent makes two read-only calls to Podman's own API on the same
+socket. Containers in a pod carry its name, ID and whether they are the infra
+container, which Docker-compatible labels never say. When the compatible usage
+reply is the error Podman 4 and 5 send for a container with only a memory
+reservation, usage comes from Podman's own reply, with the same CPU and memory
+rules as before. If the socket refuses these calls, the container stays in the
+inventory as it did before.
+
+Proof: `TestPodmanUsageIsReadWhereTheDockerAPIFails`,
+`TestPodmanPodsNameTheirContainers`,
+`TestPodmanWithoutItsOwnAPIKeepsTheContainer`.

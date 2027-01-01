@@ -199,6 +199,8 @@ type Agent struct {
 	stateFilters        []string
 	hostID              string
 	prevContainerCPU    map[string]cpuSample
+	podmanPodsMu        sync.Mutex
+	podmanPods          map[string]podmanPodMember // by container ID
 	failureLogs         failureLogCache
 	cpuMu               sync.Mutex // protects prevContainerCPU
 	storageUsageMu      sync.Mutex
