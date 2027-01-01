@@ -253,10 +253,9 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
 }
 
 export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
-  // The API leaves ready=false out, so a named node with no ready value is
-  // NotReady. The row's own status can't say so: when the machine also runs a
-  // Pulse agent that still answers, it reads online. Outranks a cordon.
-  const ready = resource.kubernetes?.ready ?? (resource.kubernetes?.nodeName ? false : undefined);
+  // Kubernetes' own verdict comes first. When the machine also runs a Pulse
+  // agent that still answers, its status is only a warning. Outranks a cordon.
+  const ready = resource.kubernetes?.ready;
   if (ready === false) return { variant: 'danger', label: 'NotReady' };
   const status = normalizeKubernetesToken(resource.status);
   if (status === 'offline' || status === 'stopped' || status === 'failed') {

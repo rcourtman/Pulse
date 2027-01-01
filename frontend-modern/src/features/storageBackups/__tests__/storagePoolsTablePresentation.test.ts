@@ -5,6 +5,7 @@ import {
   buildStoragePoolsTableGroups,
   buildStoragePoolsTableRowModel,
 } from '@/features/storageBackups/storagePoolsTablePresentation';
+import { buildStorageNodeOnlineByLabel } from '@/components/Storage/storagePageState';
 import type { StorageGroupedRecords } from '@/components/Storage/useStorageModel';
 import type { Resource } from '@/types/resource';
 import { getStoragePoolLinkedDisks } from '@/features/storageBackups/storagePoolDetailPresentation';
@@ -64,6 +65,29 @@ describe('storage pools table presentation', () => {
         showHeader: true,
       }),
     ]);
+  });
+
+  it.each([
+    ['warning', 'unacknowledged', 'Full in ~4 days'],
+    ['offline', 'none', null],
+  ] as const)('states an open alert on storage whose host is %s', (status, state, headline) => {
+    const row = buildStoragePoolsTableRowModel(
+      baseRecord({ details: { node: 'tower' } as StorageRecord['details'] }),
+      {
+        expandedPoolId: null,
+        highlightedRecordId: null,
+        nodeOnlineByLabel: buildStorageNodeOnlineByLabel([{ name: 'tower', status } as Resource]),
+        getRecordAlertState: () =>
+          baseAlertState({
+            hasAlert: true,
+            severity: 'warning',
+            hasUnacknowledgedAlert: true,
+            headline: 'Full in ~4 days',
+          }),
+      },
+    );
+    expect(row.alertDataAttrs['data-alert-state']).toBe(state);
+    expect(row.alertHeadline).toBe(headline);
   });
 
   it('builds row alert presentation from canonical storage inputs', () => {

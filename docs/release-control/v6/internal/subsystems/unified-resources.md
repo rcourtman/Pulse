@@ -3839,8 +3839,10 @@ Below the charts, the resource and Docker host Overviews read their
 inventory as unified-resource facts: `useResourceSummarySections` and
 `getResourceDrawerFacts` (`ResourceDetailSummary.tsx`) take Compose labels,
 image, agent CPU count, `memory`/`disk` used and total, and the primary
-address from the resource itself, state used amounts only for an online or
-running resource whose memory observation (if any) is current, and lift an
+address from the resource itself, state used amounts only for a resource that
+is online, running or in warning and whose reading the charts beside them also
+treat as current (`getResourceMetricsHistoryCurrentMetrics`; the Docker host
+drawer's `liveReadingsWithheld`), and lift an
 offline resource's state with its `lastSeen`. A row an open alert of the
 resource's own already states (`getAlertStatedRowLabels`) stays in Details.
 The drawer header's status dot for an `app-container` uses the container

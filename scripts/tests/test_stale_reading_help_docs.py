@@ -66,10 +66,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "label: 'Stale · API error'",
             "label: 'Stale · Degraded'",
             "Pulse has no recent Proxmox readings.",
-            "label: 'Degraded'",
+            "label: 'Degraded', variant: 'warning', keepReadings: true",
             "const issue = getProxmoxVeReadingIssue(node);",
             "agentOnline ? 'VE stale' : 'Stale'",
-            "keepReadings: node.status === 'online'",
+            "keepReadings: agentOnline || node.status === 'online'",
             "lastKnown: !agentOnline",
             "<Show when={readingState().variant !== 'success'}>",
         ):

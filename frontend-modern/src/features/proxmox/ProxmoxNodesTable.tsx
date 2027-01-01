@@ -172,12 +172,13 @@ function getNodeReadingState(node: Resource): NodeReadingState {
       variant: 'warning',
       label: failed ? 'API error' : agentOnline ? 'VE stale' : 'Stale',
       detail: failed ? 'Proxmox API error.' : 'Pulse has no recent Proxmox readings.',
-      keepReadings: node.status === 'online',
+      keepReadings: agentOnline || node.status === 'online',
       lastKnown: !agentOnline,
     };
   }
   if (node.status === 'degraded' || node.status === 'warning') {
-    return { label: 'Degraded', variant: 'warning' };
+    // Something is wrong with the node, but it still reports.
+    return { label: 'Degraded', variant: 'warning', keepReadings: true };
   }
   return { label: 'Online', variant: 'success' };
 }

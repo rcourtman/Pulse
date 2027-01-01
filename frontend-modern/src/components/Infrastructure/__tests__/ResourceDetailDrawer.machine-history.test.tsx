@@ -144,6 +144,26 @@ describe('ResourceDetailDrawer machine inventory', () => {
     expect(facts).not.toHaveTextContent('of 16.0 GB');
   });
 
+  it.each([
+    ['reporting', 'online', true],
+    ['silent', 'stale', false],
+  ])('states used amounts for a warning machine only while it is %s', (_, source, shown) => {
+    render(() => (
+      <ResourceDetailDrawer
+        resource={resource({
+          status: 'warning',
+          sourceStatus: { agent: { status: source } } as Resource['sourceStatus'],
+          memory: { current: 50, total: 16 * gib, used: 8 * gib },
+          disk: { current: 25, total: 200 * gib, used: 50 * gib },
+        })}
+      />
+    ));
+    const facts = screen.getByTestId('resource-drawer-facts');
+    expect(facts).toHaveTextContent(shown ? '8.00 GB of 16.0 GB RAM' : '16.0 GB RAM');
+    expect(facts).toHaveTextContent(shown ? '50.0 GB of 200 GB disk' : '200 GB disk');
+    if (!shown) expect(facts).not.toHaveTextContent(' of ');
+  });
+
   it('keeps a passing check under Details for a machine but in front for an endpoint', () => {
     const passing = {
       available: true,
