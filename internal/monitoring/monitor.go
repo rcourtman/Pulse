@@ -1665,6 +1665,15 @@ type agentProfileCacheEntry struct {
 
 const agentProfileCacheTTL = 60 * time.Second
 
+// backupPollCyclePeriod is how often backups are read without a fixed interval.
+func (m *Monitor) backupPollCyclePeriod() time.Duration {
+	backupCycles := m.config.BackupPollingCycles
+	if backupCycles <= 0 {
+		backupCycles = 10
+	}
+	return time.Duration(backupCycles) * m.effectivePVEPollingInterval()
+}
+
 // shouldRunBackupPoll determines whether a backup polling cycle should execute.
 // Returns whether polling should run, a human-readable skip reason, and the timestamp to record.
 func (m *Monitor) shouldRunBackupPoll(last time.Time, now time.Time) (bool, string, time.Time) {
@@ -1685,15 +1694,10 @@ func (m *Monitor) shouldRunBackupPoll(last time.Time, now time.Time) (bool, stri
 		return true, "", now
 	}
 
-	backupCycles := m.config.BackupPollingCycles
-	if backupCycles <= 0 {
-		backupCycles = 10
-	}
-
 	// Each connection polls on its own adaptive schedule, so it can go a long
 	// time without running on a cycle that happens to be a multiple of
 	// backupCycles. Measure the cycles from its own last backup poll instead.
-	period := time.Duration(backupCycles) * m.effectivePVEPollingInterval()
+	period := m.backupPollCyclePeriod()
 	if last.IsZero() || now.Sub(last) >= period {
 		return true, "", now
 	}

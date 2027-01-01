@@ -962,6 +962,7 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 			return
 		}
 		if discoveryErr != nil {
+			owner.unread = true
 			current, err := m.publishPBSBackupDiscoveryFailure(backupCtx, instanceName, discoveryErr)
 			if !current {
 				return

@@ -1988,8 +1988,12 @@ func (m *Monitor) removeFailedPVENode(instanceName string) {
 func (m *Monitor) removeFailedPBSNode(instanceName string) {
 	m.state.RemovePBSInstance(instanceName)
 
-	// Remove PBS backups
+	// Remove PBS backups, and read them again as soon as access is back
+	// instead of at the next scheduled scan.
 	m.state.UpdatePBSBackups(instanceName, []models.PBSBackup{})
+	m.mu.Lock()
+	delete(m.lastPBSBackupPoll, instanceName)
+	m.mu.Unlock()
 
 	// Set connection health to false
 	m.setProviderConnectionHealth(InstanceTypePBS, instanceName, false)
