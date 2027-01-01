@@ -43,9 +43,10 @@ func newLocalMutationPollingFixture(t *testing.T) *localMutationPollingFixture {
 	f.watcher, err = config.NewConfigWatcher(f.router.config)
 	require.NoError(t, err)
 	t.Cleanup(f.watcher.Stop)
+	f.watcher.SetPollIntervalForTest(50 * time.Millisecond)
 	f.watcher.SetAPITokenReloadCallback(func() { f.callbacks.Add(1) })
 	// Start while the inventory is absent: no inode event can deliver either
-	// the subsequent local save or the restore. Use the production five-second poll.
+	// the subsequent local save or the restore, only the poll can.
 	require.NoError(t, os.Rename(f.file, f.file+".parked"))
 	require.NoError(t, f.watcher.Start())
 	f.publish(t, f.original)

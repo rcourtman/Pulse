@@ -28,6 +28,19 @@ func recheckAdminRoleOnEveryWrite(t *testing.T) {
 	t.Cleanup(func() { adminRoleRecheckInterval = previous })
 }
 
+// recheckIdleStreamsQuickly shortens the periodic authority recheck for a test
+// that waits one out, and pins the product's bound. Call it first, from a test
+// that is not parallel: the interval is restored after the streams are closed.
+func recheckIdleStreamsQuickly(t *testing.T) {
+	t.Helper()
+	previous := streamAuthorityRecheckInterval
+	if previous != 15*time.Second {
+		t.Fatalf("idle streams are rechecked every %s, want 15s", previous)
+	}
+	streamAuthorityRecheckInterval = 50 * time.Millisecond
+	t.Cleanup(func() { streamAuthorityRecheckInterval = previous })
+}
+
 func setStreamUserRole(t *testing.T, manager internalauth.Manager, user, role string) {
 	t.Helper()
 	if err := manager.UpdateUserRoles(user, []string{role}); err != nil {
@@ -103,19 +116,22 @@ func TestLogStreamEndsWhenThePasswordChanges(t *testing.T) {
 	for _, idle := range []bool{false, true} {
 		name := "next line"
 		if idle {
-			// Nothing is logged: the 15-second recheck has to end it.
+			// Nothing is logged: the periodic recheck has to end it.
 			name = "idle"
 		}
 		t.Run(name, func(t *testing.T) {
+			if idle {
+				recheckIdleStreamsQuickly(t)
+			}
 			_, cfg, server := newLogStreamRouter(t)
 			setStreamPassword(t, cfg, "log-admin", "Synthetic-first-pass-1")
 			reader := openBasicStream(t, server, "/api/logs/stream", "log-admin", "Synthetic-first-pass-1")
-			const kept = "line-with-the-current-password"
+			kept := uniqueLogMarker("line-with-the-current-password")
 			writeLogLine(t, kept)
 			readLogStreamMarker(t, reader, kept)
 
 			setStreamPassword(t, cfg, "log-admin", "Synthetic-second-pass-2")
-			withheld := "line-after-the-password-changed-" + t.Name()
+			withheld := uniqueLogMarker("line-after-the-password-changed")
 			if !idle {
 				writeLogLine(t, withheld)
 			}

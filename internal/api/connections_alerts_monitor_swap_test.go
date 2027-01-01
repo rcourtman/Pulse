@@ -18,6 +18,8 @@ import (
 // loop: a lister installed only on the startup monitor left the new one with
 // none, so wedged connections stayed silent until restart.
 func TestConnectionAlertsSurviveMonitorReload(t *testing.T) {
+	// The confirmation count is the product's; only the loop runs faster.
+	t.Cleanup(monitoring.SetPVEPollingFloorForTest(200 * time.Millisecond))
 	setMockModeForTest(t, false)
 	t.Setenv(truenas.FeatureTrueNAS, "true")
 	setTrueNASFeatureForTest(t, true)
@@ -39,7 +41,7 @@ func TestConnectionAlertsSurviveMonitorReload(t *testing.T) {
 	t.Cleanup(nas.Close)
 
 	dataDir := t.TempDir()
-	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: 10 * time.Second}
+	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: 200 * time.Millisecond}
 	persistence := config.NewConfigPersistence(dataDir)
 	tn := trueNASInstanceFromRawURL(t, "fixture-nas", nas.URL, true)
 	if err := persistence.SaveTrueNASConfig([]config.TrueNASInstance{tn}); err != nil {
