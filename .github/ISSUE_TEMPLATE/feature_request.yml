@@ -1,5 +1,5 @@
 name: Feature request
-description: Describe one operator problem or workflow Pulse could improve
+description: Ask for something new, or suggest a change to what Pulse already does
 title: "[Feature]: "
 labels:
   - enhancement
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Lead with one primary operator outcome. If context exposes another actionable topic, list it in the dedicated field below; triage will preserve it rather than silently folding it into the primary request.
+        Only the problem and the result you want need an answer. A sentence or two for each is fine, and you can leave the other boxes blank.
 
         Anything you attach here is public. Review files and screenshots locally before posting, even when an export is labelled "sanitized". Remove credentials, session cookies, secret URLs, private host/network and personal details, including text echoed in errors. Do not attach full/private diagnostics, .env or configuration files, private keys, Copy as cURL commands or full network exports.
 
@@ -17,15 +17,7 @@ body:
     id: problem
     attributes:
       label: Problem
-      description: What are you trying to accomplish, and what makes it difficult today?
-    validations:
-      required: true
-
-  - type: textarea
-    id: current_workflow
-    attributes:
-      label: Current workflow
-      description: Describe how you handle this now. Include the relevant platform, Pulse page, deployment type, and constraints.
+      description: What are you trying to do, and what gets in the way today? If it is about one platform or one Pulse page, say which.
     validations:
       required: true
 
@@ -33,31 +25,32 @@ body:
     id: desired_outcome
     attributes:
       label: Desired outcome
-      description: What would a successful Pulse workflow let you do? Focus on the outcome rather than prescribing an implementation when possible.
+      description: What would you like Pulse to do instead? Describe the result you want. You don't need to work out how it should be built.
     validations:
       required: true
 
   - type: textarea
-    id: alternatives
+    id: current_workflow
     attributes:
-      label: Alternatives considered
-      description: What workarounds, other tools, or different approaches have you tried?
+      label: Current workflow
+      description: How do you handle this today, and what else have you tried? Leave it blank if there is no workaround.
+    validations:
+      required: false
 
   - type: textarea
     id: additional_topics
     attributes:
       label: Additional actionable topics
-      description: Enter "None" for a single request. If the context also raises another bug, feature, or workflow, list each topic here; triage will preserve it with a separate linked disposition.
-      placeholder: None
+      description: If you also have a separate bug or request, list it here so it is not lost. Otherwise leave it blank.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: additional_context
     attributes:
       label: Additional context
       description: |
-        Add screenshots, examples, or related issues if useful.
+        Your Pulse version, screenshots, examples or related issues, if they help explain the request.
         Review files and screenshots locally; remove secrets and identifying details, including those echoed in errors, before attaching them here.
 
   - type: checkboxes
