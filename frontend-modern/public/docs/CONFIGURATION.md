@@ -1558,8 +1558,9 @@ use the default; invalid, zero, negative or overflowing values warn and use
 
 This does not change the individual HTTP request timeout, permissions or TLS
 verification. A shorter parent deadline or shutdown still cancels the refresh.
-Connections are polled sequentially: allowing one connection more time can
-also delay the next connection. Failed refreshes keep the last complete
+Up to four connections are polled at the same time, so one that needs more
+time does not hold up the others. Their next poll starts once all have
+finished. Failed refreshes keep the last complete
 inventory; increasing the budget is not proof that a network or API error has
 been repaired.
 
