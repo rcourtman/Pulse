@@ -14421,6 +14421,10 @@ reported as success. Handler failure proofs live in
 `TestContract_NotificationDestinationWritesPublishOnlyAfterPersistence` pins
 the API publication ordering.
 
+Each of these writes reads its whole body before taking the lock that
+serializes them, so an unfinished request does not delay the others. Status
+codes and payloads are unchanged.
+
 ### Notification failure-class and telemetry schema v15 projection
 
 The notification health and delivery-log APIs admit the closed local failure

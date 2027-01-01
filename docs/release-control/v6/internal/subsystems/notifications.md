@@ -1918,6 +1918,10 @@ failure paths are pinned in
 `internal/api/alerting/notifications_test.go`; the API ordering proof lives in
 `internal/api/contract_test.go`.
 
+These handlers change settings one at a time, but read the request body before
+they wait for that turn. A client that stalls while sending its body holds up
+only its own save (`settings_save_concurrency_test.go`).
+
 ### Escalation delivery can select exact logical destinations
 
 Escalation dispatch accepts optional logical destination IDs in addition to the

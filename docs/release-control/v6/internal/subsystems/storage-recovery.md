@@ -10659,6 +10659,9 @@ Apprise enabled/configured status (failing closed to `unavailable` when
 configuration is held unreadable). No storage, backup, or recovery persistence
 or read/write path changes.
 
+The notification settings writes in that file read the request body before they
+take their lock. What they store, and in which order, is unchanged.
+
 ### Agent install command optional `agentUrl` override boundary (21 November 2026)
 
 `handleAgentInstallCommand` in `internal/api/configapi/config_setup_handlers.go`

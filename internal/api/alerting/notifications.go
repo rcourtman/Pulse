@@ -274,9 +274,6 @@ func (h *NotificationHandlers) GetEmailConfig(w http.ResponseWriter, r *http.Req
 
 // UpdateEmailConfig updates the email configuration
 func (h *NotificationHandlers) UpdateEmailConfig(w http.ResponseWriter, r *http.Request) {
-	h.configMu.Lock()
-	defer h.configMu.Unlock()
-
 	// Limit request body to 32KB to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 
@@ -286,6 +283,10 @@ func (h *NotificationHandlers) UpdateEmailConfig(w http.ResponseWriter, r *http.
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Lock only once the body is in, so a stalled client cannot hold up every
+	// other notification settings save.
+	h.configMu.Lock()
+	defer h.configMu.Unlock()
 
 	// NEVER log the body as it contains passwords
 	log.Info().
@@ -488,9 +489,6 @@ func (h *NotificationHandlers) GetAppriseConfig(w http.ResponseWriter, r *http.R
 
 // UpdateAppriseConfig updates the Apprise configuration.
 func (h *NotificationHandlers) UpdateAppriseConfig(w http.ResponseWriter, r *http.Request) {
-	h.configMu.Lock()
-	defer h.configMu.Unlock()
-
 	// Limit request body to 64KB to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 
@@ -499,6 +497,9 @@ func (h *NotificationHandlers) UpdateAppriseConfig(w http.ResponseWriter, r *htt
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// After the body, as in UpdateEmailConfig.
+	h.configMu.Lock()
+	defer h.configMu.Unlock()
 
 	var config notifications.AppriseConfig
 	if err := json.Unmarshal(body, &config); err != nil {
@@ -690,9 +691,6 @@ func hasMaskedWebhookValue(values map[string]string) bool {
 
 // CreateWebhook creates a new webhook
 func (h *NotificationHandlers) CreateWebhook(w http.ResponseWriter, r *http.Request) {
-	h.configMu.Lock()
-	defer h.configMu.Unlock()
-
 	// Limit request body to 64KB to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 
@@ -702,6 +700,9 @@ func (h *NotificationHandlers) CreateWebhook(w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// After the body, as in UpdateEmailConfig.
+	h.configMu.Lock()
+	defer h.configMu.Unlock()
 
 	var webhook notifications.WebhookConfig
 	if err := json.Unmarshal(bodyBytes, &webhook); err != nil {
@@ -802,9 +803,6 @@ func restoreStrictMaskedWebhookValues(incoming, existing map[string]string, head
 
 // UpdateWebhook updates an existing webhook.
 func (h *NotificationHandlers) UpdateWebhook(w http.ResponseWriter, r *http.Request) {
-	h.configMu.Lock()
-	defer h.configMu.Unlock()
-
 	// Extract webhook ID from URL path
 	// Path is like /api/notifications/webhooks/{id} after routing
 	path := strings.TrimPrefix(r.URL.Path, "/api/notifications/webhooks/")
@@ -824,6 +822,9 @@ func (h *NotificationHandlers) UpdateWebhook(w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// After the body, as in UpdateEmailConfig.
+	h.configMu.Lock()
+	defer h.configMu.Unlock()
 
 	var webhook notifications.WebhookConfig
 	if err := json.Unmarshal(bodyBytes, &webhook); err != nil {

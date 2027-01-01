@@ -13147,6 +13147,9 @@ temporary mount can disappear.
 Apprise enabled/configured status alongside Email and Webhooks. No agent token,
 onboarding command, or lifecycle authority changes.
 
+The notification settings writes in that file read the request body before they
+take their lock. Agent routes are not affected.
+
 ### Pre-generation agent install controls parity (21 November 2026)
 
 `POST /api/agent-install-command` (`internal/api/configapi/config_setup_handlers.go`)
