@@ -177,13 +177,13 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 	}
 
 	p.mu.RLock()
-	interval := p.config.GetInterval()
+	schedule := p.config.schedule()
 	configCh := p.configChanged
 	p.mu.RUnlock()
 
-	next, trigger := p.initialPatrolSchedule(time.Now(), interval)
+	next, trigger := p.initialPatrolSchedule(time.Now(), schedule)
 	if trigger != TriggerReasonStartup {
-		p.setNextPatrolSchedule(next, interval)
+		p.setNextPatrolSchedule(next, schedule.interval)
 	}
 	timer := time.NewTimer(time.Until(next))
 	defer timer.Stop()
@@ -194,16 +194,16 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 			if trigger == TriggerReasonStartup {
 				p.runPatrolWithTrigger(ctx, trigger, nil)
 				// Keep the first-install cadence anchored after its startup check.
-				next = time.Now().Add(interval)
+				next = schedule.restart(time.Now())
 			} else {
 				// Persist the next deadline before starting work. Collapse missed
 				// intervals into one due check rather than replaying a backlog.
-				next = nextPatrolDeadline(next, time.Now(), interval)
-				p.setNextPatrolSchedule(next, interval)
+				next = schedule.advance(next, time.Now())
+				p.setNextPatrolSchedule(next, schedule.interval)
 				p.runPatrolWithTrigger(ctx, trigger, nil)
 			}
 			trigger = TriggerReasonScheduled
-			p.setNextPatrolSchedule(next, interval)
+			p.setNextPatrolSchedule(next, schedule.interval)
 			timer.Reset(time.Until(next))
 
 		case alert := <-p.adHocTrigger:
@@ -212,22 +212,24 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 			p.runTargetedPatrol(ctx, alert)
 
 		case <-configCh:
-			// An operator interval change deliberately resets the timer. Persist
+			// An operator schedule change deliberately resets the timer. Persist
 			// that exact reset too, even if no new full run has completed yet.
 			p.mu.RLock()
-			newInterval := p.config.GetInterval()
+			newSchedule := p.config.schedule()
 			p.mu.RUnlock()
 
-			if newInterval != interval {
-				interval = newInterval
+			if newSchedule != schedule {
+				schedule = newSchedule
 				if trigger != TriggerReasonStartup {
-					next = time.Now().Add(interval)
-					p.setNextPatrolSchedule(next, interval)
+					next = schedule.restart(time.Now())
+					p.setNextPatrolSchedule(next, schedule.interval)
 					timer.Reset(time.Until(next))
 				}
 				log.Info().
-					Dur("interval", interval).
-					Msg("Patrol schedule reset to new interval")
+					Dur("interval", schedule.interval).
+					Str("time_of_day", schedule.timeOfDay).
+					Str("timezone", schedule.timezone).
+					Msg("Patrol schedule reset")
 			}
 
 		case <-p.stopCh:
@@ -280,7 +282,19 @@ func (p *PatrolService) remindSweepLoop(ctx context.Context) {
 	}
 }
 
-func (p *PatrolService) initialPatrolSchedule(now time.Time, interval time.Duration) (time.Time, TriggerReason) {
+func (p *PatrolService) initialPatrolSchedule(now time.Time, schedule patrolSchedule) (time.Time, TriggerReason) {
+	interval := schedule.interval
+	// A set time holds from the start, so even the first check waits for it. A
+	// saved deadline counts only if it is one of that time's own.
+	if pin, ok := schedule.pinned(); ok {
+		if p.runHistoryStore != nil {
+			next, savedInterval := p.runHistoryStore.Schedule()
+			if _, ours := pin.day(next); !next.IsZero() && savedInterval == interval && ours {
+				return next, TriggerReasonScheduled
+			}
+		}
+		return pin.first(now), TriggerReasonScheduled
+	}
 	if p.runHistoryStore != nil {
 		if next, savedInterval := p.runHistoryStore.Schedule(); !next.IsZero() && savedInterval == interval {
 			return next, TriggerReasonScheduled

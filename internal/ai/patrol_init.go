@@ -116,6 +116,10 @@ type PatrolConfig struct {
 	Enabled bool `json:"enabled"`
 	// Interval is how often to run AI patrol analysis
 	Interval time.Duration `json:"interval"`
+	// TimeOfDay ("15:04") in Timezone is the local time to run at, when Interval
+	// is a whole number of days. Empty runs on the interval alone.
+	TimeOfDay string `json:"time_of_day,omitempty"`
+	Timezone  string `json:"timezone,omitempty"`
 	// QuickCheckInterval is deprecated, kept for backwards compat with old configs
 	QuickCheckInterval time.Duration `json:"quick_check_interval,omitempty"`
 	// AnalyzeNodes controls whether to analyze Proxmox nodes
@@ -334,13 +338,20 @@ func (p *PatrolService) SetUnifiedFindingResolver(cb func(findingID string)) {
 // SetConfig updates the patrol configuration
 func (p *PatrolService) SetConfig(cfg PatrolConfig) {
 	p.mu.Lock()
-	oldInterval := p.config.GetInterval()
+	oldSchedule := p.config.schedule()
 	oldBlockedReason := strings.TrimSpace(p.config.RuntimeBlockedReason)
 	oldBlockedCause := p.config.RuntimeBlockedCause
 	wasEnabled := p.config.Enabled
 	p.config = cfg
-	newInterval := cfg.GetInterval()
+	newSchedule := cfg.schedule()
 	configCh := p.configChanged
+	// The startup delay or a check can hold the loop for a while. Report the
+	// new time meanwhile.
+	if p.running && newSchedule != oldSchedule {
+		if pin, ok := newSchedule.pinned(); ok {
+			p.nextScheduledAt = pin.first(time.Now())
+		}
+	}
 	newBlockedReason := strings.TrimSpace(cfg.RuntimeBlockedReason)
 	switch {
 	case newBlockedReason != "":
@@ -362,14 +373,14 @@ func (p *PatrolService) SetConfig(cfg PatrolConfig) {
 		p.resolvePatrolRuntimeFailureFinding("patrol_disabled")
 	}
 
-	// Signal config change if patrol is running and interval changed
-	if configCh != nil && newInterval != oldInterval {
+	// Signal config change if patrol is running and its schedule changed
+	if configCh != nil && newSchedule != oldSchedule {
 		select {
 		case configCh <- struct{}{}:
 			log.Info().
-				Dur("old_interval", oldInterval).
-				Dur("new_interval", newInterval).
-				Msg("Patrol interval updated, resetting ticker")
+				Dur("old_interval", oldSchedule.interval).
+				Dur("new_interval", newSchedule.interval).
+				Msg("Patrol schedule updated, resetting timer")
 		default:
 			// Channel full or not ready, config will be picked up on next cycle
 		}

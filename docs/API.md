@@ -2698,6 +2698,8 @@ Returns current AI configuration (providers, models, patrol status). Requires ad
 `PUT /api/settings/ai/update` (or `POST /api/settings/ai/update`)
 Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server. Non-empty `ollama_base_url`, `openai_base_url`, and `zai_base_url` overrides are normalized at save time with trailing slashes removed. A non-HTTP(S) scheme, embedded credentials, query string, or fragment returns `400` naming the field and leaves the saved value untouched, and an empty value resets the override to its default.
 
+`patrol_time_of_day` (`"03:00"`, 24-hour) with `patrol_timezone` (an IANA name such as `America/Toronto`) runs the scheduled Patrol at that local time. It needs a `patrol_interval_minutes` of whole days (1440, 2880 and so on, up to 10080) and returns `400` otherwise, or when the time or zone is missing or not valid. `""` clears the time, as does a later change to an interval that isn't whole days. Both fields are absent from responses when no time is set. `next_patrol_at` from `GET /api/ai/patrol/status` is the next run.
+
 ### List Models
 `GET /api/ai/models` (`ai:chat`)
 Lists models available to the configured providers (queried live from provider APIs).

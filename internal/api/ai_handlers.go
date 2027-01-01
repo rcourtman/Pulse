@@ -1843,6 +1843,40 @@ func aiSettingsUpdateRequiresPatrolPreflight(oldCfg, newCfg *config.AIConfig) bo
 	return oldCfg.GetAPIKeyForProvider(provider) != newCfg.GetAPIKeyForProvider(provider)
 }
 
+// applyPatrolTimeOfDay sets the local time Patrol runs at, once the interval is
+// known. A time can't be kept with an interval that isn't whole days: asking
+// for both is refused, and moving to such an interval drops the saved time.
+func applyPatrolTimeOfDay(w http.ResponseWriter, settings *config.AIConfig, req AISettingsUpdateRequest) bool {
+	timeOfDay, timezone := settings.PatrolTimeOfDay, settings.PatrolTimezone
+	if req.PatrolTimeOfDay != nil {
+		timeOfDay = strings.TrimSpace(*req.PatrolTimeOfDay)
+	}
+	if req.PatrolTimezone != nil {
+		timezone = strings.TrimSpace(*req.PatrolTimezone)
+	}
+	allowed := config.PatrolIntervalAllowsTimeOfDay(settings.PatrolIntervalMinutes)
+	if timeOfDay != "" && !allowed && req.PatrolTimeOfDay != nil {
+		http.Error(w, "patrol_time_of_day needs patrol_interval_minutes to be a whole number of days (1440, 2880 and so on)", http.StatusBadRequest)
+		return false
+	}
+	if timeOfDay == "" || !allowed {
+		settings.PatrolTimeOfDay, settings.PatrolTimezone = "", ""
+		return true
+	}
+	if req.PatrolTimeOfDay != nil || req.PatrolTimezone != nil {
+		if _, err := config.ParsePatrolTimeOfDay(timeOfDay); err != nil {
+			http.Error(w, "patrol_time_of_day must be a 24-hour time such as 03:00", http.StatusBadRequest)
+			return false
+		}
+		if _, err := config.LoadPatrolTimezone(timezone); err != nil {
+			http.Error(w, "patrol_timezone must be an IANA time zone such as Europe/London", http.StatusBadRequest)
+			return false
+		}
+	}
+	settings.PatrolTimeOfDay, settings.PatrolTimezone = timeOfDay, timezone
+	return true
+}
+
 func aiSettingsUpdateTouchesPatrolReadiness(req AISettingsUpdateRequest) bool {
 	return aiSettingsUpdateTouchesProviderConfig(req) ||
 		req.PatrolEnabled != nil ||
@@ -2428,13 +2462,15 @@ type AISettingsResponse struct {
 	AuthMethod     string `json:"auth_method"`     // "api_key" or legacy "oauth"
 	OAuthConnected bool   `json:"oauth_connected"` // true if legacy OAuth tokens are stored
 	// Patrol settings for token efficiency
-	PatrolIntervalMinutes        int  `json:"patrol_interval_minutes"`         // Patrol interval in minutes (0 = disabled)
-	PatrolEnabled                bool `json:"patrol_enabled"`                  // true if patrol is enabled
-	PatrolAutoFix                bool `json:"patrol_auto_fix"`                 // true if patrol can auto-fix issues
-	AlertTriggeredAnalysis       bool `json:"alert_triggered_analysis"`        // true if AI analyzes when alerts fire
-	PatrolEventTriggersEnabled   bool `json:"patrol_event_triggers_enabled"`   // Legacy aggregate flag; true when any scoped Patrol trigger source is enabled
-	PatrolAlertTriggersEnabled   bool `json:"patrol_alert_triggers_enabled"`   // true if alert-driven scoped Patrol triggers are enabled
-	PatrolAnomalyTriggersEnabled bool `json:"patrol_anomaly_triggers_enabled"` // true if anomaly-driven scoped Patrol triggers are enabled
+	PatrolTimeOfDay              string `json:"patrol_time_of_day,omitempty"`    // Local time ("15:04") Patrol runs at; absent when it runs on the interval alone
+	PatrolTimezone               string `json:"patrol_timezone,omitempty"`       // IANA zone of patrol_time_of_day
+	PatrolIntervalMinutes        int    `json:"patrol_interval_minutes"`         // Patrol interval in minutes (0 = disabled)
+	PatrolEnabled                bool   `json:"patrol_enabled"`                  // true if patrol is enabled
+	PatrolAutoFix                bool   `json:"patrol_auto_fix"`                 // true if patrol can auto-fix issues
+	AlertTriggeredAnalysis       bool   `json:"alert_triggered_analysis"`        // true if AI analyzes when alerts fire
+	PatrolEventTriggersEnabled   bool   `json:"patrol_event_triggers_enabled"`   // Legacy aggregate flag; true when any scoped Patrol trigger source is enabled
+	PatrolAlertTriggersEnabled   bool   `json:"patrol_alert_triggers_enabled"`   // true if alert-driven scoped Patrol triggers are enabled
+	PatrolAnomalyTriggersEnabled bool   `json:"patrol_anomaly_triggers_enabled"` // true if anomaly-driven scoped Patrol triggers are enabled
 	// Per-rule policy for alert-driven scoped Patrol triggers.
 	PatrolAlertTriggerMinSeverity string   `json:"patrol_alert_trigger_min_severity"` // "warning" | "critical"; minimum alert level that warrants investigation
 	PatrolAlertTriggerTypes       []string `json:"patrol_alert_trigger_types"`        // optional allowlist of alert types (empty = all types)
@@ -2600,13 +2636,15 @@ type AISettingsUpdateRequest struct {
 	CustomContext         *string `json:"custom_context,omitempty"`          // user-provided infrastructure context
 	AuthMethod            *string `json:"auth_method,omitempty"`             // "api_key" or "oauth"
 	// Patrol settings for token efficiency
-	PatrolIntervalMinutes        *int  `json:"patrol_interval_minutes,omitempty"`         // Custom interval in minutes (0 = disabled, minimum 10)
-	PatrolEnabled                *bool `json:"patrol_enabled,omitempty"`                  // true if patrol is enabled
-	PatrolAutoFix                *bool `json:"patrol_auto_fix,omitempty"`                 // true if patrol can auto-fix issues
-	AlertTriggeredAnalysis       *bool `json:"alert_triggered_analysis,omitempty"`        // true if AI analyzes when alerts fire
-	PatrolEventTriggersEnabled   *bool `json:"patrol_event_triggers_enabled,omitempty"`   // Legacy aggregate update; applies to both scoped Patrol trigger sources
-	PatrolAlertTriggersEnabled   *bool `json:"patrol_alert_triggers_enabled,omitempty"`   // true if alert-driven scoped Patrol triggers are enabled
-	PatrolAnomalyTriggersEnabled *bool `json:"patrol_anomaly_triggers_enabled,omitempty"` // true if anomaly-driven scoped Patrol triggers are enabled
+	PatrolIntervalMinutes        *int    `json:"patrol_interval_minutes,omitempty"`         // Custom interval in minutes (0 = disabled, minimum 10)
+	PatrolTimeOfDay              *string `json:"patrol_time_of_day,omitempty"`              // Local time ("15:04") to run at; needs an interval of whole days, "" clears it
+	PatrolTimezone               *string `json:"patrol_timezone,omitempty"`                 // IANA zone of patrol_time_of_day
+	PatrolEnabled                *bool   `json:"patrol_enabled,omitempty"`                  // true if patrol is enabled
+	PatrolAutoFix                *bool   `json:"patrol_auto_fix,omitempty"`                 // true if patrol can auto-fix issues
+	AlertTriggeredAnalysis       *bool   `json:"alert_triggered_analysis,omitempty"`        // true if AI analyzes when alerts fire
+	PatrolEventTriggersEnabled   *bool   `json:"patrol_event_triggers_enabled,omitempty"`   // Legacy aggregate update; applies to both scoped Patrol trigger sources
+	PatrolAlertTriggersEnabled   *bool   `json:"patrol_alert_triggers_enabled,omitempty"`   // true if alert-driven scoped Patrol triggers are enabled
+	PatrolAnomalyTriggersEnabled *bool   `json:"patrol_anomaly_triggers_enabled,omitempty"` // true if anomaly-driven scoped Patrol triggers are enabled
 	// Per-rule policy for alert-driven scoped Patrol triggers.
 	PatrolAlertTriggerMinSeverity *string   `json:"patrol_alert_trigger_min_severity,omitempty"` // "warning" | "critical"
 	PatrolAlertTriggerTypes       *[]string `json:"patrol_alert_trigger_types,omitempty"`        // allowlist of alert types (empty slice = all types)
@@ -2745,6 +2783,7 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 	hasAutoFixFeature := aiService.HasLicenseFeature(ai.FeatureAIAutoFix)
 	hasAlertAnalysisFeature := aiService.HasLicenseFeature(ai.FeatureAIAlerts)
 
+	patrolTimeOfDay, patrolTimezone := settings.GetPatrolTimeOfDay()
 	response := AISettingsResponse{
 		Enabled:               settings.Enabled || isDemo,
 		Model:                 settings.GetModel(),
@@ -2758,6 +2797,8 @@ func (h *AISettingsHandler) HandleGetAISettings(w http.ResponseWriter, r *http.R
 		OAuthConnected:        settings.OAuthAccessToken != "",
 		// Patrol settings
 		PatrolIntervalMinutes:             settings.PatrolIntervalMinutes,
+		PatrolTimeOfDay:                   patrolTimeOfDay,
+		PatrolTimezone:                    patrolTimezone,
 		PatrolEnabled:                     settings.PatrolEnabled,
 		PatrolAutoFix:                     settings.PatrolAutoFix && hasAutoFixFeature,
 		AlertTriggeredAnalysis:            settings.AlertTriggeredAnalysis && hasAlertAnalysisFeature,
@@ -3106,6 +3147,10 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		}
 	}
 
+	if !applyPatrolTimeOfDay(w, settings, req) {
+		return
+	}
+
 	if req.CostBudgetUSD30d != nil {
 		if *req.CostBudgetUSD30d < 0 {
 			http.Error(w, "cost_budget_usd_30d cannot be negative", http.StatusBadRequest)
@@ -3324,6 +3369,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 	patrolReadiness := patrolReadinessResponseFromConfigReadiness(ai.EvaluatePatrolConfigReadiness(settings))
 
 	// Return updated settings
+	patrolTimeOfDay, patrolTimezone := settings.GetPatrolTimeOfDay()
 	response := AISettingsResponse{
 		Enabled:                           settings.Enabled,
 		Model:                             settings.GetModel(),
@@ -3336,6 +3382,8 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		AuthMethod:                        authMethod,
 		OAuthConnected:                    settings.OAuthAccessToken != "",
 		PatrolIntervalMinutes:             settings.PatrolIntervalMinutes,
+		PatrolTimeOfDay:                   patrolTimeOfDay,
+		PatrolTimezone:                    patrolTimezone,
 		PatrolEnabled:                     settings.PatrolEnabled,
 		PatrolAutoFix:                     settings.PatrolAutoFix && hasAutoFixFeature,
 		AlertTriggeredAnalysis:            settings.AlertTriggeredAnalysis && hasAlertAnalysisFeature,

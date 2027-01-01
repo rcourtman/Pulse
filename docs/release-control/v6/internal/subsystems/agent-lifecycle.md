@@ -4774,6 +4774,8 @@ ai-runtime configuration surface: they must not become an agent lifecycle
 install-guidance or discovery channel, and agent setup surfaces must not
 consume them as lifecycle state.
 
+The optional Patrol time of day and time zone on the same route only move the
+Patrol timer. They add no agent enrolment, command or lifecycle authority.
 Local subscription-agent settings in `internal/api/ai_handlers.go` follow the
 same boundary. Opting into a locally authenticated Codex or Claude CLI selects
 an ai-runtime transport only: it does not install, register, update, authorize,

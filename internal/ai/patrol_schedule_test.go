@@ -184,7 +184,7 @@ func TestInitialPatrolScheduleLegacyHistoryAndChangedInterval(t *testing.T) {
 	if err := p.runHistoryStore.SetSchedule(now.Add(12*time.Minute), 20*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	next, trigger := p.initialPatrolSchedule(now, 10*time.Minute)
+	next, trigger := p.initialPatrolSchedule(now, patrolSchedule{interval: 10 * time.Minute})
 	if !next.Equal(now.Add(2*time.Minute)) || trigger != TriggerReasonScheduled {
 		t.Fatalf("changed interval/retained full run schedule = %v %s", next, trigger)
 	}

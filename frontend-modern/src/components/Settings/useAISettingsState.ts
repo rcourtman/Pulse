@@ -9,6 +9,7 @@ import {
   getAIProviderConfig,
   isModelProviderConfigured,
   isAIProviderConfigured,
+  patrolIntervalAllowsTimeOfDay,
   type ProviderHealthState,
   type ProviderTestResult,
 } from '@/components/Settings/aiSettingsModel';
@@ -392,6 +393,8 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     autoFixModel: '',
     authMethod: 'api_key' as AuthMethod,
     patrolIntervalMinutes: 360,
+    patrolTimeOfDay: '',
+    patrolTimezone: '',
     alertTriggeredAnalysis: true,
     patrolAlertTriggers: true,
     patrolAnomalyTriggers: true,
@@ -498,6 +501,8 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         autoFixModel: '',
         authMethod: 'api_key',
         patrolIntervalMinutes: 360,
+        patrolTimeOfDay: '',
+        patrolTimezone: '',
         alertTriggeredAnalysis: true,
         patrolAlertTriggers: true,
         patrolAnomalyTriggers: true,
@@ -543,6 +548,8 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       autoFixModel: data.auto_fix_model || '',
       authMethod: data.auth_method || 'api_key',
       patrolIntervalMinutes: data.patrol_interval_minutes ?? 360,
+      patrolTimeOfDay: data.patrol_time_of_day ?? '',
+      patrolTimezone: data.patrol_timezone ?? '',
       alertTriggeredAnalysis: data.alert_triggered_analysis !== false,
       patrolAlertTriggers: data.patrol_alert_triggers_enabled ?? legacyEventTriggersEnabled,
       patrolAnomalyTriggers: data.patrol_anomaly_triggers_enabled ?? legacyEventTriggersEnabled,
@@ -1076,6 +1083,15 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       }
       if (form.patrolIntervalMinutes !== (settings()?.patrol_interval_minutes ?? 360)) {
         payload.patrol_interval_minutes = form.patrolIntervalMinutes;
+      }
+      const patrolTimeOfDay = patrolIntervalAllowsTimeOfDay(form.patrolIntervalMinutes)
+        ? form.patrolTimeOfDay
+        : '';
+      if (patrolTimeOfDay !== (settings()?.patrol_time_of_day ?? '')) {
+        payload.patrol_time_of_day = patrolTimeOfDay;
+      }
+      if (patrolTimeOfDay && form.patrolTimezone !== (settings()?.patrol_timezone ?? '')) {
+        payload.patrol_timezone = form.patrolTimezone;
       }
       if (form.alertTriggeredAnalysis !== settings()?.alert_triggered_analysis) {
         payload.alert_triggered_analysis = form.alertTriggeredAnalysis;

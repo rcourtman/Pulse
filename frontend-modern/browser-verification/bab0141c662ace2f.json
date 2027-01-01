@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "0a0068eb3b120a74a0e1d0da418533cd5f2de0d9",
+  "verified_at": "2027-01-01T20:34:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/PatrolTimeOfDaySetting.tsx",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/types/ai.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AISettings.tsx": "70d8bfca36a40f07bce2bea4bb21dc5a44af0601c64cb294c74aeb7482cd5fd0",
+    "frontend-modern/src/components/Settings/PatrolTimeOfDaySetting.tsx": "0eb94522638cb7dee8818149bec67d13d1efb522b301ed14c713256a80cea7f6",
+    "frontend-modern/src/components/Settings/aiSettingsModel.ts": "0871c11b11e4992472f91c06acd817b6a6199d8864e526c9f9646e5fcb8508ec",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "196c6bb9efc4416ffae85491c7628ac1275a146b47bed6066dc5f39edbf9f1fa",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "a7ad0f56186c399b3ece85fa6ff4d3689e1096ba9d8caa6a2d0b3bd11097cac3",
+    "frontend-modern/src/types/ai.ts": "ab449b871e46938ae0c5e05e640da5a090d33f6bd17c90426a385cfd8af23244"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/patrol",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Demo data, light and dark: every 6 hours and every 12 hours with no set-time option",
+    "Daily with the set time off",
+    "Daily with the set time on, and the next check shown in the chosen time zone",
+    "Time edited but not saved, with the next check hidden",
+    "Patrol page header with the last check and the countdown to the set time (desktop only)"
+  ],
+  "interactions": [
+    "Turned the set time on, chose a time and time zone, saved and read the next check",
+    "Waited for a set time two minutes ahead and saw the check run then, with the next one a day later (desktop only)",
+    "Reloaded and saw the saved time and next check (desktop only)",
+    "Edited the time, then discarded the change",
+    "Chose a shorter interval, saved, reloaded, and saw the time removed",
+    "Turned the set time off, saved and reloaded"
+  ]
+}

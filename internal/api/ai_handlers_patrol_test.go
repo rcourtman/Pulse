@@ -172,3 +172,57 @@ func TestAISettingsHandler_PatrolTriggerSettings_SplitAndLegacyCompatibility(t *
 		}
 	}
 }
+
+func TestAISettingsHandler_PatrolTimeOfDay(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	persistence := config.NewConfigPersistence(tmp)
+	handler := newTestAISettingsHandler(&config.Config{DataPath: tmp}, persistence, nil)
+
+	for _, step := range []struct {
+		name, body     string
+		status         int
+		time, timezone string
+	}{
+		{"refused on a shorter interval", `{"patrol_interval_minutes":720,"patrol_time_of_day":"03:00","patrol_timezone":"Europe/London"}`, 400, "", ""},
+		{"refused on a part day", `{"patrol_interval_minutes":2000,"patrol_time_of_day":"03:00","patrol_timezone":"Europe/London"}`, 400, "", ""},
+		{"daily alone", `{"patrol_interval_minutes":1440}`, 200, "", ""},
+		{"needs a zone", `{"patrol_time_of_day":"03:00"}`, 400, "", ""},
+		{"zone must exist", `{"patrol_time_of_day":"03:00","patrol_timezone":"Mars/Olympus_Mons"}`, 400, "", ""},
+		{"server zone is not one", `{"patrol_time_of_day":"03:00","patrol_timezone":"Local"}`, 400, "", ""},
+		{"time must be valid", `{"patrol_time_of_day":"25:00","patrol_timezone":"Europe/London"}`, 400, "", ""},
+		{"time must be padded", `{"patrol_time_of_day":"3:00","patrol_timezone":"Europe/London"}`, 400, "", ""},
+		{"set", `{"patrol_time_of_day":"03:00","patrol_timezone":"America/Toronto"}`, 200, "03:00", "America/Toronto"},
+		{"another setting keeps it", `{"patrol_alert_triggers_enabled":false}`, 200, "03:00", "America/Toronto"},
+		{"new zone alone", `{"patrol_timezone":"Europe/London"}`, 200, "03:00", "Europe/London"},
+		{"longer whole days keep it", `{"patrol_interval_minutes":10080}`, 200, "03:00", "Europe/London"},
+		{"turning Patrol off keeps it", `{"patrol_enabled":false}`, 200, "03:00", "Europe/London"},
+		{"shorter interval drops it", `{"patrol_interval_minutes":360}`, 200, "", ""},
+		{"and it stays dropped", `{"patrol_interval_minutes":1440}`, 200, "", ""},
+		{"set again", `{"patrol_time_of_day":"04:15","patrol_timezone":"UTC"}`, 200, "04:15", "UTC"},
+		{"cleared", `{"patrol_time_of_day":""}`, 200, "", ""},
+	} {
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateAISettings(rec, newLoopbackRequest(http.MethodPut, "/api/settings/ai", bytes.NewReader([]byte(step.body))))
+		if rec.Code != step.status {
+			t.Fatalf("%s: status = %d, want %d: %s", step.name, rec.Code, step.status, rec.Body.String())
+		}
+		if step.status == http.StatusOK {
+			var resp AISettingsResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.PatrolTimeOfDay != step.time || resp.PatrolTimezone != step.timezone {
+				t.Fatalf("%s: response has %q %q", step.name, resp.PatrolTimeOfDay, resp.PatrolTimezone)
+			}
+		}
+		saved, err := persistence.LoadAIConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.PatrolTimeOfDay != step.time || saved.PatrolTimezone != step.timezone {
+			t.Fatalf("%s: saved %q %q", step.name, saved.PatrolTimeOfDay, saved.PatrolTimezone)
+		}
+	}
+}

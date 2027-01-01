@@ -1116,8 +1116,23 @@ their own schedule, which you set under **AI checks** on the same page:
 | Setting | What it does |
 |---------|--------------|
 | **How often** | **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
+| **At a set time** | Offered with **Daily**, and with longer intervals of whole days set through the API. See [Run at a set time](#run-at-a-set-time) |
 | **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical** |
 | **Something behaves unlike before** | Patrol also looks when a reading differs from what Pulse has learned is normal |
+
+### Run at a set time
+
+Turn on **At a set time** to run the daily check at, say, 03:00 in the time zone you choose. Saving
+AI settings doesn't move it, and it stays at 03:00 when the clocks change. **Next check** shows
+when it runs next.
+
+- If the clocks skip that time in spring, the check runs as soon as the clocks have moved forward.
+  If the time comes twice in autumn, the check runs the first time only.
+- If Pulse was off at that time, the check runs once when Pulse starts again. The one after that is
+  back at the set time.
+- The first check after you turn this on also waits for the set time. Checks started by alerts, or
+  by you, still run at any hour.
+- Choosing a shorter interval or **Manual only** removes the set time.
 
 To start a check yourself, select **Run AI check** on the Patrol page. The button
 shows "Starting…" or "Running…" while a check is under way. An integration can use
