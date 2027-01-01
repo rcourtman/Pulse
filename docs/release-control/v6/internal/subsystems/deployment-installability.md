@@ -10138,8 +10138,8 @@ qualification.
 
 Dependabot's `/frontend-modern` minor/patch version proposals keep `solid-js`
 and `vite-plugin-solid` together in `npm-ui-solid` and exclude them from
-`npm-ui-minor-patch`, with `/frontend-modern`'s `open-pull-requests-limit` set
-to `2` so the two version-update groups do not block each other. Dependabot PR
+`npm-ui-minor-patch`. `/frontend-modern`'s `open-pull-requests-limit` is `3`, one
+for each version-update group, so the groups do not block each other. Dependabot PR
 #7026 (head `e934cdc361`) bundled `solid-js` 1.9.17 -> 1.9.21 and
 `vite-plugin-solid` 2.11.14 -> 2.11.17 with 16 unrelated UI updates
 (`dompurify`, `marked`, `tailwindcss`, `eslint`, `@typescript-eslint/*`,
@@ -10163,6 +10163,20 @@ verifies the disjoint `npm-ui-solid` and `npm-ui-minor-patch` routing, the
 unchanged `npm-ui-security` coverage, and the bounded `open-pull-requests-limit`.
 This static configuration proof does not establish that GitHub has regenerated
 PR #7026 or that any regenerated dependency graph has passed runtime CI.
+
+`marked` minor/patch proposals sit alone in `npm-ui-markdown`. `marked` and
+`dompurify` make up the `vendor-ai` bundle. In Dependabot PR #8043, `marked`
+18.4.5 was the only shipped package that changed; it took that bundle to
+36.72 kB against its 34.82 kB limit and held the development-only
+`typescript-eslint` 8.79.0 and `jscpd` 5.5.0 updates. Those two updates are
+taken with `marked` still locked at 18.4.4, so the shipped libraries and the size
+limit are unchanged. A later `marked` update needs its own size decision and a
+check of sanitised Assistant and release-note rendering. `npm-ui-security` still
+covers `marked`.
+
+`@testing-library/jest-dom` majors are ignored for version updates, like the
+Vitest pair: 8.0.0 (PR #8044) requires Vitest 5, and the repository uses
+Vitest 4. Choose the next jest-dom major as part of a Vitest change.
 
 ### Governed dependency floors for the go-minor-patch group
 

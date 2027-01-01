@@ -114,7 +114,7 @@ updates:
       day: "tuesday"
       time: "04:20"
       timezone: "Europe/London"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     labels:
       - "dependencies"
       - "javascript"
@@ -126,6 +126,7 @@ updates:
         exclude-patterns:
           - "solid-js"
           - "vite-plugin-solid"
+          - "marked"
         update-types:
           - "minor"
           - "patch"
@@ -141,6 +142,17 @@ updates:
         patterns:
           - "solid-js"
           - "vite-plugin-solid"
+        update-types:
+          - "minor"
+          - "patch"
+      # marked renders Assistant replies and release notes, and ships in the
+      # size-limited vendor-ai bundle. 18.4.5 put that bundle over its limit and
+      # held the lint-tool updates in PR 8043. Review its size and rendered
+      # output separately. npm-ui-security still covers it.
+      npm-ui-markdown:
+        applies-to: "version-updates"
+        patterns:
+          - "marked"
         update-types:
           - "minor"
           - "patch"
@@ -174,6 +186,11 @@ updates:
         update-types:
           - "version-update:semver-major"
       - dependency-name: "@vitest/coverage-v8"
+        update-types:
+          - "version-update:semver-major"
+      # jest-dom 8 requires Vitest 5 (PR 8044). Choose its next major together
+      # with the Vitest pair above.
+      - dependency-name: "@testing-library/jest-dom"
         update-types:
           - "version-update:semver-major"
       # jsdom majors can change parser behavior and the supported Node line.
