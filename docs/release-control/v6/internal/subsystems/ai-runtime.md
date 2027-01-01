@@ -405,6 +405,16 @@ view of guest RAM and stays cache-inclusive and pressure-unknown, as do
 `TestPatrolAgentlessLXCListingMemoryIsPressure` checks both guest types through
 legacy and canonical read state.
 
+The anomalies endpoint, the anomaly check that can start a Patrol run, the forecast service (its overview and its Patrol
+context) and performance reports follow the same rule for readings marked
+`MayIncludeCache`: such memory raises no anomaly or forecast, and a report
+states the figure as information instead of advising more memory. Stored samples
+carry no source, so a report uses the guest's current one for its whole period.
+Both report narrators receive `memory_may_include_cache`.
+`guest_memory_cache_surfaces_test.go` and
+`TestFleetReportDoesNotCallCachedMemoryPressure` check these paths against a
+guest-agent reading of the same size.
+
 Legacy Assistant mode echo and stored-preference compatibility follow the
 [API settings contract](api-contracts.md#assistant-control_level-is-an-interactive-projection).
 

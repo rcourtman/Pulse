@@ -1343,7 +1343,7 @@ func (w *forecastResourceIterator) ForecastVMs() []forecast.ResourceInfo {
 	vms := w.readState.VMs()
 	result := make([]forecast.ResourceInfo, 0, len(vms))
 	for _, vm := range vms {
-		result = append(result, forecast.ResourceInfo{ID: vm.SourceID(), Name: vm.Name()})
+		result = append(result, forecast.ResourceInfo{ID: vm.SourceID(), Name: vm.Name(), MemoryMayIncludeCache: vm.MemoryEvidence(time.Now()).MayIncludeCache})
 	}
 	return result
 }
@@ -1355,7 +1355,7 @@ func (w *forecastResourceIterator) ForecastContainers() []forecast.ResourceInfo 
 	cts := w.readState.Containers()
 	result := make([]forecast.ResourceInfo, 0, len(cts))
 	for _, ct := range cts {
-		result = append(result, forecast.ResourceInfo{ID: ct.SourceID(), Name: ct.Name()})
+		result = append(result, forecast.ResourceInfo{ID: ct.SourceID(), Name: ct.Name(), MemoryMayIncludeCache: ct.MemoryEvidence(time.Now()).MayIncludeCache})
 	}
 	return result
 }

@@ -22,25 +22,32 @@ type FleetNarrativeInput struct {
 // counts. Heavy time-series data is deliberately not included; the
 // renderer keeps the chart data, the narrator only needs the rollups.
 type FleetResourceSummary struct {
-	ResourceID       string
-	ResourceName     string
-	ResourceType     string
-	Status           string
-	AvgCPU           float64
-	MaxCPU           float64
-	AvgMemory        float64
-	MaxMemory        float64
-	AvgDisk          float64
-	MaxDisk          float64
-	ActiveAlerts     int
-	CriticalAlerts   int
-	ResolvedAlerts   int
-	UnhealthyDisks   int
-	StoragePoolsHigh int
-	Findings         int
+	ResourceID   string
+	ResourceName string
+	ResourceType string
+	Status       string
+	AvgCPU       float64
+	MaxCPU       float64
+	AvgMemory    float64
+	MaxMemory    float64
+	// MemoryMayIncludeCache carries ResourceInfo.MemoryMayIncludeCache.
+	MemoryMayIncludeCache bool
+	AvgDisk               float64
+	MaxDisk               float64
+	ActiveAlerts          int
+	CriticalAlerts        int
+	ResolvedAlerts        int
+	UnhealthyDisks        int
+	StoragePoolsHigh      int
+	Findings              int
 	// MovedTo names the Pulse agents this resource's unresolved alerts
 	// moved to without recovering; those alerts also count as active.
 	MovedTo []string
+}
+
+// memoryPressure reports sustained high memory from a reading that can show it.
+func (r FleetResourceSummary) memoryPressure() bool {
+	return r.AvgMemory > 85 && !r.MemoryMayIncludeCache
 }
 
 // FleetAggregate is the fleet-wide rollup. Means are means-of-means:
@@ -202,7 +209,7 @@ func fleetHeuristicOutliers(in FleetNarrativeInput) []FleetOutlier {
 				rank: 700 + r.StoragePoolsHigh,
 			})
 		}
-		if r.AvgMemory > 85 {
+		if r.memoryPressure() {
 			pool = append(pool, scored{
 				outlier: FleetOutlier{
 					ResourceID:   r.ResourceID,
@@ -282,7 +289,7 @@ func fleetHeuristicPatterns(in FleetNarrativeInput) []NarrativeBullet {
 	cpuHigh := 0
 	diskHigh := 0
 	for _, r := range in.Resources {
-		if r.AvgMemory > 85 {
+		if r.memoryPressure() {
 			memHigh++
 		}
 		if r.MaxCPU > 90 {
@@ -353,7 +360,7 @@ func fleetHeuristicRecommendations(in FleetNarrativeInput) []string {
 	diskHigh := 0
 	disksHigh := 0
 	for _, r := range in.Resources {
-		if r.AvgMemory > 85 {
+		if r.memoryPressure() {
 			memHigh++
 		}
 		if r.MaxCPU > 90 {
@@ -434,6 +441,7 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 		if rd.Resource != nil {
 			summary.ResourceName = rd.Resource.Name
 			summary.Status = rd.Resource.Status
+			summary.MemoryMayIncludeCache = rd.Resource.MemoryMayIncludeCache
 		}
 
 		if stats, ok := rd.Summary.ByMetric["cpu"]; ok {
