@@ -54,6 +54,11 @@ type ConfigPersistence interface {
 	SaveAlertConfig(alerts.AlertConfig) error
 }
 
+// alertHistoryReader tells unreadable history from an empty one.
+type alertHistoryReader interface {
+	ReadAlertHistory(since time.Time, limit int) ([]alerts.Alert, error)
+}
+
 type alertIntentPolicyManager interface {
 	GetIntentPolicies() alerts.AlertIntentPolicyDocument
 	LoadIntentPolicies(alerts.AlertIntentPolicyDocument) error
@@ -869,7 +874,18 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 
 	manager := monitor.GetAlertManager()
 	var history []alerts.Alert
-	if startTime != nil {
+	if reader, ok := manager.(alertHistoryReader); ok {
+		var since time.Time
+		if startTime != nil {
+			since = *startTime
+		}
+		var err error
+		if history, err = reader.ReadAlertHistory(since, fetchLimit); err != nil {
+			log.Error().Err(err).Msg("Failed to read alert history")
+			http.Error(w, "Alert history cannot be read. Check server storage and the Pulse logs.", http.StatusServiceUnavailable)
+			return
+		}
+	} else if startTime != nil {
 		history = manager.GetAlertHistorySince(*startTime, fetchLimit)
 	} else {
 		history = manager.GetAlertHistory(fetchLimit)

@@ -682,6 +682,7 @@ func (s *Store) recoverThrough(target int64) error {
 			return err
 		}
 		s.targetReady = true
+		s.restoreBusyTimeout()
 	}
 	s.journalMu.Lock()
 	if target == 0 {

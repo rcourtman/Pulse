@@ -3960,6 +3960,12 @@ legacy history is absent or its complete import and retirement succeeds.
 Managers without an authoritative event store, and stores that report a
 lifecycle write failure, retain the in-memory JSON-history model as their
 fail-soft read fallback.
+`ReadAlertHistory` is the exception for lists shown to a person: when the event
+log cannot be read and no legacy history file still holds the record, it
+returns `ErrAlertHistoryUnavailable` instead of the alerts seen since startup.
+A locked `events.db` holds startup for one 30-second wait; the later startup
+steps wait one second each until the store is usable. Storage recovery in
+monitoring reloads the manager once an event log that failed at start works.
 `internal/alerts/history_projection_parity_test.go` characterizes the event-log
 projection against that fallback for active, resolved, acknowledged,
 multi-resource, and repeated occurrences. Live active-alert state overlays the

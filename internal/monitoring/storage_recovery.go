@@ -24,9 +24,9 @@ const (
 )
 
 // RecoverStorage reloads monitoring once files that could not be opened at
-// startup can be opened again: metrics history, the notification queue and the
-// alert settings. A full or locked disk used to keep them off until someone
-// restarted Pulse. It returns when ctx ends.
+// startup can be opened again: metrics history, the notification queue, the alert
+// history and the alert settings. A full or locked disk used to keep them off
+// until someone restarted Pulse. It returns when ctx ends.
 func (rm *ReloadableMonitor) RecoverStorage(ctx context.Context, reload func() error) {
 	rm.recoverStorage(ctx, reload, storageRecoveryInterval)
 }
@@ -83,7 +83,8 @@ func (m *Monitor) alertSettingsMissing() bool {
 }
 
 func (m *Monitor) startupStorageMissing() bool {
-	return m.metricsStoreErr != nil || m.notificationStorageMissing() || m.alertSettingsMissing()
+	return m.metricsStoreErr != nil || m.notificationStorageMissing() || m.alertSettingsMissing() ||
+		m.alertManager.EventLogFailedAtStart()
 }
 
 // probeStartupStorage returns nil when a reload would bring at least one of the
@@ -97,6 +98,13 @@ func (m *Monitor) probeStartupStorage() error {
 			return nil
 		}
 		failures = append(failures, errors.Join(errors.New("alert settings are not restored"), err))
+	}
+	if m.alertManager.EventLogFailedAtStart() {
+		err := m.alertManager.ProbeEventLog()
+		if err == nil {
+			return nil
+		}
+		failures = append(failures, err)
 	}
 	if m.metricsStoreErr == nil && !m.notificationStorageMissing() {
 		return errors.Join(failures...)

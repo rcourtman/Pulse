@@ -148,14 +148,29 @@ type Store struct {
 	episodes    map[string]string
 }
 
+const (
+	busyTimeout = 30 * time.Second
+	// unavailableBusyTimeout applies after the first wait for a locked database
+	// timed out. Startup makes several more attempts, one after the other.
+	unavailableBusyTimeout = time.Second
+)
+
+func busyTimeoutPragma(wait time.Duration) string {
+	return fmt.Sprintf("busy_timeout(%d)", wait.Milliseconds())
+}
+
 func sqliteDSN(path string) string {
+	return sqliteDSNWithWait(path, busyTimeout)
+}
+
+func sqliteDSNWithWait(path string, wait time.Duration) string {
 	separator := "?"
 	if strings.Contains(path, "?") {
 		separator = "&"
 	}
 	return path + separator + url.Values{
 		"_pragma": []string{
-			"busy_timeout(30000)",
+			busyTimeoutPragma(wait),
 			"journal_mode(WAL)",
 			// Lifecycle transactions are restart authority, not disposable
 			// telemetry. FULL keeps committed events and their active-state
@@ -188,17 +203,25 @@ func OpenInMemory() (*Store, error) {
 	return openDSN(":memory:", sqliteDSN("file::memory:?mode=memory"))
 }
 
-func openDSN(dbPath, dsn string) (*Store, error) {
+// openWriter serializes durable transactions on their own connection. Disk-backed
+// WAL readers use a separate, read-only pool so history cannot occupy the only
+// connection while an alert transition holds the manager's state lock.
+func openWriter(dsn string) (*sql.DB, error) {
 	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open alert event log: %w", err)
 	}
-	// Serialize durable transactions on their own connection. Disk-backed WAL
-	// readers use a separate, read-only pool so history cannot occupy the only
-	// connection while an alert transition holds the manager's state lock.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
+	return db, nil
+}
+
+func openDSN(dbPath, dsn string) (*Store, error) {
+	db, err := openWriter(dsn)
+	if err != nil {
+		return nil, err
+	}
 
 	s := &Store{
 		db:        db,
@@ -211,11 +234,23 @@ func openDSN(dbPath, dsn string) (*Store, error) {
 	}
 	schemaErr := s.initSchema()
 	s.targetReady = schemaErr == nil
+	readerWait := busyTimeout
 	if schemaErr != nil {
 		log.Error().Err(schemaErr).Msg("alert event database unavailable; retaining independent journal owner")
 	}
+	if schemaErr != nil && dbPath != ":memory:" {
+		// Every attempt opens a new connection, and opening one already waits for
+		// the lock, so the shorter wait has to be in the connection string.
+		readerWait = unavailableBusyTimeout
+		db.Close()
+		shortWaitDSN := strings.Replace(dsn, url.QueryEscape(busyTimeoutPragma(busyTimeout)), url.QueryEscape(busyTimeoutPragma(unavailableBusyTimeout)), 1)
+		if db, err = openWriter(shortWaitDSN); err != nil {
+			return nil, err
+		}
+		s.db, s.readDB = db, db
+	}
 	if dbPath != ":memory:" {
-		reader, err := pdb.OpenSQLite(sqliteDSN(dbPath) + "&mode=ro&_pragma=query_only(1)")
+		reader, err := pdb.OpenSQLite(sqliteDSNWithWait(dbPath, readerWait) + "&mode=ro&_pragma=query_only(1)")
 		if err != nil {
 			db.Close()
 			return nil, fmt.Errorf("open alert event reader: %w", err)
@@ -244,6 +279,14 @@ func openDSN(dbPath, dsn string) (*Store, error) {
 
 	log.Info().Str("dbPath", dbPath).Msg("alert event log initialized")
 	return s, nil
+}
+
+// restoreBusyTimeout returns the single writing connection to the normal wait
+// once a database that was unavailable at startup works.
+func (s *Store) restoreBusyTimeout() {
+	if _, err := s.db.Exec("PRAGMA " + busyTimeoutPragma(busyTimeout)); err != nil {
+		log.Debug().Err(err).Msg("alert event log lock wait not changed")
+	}
 }
 
 func (s *Store) initSchema() error {

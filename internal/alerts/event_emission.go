@@ -8,6 +8,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
@@ -27,12 +28,35 @@ func (m *Manager) EnableEventLog() {
 	}
 	store, err := eventlog.Open(m.alertsDir)
 	if err != nil {
+		m.eventLogFailed.Store(true)
 		log.Warn().Err(err).Msg("alert event log disabled")
 		return
 	}
 	m.SetEventLog(store)
 	m.eventHistoryAuthoritative.Store(m.importLegacyHistoryIntoEventLog(store))
 	m.activeStateAuthoritative.Store(m.bootstrapActiveState(store))
+	m.eventLogFailed.Store(store.DurabilityStatus().Error != "")
+}
+
+// EventLogFailedAtStart reports whether the event log could not be used while
+// this manager restored its state. It then keeps working from its recovery
+// files, even after the log itself is usable again.
+func (m *Manager) EventLogFailedAtStart() bool { return m.eventLogFailed.Load() }
+
+// ProbeEventLog returns nil when the event log can be used now.
+func (m *Manager) ProbeEventLog() error {
+	if store := m.eventLogStore(); store != nil {
+		if reason := store.DurabilityStatus().Error; reason != "" {
+			return errors.New(reason)
+		}
+		return nil
+	}
+	store, err := eventlog.Open(m.alertsDir)
+	if err != nil {
+		return err
+	}
+	store.Close()
+	return nil
 }
 
 // SetEventLog installs an event log store. Passing nil disables recording.
