@@ -215,8 +215,8 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
           class="mb-4"
         />
         <p class="mb-4 text-sm text-muted">
-          History, TrueNAS/vSphere connections, local login credentials and agent enrolment state
-          are not included. See the{' '}
+          History, availability checks, AI and Patrol settings, TrueNAS/vSphere connections, local
+          login credentials and agent enrolment state are not included. See the{' '}
           <ExternalTextLink href={getShippedDocUrl('MIGRATION.md')}>
             migration guide
           </ExternalTextLink>

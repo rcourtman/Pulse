@@ -342,6 +342,14 @@ const unreadText = (resource: Resource | undefined): string | null => {
   return cause ? `Pulse can't read it: ${cause}` : "Pulse can't read it";
 };
 
+/**
+ * Kubernetes still answers for a node it calls not ready, and after five minutes
+ * that opens a warning. Until then, or while the node is cordoned and gets no
+ * alert, it must not rank above the same node once the alert is open.
+ */
+const isNotReadyNode = (resource: Resource): boolean =>
+  resource.type === 'k8s-node' && resource.kubernetes?.ready === false;
+
 /** What a physical disk says is wrong with itself, in words. */
 const diskFault = (resource: Resource): string | undefined => {
   if (resource.type !== 'physical_disk') return undefined;
@@ -665,7 +673,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const marked = resources.flatMap((source) => {
     const resource = mounts.get(source.id) ?? source;
     if (resource.type === 'docker-task' || explained.has(resource.id)) return [];
-    const tone = toneOf(resolveMapHealth(source, Boolean(map.liveSamplesExpired)));
+    const mark = toneOf(resolveMapHealth(source, Boolean(map.liveSamplesExpired)));
+    const tone = mark === 'critical' && isNotReadyNode(source) ? 'warning' : mark;
     if (tone !== 'critical' && tone !== 'warning') return [];
     const codes = (source.health?.reasons ?? []).map((reason) => reason.code);
     if (codes.some((code) => code.endsWith('_alert'))) return [];
@@ -837,7 +846,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
   const lastSeen = (id: string) => {
     const resource = byId.get(id);
-    if (resource?.status !== 'offline') return undefined;
+    if (resource?.status !== 'offline' || isNotReadyNode(resource)) return undefined;
     const seen = parseStandaloneTimestampMs(resource.lastSeen);
     return seen && seen <= nowMs ? seen : undefined;
   };
