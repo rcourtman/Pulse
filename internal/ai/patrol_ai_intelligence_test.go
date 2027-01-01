@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/knowledge"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	ur "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -113,13 +115,11 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	ps.SetBaselineStore(bs)
 
 	series := func(start float64) []models.MetricPoint {
-		return []models.MetricPoint{
-			{Value: start, Timestamp: now.Add(-5 * time.Hour)},
-			{Value: start + 2, Timestamp: now.Add(-4 * time.Hour)},
-			{Value: start + 4, Timestamp: now.Add(-3 * time.Hour)},
-			{Value: start + 6, Timestamp: now.Add(-2 * time.Hour)},
-			{Value: start + 8, Timestamp: now.Add(-1 * time.Hour)},
+		var points []models.MetricPoint
+		for hour := range 30 {
+			points = append(points, models.MetricPoint{Value: start + float64(hour)*8/29, Timestamp: now.Add(-time.Duration(30-hour) * time.Hour)})
 		}
+		return points
 	}
 	mh := &precomputeMetricsHistoryProvider{
 		metrics: map[string][]models.MetricPoint{
@@ -374,13 +374,11 @@ func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
 	ps.SetBaselineStore(bs)
 
 	series := func(start float64) []models.MetricPoint {
-		return []models.MetricPoint{
-			{Value: start, Timestamp: now.Add(-5 * time.Hour)},
-			{Value: start + 2, Timestamp: now.Add(-4 * time.Hour)},
-			{Value: start + 4, Timestamp: now.Add(-3 * time.Hour)},
-			{Value: start + 6, Timestamp: now.Add(-2 * time.Hour)},
-			{Value: start + 8, Timestamp: now.Add(-1 * time.Hour)},
+		var points []models.MetricPoint
+		for hour := range 30 {
+			points = append(points, models.MetricPoint{Value: start + float64(hour)*8/29, Timestamp: now.Add(-time.Duration(30-hour) * time.Hour)})
 		}
+		return points
 	}
 	ps.SetMetricsHistoryProvider(&precomputeMetricsHistoryProvider{
 		metrics: map[string][]models.MetricPoint{
@@ -906,5 +904,103 @@ func TestGatherGuestIntelligence_ReadStateReachability(t *testing.T) {
 	}
 	if gi := intel["qemu/101"]; gi == nil || gi.Reachable == nil || *gi.Reachable {
 		t.Fatal("expected vm-down to be unreachable")
+	}
+}
+
+// Pulse samples every 10 to 30 seconds and keeps hours of that in memory, under
+// its own IDs. A forecast needs days, in real time.
+func TestSeedForecastsUseRealTimeAndDaysOfHistory(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	var recent []models.MetricPoint
+	for i := range 20 {
+		// Something is writing to the disks right now.
+		recent = append(recent, models.MetricPoint{Value: 70 + float64(i)/4, Timestamp: now.Add(time.Duration(i-20) * 30 * time.Second)})
+	}
+	vmView := ur.NewVMView(&ur.Resource{
+		ID: "vm-abc", Name: "web", Type: ur.ResourceTypeVM, Status: "running",
+		Proxmox: &ur.ProxmoxData{SourceID: "pve:pve1:100"}, Metrics: &ur.ResourceMetrics{Disk: &ur.MetricValue{Percent: 75}},
+	})
+	storageView := ur.NewStoragePoolView(&ur.Resource{
+		ID: "storage-abc", Name: "local-lvm", Type: ur.ResourceTypeStorage, Status: ur.StatusOnline,
+		Proxmox: &ur.ProxmoxData{SourceID: "pve-pve1-local-lvm"}, Metrics: &ur.ResourceMetrics{Disk: &ur.MetricValue{Percent: 75}},
+	})
+	for name, tc := range map[string]struct {
+		perDay float64
+		days   int
+	}{"filling": {5, 5}, "level": {0, 0}} {
+		t.Run(name, func(t *testing.T) {
+			ps := NewPatrolService(nil, nil)
+			ps.SetMetricsHistoryProvider(&precomputeMetricsHistoryProvider{
+				metrics: map[string][]models.MetricPoint{"pve:pve1:100:disk": recent},
+				storage: map[string][]models.MetricPoint{"pve-pve1-local-lvm:usage": recent},
+			})
+			ps.SetWatchHistory(func(id string, _ time.Duration) []MetricPoint {
+				if id != "vm-abc" && id != "storage-abc" {
+					t.Errorf("asked for the history of %q", id)
+				}
+				return diskHistory(now, 6, 75-6*tc.perDay, tc.perDay)
+			})
+			state := newPatrolRuntimeState(models.StateSnapshot{})
+			state.readState = &mockReadState{vms: []*ur.VMView{&vmView}, storage: []*ur.StoragePoolView{&storageView}}
+			intel := ps.seedPrecomputeIntelligenceState(state, nil)
+			if tc.days == 0 {
+				if len(intel.forecasts) != 0 {
+					t.Fatalf("got %+v", intel.forecasts)
+				}
+				return
+			}
+			if len(intel.forecasts) != 2 {
+				t.Fatalf("got %+v", intel.forecasts)
+			}
+			for _, forecast := range intel.forecasts {
+				if forecast.daysToFull != tc.days || math.Abs(forecast.dailyChange-tc.perDay) > 0.01 {
+					t.Errorf("got %+v, want %d days", forecast, tc.days)
+				}
+			}
+		})
+	}
+}
+
+// Pulse keeps a storage reading every ten seconds or so, a thousand of them.
+func TestCapacityForecastUsesRealTime(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	const perDay, used = 2.0, 88.0
+	at := func(ago time.Duration) models.MetricPoint {
+		return models.MetricPoint{Value: used - perDay*ago.Hours()/24, Timestamp: now.Add(-ago)}
+	}
+	history := monitoring.NewMetricsHistory(1000, 24*time.Hour)
+	for i := 1000; i > 0; i-- {
+		point := at(time.Duration(i) * 10 * time.Second)
+		history.AddStorageMetric("lab-pve1-tank", "usage", point.Value, point.Timestamp)
+	}
+	registry := ur.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{Storage: []models.Storage{{
+		ID: "lab-pve1-tank", Name: "tank", Node: "pve1", Instance: "lab", Type: "zfspool", Status: "available", Active: true, Enabled: true,
+		Total: 1000, Used: 880, Free: 120, Usage: used,
+	}}})
+	snap := patrolRuntimeState{readState: registry}
+	ps := NewPatrolService(nil, nil)
+	ps.SetMetricsHistoryProvider(NewMetricsHistoryAdapter(history))
+
+	// Three hours do not show whether it is stable, so Patrol must not say so.
+	if forecasts := ps.seedPrecomputeIntelligenceState(snap, nil).forecasts; len(forecasts) != 0 {
+		t.Fatalf("forecast from three hours of history: %+v", forecasts)
+	}
+
+	ps.SetWatchHistory(func(resourceID string, window time.Duration) []MetricPoint {
+		if resourceID != registry.StoragePools()[0].ID() {
+			t.Errorf("history asked for %q", resourceID)
+		}
+		var points []MetricPoint
+		for ago := window; ago > 0; ago -= 30 * time.Minute {
+			points = append(points, at(ago))
+		}
+		return points
+	})
+	forecasts := ps.seedPrecomputeIntelligenceState(snap, nil).forecasts
+	if len(forecasts) != 1 || forecasts[0].daysToFull != 6 && forecasts[0].daysToFull != 7 {
+		t.Fatalf("12%% left at 2%% a day fills in about 6 days, got %+v", forecasts)
 	}
 }

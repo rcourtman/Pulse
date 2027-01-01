@@ -988,6 +988,8 @@ type patrolDiskTrend struct {
 	span       time.Duration
 	perDay     float64
 	daysToFull float64
+	// known is true when there is enough history to say how it changes.
+	known bool
 	// filling is true when growth is steady enough to predict from.
 	filling bool
 }
@@ -1005,6 +1007,7 @@ func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend 
 	if trend.span < patrolWatchHistoryMin || len(points) < 12 {
 		return trend
 	}
+	trend.known = true
 	var sumX, sumY float64
 	for _, point := range points {
 		sumX += point.Timestamp.Sub(start).Hours() / 24

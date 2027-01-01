@@ -195,13 +195,7 @@ func TestSeedPrecompute_StorageForecastQueriesMetricsTargetID(t *testing.T) {
 	// canonical ID and found nothing, leaving the feature dormant for every
 	// storage type whose metrics target diverges from its canonical ID.
 	series := func(start float64) []models.MetricPoint {
-		return []models.MetricPoint{
-			{Value: start, Timestamp: now.Add(-5 * time.Hour)},
-			{Value: start + 2, Timestamp: now.Add(-4 * time.Hour)},
-			{Value: start + 4, Timestamp: now.Add(-3 * time.Hour)},
-			{Value: start + 6, Timestamp: now.Add(-2 * time.Hour)},
-			{Value: start + 8, Timestamp: now.Add(-1 * time.Hour)},
-		}
+		return diskHistory(now, 2, start, 4)
 	}
 	mh := &precomputeMetricsHistoryProvider{
 		storage: map[string][]models.MetricPoint{

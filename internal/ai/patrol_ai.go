@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -1184,9 +1185,9 @@ type seedSection struct {
 
 // seedForecast represents a capacity forecast for seed context.
 type seedForecast struct {
-	name, resourceID, metric, severity string
-	daysToFull                         int
-	dailyChange, current               float64
+	name, resourceID, metric string
+	daysToFull               int
+	dailyChange, current     float64
 }
 
 func (p *PatrolService) buildTriageSeedContextState(
@@ -1660,6 +1661,7 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 	p.mu.RLock()
 	bs := p.baselineStore
 	mh := p.metricsHistory
+	stored := p.watchHistory
 	pd := p.patternDetector
 	p.mu.RUnlock()
 
@@ -1740,74 +1742,74 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 	// finding with a verified capacity signal. Low, stable utilization is
 	// ignored so calm resources do not add noise.
 	const elevatedUsagePct = 80.0
+	addForecast := func(resourceID, resourceName, metricName string, points []MetricPoint, currentValue float64) {
+		trend := patrolDiskTrendFrom(points, currentValue)
+		if !trend.known || (!trend.filling && currentValue < elevatedUsagePct) {
+			return
+		}
+		forecast := seedForecast{
+			name:        resourceName,
+			resourceID:  resourceID,
+			metric:      metricName,
+			daysToFull:  -1,
+			dailyChange: trend.perDay,
+			current:     currentValue,
+		}
+		if trend.filling {
+			forecast.daysToFull = int(math.Ceil(trend.daysToFull))
+			if forecast.daysToFull > 30 && currentValue < elevatedUsagePct {
+				return
+			}
+		}
+		intel.forecasts = append(intel.forecasts, forecast)
+	}
+	// The points kept in memory reach back hours, too short to predict days
+	// ahead. The stored history does, and is found by the ID used here.
+	diskHistory := func(resourceID string, inMemory func() []MetricPoint) []MetricPoint {
+		if stored != nil {
+			return stored(resourceID, patrolWatchHistoryWindow)
+		}
+		if mh == nil {
+			return nil
+		}
+		return inMemory()
+	}
+	guestHistory := func(g patrolPrecomputeGuestSource, metric string) []MetricPoint {
+		points := mh.GetGuestMetrics(g.metricsID, metric, 48*time.Hour)
+		if len(points) < 5 && g.id != g.metricsID {
+			points = mh.GetGuestMetrics(g.id, metric, 48*time.Hour)
+		}
+		return points
+	}
 	if mh != nil {
-		addForecast := func(resourceID, resourceName, metricName string, points []MetricPoint, currentValue float64) {
-			if len(points) < 5 {
-				return
-			}
-			samples := make([]float64, len(points))
-			for i, pt := range points {
-				samples[i] = pt.Value
-			}
-			trend := baseline.CalculateTrend(samples, currentValue)
-			if trend == nil {
-				return
-			}
-			filling := trend.DaysToFull > 0 && trend.DaysToFull <= 30
-			elevated := currentValue >= elevatedUsagePct
-			if !filling && !elevated {
-				return
-			}
-			intel.forecasts = append(intel.forecasts, seedForecast{
-				name:        resourceName,
-				resourceID:  resourceID,
-				metric:      metricName,
-				severity:    trend.Severity,
-				daysToFull:  trend.DaysToFull,
-				dailyChange: trend.DailyChange,
-				current:     currentValue,
-			})
-		}
 		for _, n := range nodeSources {
-			pts := mh.GetNodeMetrics(n.metricsID, "memory", 48*time.Hour)
-			if len(pts) < 5 && n.id != n.metricsID {
-				pts = mh.GetNodeMetrics(n.id, "memory", 48*time.Hour)
+			points := mh.GetNodeMetrics(n.metricsID, "memory", 48*time.Hour)
+			if len(points) < 5 && n.id != n.metricsID {
+				points = mh.GetNodeMetrics(n.id, "memory", 48*time.Hour)
 			}
-			if len(pts) >= 5 {
-				addForecast(n.id, n.name, "memory", pts, n.memPercent)
-			}
+			addForecast(n.id, n.name, "memory", points, n.memPercent)
 		}
-		for _, g := range guestSources {
-			if g.template || g.status != "running" {
-				continue
-			}
-			if g.memoryKnown {
-				pts := mh.GetGuestMetrics(g.metricsID, "memory", 48*time.Hour)
-				if len(pts) < 5 && g.id != g.metricsID {
-					pts = mh.GetGuestMetrics(g.id, "memory", 48*time.Hour)
-				}
-				if len(pts) >= 5 {
-					addForecast(g.id, g.name, "memory", pts, g.memPercent)
-				}
-			}
-			pts := mh.GetGuestMetrics(g.metricsID, "disk", 48*time.Hour)
-			if len(pts) < 5 && g.id != g.metricsID {
-				pts = mh.GetGuestMetrics(g.id, "disk", 48*time.Hour)
-			}
-			if len(pts) >= 5 {
-				addForecast(g.id, g.name, "disk", pts, g.diskPercent)
-			}
+	}
+	for _, g := range guestSources {
+		if g.template || g.status != "running" {
+			continue
 		}
-		for _, s := range storageSources {
+		if g.memoryKnown && mh != nil {
+			addForecast(g.id, g.name, "memory", guestHistory(g, "memory"), g.memPercent)
+		}
+		// Proxmox reports 0 for a VM whose disks it cannot look inside.
+		if g.diskPercent > 0 {
+			addForecast(g.id, g.name, "disk", diskHistory(g.id, func() []MetricPoint { return guestHistory(g, "disk") }), g.diskPercent)
+		}
+	}
+	for _, s := range storageSources {
+		addForecast(s.id, s.name, "usage", diskHistory(s.id, func() []MetricPoint {
 			queryID := s.metricsID
 			if strings.TrimSpace(queryID) == "" {
 				queryID = s.id
 			}
-			allMetrics := mh.GetAllStorageMetrics(queryID, 48*time.Hour)
-			if pts, ok := allMetrics["usage"]; ok && len(pts) >= 5 {
-				addForecast(s.id, s.name, "usage", pts, s.usagePercent)
-			}
-		}
+			return mh.GetAllStorageMetrics(queryID, 48*time.Hour)["usage"]
+		}), s.usagePercent)
 	}
 
 	// Failure predictions
