@@ -1663,12 +1663,15 @@ export async function resetTestEnvironment() {
 
 // Shared cookie-less request context for explicit token-auth calls. Kept for
 // the worker lifetime because disposing it would invalidate in-flight
-// response bodies.
+// response bodies. Inside a test, newContext() inherits the spec's storageState
+// option, so the empty state must be explicit to keep its session cookie out.
 let tokenAuthRequestContext: APIRequestContext | null = null;
 
 async function getTokenAuthRequestContext(): Promise<APIRequestContext> {
   if (!tokenAuthRequestContext) {
-    tokenAuthRequestContext = await playwrightRequest.newContext();
+    tokenAuthRequestContext = await playwrightRequest.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
   }
   return tokenAuthRequestContext;
 }
