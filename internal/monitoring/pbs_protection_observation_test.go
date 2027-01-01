@@ -334,6 +334,8 @@ type pbsNamespacePollFixture struct {
 	datastoreBody    atomic.Pointer[string]
 	permissionsBody  atomic.Pointer[string]
 	permissionStatus atomic.Int32
+	pathPermissions  atomic.Pointer[string]
+	archiveHidden    atomic.Bool
 	versionStatus    atomic.Int32
 	backupReads      atomic.Int32
 	namespaceStatus  atomic.Int32
@@ -379,6 +381,10 @@ func newPBSNamespacePollFixture(t *testing.T, kinds ...string) *pbsNamespacePoll
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var data any = []any{}
+		if f.archiveHidden.Load() && strings.HasPrefix(r.URL.Path, "/api2/json/admin/datastore/archive/") {
+			http.Error(w, "permission check failed", http.StatusForbidden)
+			return
+		}
 		switch r.URL.Path {
 		case "/api2/json/version":
 			if status := f.versionStatus.Load(); status != 0 {
@@ -389,6 +395,10 @@ func newPBSNamespacePollFixture(t *testing.T, kinds ...string) *pbsNamespacePoll
 		case "/api2/json/access/permissions":
 			if status := f.permissionStatus.Load(); status != 0 {
 				http.Error(w, "fixture permissions unavailable", int(status))
+				return
+			}
+			if body := f.pathPermissions.Load(); body != nil && r.URL.Query().Get("path") == "/datastore/archive" {
+				_, _ = w.Write([]byte(*body))
 				return
 			}
 			if body := f.permissionsBody.Load(); body != nil {

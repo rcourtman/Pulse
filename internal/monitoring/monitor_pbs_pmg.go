@@ -837,10 +837,27 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 	}
 
 	// Only now: the reads above need names that PBS listed in this poll.
-	if datastoreDiscoveryErr != nil {
-		pbsInst.Datastores = slices.DeleteFunc(m.lastPBSDatastores(pbsInst.ID), func(ds models.PBSDatastore) bool {
-			return !includeDatastore(ds.Name)
-		})
+	if instanceCfg.MonitorDatastores {
+		for _, ds := range m.lastPBSDatastores(pbsInst.ID) {
+			if !includeDatastore(ds.Name) || slices.ContainsFunc(pbsInst.Datastores, func(listed models.PBSDatastore) bool { return listed.Name == ds.Name }) {
+				continue
+			}
+			if datastoreDiscoveryErr == nil {
+				// PBS leaves out a datastore that it no longer lets this login
+				// see. That is not a deletion: its backups are only unread.
+				hiddenErr := client.CheckDatastoreHidden(ctx, ds.Name)
+				if hiddenErr == nil {
+					continue
+				}
+				namespaceErrors[ds.Name] = hiddenErr
+				noteReadFailure("pbs_datastore_access")
+				log.Warn().Err(hiddenErr).
+					Str("instance", instanceName).
+					Str("datastore", ds.Name).
+					Msg("PBS datastore is no longer listed; keeping its last reading")
+			}
+			pbsInst.Datastores = append(pbsInst.Datastores, ds)
+		}
 	}
 
 	// Convert PBS datastores to Storage entries for unified storage view.

@@ -1006,26 +1006,65 @@ func maintenanceType(maintenance string) string {
 
 // CheckDatastoresHidden returns an error when an empty datastore list cannot be
 // believed. PBS leaves out every datastore this login may not see, with no
-// error, and callers drop backup history over an empty list. PBS lets any login
-// read its own permissions and lists only paths where it has some. An answer
-// in another form, or from a version without the endpoint, decides nothing.
+// error, and callers drop backup history over an empty list.
 func (c *Client) CheckDatastoresHidden(ctx context.Context) error {
-	resp, err := c.get(ctx, "/access/permissions")
+	paths, known, err := c.datastorePermissions(ctx, "")
 	if err != nil {
-		if isPBSNotFoundError(err) {
+		return fmt.Errorf("could not check datastore access after an empty list: %w", err)
+	}
+	if !known || len(paths) > 0 {
+		return nil
+	}
+	return &apiHTTPError{status: http.StatusForbidden, body: "PBS lists no datastores because this login has no permission on any"}
+}
+
+// CheckDatastoreHidden returns an error when a datastore may be missing from
+// the list because this login was locked out of it. A login with rights on all
+// datastores has them on a deleted one too, so having none there is a lockout.
+// Without such rights nothing tells the two apart: PBS drops the rights on a
+// datastore when it deletes it. The list is believed then.
+func (c *Client) CheckDatastoreHidden(ctx context.Context, store string) error {
+	paths, known, err := c.datastorePermissions(ctx, "")
+	if err == nil {
+		if !known || !slices.Contains(paths, "/") && !slices.Contains(paths, "/datastore") {
 			return nil
 		}
-		return fmt.Errorf("could not check datastore access after an empty list: %w", err)
+		paths, known, err = c.datastorePermissions(ctx, "/datastore/"+store)
+	}
+	if err != nil {
+		return fmt.Errorf("could not check access to a datastore that is no longer listed: %w", err)
+	}
+	if !known || len(paths) > 0 {
+		return nil
+	}
+	return &apiHTTPError{status: http.StatusForbidden, body: "PBS does not list this datastore because this login has no permission on it"}
+}
+
+// datastorePermissions returns the paths on which this login has any right to
+// datastores, or only the given path. PBS lets any login read its own rights
+// and lists only paths where it has some. An answer in another form, or from a
+// version without the endpoint, is not known.
+func (c *Client) datastorePermissions(ctx context.Context, path string) (paths []string, known bool, err error) {
+	query := ""
+	if path != "" {
+		query = "?path=" + url.QueryEscape(path)
+	}
+	resp, err := c.get(ctx, "/access/permissions"+query)
+	if err != nil {
+		if isPBSNotFoundError(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
 	body, err := readDatastoreDetailBody(resp)
 	if err != nil {
-		return fmt.Errorf("could not check datastore access after an empty list: %w", err)
+		return nil, false, err
 	}
 	var result struct {
 		Data map[string]map[string]any `json:"data"`
 	}
 	if json.Unmarshal(body, &result) != nil || result.Data == nil {
-		return nil
+		return nil, false, nil
 	}
 	for path, privileges := range result.Data {
 		if path != "/" && path != "/datastore" && !strings.HasPrefix(path, "/datastore/") {
@@ -1033,11 +1072,12 @@ func (c *Client) CheckDatastoresHidden(ctx context.Context) error {
 		}
 		for privilege := range privileges {
 			if strings.HasPrefix(privilege, "Datastore.") {
-				return nil
+				paths = append(paths, path)
+				break
 			}
 		}
 	}
-	return &apiHTTPError{status: http.StatusForbidden, body: "PBS lists no datastores because this login has no permission on any"}
+	return paths, true, nil
 }
 
 // Release each detail response before decoding or issuing another request.
