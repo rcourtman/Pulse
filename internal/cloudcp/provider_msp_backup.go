@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -129,8 +131,9 @@ func DefaultProviderMSPBackupPath(cfg *CPConfig, now time.Time) string {
 }
 
 // CreateProviderMSPBackup creates a recovery archive for a provider-hosted MSP
-// control plane. It backs up the control-plane registry through SQLite's online
-// VACUUM INTO path instead of copying live WAL files directly.
+// control plane. It backs up the control-plane registry and client databases
+// through SQLite's online VACUUM INTO path instead of copying live WAL files
+// directly.
 func CreateProviderMSPBackup(ctx context.Context, cfg *CPConfig, outputPath string) (*ProviderMSPBackupCreateResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -932,13 +935,13 @@ func writeProviderMSPBackupArchive(ctx context.Context, output io.Writer, tempDi
 	result := &ProviderMSPBackupCreateResult{
 		Manifest: manifest,
 	}
-	controlPlaneEntries, dbBackups, err := addProviderMSPBackupDir(ctx, tw, tempDir, controlPlaneDir, providerMSPBackupControlPlaneDir, true, manifest.CreatedAt)
+	controlPlaneEntries, dbBackups, err := addProviderMSPBackupDir(ctx, tw, tempDir, controlPlaneDir, providerMSPBackupControlPlaneDir, false, manifest.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	result.ControlPlaneEntries = controlPlaneEntries
 	manifest.ControlPlaneDBBackups = dbBackups
-	tenantEntries, _, err := addProviderMSPBackupDir(ctx, tw, tempDir, tenantsDir, providerMSPBackupTenantsDir, false, manifest.CreatedAt)
+	tenantEntries, _, err := addProviderMSPBackupDir(ctx, tw, tempDir, tenantsDir, providerMSPBackupTenantsDir, true, manifest.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -971,12 +974,18 @@ func writeProviderMSPBackupArchive(ctx context.Context, output io.Writer, tempDi
 	return result, nil
 }
 
-func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourceDir, archiveRoot string, snapshotSQLite bool, createdAt time.Time) (int, []string, error) {
+// addProviderMSPBackupDir archives sourceDir, taking each SQLite database as a
+// consistent snapshot. liveClients is set for client directories, whose runtimes
+// keep working during the backup: a file they remove is left out, and a database
+// that cannot be snapshotted is copied as it is rather than failing the backup of
+// every client.
+func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourceDir, archiveRoot string, liveClients bool, createdAt time.Time) (int, []string, error) {
 	if strings.TrimSpace(sourceDir) == "" {
 		return 0, nil, fmt.Errorf("source dir is required for %s", archiveRoot)
 	}
 	entries := 0
 	dbBackups := []string{}
+	copiedDBs := map[string]bool{}
 	if err := writeProviderMSPBackupRootDir(tw, archiveRoot, createdAt); err != nil {
 		return 0, nil, err
 	}
@@ -991,6 +1000,9 @@ func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourc
 			return err
 		}
 		if walkErr != nil {
+			if liveClients && filePath != sourceDir && errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
 			return fmt.Errorf("walk %s: %w", filePath, walkErr)
 		}
 		rel, err := filepath.Rel(sourceDir, filePath)
@@ -1003,6 +1015,9 @@ func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourc
 		archiveName := filepath.ToSlash(filepath.Join(archiveRoot, rel))
 		info, err := entry.Info()
 		if err != nil {
+			if liveClients && errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
 			return fmt.Errorf("stat backup source %s: %w", filePath, err)
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -1022,22 +1037,46 @@ func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourc
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("unsupported backup source file type at %s", filePath)
 		}
-		if snapshotSQLite && isProviderMSPSQLiteSidecar(rel) {
+		// The walk is in name order, so a database comes before its sidecars.
+		// Beside a snapshot they are stale, and a leftover journal would be
+		// rolled back into it on first open.
+		if isProviderMSPSQLiteSidecar(rel) && !copiedDBs[filePath[:strings.LastIndex(filePath, "-")]] {
 			return nil
 		}
-		if snapshotSQLite && strings.EqualFold(filepath.Ext(filePath), ".db") {
+		if strings.EqualFold(filepath.Ext(filePath), ".db") {
 			snapshotPath := filepath.Join(tempDir, archiveRoot, rel)
-			if err := snapshotSQLiteDatabase(filePath, snapshotPath); err != nil {
+			var err error
+			if liveClients {
+				err = requireSQLiteHeader(filePath)
+			}
+			if err == nil {
+				err = snapshotSQLiteDatabase(filePath, snapshotPath)
+			}
+			if err == nil {
+				err = addProviderMSPBackupFile(tw, snapshotPath, archiveName, info.Mode().Perm())
+				_ = os.Remove(snapshotPath)
+				if err != nil {
+					return err
+				}
+				dbBackups = append(dbBackups, archiveName)
+				entries++
+				return nil
+			}
+			_ = os.Remove(snapshotPath)
+			if !liveClients {
 				return err
 			}
-			if err := addProviderMSPBackupFile(tw, snapshotPath, archiveName, info.Mode().Perm()); err != nil {
-				return err
+			if _, statErr := os.Lstat(filePath); errors.Is(statErr, os.ErrNotExist) {
+				return nil
 			}
-			dbBackups = append(dbBackups, archiveName)
-			entries++
-			return nil
+			log.Warn().Err(err).Str("file", archiveName).
+				Msg("Client database could not be snapshotted; copying the file as it is")
+			copiedDBs[filePath] = true
 		}
 		if err := addProviderMSPBackupFile(tw, filePath, archiveName, 0); err != nil {
+			if liveClients && errors.Is(err, errProviderMSPBackupFileGone) {
+				return nil
+			}
 			return err
 		}
 		entries++
@@ -1048,6 +1087,22 @@ func addProviderMSPBackupDir(ctx context.Context, tw *tar.Writer, tempDir, sourc
 		return 0, nil, err
 	}
 	return entries, dbBackups, nil
+}
+
+// requireSQLiteHeader keeps SQLite from opening a file that is not a database:
+// it would delete that file's WAL.
+func requireSQLiteHeader(filePath string) error {
+	const magic = "SQLite format 3\x00"
+	file, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("open sqlite database %s: %w", filepath.Base(filePath), err)
+	}
+	defer file.Close()
+	header := make([]byte, len(magic))
+	if _, err := io.ReadFull(file, header); err != nil || string(header) != magic {
+		return fmt.Errorf("%s is not a sqlite database", filepath.Base(filePath))
+	}
+	return nil
 }
 
 func snapshotSQLiteDatabase(sourcePath, destPath string) error {
@@ -1075,9 +1130,16 @@ func snapshotSQLiteDatabase(sourcePath, destPath string) error {
 	return nil
 }
 
+// errProviderMSPBackupFileGone means the file vanished before anything was
+// written to the archive, so it can be left out.
+var errProviderMSPBackupFileGone = errors.New("backup source file no longer exists")
+
 func addProviderMSPBackupFile(tw *tar.Writer, sourcePath, archiveName string, modeOverride os.FileMode) error {
 	info, err := os.Lstat(sourcePath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s", errProviderMSPBackupFileGone, sourcePath)
+		}
 		return fmt.Errorf("stat backup file %s: %w", sourcePath, err)
 	}
 	if modeOverride != 0 {
@@ -1085,13 +1147,17 @@ func addProviderMSPBackupFile(tw *tar.Writer, sourcePath, archiveName string, mo
 	}
 	file, err := os.Open(sourcePath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s", errProviderMSPBackupFileGone, sourcePath)
+		}
 		return fmt.Errorf("open backup file %s: %w", sourcePath, err)
 	}
 	defer file.Close()
 	if err := addProviderMSPBackupHeader(tw, info, archiveName, ""); err != nil {
 		return err
 	}
-	if _, err := io.Copy(tw, file); err != nil {
+	// A log can grow while it is copied; the header has already fixed its size.
+	if _, err := io.Copy(tw, io.LimitReader(file, info.Size())); err != nil {
 		return fmt.Errorf("write backup file %s: %w", archiveName, err)
 	}
 	return nil
@@ -1228,7 +1294,7 @@ func archiveTenantID(name string) string {
 
 func isProviderMSPSQLiteSidecar(rel string) bool {
 	name := strings.ToLower(filepath.Base(rel))
-	return strings.HasSuffix(name, ".db-wal") || strings.HasSuffix(name, ".db-shm")
+	return strings.HasSuffix(name, ".db-wal") || strings.HasSuffix(name, ".db-shm") || strings.HasSuffix(name, ".db-journal")
 }
 
 func pathIsInside(candidate, parent string) bool {

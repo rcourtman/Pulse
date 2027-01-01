@@ -3276,8 +3276,10 @@ artifact-selection behaviour.
    `pulse-control-plane provider-msp backup create`, `backup verify`, and
    `backup restore` must
    create a Stripe-free recovery archive outside the live
-   control-plane/tenant source trees, snapshot SQLite control-plane databases
-   through an online backup path, include tenant runtime directories for all
+   control-plane/tenant source trees, snapshot SQLite control-plane and
+   client databases through an online backup path because client runtimes keep
+   running (a client database that cannot be snapshotted is copied as it is,
+   with a warning), include tenant runtime directories for all
    non-deleted registry workspaces, include the signed MSP license file when
    the plan source is license-backed, verify the manifest, tenant registry
    snapshot, license artifact, and tenant runtime directories, and fail closed
