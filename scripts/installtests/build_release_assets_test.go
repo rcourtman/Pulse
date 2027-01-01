@@ -5511,30 +5511,8 @@ func TestReleaseRollbackGuidanceUsesServerUpdateHelper(t *testing.T) {
 		}
 	}
 
-	// The current migration guide deliberately does not offer a generic
-	// exact-version command for an unverified helper or migrated data. Keep
-	// its deployment-owned update/recovery routes, not the historical shortcut.
-	for _, path := range []string{
-		repoFile("docs", "UPGRADE_v6.md"),
-		repoFile("frontend-modern", "public", "docs", "UPGRADE_v6.md"),
-	} {
-		assertFileContainsAll(t, path,
-			"INSTALL.md#manual-update", "helper's ownership",
-			"Do not execute an absent or unknown helper",
-			"AUTO_UPDATE.md#manual-rollback", "Keep the original v5 data and keys",
-			"Never start the old server on", "live migrated data.",
-			"older server can also overwrite token records it cannot read",
-		)
-		content, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		for _, shortcut := range []string{"/bin/update --version", "./scripts/install.sh --version"} {
-			if strings.Contains(string(content), shortcut) {
-				t.Fatalf("%s must not restore an unqualified migration shortcut %q", path, shortcut)
-			}
-		}
-	}
+	// The current migration guide's own wording is checked by
+	// scripts/tests/test_update_recovery_docs.py, which guide-only changes run.
 
 	renderer, err := os.ReadFile(repoFile("scripts", "release_control", "render_release_body.py"))
 	if err != nil {

@@ -808,6 +808,23 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(section="failed", phrase=phrase):
                 self.assertIn(phrase, failed)
 
+    def test_upgrade_v6_keeps_owned_update_and_rollback_routes(self):
+        text = " ".join(guide("UPGRADE_v6").split())
+        for phrase in (
+            "INSTALL.md#manual-update", "helper's ownership",
+            "Do not execute an absent or unknown helper",
+            "AUTO_UPDATE.md#manual-rollback", "Keep the original v5 data and keys",
+            "Never start the old server on live migrated data.",
+            "older server can also overwrite token records it cannot read",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        # The guide must not offer a generic exact-version command for an
+        # unverified helper or migrated data.
+        for shortcut in ("/bin/update --version", "./scripts/install.sh --version"):
+            with self.subTest(shortcut=shortcut):
+                self.assertNotIn(shortcut, text)
+
     def test_deployment_models_links_low_memory_lxc_extraction_stall_recovery(self):
         anchor = "AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
         shipped_models = (ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md").read_text(encoding="utf-8")
