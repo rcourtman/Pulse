@@ -101,6 +101,7 @@ type entitySignals struct {
 	Alarms        []InventoryAlarm
 	RecentTasks   []InventoryTask
 	RecentEvents  []InventoryEvent
+	ReadAt        time.Time // zero when status or alarms could not be read
 }
 
 func (c *Client) validateSignalFloor(
@@ -226,7 +227,7 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	for i := range snapshot.Hosts {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "HostSystem", snapshot.Hosts[i].Host, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "host", snapshot.Hosts[i].Host, err); ok {
 				recordIssue(issue)
@@ -241,15 +242,16 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Hosts[i].OverallStatus = signals.OverallStatus
 			snapshot.Hosts[i].TriggeredAlarms = signals.Alarms
+			snapshot.Hosts[i].signalsReadAt = signals.ReadAt
 			snapshot.Hosts[i].RecentTasks = signals.RecentTasks
 			snapshot.Hosts[i].RecentEvents = signals.RecentEvents
 			snapshot.Hosts[i].Metrics = metrics
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.VMs {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "VirtualMachine", snapshot.VMs[i].VM, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, err); ok {
 				recordIssue(issue)
@@ -258,6 +260,7 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.VMs[i].OverallStatus = signals.OverallStatus
 			snapshot.VMs[i].TriggeredAlarms = signals.Alarms
+			snapshot.VMs[i].signalsReadAt = signals.ReadAt
 			snapshot.VMs[i].RecentTasks = signals.RecentTasks
 			snapshot.VMs[i].RecentEvents = signals.RecentEvents
 			snapshotTree, currentSnapshotID, err := c.collectVMSnapshotTree(ctx, release, sessionID, snapshot.VMs[i].VM)
@@ -299,11 +302,11 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.VMs[i].Metrics = metrics
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Datastores {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Datastore", snapshot.Datastores[i].Datastore, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "storage", snapshot.Datastores[i].Datastore, err); ok {
 				recordIssue(issue)
@@ -312,14 +315,15 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Datastores[i].OverallStatus = signals.OverallStatus
 			snapshot.Datastores[i].TriggeredAlarms = signals.Alarms
+			snapshot.Datastores[i].signalsReadAt = signals.ReadAt
 			snapshot.Datastores[i].RecentTasks = signals.RecentTasks
 			snapshot.Datastores[i].RecentEvents = signals.RecentEvents
 			return nil
-		})
+		}))
 	}
 
 	for i := range snapshot.Networks {
-		group.Go(func() error {
+		group.Go(recovered(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Network", snapshot.Networks[i].Network, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "network", snapshot.Networks[i].Network, err); ok {
 				recordIssue(issue)
@@ -328,10 +332,11 @@ func (c *Client) enrichInventorySnapshot(
 			}
 			snapshot.Networks[i].OverallStatus = signals.OverallStatus
 			snapshot.Networks[i].TriggeredAlarms = signals.Alarms
+			snapshot.Networks[i].signalsReadAt = signals.ReadAt
 			snapshot.Networks[i].RecentTasks = signals.RecentTasks
 			snapshot.Networks[i].RecentEvents = signals.RecentEvents
 			return nil
-		})
+		}))
 	}
 
 	if err := group.Wait(); err != nil {
@@ -343,6 +348,8 @@ func (c *Client) enrichInventorySnapshot(
 	return issues, nil
 }
 
+// collectManagedEntitySignals returns what it has read also when a later read
+// fails: alarms must not seem cleared because the event list did not load.
 func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessionID, managedType, managedObjectID, perfManagerMoID, eventManagerMoID string, cache *alarmNameCache, allowNotFound bool) (entitySignals, error) {
 	managedObjectID = strings.TrimSpace(managedObjectID)
 	if managedObjectID == "" {
@@ -354,7 +361,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	overallStatus, err := c.collectOverallStatus(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.OverallStatus = overallStatus
@@ -363,16 +370,17 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	alarms, err := c.collectTriggeredAlarms(ctx, release, sessionID, managedType, managedObjectID, cache)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.Alarms = alarms
 	}
+	signals.ReadAt = time.Now()
 
 	tasks, err := c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentTasks = tasks
@@ -381,7 +389,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	events, err := c.collectRecentEvents(ctx, release, sessionID, eventManagerMoID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentEvents = events

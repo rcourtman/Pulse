@@ -4,7 +4,9 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/internal/readbudget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -651,6 +654,9 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		} else {
 			datastores, err = client.GetDatastoresFiltered(ctx, includeDatastore)
 		}
+		if err == nil && len(datastores) == 0 {
+			err = client.CheckDatastoresHidden(ctx)
+		}
 		if err != nil {
 			datastoreDiscoveryErr = err
 			noteReadFailure("pbs_datastore_discovery")
@@ -670,7 +676,13 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				Msg("Got PBS datastores")
 			datastoresListed = len(datastores) > 0
 
-			for _, ds := range datastores {
+			// One unresponsive datastore must leave time for the others.
+			namespaceLists := make([][]pbs.Namespace, len(datastores))
+			namespaceReadErrs := make([]error, len(datastores))
+			readbudget.Each(ctx, len(datastores), func(ctx context.Context, i int) {
+				namespaceLists[i], namespaceReadErrs[i] = client.ListNamespaces(ctx, datastores[i].Store, "", 0)
+			})
+			for i, ds := range datastores {
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					pollErr = ctxErr
 					pbsInst.Datastores = nil
@@ -725,7 +737,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 					DeduplicationFactor: ds.DeduplicationFactor,
 				}
 
-				namespaces, err := client.ListNamespaces(ctx, ds.Store, "", 0)
+				namespaces, err := namespaceLists[i], namespaceReadErrs[i]
 				if err != nil {
 					if ctxErr := ctx.Err(); ctxErr != nil {
 						pollErr = stderrors.Join(ctxErr, err)
@@ -822,6 +834,30 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		pollErr = ctxErr
 		pbsInst.Datastores = nil
 		return
+	}
+
+	// Only now: the reads above need names that PBS listed in this poll.
+	if instanceCfg.MonitorDatastores {
+		for _, ds := range m.lastPBSDatastores(pbsInst.ID) {
+			if !includeDatastore(ds.Name) || slices.ContainsFunc(pbsInst.Datastores, func(listed models.PBSDatastore) bool { return listed.Name == ds.Name }) {
+				continue
+			}
+			if datastoreDiscoveryErr == nil {
+				// PBS leaves out a datastore that it no longer lets this login
+				// see. That is not a deletion: its backups are only unread.
+				hiddenErr := client.CheckDatastoreHidden(ctx, ds.Name)
+				if hiddenErr == nil {
+					continue
+				}
+				namespaceErrors[ds.Name] = hiddenErr
+				noteReadFailure("pbs_datastore_access")
+				log.Warn().Err(hiddenErr).
+					Str("instance", instanceName).
+					Str("datastore", ds.Name).
+					Msg("PBS datastore is no longer listed; keeping its last reading")
+			}
+			pbsInst.Datastores = append(pbsInst.Datastores, ds)
+		}
 	}
 
 	// Convert PBS datastores to Storage entries for unified storage view.
@@ -959,6 +995,7 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 			return
 		}
 		if discoveryErr != nil {
+			owner.unread = true
 			current, err := m.publishPBSBackupDiscoveryFailure(backupCtx, instanceName, discoveryErr)
 			if !current {
 				return
@@ -1093,6 +1130,24 @@ func (m *Monitor) publishPBSConnectionOutcome(instance models.PBSInstance, pollE
 	}
 }
 
+// lastPBSDatastores returns the last known datastores for a poll that could not
+// list them. Their figures keep the time they were read at, and a datastore
+// that was fine then is now in an unknown state. One that had a problem keeps
+// it: nothing has shown that the problem is over.
+func (m *Monitor) lastPBSDatastores(instanceID string) []models.PBSDatastore {
+	previous, _ := m.state.PBSInstanceByID(instanceID)
+	for i := range previous.Datastores {
+		ds := &previous.Datastores[i]
+		if ds.LastSeen.IsZero() {
+			ds.LastSeen = previous.LastSeen
+		}
+		if strings.EqualFold(ds.Status, "available") {
+			ds.Status = "unknown"
+		}
+	}
+	return previous.Datastores
+}
+
 // keepLastPBSReading carries the last datastores, version and reading time into
 // a failed poll. A server that does not answer has not lost its datastores, and
 // moving LastSeen forward would present the old figures as current.
@@ -1103,7 +1158,7 @@ func (m *Monitor) keepLastPBSReading(instance models.PBSInstance) models.PBSInst
 	}
 	instance.LastSeen = previous.LastSeen
 	if len(instance.Datastores) == 0 {
-		instance.Datastores = previous.Datastores
+		instance.Datastores = m.lastPBSDatastores(instance.ID)
 	}
 	if instance.Version == "" || instance.Version == "unknown" {
 		instance.Version = previous.Version
@@ -1152,12 +1207,25 @@ func (m *Monitor) publishPMGStartupFailure(pmgInst config.PMGInstance, monErr er
 	}
 	m.setProviderConnectionHealth(InstanceTypePMG, pmgInst.Name, false)
 	if m.state != nil {
-		m.state.UpdatePMGInstance(offline)
+		m.state.UpdatePMGInstance(m.keepLastPMGReading(offline))
 	}
 	if m.alertManager != nil {
 		m.ensurePublishedForAlerts(offline.ID)
 		m.alertManager.CheckPMGWithNodeQueueObservations(offline, nil)
 	}
+}
+
+// keepLastPMGReading carries the last figures and their time into a failed
+// poll, as keepLastPBSReading does. The gateway reads as offline, and its
+// figures as old instead of missing or zero.
+func (m *Monitor) keepLastPMGReading(instance models.PMGInstance) models.PMGInstance {
+	previous, ok := m.state.PMGInstanceByID(instance.ID)
+	if !ok {
+		return instance
+	}
+	previous.Name, previous.Host, previous.GuestURL = instance.Name, instance.Host, instance.GuestURL
+	previous.Status, previous.ConnectionHealth = instance.Status, instance.ConnectionHealth
+	return previous
 }
 
 // pmgMailCountHours is how many full hours /statistics/mailcount covers when
@@ -1310,7 +1378,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 		pollErr = monErr
 		logger.Error().Err(monErr).Str("instance", instanceName).Msg("failed to connect to PMG instance")
 		m.setProviderConnectionHealth(InstanceTypePMG, instanceName, false)
-		m.state.UpdatePMGInstance(pmgInst)
+		m.state.UpdatePMGInstance(m.keepLastPMGReading(pmgInst))
 
 		// Check PMG offline status against alert thresholds
 		if m.alertManager != nil {
@@ -1363,7 +1431,17 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 
 	if len(cluster) > 0 {
 		nodes := make([]models.PMGNodeStatus, 0, len(cluster))
-		for _, entry := range cluster {
+		// The gateway fetches each member's queues from that member. One that
+		// does not respond must leave time for the others and for the
+		// gateway's own statistics.
+		queues := make([]*pmg.QueueStatusEntry, len(cluster))
+		queueErrs := make([]error, len(cluster))
+		if instanceCfg.MonitorQueues {
+			readbudget.Each(ctx, len(cluster), func(ctx context.Context, i int) {
+				queues[i], queueErrs[i] = client.GetQueueStatus(ctx, cluster[i].Name)
+			})
+		}
+		for i, entry := range cluster {
 			node := models.PMGNodeStatus{
 				Name:   entry.Name,
 				Status: entry.Status(),
@@ -1377,8 +1455,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			backupNodes[entry.Name] = struct{}{}
 
 			if instanceCfg.MonitorQueues {
-				// Fetch queue status for this node
-				if queueData, qErr := client.GetQueueStatus(ctx, entry.Name); qErr != nil {
+				if queueData, qErr := queues[i], queueErrs[i]; qErr != nil {
 					recordReadError("pmg_queue_status", qErr)
 					if debugEnabled {
 						logger.Debug().Err(qErr).
@@ -1434,12 +1511,16 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 	seenBackupIDs := make(map[string]struct{})
 	readBackupNodes := make(map[string]struct{}, len(backupNodes))
 
-	for nodeName := range backupNodes {
-		if ctx.Err() != nil {
-			break
+	backupNodeNames := slices.Collect(maps.Keys(backupNodes))
+	backupLists := make([][]pmg.BackupEntry, len(backupNodeNames))
+	backupErrs := make([]error, len(backupNodeNames))
+	readbudget.Each(ctx, len(backupNodeNames), func(ctx context.Context, i int) {
+		if backupErrs[i] = ctx.Err(); backupErrs[i] == nil {
+			backupLists[i], backupErrs[i] = client.ListBackups(ctx, backupNodeNames[i])
 		}
-
-		backups, backupErr := client.ListBackups(ctx, nodeName)
+	})
+	for i, nodeName := range backupNodeNames {
+		backups, backupErr := backupLists[i], backupErrs[i]
 		if backupErr != nil {
 			recordReadError("pmg_backups", backupErr)
 			if debugEnabled {

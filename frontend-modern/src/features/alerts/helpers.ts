@@ -388,6 +388,8 @@ export function alertTypeDisplayLabel(type: string): string {
       return 'Backup Evaluation';
     case 'metrics-persistence':
       return 'Metrics Persistence';
+    case 'alert-settings':
+      return 'Alert Settings';
 
     // Storage/backup alert types
     case 'snapshot-age':

@@ -272,4 +272,6 @@ export interface ThresholdsTableProps {
   setDisableAllPMGOffline: (value: boolean) => void;
   disableAllDockerHostsOffline: () => boolean;
   setDisableAllDockerHostsOffline: (value: boolean) => void;
+  disableAllKubernetesOffline: () => boolean;
+  setDisableAllKubernetesOffline: (value: boolean) => void;
 }

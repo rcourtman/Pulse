@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -621,8 +622,12 @@ func (c *ConfigPersistence) writeConfigBackupLocked(path string, data []byte, pe
 // hold. A missing file means a concurrent loader already moved it aside; that
 // counts as preserved.
 func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
-	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := c.fs.Rename(path, preservedPath); err != nil {
+	return preserveCorruptFile(c.fs, path)
+}
+
+func preserveCorruptFile(fs FileSystem, path string) error {
+	preservedPath, err := securityutil.SetAsideFile(path, fs.Rename)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -633,6 +638,12 @@ func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
 		Str("preserved", preservedPath).
 		Msg("Unparseable config file preserved for recovery; continuing with empty data")
 	return nil
+}
+
+// staysUnreadable reports a read failure that lasts, such as a file owned by
+// another user or a bad sector. Saving replaces such a file without reading it.
+func staysUnreadable(err error) bool {
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EIO)
 }
 
 // saveJSON is a generic helper that marshals data to JSON, optionally encrypts,
@@ -1511,12 +1522,44 @@ func (c *ConfigPersistence) SaveAlertConfig(config alerts.AlertConfig) error {
 	if int64(len(data)) > maxConfigSliceFileSizeBytes {
 		return fmt.Errorf("%w: encoded alert config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
 	}
+	if c.tx == nil {
+		if err := c.keepUnloadableAlertFileLocked(); err != nil {
+			return fmt.Errorf("persist alert config: %w", err)
+		}
+	}
 	if err := c.writeConfigFileLocked(c.alertFile, data, 0600); err != nil {
 		return fmt.Errorf("persist alert config: %w", err)
 	}
 
 	log.Info().Str("file", c.alertFile).Msg("Alert configuration saved")
 	return nil
+}
+
+// keepUnloadableAlertFileLocked stops a save from replacing an alerts.json
+// that was never loaded. Pulse then runs on default alert settings, and its
+// own alert identity migration saves those within seconds of starting, so the
+// thresholds and overrides in the old file would be gone without anyone having
+// changed a setting. Caller must hold c.mu.
+func (c *ConfigPersistence) keepUnloadableAlertFileLocked() error {
+	existing, err := readLimitedRegularFileFS(c.fs, c.alertFile, maxConfigSliceFileSizeBytes)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("existing alert configuration cannot be read, refusing to replace it: %w", err)
+	}
+	var loaded alerts.AlertConfig
+	if json.Unmarshal(existing, &loaded) == nil {
+		return nil
+	}
+	return c.preserveCorruptConfigFileLocked(c.alertFile)
+}
+
+// AlertConfigWasSetAside reports whether a damaged alert settings file was kept
+// next to the one in use. The one in use then started from defaults.
+func (c *ConfigPersistence) AlertConfigWasSetAside() bool {
+	kept, err := filepath.Glob(c.alertFile + ".corrupt-*")
+	return err == nil && len(kept) > 0
 }
 
 // LoadAlertConfig loads alert configuration from file
@@ -2276,6 +2319,15 @@ func (c *ConfigPersistence) saveNodesConfigLocked(pveInstances []PVEInstance, pb
 				return fmt.Errorf("refusing to save empty nodes config when %d nodes exist",
 					len(existing.PVEInstances)+len(existing.PBSInstances)+len(existing.PMGInstances))
 			}
+		}
+	}
+
+	// A file that cannot be read (wrong owner, disk error) started Pulse with an
+	// empty list, so the connections in it are missing here. No backup can be made
+	// of it either. An import replaces the list on purpose.
+	if c.tx == nil {
+		if _, err := c.fs.ReadFile(c.nodesFile); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("the saved connections cannot be read, refusing to replace them: %w", err)
 		}
 	}
 
@@ -3583,6 +3635,14 @@ func (c *ConfigPersistence) loadAIFindings(readOnly bool) (*AIFindingsData, erro
 				SuppressionRules: make(map[string]*AISuppressionRuleRecord),
 			}, nil
 		}
+		if !readOnly && staysUnreadable(err) {
+			// The findings store starts empty and its next save would replace
+			// the file and the suppression rules in it.
+			c.mu.Lock()
+			preserveErr := c.preserveCorruptConfigFileLocked(c.aiFindingsFile)
+			c.mu.Unlock()
+			return nil, errors.Join(err, preserveErr)
+		}
 		return nil, err
 	}
 
@@ -4710,6 +4770,9 @@ func loadHistoryData[T any](
 		if os.IsNotExist(err) {
 			return emptyDataFactory(), nil
 		}
+		if rewrite != nil && staysUnreadable(err) {
+			return nil, errors.Join(err, preserveCorruptFile(fs, filePath))
+		}
 		return nil, err
 	}
 
@@ -4729,6 +4792,12 @@ func loadHistoryData[T any](
 		log.Error().Err(err).Str("file", filePath).Msgf("Failed to parse %s file", logLabel)
 		if len(strictDecode) > 0 && strictDecode[0] {
 			return nil, fmt.Errorf("parse %s: %w", logLabel, err)
+		}
+		// A nil rewrite means the caller must not change anything on disk.
+		if rewrite != nil {
+			if err := preserveCorruptFile(fs, filePath); err != nil {
+				return nil, fmt.Errorf("keep damaged %s: %w", logLabel, err)
+			}
 		}
 		return emptyDataFactory(), nil
 	}

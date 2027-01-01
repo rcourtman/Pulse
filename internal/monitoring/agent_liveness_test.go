@@ -110,7 +110,7 @@ func TestAgentLivenessSweepPreservesExpiryAndRecovery(t *testing.T) {
 	require.Empty(t, s.Hosts[0].RAID[0].Operation)
 	require.Zero(t, s.Hosts[0].RAID[0].RebuildPercent)
 	active := m.alertManager.GetActiveAlerts()
-	require.Len(t, active, 2)
+	require.Len(t, active, 3)
 	byResource := make(map[string]alerts.Alert, len(active))
 	for _, alert := range active {
 		byResource[alert.ResourceID] = alert
@@ -125,6 +125,10 @@ func TestAgentLivenessSweepPreservesExpiryAndRecovery(t *testing.T) {
 	require.Equal(t, alerts.HostOfflineAlertType, hostOffline.Type)
 	require.Equal(t, "Pulse agent on 'host-1' stopped reporting", hostOffline.Message)
 
+	clusterOffline, ok := byResource[alerts.KubernetesClusterResourceID(cluster.ID)]
+	require.True(t, ok, "Kubernetes connectivity alert missing")
+	require.Equal(t, "offline", clusterOffline.Type)
+
 	recovered := now.Add(4 * time.Second)
 	docker.LastSeen, cluster.LastSeen, host.LastSeen = recovered, recovered, recovered
 	publish()
@@ -132,7 +136,7 @@ func TestAgentLivenessSweepPreservesExpiryAndRecovery(t *testing.T) {
 	s = checkRows(true)
 	require.Equal(t, "resync", s.Hosts[0].RAID[0].Operation)
 	require.Empty(t, m.alertManager.GetActiveAlerts())
-	t.Log("equal-to-lease reports stayed online; stale rows retained inventory, expired transient RAID evidence and opened both confirmed alerts; fresh reports restored the rows and cleared both alerts")
+	t.Log("equal-to-lease reports stayed online; stale rows retained inventory, expired transient RAID evidence and opened all three confirmed alerts; fresh reports restored the rows and cleared them")
 }
 
 func BenchmarkAgentLivenessSweep(b *testing.B) {

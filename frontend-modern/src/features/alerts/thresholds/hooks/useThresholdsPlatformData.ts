@@ -128,8 +128,13 @@ const toTableResource = ({
     status: resource.status,
     cpu: metricPercent(resource, 'cpu'),
     memory: metricPercent(resource, 'memory'),
-    hasOverride: hasCustomThresholds || Boolean(override?.disabled) || Boolean(note && note.trim()),
+    hasOverride:
+      hasCustomThresholds ||
+      Boolean(override?.disabled) ||
+      Boolean(override?.disableConnectivity) ||
+      Boolean(note && note.trim()),
     disabled: override?.disabled || false,
+    disableConnectivity: override?.disableConnectivity || false,
     thresholds: override?.thresholds || {},
     defaults,
     clusterName: kubernetesClusterName(resource) || undefined,

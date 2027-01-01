@@ -79,6 +79,10 @@ func NewSigner(dataDir string, cryptoMgr CryptoEncryptor) (*Signer, error) {
 		}
 		log.Debug().Msg("Loaded existing audit signing key")
 		return &Signer{key: key}, nil
+	} else if !os.IsNotExist(err) {
+		// A key that exists but cannot be read signed the saved events. A new
+		// one in its place would make all of them look tampered with.
+		return nil, fmt.Errorf("failed to read audit signing key: %w", err)
 	}
 
 	// Generate new key
@@ -98,6 +102,9 @@ func NewSigner(dataDir string, cryptoMgr CryptoEncryptor) (*Signer, error) {
 	}
 
 	if err := os.WriteFile(keyPath, encryptedKey, 0600); err != nil {
+		// A full disk leaves an empty file, which every later start would
+		// refuse as a damaged key.
+		_ = os.Remove(keyPath)
 		return nil, fmt.Errorf("failed to save audit signing key: %w", err)
 	}
 

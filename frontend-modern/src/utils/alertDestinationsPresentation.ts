@@ -801,7 +801,7 @@ function getUnavailableDeliveryDescription(
   const causes: string[] = [];
   if (input.storageBootstrapUnavailable) {
     causes.push(
-      'Pulse cannot prepare saved notification delivery records. Check server storage and logs, then restart Pulse.',
+      'Pulse cannot prepare saved notification delivery records. Check server storage and logs. Pulse tries again by itself.',
     );
   } else if (input.configurationUnavailable) {
     causes.push(

@@ -35,6 +35,11 @@ const AUTH_HINT =
 const DENIED_HINT =
   'Check read permissions for the intended resource and any proxy policy. Keep intentional access limits. Do not replace credentials or broaden access just to test.';
 
+const NODE_UNREACHABLE: HumanizedConnectionError = {
+  headline: 'Proxmox could not reach the node',
+  hint: 'Check that the node is online and its Proxmox services are running.',
+};
+
 const HTTP_STATUS_PRESENTATIONS: Record<number, HumanizedConnectionError> = {
   401: { headline: 'Authentication failed', hint: AUTH_HINT },
   403: { headline: 'Permission denied', hint: DENIED_HINT },
@@ -42,11 +47,19 @@ const HTTP_STATUS_PRESENTATIONS: Record<number, HumanizedConnectionError> = {
     headline: 'Endpoint not found',
     hint: 'Pulse reached the host but the API path is missing. Check the URL path or the platform version.',
   },
+  595: NODE_UNREACHABLE,
+  596: {
+    headline: 'The node did not answer Proxmox in time',
+    hint: 'Check the load on the node and whether one of its storage mounts hangs.',
+  },
 };
 const SERVER_ERROR: HumanizedConnectionError = {
   headline: 'Server error',
   hint: 'The platform returned a server error. Check the platform logs for the underlying cause.',
 };
+
+// What Proxmox itself said, added by Pulse for display only.
+const PROXMOX_REASON_MARKER = ' - Proxmox said: ';
 
 // Use the first explicit response status, not a number in an endpoint or a
 // quoted provider explanation. A 403/5xx mentioning authentication is not a 401.
@@ -131,6 +144,16 @@ const stripImplementationPrefixes = (raw: string): string =>
 
 export const humanizeConnectionError = (raw?: string | null): HumanizedConnectionError | null => {
   if (!raw) return null;
+  const markerAt = raw.indexOf(PROXMOX_REASON_MARKER);
+  if (markerAt >= 0) {
+    // The reason can quote any status or failure, so it must not pick the
+    // headline. It replaces the hint that only says to look for the cause.
+    const humanized = humanizeConnectionError(raw.slice(0, markerAt));
+    const said = `Proxmox said: ${raw.slice(markerAt + PROXMOX_REASON_MARKER.length).trim()}`;
+    if (!humanized) return { headline: said, hint: null };
+    const keepsHint = humanized.hint && humanized.hint !== SERVER_ERROR.hint;
+    return { ...humanized, hint: keepsHint ? `${said}. ${humanized.hint}` : said };
+  }
   const trimmed = raw.trim();
   if (!trimmed) return null;
 

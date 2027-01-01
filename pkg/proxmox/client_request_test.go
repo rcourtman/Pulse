@@ -74,7 +74,7 @@ func TestClientRequest_595NodeSpecific(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "Cannot access node resource") {
+	if !strings.Contains(err.Error(), "Cannot access node resource") || isAuthError(err) || strings.Contains(err.Error(), "credentials") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -97,11 +97,11 @@ func TestClassifyAPIErrorLog(t *testing.T) {
 			wantMsg:   "Proxmox node resource unavailable",
 		},
 		{
-			name:      "cluster scoped 595 remains authentication warning",
+			name:      "cluster scoped 595 warns about the unreachable service",
 			status:    595,
 			path:      "/api2/json/cluster/status",
 			wantLevel: apiErrorLogWarn,
-			wantMsg:   "Proxmox authentication error",
+			wantMsg:   "Proxmox could not reach the node or service behind a request",
 		},
 		{
 			name:      "unauthorized remains authentication warning",
@@ -136,7 +136,7 @@ func TestClassifyAPIErrorLog(t *testing.T) {
 	}
 }
 
-func TestClientRequest_595Auth(t *testing.T) {
+func TestClientRequest_595IsNotAnAuthenticationFailure(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(595)
@@ -158,7 +158,8 @@ func TestClientRequest_595Auth(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), "Authentication failed") {
+	if !strings.Contains(err.Error(), "could not reach the node or service") || isAuthError(err) ||
+		strings.Contains(strings.ToLower(err.Error()), "authentication") || strings.Contains(err.Error(), "credentials") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

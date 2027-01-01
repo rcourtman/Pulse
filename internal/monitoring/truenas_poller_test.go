@@ -386,13 +386,26 @@ func TestTrueNASPollMetricsWaitForInventoryPublication(t *testing.T) {
 				release := make(chan struct{})
 				unblock := sync.OnceFunc(func() { close(release) })
 				defer unblock()
-				firstID := ""
-				for _, id := range []string{"nas-one", "nas-two"} {
+				const firstID = "nas-one"
+				// The replacement arrives while the first read is still running.
+				replaceFirst := func() {
+					replacement := truenas.NewLiveProviderForConnection(&truenas.FixtureFetcher{
+						Snapshot: truenas.FixtureSnapshot{
+							CollectedAt: time.Now().UTC(),
+							System:      truenas.SystemInfo{Hostname: "replacement-nas"},
+						},
+					}, firstID)
+					require.NoError(t, replacement.Refresh(t.Context()))
+					poller.mu.Lock()
+					poller.providersByOrg[org][firstID] = replacement
+					poller.mu.Unlock()
+				}
+				for _, id := range []string{firstID, "nas-two"} {
 					fetcher := trueNASPollMetricFetcher(func(context.Context) (*truenas.FixtureSnapshot, error) {
-						if firstID == "" {
-							firstID = id
-						} else {
+						if id != firstID {
 							<-release
+						} else if retire {
+							replaceFirst()
 						}
 						return &truenas.FixtureSnapshot{
 							CollectedAt: time.Now().UTC(),
@@ -414,31 +427,19 @@ func TestTrueNASPollMetricsWaitForInventoryPublication(t *testing.T) {
 
 				readAt := time.Now()
 				go poller.pollAll(t.Context())
-				synctest.Wait() // First read succeeded; whichever sibling runs second is held.
-				require.NotEmpty(t, firstID)
-				require.NotNil(t, poller.providersByOrg[org][firstID].Snapshot())
-				require.Empty(t, poller.GetCurrentRecordsForOrg(org))
+				synctest.Wait() // The first read is done; its sibling is held.
+				// The first inventory and its success are published together,
+				// without waiting for the sibling. Nothing is claimed for the
+				// held read, or for a provider that was replaced.
+				require.Equal(t, !retire, hasTrueNASHostForOrg(poller, org, firstID))
 				firstLabels := fmt.Sprintf("{instance=%q,instance_type=\"truenas\"}", firstID)
 				time.Sleep(10 * time.Second)
 				held := scrape()
 				require.Contains(t, held, "pulse_monitor_poll_inflight{instance_type=\"truenas\"} 1\n")
-				require.NotContains(t, held, "pulse_monitor_poll_last_success_timestamp"+firstLabels)
-				require.NotContains(t, held, "pulse_monitor_poll_total{")
+				require.Equal(t, !retire, strings.Contains(held, "pulse_monitor_poll_last_success_timestamp"+firstLabels))
+				require.NotContains(t, held, "instance=\"nas-two\"")
+				require.False(t, hasTrueNASHostForOrg(poller, org, "nas-two"))
 
-				if retire {
-					// Model the ownership swap before the cache rebuild goes
-					// through its existing provider identity check.
-					replacement := truenas.NewLiveProviderForConnection(&truenas.FixtureFetcher{
-						Snapshot: truenas.FixtureSnapshot{
-							CollectedAt: time.Now().UTC(),
-							System:      truenas.SystemInfo{Hostname: "replacement-nas"},
-						},
-					}, firstID)
-					require.NoError(t, replacement.Refresh(t.Context()))
-					poller.mu.Lock()
-					poller.providersByOrg[org][firstID] = replacement
-					poller.mu.Unlock()
-				}
 				unblock()
 				synctest.Wait()
 				finished := scrape()
@@ -458,8 +459,6 @@ func TestTrueNASPollMetricsWaitForInventoryPublication(t *testing.T) {
 					require.Contains(t, finished, "pulse_monitor_poll_last_success_timestamp"+firstLabels+" "+strconv.FormatFloat(float64(readAt.Unix()), 'g', -1, 64)+"\n")
 					require.Contains(t, finished, "pulse_monitor_poll_staleness_seconds"+firstLabels+" 10\n")
 					require.Contains(t, finished, "pulse_monitor_poll_duration_seconds_sum"+firstLabels+" 0\n")
-				} else {
-					require.True(t, hasTrueNASHostForOrg(poller, org, "replacement-nas"))
 				}
 			})
 		})

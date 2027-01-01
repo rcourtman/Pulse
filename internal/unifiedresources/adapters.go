@@ -1757,6 +1757,11 @@ func resourceFromPBSInstance(instance models.PBSInstance) (Resource, ResourceIde
 
 func resourceFromPBSDatastore(instance models.PBSInstance, datastore models.PBSDatastore) (Resource, ResourceIdentity) {
 	name := strings.TrimSpace(datastore.Name)
+	// Old figures must not enter usage history as a new measurement.
+	lastSeen := instance.LastSeen
+	if !datastore.LastSeen.IsZero() {
+		lastSeen = datastore.LastSeen
+	}
 	assessment := storagehealth.AssessPBSDatastore(datastore)
 	risk := storageRiskFromAssessment(assessment)
 	// The PBS poller reports datastores as "available"/"unavailable", the same
@@ -1764,7 +1769,7 @@ func resourceFromPBSDatastore(instance models.PBSInstance, datastore models.PBSD
 	// and left every healthy datastore "unknown".
 	datastoreStatus, _ := statusFromStorageState(datastore.Status)
 	status := storageStatus(datastoreStatus, risk)
-	incidents := incidentsFromAssessment("pulse", string(SourcePBS), "pbs-datastore:"+name, assessment, instance.LastSeen)
+	incidents := incidentsFromAssessment("pulse", string(SourcePBS), "pbs-datastore:"+name, assessment, lastSeen)
 	incidents = append(incidents, pbsDatastoreJobIncidents(instance, name)...)
 	status = incidentsStatus(status, incidents)
 
@@ -1772,7 +1777,7 @@ func resourceFromPBSDatastore(instance models.PBSInstance, datastore models.PBSD
 		Type:      ResourceTypeStorage,
 		Name:      name,
 		Status:    status,
-		LastSeen:  instance.LastSeen,
+		LastSeen:  lastSeen,
 		UpdatedAt: time.Now().UTC(),
 		Metrics:   metricsFromPBSDatastore(datastore),
 		Storage: &StorageMeta{
@@ -4198,16 +4203,7 @@ func namespacedKubernetesIdentity(clusterName, namespace, name string) ResourceI
 }
 
 func kubernetesClusterDisplayName(cluster models.KubernetesCluster) string {
-	if v := strings.TrimSpace(cluster.CustomDisplayName); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(cluster.DisplayName); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(cluster.Name); v != "" {
-		return v
-	}
-	return strings.TrimSpace(cluster.ID)
+	return cluster.Label()
 }
 
 func cloneK8sPodContainers(in []models.KubernetesPodContainer) []K8sPodContainer {

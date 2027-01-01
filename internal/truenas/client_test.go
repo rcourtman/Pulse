@@ -18,6 +18,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
 type apiResponse struct {
@@ -1942,6 +1943,22 @@ func TestClientTLSFingerprintPinning(t *testing.T) {
 	})
 	if err := badClient.TestConnection(context.Background()); err == nil {
 		t.Fatal("expected pinning failure")
+	}
+
+	// The setup steps give the fingerprint as the way to use a self-signed
+	// certificate, so it must work with "skip verification" left off.
+	pinOnly := mustClientForServer(t, tlsServer.URL, ClientConfig{APIKey: "key", Fingerprint: fingerprint})
+	if err := pinOnly.TestConnection(context.Background()); err != nil {
+		t.Fatalf("self-signed certificate with its fingerprint was refused: %v", err)
+	}
+	badPinOnly := mustClientForServer(t, tlsServer.URL, ClientConfig{APIKey: "key", Fingerprint: strings.Repeat("0", 64)})
+	var mismatch *tlsutil.FingerprintMismatchError
+	if err := badPinOnly.TestConnection(context.Background()); !errors.As(err, &mismatch) {
+		t.Fatalf("wrong certificate error = %v, want a fingerprint mismatch", err)
+	}
+	unpinned := mustClientForServer(t, tlsServer.URL, ClientConfig{APIKey: "key"})
+	if err := unpinned.TestConnection(context.Background()); err == nil {
+		t.Fatal("self-signed certificate was accepted without a fingerprint")
 	}
 }
 

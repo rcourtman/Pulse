@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 type perfCounterCatalog struct {
@@ -129,6 +131,55 @@ func (c *Client) loadPerfCounterCatalog(ctx context.Context, release, sessionID,
 		catalog.idsByKey[key] = counter.Key
 	}
 	return catalog, nil
+}
+
+const (
+	// optionalReadTimeout bounds one request for the details of an object.
+	// vCenter fetches some from the ESXi host or the guest, so a host that
+	// stopped answering can hold them open until the whole poll has timed out.
+	optionalReadTimeout = 5 * time.Second
+	// Once this many of them have hung, the rest get shortOptionalReadTimeout so
+	// that every VM of a dead host together still leaves time for the others.
+	optionalReadStallLimit   = 3
+	shortOptionalReadTimeout = 500 * time.Millisecond
+)
+
+// optionalReads bounds the detail requests of one collection. The inventory
+// lists come before it: without those there is nothing to show.
+type optionalReads struct {
+	stalled atomic.Int32
+}
+
+type optionalReadsKey struct{}
+
+// withOptionalReads makes every later request on this context optional.
+func withOptionalReads(ctx context.Context) context.Context {
+	return context.WithValue(ctx, optionalReadsKey{}, &optionalReads{})
+}
+
+func boundRead(ctx context.Context, label string, read func(context.Context) error) error {
+	if reads, ok := ctx.Value(optionalReadsKey{}).(*optionalReads); ok {
+		return reads.run(ctx, label, read)
+	}
+	return read(ctx)
+}
+
+// run bounds read. A read that hung while the collection still has time is
+// reported as unavailable, which leaves that object's reading unknown instead
+// of failing the whole collection.
+func (o *optionalReads) run(ctx context.Context, label string, read func(context.Context) error) error {
+	timeout := optionalReadTimeout
+	if o.stalled.Load() >= optionalReadStallLimit {
+		timeout = shortOptionalReadTimeout
+	}
+	readCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err := read(readCtx)
+	if err != nil && readCtx.Err() != nil && ctx.Err() == nil {
+		o.stalled.Add(1)
+		return &ConnectionError{Category: "unavailable", Message: fmt.Sprintf("VMware %s did not answer in time", label)}
+	}
+	return err
 }
 
 func (c *Client) collectHostPerformanceMetrics(
@@ -308,6 +359,12 @@ func (c *Client) queryPerfMetrics(
 }
 
 func (c *Client) postVIJSONJSON(ctx context.Context, sessionID, path, label string, body any, target any) error {
+	return boundRead(ctx, label, func(ctx context.Context) error {
+		return c.postVIJSONJSONUnbounded(ctx, sessionID, path, label, body, target)
+	})
+}
+
+func (c *Client) postVIJSONJSONUnbounded(ctx context.Context, sessionID, path, label string, body any, target any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("marshal %s request: %w", label, err)

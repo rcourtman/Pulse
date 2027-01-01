@@ -209,7 +209,7 @@ func (p *PatrolService) followContainers(now time.Time) {
 		return
 	}
 	follower.mu.Lock()
-	due := !now.Before(follower.nextLook)
+	due := !patrolStillWaits(now, follower.nextLook, patrolContainerFollowInterval)
 	if due {
 		follower.nextLook = now.Add(patrolContainerFollowInterval)
 	}

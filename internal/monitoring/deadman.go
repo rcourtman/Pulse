@@ -98,7 +98,9 @@ type deadManRuntime struct {
 	signalGeneration   uint64
 	activeSignalCancel context.CancelFunc
 
-	client            *http.Client
+	client *http.Client
+	// now keeps the monotonic reading, as the progress it is compared with does.
+	// Setting the clock must not look like monitoring that stopped for hours.
 	now               func() time.Time
 	interval          time.Duration
 	progressFreshness time.Duration
@@ -111,7 +113,7 @@ func newDeadManRuntime(dataDir string) *deadManRuntime {
 	d := &deadManRuntime{
 		statePath:         filepath.Join(dataDir, "alerts", "deadman-state.json"),
 		startupAt:         now,
-		now:               func() time.Time { return time.Now().UTC() },
+		now:               time.Now,
 		interval:          deadManHeartbeatInterval,
 		progressFreshness: deadManMonitoringFreshness,
 		restartThreshold:  deadManRestartReportThreshold,
@@ -291,7 +293,7 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		if monitorProgress != nil {
 			monitorProgress()
 		}
-		d.disable(ctx, d.now(), checkpoint)
+		d.disable(ctx, d.now().UTC(), checkpoint)
 		return
 	}
 
@@ -314,7 +316,7 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		d.recordSignalFailure(ctx, err.Error(), fresh)
 		return
 	}
-	d.recordSignalSuccess(ctx, d.now(), fresh, checkpoint)
+	d.recordSignalSuccess(ctx, d.now().UTC(), fresh, checkpoint)
 }
 
 // Read progress for each HTTP attempt, including retries. A slow read or
@@ -323,10 +325,11 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 func (d *deadManRuntime) sendCurrentSignal(ctx context.Context, endpoint string, monitorProgress func() time.Time, checkpoint func()) (bool, error) {
 	progress := time.Time{}
 	if monitorProgress != nil {
-		progress = monitorProgress().UTC()
+		progress = monitorProgress()
 	}
 	now := d.now()
 	fresh := !progress.IsZero() && !progress.After(now.Add(5*time.Second)) && now.Sub(progress) <= d.progressFreshness
+	progress = progress.UTC()
 	if !d.setMonitoringProgress(ctx, progress) {
 		return false, context.Canceled
 	}
@@ -348,7 +351,7 @@ func (d *deadManRuntime) sendCurrentSignal(ctx context.Context, endpoint string,
 		message = "The watchdog is still running. " + deadManMonitoringStalledError + "."
 	}
 
-	if !d.setAttempt(ctx, d.now()) {
+	if !d.setAttempt(ctx, d.now().UTC()) {
 		return false, context.Canceled
 	}
 	return fresh, d.sendSignal(ctx, signalURL, message)
@@ -783,13 +786,13 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 
 func deadManPersistenceAlert(err error) (alerts.SystemAlertInput, func()) {
 	return alerts.SystemAlertInput{
-			Type:        alerts.DeadManStateAlertType,
-			Level:       alerts.AlertLevelWarning,
-			Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
-			Fingerprint: "state-write-failed",
-		}, func() {
-			log.Error().Err(err).Msg("failed to persist dead-man restart state")
-		}
+		Type:        alerts.DeadManStateAlertType,
+		Level:       alerts.AlertLevelWarning,
+		Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
+		Fingerprint: "state-write-failed",
+	}, func() {
+		log.Error().Err(err).Msg("failed to persist dead-man restart state")
+	}
 }
 
 func deadManFailureURL(endpoint string) string {

@@ -73,6 +73,9 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 		log.Debug().Err(err).Str("instance", instanceName).Msg("cluster/resources not available, falling back to traditional polling")
 		return false
 	}
+	if len(resources) == 0 {
+		notePVEReadFailure(ctx, "pve_guest_list", instanceName, "", pveGuestsHidden(ctx, client))
+	}
 	resources = filterPVEClusterResourcesForInstance(instanceCfg, resources)
 	resources, readResources, unreadResources := m.splitUnreadPVEGuests(instanceName, resources)
 	stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsFromClusterResources(instanceName, resources) })
@@ -225,10 +228,12 @@ func (m *Monitor) collectGuestsFromClusterResources(
 	// on a large mixed cluster and permanently starve the other type.
 	allVMs, allContainers := []models.VM{}, []models.Container{}
 	var collectionWG sync.WaitGroup
+	var panics pollPanics
 	if containerResources.size() > 0 {
 		collectionWG.Add(1)
 		go func() {
 			defer collectionWG.Done()
+			defer panics.capture()
 			allContainers = m.collectClusterContainerResources(ctx, instanceName, containerResources, client, prevContainerIsOCI, prevContainerByID, vmIDToHostAgent)
 		}()
 	}
@@ -236,10 +241,12 @@ func (m *Monitor) collectGuestsFromClusterResources(
 		collectionWG.Add(1)
 		go func() {
 			defer collectionWG.Done()
+			defer panics.capture()
 			allVMs = m.collectClusterVMResources(ctx, instanceName, vmResources, client, prevVMByID, vmIDToHostAgent)
 		}()
 	}
 	collectionWG.Wait()
+	panics.rethrow()
 
 	return allVMs, allContainers
 }
@@ -357,18 +364,19 @@ func (m *Monitor) collectClusterContainerResources(
 		index := (offset + i) % count
 		res := resources.row(index)
 		guestID := makeGuestID(instanceName, res.Node, res.VMID)
+		guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
 		var container models.Container
 		var ok bool
-		ran := m.runGuestAgentVMWork(ctx, func(workCtx context.Context) {
+		ran := m.runGuestAgentVMWork(guestCtx, func(workCtx context.Context) {
 			container, ok = m.handleClusterContainerResource(workCtx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
 		})
 		if !ran {
 			// The enrichment budget is exhausted, but cluster/resources is still
 			// authoritative inventory. A canceled context makes remote detail
 			// calls fail immediately while the builder retains the base row.
-			container, ok = m.handleClusterContainerResource(ctx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
+			container, ok = m.handleClusterContainerResource(guestCtx, instanceName, res, guestID, client, prevContainerIsOCI, vmIDToHostAgent)
 		}
-		if ctx.Err() != nil {
+		if guestCtx.Err() != nil {
 			previous := prevContainerByID[guestID]
 			if previous == nil {
 				// Keep the same empty carry-over for a guest with no earlier row.
@@ -376,6 +384,7 @@ func (m *Monitor) collectClusterContainerResources(
 			}
 			container = preserveContainerOptionalEnrichment(container, previous)
 		}
+		cancel()
 		if ok {
 			orderedContainers[index] = container
 			orderedOK[index] = true
@@ -403,32 +412,40 @@ func (m *Monitor) collectClusterVMResources(
 	jobCh := make(chan int, workerCount)
 	orderedVMs := make([]models.VM, count)
 	orderedOK := make([]bool, count)
+	var panics pollPanics
+	collect := func(index int) {
+		// Per guest: the sender below blocks for ever once no worker is left.
+		defer panics.capture()
+		res := resources.row(index)
+		guestID := makeGuestID(instanceName, res.Node, res.VMID)
+		guestCtx, cancel := pveGuestDetailContext(ctx, res.Node)
+		defer cancel()
+		previous := prevVMByID[guestID]
+		var vm models.VM
+		var ok bool
+		build := func(workCtx context.Context) {
+			vm, ok = m.handleClusterVMResource(workCtx, instanceName, res, guestID, client, previous, vmIDToHostAgent)
+		}
+		if !m.runGuestAgentVMWork(guestCtx, build) {
+			// Do not turn an exhausted detail budget into missing inventory.
+			// Re-run only the builder with the canceled context so it emits the
+			// current cluster/resources row without remote enrichment.
+			build(guestCtx)
+		}
+		if !ok {
+			return
+		}
+		if guestCtx.Err() != nil {
+			vm = preserveVMOptionalEnrichment(vm, previous)
+		}
+		orderedVMs[index] = vm
+		orderedOK[index] = true
+	}
 	var wg sync.WaitGroup
 	for range workerCount {
 		wg.Go(func() {
 			for index := range jobCh {
-				res := resources.row(index)
-				guestID := makeGuestID(instanceName, res.Node, res.VMID)
-				previous := prevVMByID[guestID]
-				var vm models.VM
-				var ok bool
-				build := func(workCtx context.Context) {
-					vm, ok = m.handleClusterVMResource(workCtx, instanceName, res, guestID, client, previous, vmIDToHostAgent)
-				}
-				if !m.runGuestAgentVMWork(ctx, build) {
-					// Do not turn an exhausted detail budget into missing inventory.
-					// Re-run only the builder with the canceled context so it emits the
-					// current cluster/resources row without remote enrichment.
-					build(ctx)
-				}
-				if !ok {
-					continue
-				}
-				if ctx.Err() != nil {
-					vm = preserveVMOptionalEnrichment(vm, previous)
-				}
-				orderedVMs[index] = vm
-				orderedOK[index] = true
+				collect(index)
 			}
 		})
 	}
@@ -441,6 +458,7 @@ func (m *Monitor) collectClusterVMResources(
 	}
 	close(jobCh)
 	wg.Wait()
+	panics.rethrow()
 	return compactClusterGuestRows(orderedVMs, orderedOK)
 }
 
@@ -473,6 +491,12 @@ func (m *Monitor) handleClusterVMResource(
 	vm, guestRaw, memorySource, snapshotNotes, sampleTime, ok := m.buildVMFromClusterResource(ctx, instanceName, res, client, guestID, vmIDToHostAgent, prevVM)
 	if !ok {
 		return models.VM{}, false
+	}
+	// A failed read is not a changed setting. Without this, a guest that is off
+	// on purpose would raise a powered-off alert. Pulse reads the setting of a
+	// VM only while it is off.
+	if vm.OnBoot == nil && vm.Status != "running" {
+		vm.OnBoot = m.state.GuestOnBoot(guestID)
 	}
 
 	// Staged effects only need these coordinates from the source row.
@@ -507,6 +531,9 @@ func (m *Monitor) handleClusterContainerResource(
 	container, guestRaw, memorySource, sampleTime, ok := m.buildContainerFromClusterResource(ctx, instanceName, res, client, prevContainerIsOCI, vmIDToHostAgent)
 	if !ok {
 		return models.Container{}, false
+	}
+	if container.OnBoot == nil {
+		container.OnBoot = m.state.GuestOnBoot(guestID) // As for a VM.
 	}
 
 	node, vmid := res.Node, res.VMID

@@ -543,6 +543,11 @@ it never reconstructs events or deletes retained unsettled facts. Both routes
 resolve the current tenant without default fallback and retain the existing
 API scope rules. Transport, tenant and scope regressions live alongside the
 handlers; no provider-delivery or filesystem-recovery claim is introduced.
+`GET /api/alerts/history` answers `503` when the saved history cannot be read,
+so a damaged or locked event log is never shown as an empty history.
+The API reference says so, and the copy Pulse ships says the same. It also
+describes platform polling passes without calling them sequential, because up to
+four connections of one platform are read at once.
 
 ### Destination acknowledgement includes durable receipt retirement
 

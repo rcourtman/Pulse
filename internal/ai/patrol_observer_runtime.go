@@ -115,6 +115,14 @@ func (p *PatrolService) objectiveObserverLoop(ctx context.Context, stop <-chan s
 	}
 }
 
+// patrolStillWaits reports whether something that is repeated at most every
+// longest is not due yet. A due time further off than that was set before the
+// system clock was set back, and waiting for it would stop the checks for as
+// long as the correction was.
+func patrolStillWaits(now, due time.Time, longest time.Duration) bool {
+	return now.Before(due) && due.Sub(now) <= longest
+}
+
 func (p *PatrolService) processObjectiveObservers(now time.Time) {
 	p.sweepObjectives(now, true)
 }
@@ -408,11 +416,11 @@ func (p *PatrolService) evaluateObjectiveObserver(runtime *patrolObserverRuntime
 	key := fmt.Sprintf("%s/%d", observer.ID, observer.Version)
 	runtime.mu.Lock()
 	execution := runtime.executions[key]
-	if !execution.nextDue.IsZero() && now.Before(execution.nextDue) {
+	interval := time.Duration(probe.sampleIntervalSeconds) * time.Second
+	if patrolStillWaits(now, execution.nextDue, interval) {
 		runtime.mu.Unlock()
 		return nil
 	}
-	interval := time.Duration(probe.sampleIntervalSeconds) * time.Second
 	execution.nextDue = now.Add(interval)
 	runtime.mu.Unlock()
 	failing := make([]string, 0)

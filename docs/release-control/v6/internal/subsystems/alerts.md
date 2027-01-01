@@ -3800,6 +3800,25 @@ reports before its cluster does, as after a restart, keeps it open. The Kubernet
 switch (`DisableAllKubernetes`) governs it on an agent resource too, and so do the
 machine's own overrides. `internal/alerts/kubernetes_node_ready_test.go` pins this.
 
+### A Kubernetes cluster that stops reporting alerts
+
+`HandleKubernetesClusterOffline` in `internal/alerts/kubernetes_cluster_offline.go`
+opens one critical `offline` alert after three checks past the reporting lease. Its
+`ResourceID` is the cluster's canonical resource ID
+(`KubernetesClusterResourceID`), so links, overrides and operator state apply, and
+its metadata holds `clusterId`. `DisableAllKubernetesOffline`
+(`disableAllKubernetesOffline`) turns it off for all clusters, `DisableConnectivity`
+for one, and `DisableAllKubernetes` turns off every Kubernetes alert.
+
+No new alert opens while an agent on one of its nodes, or the host agent with the
+same agent ID and token, that went quiet within five minutes of the cluster has an
+offline alert or one pending. Confirmation starts over afterwards. That never closes an
+open alert. A report closes it as a recovery. Removal closes it with
+`kubernetes_cluster_removed`, and hiding or a pending uninstall with
+`no_longer_monitored`. Silence holds the open alerts of the cluster's pods and nodes.
+`internal/alerts/kubernetes_cluster_offline_test.go` and
+`internal/monitoring/kubernetes_cluster_alerts_test.go` pin this.
+
 ### One failing PBS datastore sends one message (25 December 2026)
 
 A datastore whose status cannot be read, or that is offline, used to raise four messages.
@@ -3962,6 +3981,12 @@ legacy history is absent or its complete import and retirement succeeds.
 Managers without an authoritative event store, and stores that report a
 lifecycle write failure, retain the in-memory JSON-history model as their
 fail-soft read fallback.
+`ReadAlertHistory` is the exception for lists shown to a person: when the event
+log cannot be read and no legacy history file still holds the record, it
+returns `ErrAlertHistoryUnavailable` instead of the alerts seen since startup.
+A locked `events.db` holds startup for one 30-second wait; the later startup
+steps wait one second each until the store is usable. Storage recovery in
+monitoring reloads the manager once an event log that failed at start works.
 `internal/alerts/history_projection_parity_test.go` characterizes the event-log
 projection against that fallback for active, resolved, acknowledged,
 multi-resource, and repeated occurrences. Live active-alert state overlays the
@@ -5934,6 +5959,14 @@ idempotent fingerprints. A restart interruption is raised into history even
 when the first successful external report immediately resolves it, so recovery
 does not erase the outage record. The watchdog must never invent resource
 identity or become a second lifecycle for infrastructure alerts.
+
+`alert-settings` is raised when the saved alert settings could not be loaded.
+Default thresholds then apply and delivery waits for activation. Pulse soon saves
+those defaults itself, so the alert stands across restarts while a damaged
+`alerts.json.corrupt-*` copy is kept and activation is still pending. Turning
+alerts on again clears it. `metrics-persistence` also covers a metrics store that
+could not be opened at startup.
+Proof: `internal/monitoring/startup_storage_alerts_test.go`.
 
 ### Escalation targets are exact and critical repeats are bounded
 

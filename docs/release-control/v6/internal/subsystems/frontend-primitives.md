@@ -13139,3 +13139,10 @@ Collection scope on PVE connections (`Pulse#2439`). It remains available when VM
 what is lost. The guest drawer shows guest agent readings as **Turned off** and names
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
+
+### Kubernetes clusters have the offline alert switch (1 January 2027)
+
+The Clusters table of the Kubernetes thresholds tab shows the shared Offline Alerts column:
+its global switch writes `disableAllKubernetesOffline`, a row writes `disableConnectivity`
+in the cluster's override. Other Kubernetes tables do not have it. Proof:
+`ThresholdsTable.test.tsx` and `useThresholdsAvailabilityMutations.test.tsx`.

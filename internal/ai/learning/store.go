@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -147,7 +148,7 @@ func NewLearningStore(cfg LearningStoreConfig) *LearningStore {
 	// Load existing data
 	if cfg.DataDir != "" {
 		if err := store.loadFromDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to load learning data from disk")
+			securityutil.SetAsideAfterFailedLoad(filepath.Join(cfg.DataDir, "ai_learning.json"), "learning data", err)
 		} else {
 			log.Info().
 				Int("feedback_records", len(store.feedbackRecords)).

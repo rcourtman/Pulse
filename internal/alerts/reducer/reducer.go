@@ -313,6 +313,28 @@ func (s *State) PruneStalePending(cutoff time.Time) int {
 	return removed
 }
 
+// PruneResolved drops what is remembered of occurrences that resolved before
+// cutoff. A container or guest that is gone never fires again, so nothing else
+// would remove its entries. An image update that is still pending gives its
+// first sighting as the start and can reopen an old occurrence, so the cutoff
+// has to lie well past RefireRetention.
+func (s *State) PruneResolved(cutoff time.Time) int {
+	removed := 0
+	for key, record := range s.resolved {
+		if record.ResolvedAt.Before(cutoff) {
+			delete(s.resolved, key)
+			removed++
+		}
+	}
+	for key, record := range s.acks {
+		if !record.InactiveAt.IsZero() && record.InactiveAt.Before(cutoff) {
+			delete(s.acks, key)
+			removed++
+		}
+	}
+	return removed
+}
+
 // PendingCount reports how many incidents are in a pending (not yet
 // activated) confirmation or delay run.
 func (s *State) PendingCount() int {

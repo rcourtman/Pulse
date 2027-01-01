@@ -1381,6 +1381,9 @@ type Monitor struct {
 	metricsHistory                 *MetricsHistory
 	reportedSeries                 reportedSeriesLimiter
 	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
+	metricsStoreErr                error          // why metricsStore could not be opened
+	metricsStoreConfig             metrics.StoreConfig
+	alertConfigErr                 error // why the saved alert settings could not be loaded
 	alertManager                   *alerts.Manager
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
 	broadcastActionRefusals        atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
@@ -1401,8 +1404,8 @@ type Monitor struct {
 	notificationMgr                *notifications.NotificationManager
 	notificationProducers          notificationProducers
 	deadMan                        *deadManRuntime
-	deadManProgressUnixNano        atomic.Int64
-	agentReportApplies             agentReportApplyProgress // agent intake progress for the external watchdog
+	deadManProgress                atomic.Pointer[time.Time] // with its monotonic reading
+	agentReportApplies             agentReportApplyProgress  // agent intake progress for the external watchdog
 	deadManConfigMu                sync.RWMutex
 	deadManConfig                  notifications.DeadManConfig
 	deadManConfigLoadErr           error
@@ -1422,6 +1425,8 @@ type Monitor struct {
 	vzdumpJobLogHistoryFirst       map[string]bool                        // Last actual log read was running; next poll offers ended history the first turn. Guarded by mu.
 	pveArchiveWriters              map[string]map[string]pveArchiveWriter // Accepted archive writers by connection and task ID, independent of live task display; guarded by mu.
 	lastPBSBackupPoll              map[string]time.Time                   // Track last PBS backup poll per instance
+	pbsBackupPartialScans          map[string]int                         // Consecutive scans in which a part of the server did not answer
+	pbsBackupGroupLimits           map[string]int                         // Snapshots kept per PBS backup group, lowered when a server has more than fit
 	pveBackupInventoryReady        map[string]map[string]bool             // Track PVE guest inventory readiness for backup orphan detection
 	pveBackupTemplateSubjects      map[string]map[string]struct{}         // Track template VMIDs excluded from runtime workloads but valid for backups
 	backupPermissionWarnings       map[string]string                      // Track backup permission issues per instance (instance -> warning message)
@@ -1665,6 +1670,15 @@ type agentProfileCacheEntry struct {
 
 const agentProfileCacheTTL = 60 * time.Second
 
+// backupPollCyclePeriod is how often backups are read without a fixed interval.
+func (m *Monitor) backupPollCyclePeriod() time.Duration {
+	backupCycles := m.config.BackupPollingCycles
+	if backupCycles <= 0 {
+		backupCycles = 10
+	}
+	return time.Duration(backupCycles) * m.effectivePVEPollingInterval()
+}
+
 // shouldRunBackupPoll determines whether a backup polling cycle should execute.
 // Returns whether polling should run, a human-readable skip reason, and the timestamp to record.
 func (m *Monitor) shouldRunBackupPoll(last time.Time, now time.Time) (bool, string, time.Time) {
@@ -1685,15 +1699,10 @@ func (m *Monitor) shouldRunBackupPoll(last time.Time, now time.Time) (bool, stri
 		return true, "", now
 	}
 
-	backupCycles := m.config.BackupPollingCycles
-	if backupCycles <= 0 {
-		backupCycles = 10
-	}
-
 	// Each connection polls on its own adaptive schedule, so it can go a long
 	// time without running on a cycle that happens to be a multiple of
 	// backupCycles. Measure the cycles from its own last backup poll instead.
-	period := time.Duration(backupCycles) * m.effectivePVEPollingInterval()
+	period := m.backupPollCyclePeriod()
 	if last.IsZero() || now.Sub(last) >= period {
 		return true, "", now
 	}
@@ -1918,6 +1927,17 @@ func checkContainerizedTempMonitoring() {
 			"See documentation for hardening recommendations.")
 }
 
+// logUnreadableAgentRecord explains why monitoring does not start. Pulse does
+// not continue without the record, because it would then accept reports from
+// agents that were removed or replaced.
+func logUnreadableAgentRecord(path string, err error) {
+	// Every request tries to start monitoring again.
+	if !logging.FirstWithin(repeatedFailureLogInterval, "monitoring not started "+path+err.Error()) {
+		return
+	}
+	log.Error().Err(err).Str("file", path).Msg("Nothing is being monitored and no alerts are sent, because a file Pulse needs to recognize its agents is damaged or unreadable. Restore the file from a backup. Without a backup, move it and its .last-good copy, if there is one, out of the data folder; agents you removed earlier can then report again. Restart Pulse afterwards")
+}
+
 // New creates a new Monitor instance
 func New(cfg *config.Config) (*Monitor, error) {
 	if cfg == nil {
@@ -1926,10 +1946,12 @@ func New(cfg *config.Config) (*Monitor, error) {
 
 	hostContinuityStore := config.NewHostContinuityStore(cfg.DataPath, nil)
 	if err := hostContinuityStore.LoadError(); err != nil {
+		logUnreadableAgentRecord(filepath.Join(cfg.DataPath, "host_continuity.json"), err)
 		return nil, fmt.Errorf("load host continuity lifecycle journal: %w", err)
 	}
 	dockerReportOrderStore := config.NewDockerReportOrderStore(cfg.DataPath, nil)
 	if err := dockerReportOrderStore.LoadError(); err != nil {
+		logUnreadableAgentRecord(filepath.Join(cfg.DataPath, "docker_report_order.json"), err)
 		return nil, fmt.Errorf("load Docker report order journal: %w", err)
 	}
 	// An unreadable record only loses carried PBS job failures; PBS reports
@@ -2085,8 +2107,8 @@ func New(cfg *config.Config) (*Monitor, error) {
 		metricsStoreConfig.RetentionHourly = 90 * 24 * time.Hour
 		metricsStoreConfig.RetentionDaily = 90 * 24 * time.Hour
 	}
-	ms, err := metrics.NewStore(metricsStoreConfig)
-	if err != nil {
+	ms, metricsStoreErr := metrics.NewStore(metricsStoreConfig)
+	if err := metricsStoreErr; err != nil {
 		// Do not automatically delete the DB on error, as it causes data loss on transient errors (e.g. locks).
 		// If the DB is truly corrupted, the user should manually remove it.
 		log.Error().Err(err).Msg("failed to initialize persistent metrics store - continuing without metrics persistence")
@@ -2150,6 +2172,8 @@ func New(cfg *config.Config) (*Monitor, error) {
 		rateTracker:                NewRateTracker(),
 		metricsHistory:             NewMetricsHistory(1000, 24*time.Hour), // Keep up to 1000 points (~8h @ 30s)
 		metricsStore:               metricsStore,                          // Persistent SQLite storage
+		metricsStoreErr:            metricsStoreErr,
+		metricsStoreConfig:         metricsStoreConfig,
 		alertManager:               alerts.NewManagerWithDataDir(cfg.DataPath, alertManagerRestoreOptions(builtInMockMode)...),
 		mockModeAligned:            builtInMockMode,
 		mockModeSwitchesSeen:       switchesSeen,
@@ -2271,6 +2295,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		m.notificationMgr.SetInitialNotifyTarget(alertConfig.Schedule.InitialNotify)
 		m.notificationMgr.SetNotifyOnResolve(alertConfig.Schedule.NotifyOnResolve)
 	} else {
+		m.alertConfigErr = err
 		log.Warn().Err(err).Msg("failed to load alert configuration")
 	}
 	if intentPolicies, err := m.configPersist.LoadAlertIntentPolicies(); err == nil {
@@ -2493,7 +2518,7 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 	// catch-up pass.
 	m.alertManager.SubscribeLifecycleCallback(m.handleAlertLifecycleEvent)
 	m.wireExternalAlertCallbacks(wsHub)
-	m.markDeadManMonitoringProgress(time.Now().UTC())
+	m.markDeadManMonitoringProgress(time.Now())
 	if m.deadMan != nil {
 		m.deadManConfigMu.RLock()
 		if m.deadManConfigLoadErr != nil {
@@ -2585,12 +2610,10 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 			// This tick runs on the canonical monitor loop itself. A separate
 			// heartbeat goroutine can therefore prove that scheduling remains
 			// responsive instead of merely proving its own timer is alive.
-			m.markDeadManMonitoringProgress(now.UTC())
+			m.markDeadManMonitoringProgress(now)
 		case <-pollTicker.C:
 			now := time.Now()
-			m.evaluateDockerAgents(now)
-			m.evaluateKubernetesAgents(now)
-			m.evaluateHostAgents(now)
+			m.evaluateAgentReports(now)
 			m.cleanupRemovedDockerHosts(now)
 			m.cleanupRemovedKubernetesClusters(now)
 			m.cleanupRemovedHostAgents(now)
@@ -3117,7 +3140,7 @@ func (m *Monitor) recordTaskOutcome(instanceType InstanceType, instance string, 
 	var errorMessage string
 	switch {
 	case pollErr != nil:
-		errorMessage = pollErr.Error()
+		errorMessage = withProxmoxReason(pollErr.Error(), pollErr)
 	case readErr != nil:
 		errorMessage = readErr.Error()
 	}

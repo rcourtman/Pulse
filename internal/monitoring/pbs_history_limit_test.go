@@ -299,3 +299,51 @@ func assertPBSHistoryLimitPosture(t *testing.T, f *pbsHistoryLimitFixture, histo
 		}
 	}
 }
+
+// A server can hold more snapshots than Pulse keeps. The history of the first
+// guests must not leave the others without their last backup.
+func TestPBSBackupHistoryLimitLeavesRoomForEveryGuest(t *testing.T) {
+	t.Parallel()
+	const liveLimit = 40
+	f := newPBSHistoryLimitFixture(t, liveLimit)
+	lastBackup := func() int64 {
+		f.m.state.SyncGuestBackupTimes()
+		for _, vm := range f.m.state.GetSnapshot().VMs {
+			if vm.VMID == 100 && !vm.LastBackup.IsZero() {
+				return vm.LastBackup.Unix()
+			}
+		}
+		return 0
+	}
+	guest := func(at int64) []pbsHistoryLimitGroup {
+		return []pbsHistoryLimitGroup{{kind: "vm", id: "100", times: pbsHistoryLimitTimes(at, 30)}}
+	}
+	full := pbsHistoryLimitInventory{"archive": f.primary(60), "edge": guest(f.backupAt)}
+	f.collect(t, full)
+	if got := f.m.pbsBackupGroupLimit("pbs-main"); got >= 30 {
+		t.Fatalf("still keeps %d snapshots of each group", got)
+	}
+	f.collect(t, full)
+	if got := lastBackup(); got != f.backupAt {
+		t.Errorf("last backup of guest 100 = %d, want %d", got, f.backupAt)
+	}
+	if rows := len(f.m.state.GetPBSBackupsForInstance("pbs-main")); rows > liveLimit || rows < liveLimit/2 {
+		t.Errorf("%d snapshots kept, want most of %d", rows, liveLimit)
+	}
+	assertPBSHistoryLimitPosture(t, f, recovery.ProtectionHistoryPartial)
+
+	// A new backup on a server that stays too large is seen as well.
+	f.collect(t, pbsHistoryLimitInventory{"archive": f.primary(60), "edge": guest(f.backupAt + 60)})
+	if got := lastBackup(); got != f.backupAt+60 {
+		t.Errorf("new backup of guest 100 = %d, want %d", got, f.backupAt+60)
+	}
+
+	// Once everything fits again the full history is kept.
+	small := pbsHistoryLimitInventory{"archive": f.primary(5), "edge": guest(f.backupAt + 60)}
+	f.collect(t, small)
+	f.collect(t, small)
+	if rows := len(f.m.state.GetPBSBackupsForInstance("pbs-main")); rows != 36 {
+		t.Errorf("%d snapshots kept after pruning, want all 36", rows)
+	}
+	assertPBSHistoryLimitPosture(t, f, recovery.ProtectionHistoryComplete)
+}

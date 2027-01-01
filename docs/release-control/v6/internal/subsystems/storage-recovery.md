@@ -6778,8 +6778,10 @@ Host-agent removal tombstones in `internal/config/host_continuity.go` are an
 adjacent agent-lifecycle security journal, not storage or recovery inventory.
 Storage/recovery consumers may observe the resulting absence of a removed host
 from canonical resources, but they must not load, repair, discard, or project
-that journal. If it is unreadable, monitor startup fails closed; recovery code
-must not substitute a backup continuity file or an empty removal set. Re-linking
+that journal. The store itself falls back to its synced `.last-good` copy, which
+always holds every removal, when the journal is damaged. Without a usable copy
+monitor startup fails closed; recovery code must not substitute another
+continuity file or an empty removal set. Re-linking
 storage resources after a fresh-token agent re-enrollment follows the canonical
 resource ingest path and does not create a storage-local identity override.
 

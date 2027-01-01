@@ -40,6 +40,15 @@ func TestPreserveOrExpireNodes(t *testing.T) {
 		}
 	})
 
+	t.Run("sighting ahead of a clock that was set back gives no grace", func(t *testing.T) {
+		preserved := m.preserveOrExpireNodes([]models.Node{{
+			ID: "inst-node2", Name: "node2", Status: "online", LastSeen: time.Now().Add(6 * time.Hour),
+		}})
+		if len(preserved) != 1 || preserved[0].Status != "offline" {
+			t.Fatalf("preserved = %#v, want one offline node", preserved)
+		}
+	})
+
 	t.Run("offline node with stamped LastSeen is not resurrected to online", func(t *testing.T) {
 		// Simulates the unified-registry round-trip: ingest stamps zero
 		// LastSeen with the ingest time, so a synthesized offline

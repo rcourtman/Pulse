@@ -246,6 +246,7 @@ export interface AlertConfig {
   disableAllPMGOffline?: boolean;
   disableAllAgentsOffline?: boolean;
   disableAllDockerHostsOffline?: boolean;
+  disableAllKubernetesOffline?: boolean;
 }
 
 interface DeadManInterruption {

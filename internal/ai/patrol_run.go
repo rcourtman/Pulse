@@ -283,15 +283,24 @@ func (p *PatrolService) remindSweepLoop(ctx context.Context) {
 func (p *PatrolService) initialPatrolSchedule(now time.Time, interval time.Duration) (time.Time, TriggerReason) {
 	if p.runHistoryStore != nil {
 		if next, savedInterval := p.runHistoryStore.Schedule(); !next.IsZero() && savedInterval == interval {
-			return next, TriggerReasonScheduled
+			return patrolDeadlineWithin(next, now, interval), TriggerReasonScheduled
 		}
 	}
 	// Upgrade old history without a timer cursor. Use all retained full runs:
 	// recent scoped/verification activity must not hide or move the cadence.
 	if last := p.LastSuccessfulFullPatrolAt(); !last.IsZero() {
-		return last.Add(interval), TriggerReasonScheduled
+		return patrolDeadlineWithin(last.Add(interval), now, interval), TriggerReasonScheduled
 	}
 	return now, TriggerReasonStartup
+}
+
+// patrolDeadlineWithin holds a saved deadline to one interval from now. A later
+// one was saved while the system clock was ahead, and could be years away.
+func patrolDeadlineWithin(next, now time.Time, interval time.Duration) time.Time {
+	if latest := now.Add(interval); next.After(latest) {
+		return latest
+	}
+	return next
 }
 
 func nextPatrolDeadline(due, now time.Time, interval time.Duration) time.Time {
@@ -299,7 +308,7 @@ func nextPatrolDeadline(due, now time.Time, interval time.Duration) time.Time {
 	if !next.After(now) {
 		return now.Add(interval)
 	}
-	return next
+	return patrolDeadlineWithin(next, now, interval)
 }
 
 func (p *PatrolService) setNextPatrolSchedule(next time.Time, interval time.Duration) {

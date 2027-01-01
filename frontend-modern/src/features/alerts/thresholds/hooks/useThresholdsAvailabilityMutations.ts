@@ -226,6 +226,7 @@ export function useThresholdsAvailabilityMutations({
       ...resources.guestsFlat(),
       ...resources.agentsWithOverrides(),
       ...resources.dockerHostsWithOverrides(),
+      ...optionalResources(resources.kubernetesClustersWithOverrides),
     ].find((entry) => entry.id === resourceId);
 
     if (
@@ -234,6 +235,7 @@ export function useThresholdsAvailabilityMutations({
         resource.type !== 'pbs' &&
         resource.type !== 'pmg' &&
         resource.type !== 'guest' &&
+        resource.type !== 'kubernetesCluster' &&
         resource.type !== 'dockerHost')
     ) {
       return;

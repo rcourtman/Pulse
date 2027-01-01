@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -976,6 +977,7 @@ func testVMwarePollTimeoutConfiguration(t *testing.T) {
 
 type timedVMwarePollerProvider struct {
 	vmwarePollerProvider
+	mu                *sync.Mutex // guards the counters that fixtures share
 	delay             time.Duration
 	active, maxActive *int
 	order             *[]string
@@ -983,12 +985,16 @@ type timedVMwarePollerProvider struct {
 }
 
 func (p *timedVMwarePollerProvider) Refresh(ctx context.Context) error {
+	p.mu.Lock()
 	*p.active++
-	defer func() { *p.active-- }()
-	if *p.active > *p.maxActive {
-		*p.maxActive = *p.active
-	}
+	*p.maxActive = max(*p.maxActive, *p.active)
 	*p.order = append(*p.order, p.id)
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		*p.active--
+	}()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -997,9 +1003,49 @@ func (p *timedVMwarePollerProvider) Refresh(ctx context.Context) error {
 	}
 }
 
+// retainedVMwareRecords reports that after a failed poll the records are those
+// that were read before, apart from the note of why the poll failed.
+func retainedVMwareRecords(read, retained []unifiedresources.IngestRecord, reason string) bool {
+	return reflect.DeepEqual(retained, withRecordSourceStatus(read, unifiedresources.SourceVMware,
+		func(status *unifiedresources.SourceStatus) { status.Error = reason }))
+}
+
+// A vCenter that fails after Pulse has read it leaves the last readings in
+// place. They go stale with the reason, as for TrueNAS.
+func TestVMwarePollerFailureIsCarriedOnRetainedRecords(t *testing.T) {
+	collectedAt := time.Now().UTC()
+	for category, want := range map[string]string{
+		"auth":     "vCenter refused the sign-in",
+		"network":  "Pulse could not reach vCenter, or it did not answer in time",
+		"endpoint": "the last check of vCenter failed",
+	} {
+		poller := NewVMwarePoller(nil, time.Minute)
+		poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{"vc": {{
+			SourceID: "vc:host:host-1",
+			Resource: unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Name: "esxi-01", LastSeen: collectedAt},
+		}}}
+		before := poller.GetCurrentRecords()
+		handedOut := poller.cachedRecordsByOrg["default"]["vc"]
+		poller.recordConnectionFailureLocked("default", "vc", &vmware.ConnectionError{Category: category, Message: "raw text about vc.example"}, collectedAt.Add(time.Minute))
+		if handedOut[0].Resource.SourceStatus != nil || !retainedVMwareRecords(before, poller.GetCurrentRecords(), want) {
+			t.Fatalf("%s: records = %+v", category, poller.GetCurrentRecords())
+		}
+		registry := unifiedresources.NewRegistry(nil)
+		registry.IngestRecords(unifiedresources.SourceVMware, poller.GetCurrentRecords())
+		registry.MarkStale(collectedAt.Add(10*time.Minute), nil)
+		resources := registry.List()
+		if len(resources) != 1 {
+			t.Fatalf("%s: resources = %d, want 1", category, len(resources))
+		}
+		if status := resources[0].SourceStatus[unifiedresources.SourceVMware]; status.Status != "stale" || status.Error != want {
+			t.Fatalf("%s: source status = %+v, want stale with %q", category, status, want)
+		}
+	}
+}
+
 // A real twenty-one-second refresh crosses the unchanged default twenty-second
 // outer bound under Go's virtual clock. The configured budget admits it, but
-// never lengthens the parent deadline, overlaps connections or drops the last
+// never lengthens the parent deadline, holds up other connections or drops the last
 // complete inventory on failure. Production provider -> registry rows are the
 // payloads consumed by the browser proof; these are not installed observations.
 func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
@@ -1036,14 +1082,15 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 			}
 			t.Logf("VMWARE_BUDGET_PROJECTION_JSON=%s", payload)
 		}
+		var counters sync.Mutex
 		active, maximum := 0, 0
 		order := []string{}
-		slow := &timedVMwarePollerProvider{vmwarePollerProvider: vmware.NewProvider(snapshot("app-after-timeout")), delay: 21 * time.Second, active: &active, maxActive: &maximum, order: &order, id: "primary"}
+		slow := &timedVMwarePollerProvider{mu: &counters, vmwarePollerProvider: vmware.NewProvider(snapshot("app-after-timeout")), delay: 21 * time.Second, active: &active, maxActive: &maximum, order: &order, id: "primary"}
 		entry.provider = slow
 		started := time.Now()
 		poller.pollConnection(context.Background(), entry)
 		failed := poller.ConnectionSummaries("default", []config.VMwareVCenterInstance{connection})[connection.ID]
-		if time.Since(started) != 20*time.Second || failed.Poll.ConsecutiveFailures != 1 || failed.Poll.LastError == nil || !failed.Poll.LastSuccessAt.Equal(*original.Poll.LastSuccessAt) || !reflect.DeepEqual(oldRows, poller.GetCurrentRecords()) {
+		if time.Since(started) != 20*time.Second || failed.Poll.ConsecutiveFailures != 1 || failed.Poll.LastError == nil || !failed.Poll.LastSuccessAt.Equal(*original.Poll.LastSuccessAt) || !retainedVMwareRecords(oldRows, poller.GetCurrentRecords(), "the last check of vCenter failed") {
 			t.Fatalf("default timeout dropped/renewed accepted inventory or lost failure: %+v", failed)
 		}
 		project("default-timeout-retains-inventory")
@@ -1060,7 +1107,7 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 		started = time.Now()
 		poller.pollConnection(parent, entry)
 		cancel()
-		if time.Since(started) != time.Second || !reflect.DeepEqual(acceptedRows, poller.GetCurrentRecords()) {
+		if time.Since(started) != time.Second || !retainedVMwareRecords(acceptedRows, poller.GetCurrentRecords(), "the last check of vCenter failed") {
 			t.Fatal("configured refresh ignored parent or dropped the accepted inventory")
 		}
 		cancelled := poller.ConnectionSummaries("default", []config.VMwareVCenterInstance{connection})[connection.ID]
@@ -1068,14 +1115,24 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 			t.Fatalf("parent deadline renewed success: %+v", cancelled)
 		}
 		project("short-parent-retains-inventory")
-		// Two configured connections use the production serial dispatcher. A longer
-		// allowed refresh is not permission for a second simultaneous one.
-		sibling := &timedVMwarePollerProvider{vmwarePollerProvider: vmware.NewProvider(snapshot("sibling-app")), delay: time.Second, active: &active, maxActive: &maximum, order: &order, id: "sibling"}
-		poller.providersByOrg["default"] = map[string]vmwarePollerProvider{connection.ID: slow, "sibling": sibling}
-		order = nil
+		// Connections are read side by side, so a slow one holds up no other, but
+		// never more than four at once and each only once in a pass. The primary
+		// failed last time, so it starts when the first sibling is done.
+		fixture := func(id string, delay time.Duration) *timedVMwarePollerProvider {
+			return &timedVMwarePollerProvider{mu: &counters, vmwarePollerProvider: vmware.NewProvider(snapshot(id)), delay: delay, active: &active, maxActive: &maximum, order: &order, id: id}
+		}
+		poller.providersByOrg["default"] = map[string]vmwarePollerProvider{connection.ID: slow}
+		want := []string{"primary"}
+		for _, id := range []string{"sibling-1", "sibling-2", "sibling-3", "sibling-4", "sibling-5"} {
+			poller.providersByOrg["default"][id] = fixture(id, time.Second)
+			want = append(want, id)
+		}
+		order, maximum = nil, 0
+		started = time.Now()
 		poller.pollAll(context.Background())
-		if active != 0 || maximum != 1 || !reflect.DeepEqual(order, []string{"primary", "sibling"}) {
-			t.Fatalf("polls overlap or lose serial order: active/max/order=%d/%d/%v", active, maximum, order)
+		slices.Sort(order)
+		if active != 0 || maximum != platformPollConcurrency || time.Since(started) != 22*time.Second || !reflect.DeepEqual(order, want) {
+			t.Fatalf("active/max/took/order=%d/%d/%s/%v, want 0/%d/22s/%v", active, maximum, time.Since(started), order, platformPollConcurrency, want)
 		}
 	})
 }

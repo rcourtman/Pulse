@@ -51,6 +51,7 @@ func TestPlatformPollerLoopCancellationBoundaries(t *testing.T) {
 						call("wait")
 						return 0 // A ready timer must not win over cancellation.
 					},
+					nil,
 				)
 				select {
 				case <-stopped:
@@ -97,6 +98,7 @@ func TestPlatformPollerLoopCadenceAndRestart(t *testing.T) {
 					calls = append(calls, "wait")
 					return time.Minute
 				},
+				nil,
 			)
 			// Starting an already running loop must not replace its lifetime.
 			done := stopped
@@ -104,6 +106,7 @@ func TestPlatformPollerLoopCadenceAndRestart(t *testing.T) {
 			startPollerLoop(ctx, &mu, &cancelSlot, &stopped,
 				unexpected, func(context.Context) { unexpected() },
 				func(time.Time) time.Duration { unexpected(); return 0 },
+				nil,
 			)
 			if stopped != done {
 				t.Fatal("duplicate start replaced the active lifetime")

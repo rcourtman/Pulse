@@ -3,6 +3,7 @@ package alerts
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -506,6 +507,28 @@ func (m *Manager) GetAlertHistorySince(since time.Time, limit int) []Alert {
 		return projected
 	}
 	return m.applyCurrentNodeDisplayNames(canonicalizeAlertHistoryForOutput(m.historyManager.GetHistory(since, limit)))
+}
+
+// ErrAlertHistoryUnavailable means that saved alerts exist or may exist but
+// cannot be read, so an empty or short list would be wrong.
+var ErrAlertHistoryUnavailable = errors.New("alert history cannot be read")
+
+// ReadAlertHistory is GetAlertHistorySince for callers that show the list to a
+// person. It does not pass off the alerts seen since startup as the history.
+func (m *Manager) ReadAlertHistory(since time.Time, limit int) ([]Alert, error) {
+	store := m.eventLogStore()
+	if store != nil && m.eventHistoryAuthoritative.Load() {
+		results, err := m.projectedHistory(store, since, limit)
+		if err != nil {
+			return nil, errors.Join(ErrAlertHistoryUnavailable, err)
+		}
+		return m.applyCurrentNodeDisplayNames(results), nil
+	}
+	// Before the log took over, the history file is the full record.
+	if m.eventLogFailed.Load() && !m.historyManager.StorageFileExists() {
+		return nil, ErrAlertHistoryUnavailable
+	}
+	return m.GetAlertHistorySince(since, limit), nil
 }
 
 func (m *Manager) applyCurrentNodeDisplayNames(alerts []Alert) []Alert {

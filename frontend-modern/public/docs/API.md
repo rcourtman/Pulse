@@ -1698,7 +1698,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/events?alertIdentifier=<alert-id>&type=<event-type,...>&since=<RFC3339>&limit=<n>` - append-only alert event log covering lifecycle transitions and notification decisions, including suppressions with reasons. All parameters are optional, newest first. Responses include `X-Pulse-History-Complete` and `X-Pulse-History-Gap-Revision` headers alongside the event array.
 - `GET /api/alerts/history/durability` (`monitoring:read`) - reports alert event-history completeness separately from retained rows (`healthy` and `durability`). Read access never acknowledges a gap.
 - `POST /api/alerts/history/durability/acknowledgement` (`monitoring:write`) - strict JSON body up to 4 KiB (`{ "revision": <uint64>, "reason": "<1-1024 bytes>" }`) for the exact inspected gap revision. Records acceptance of missing history facts without claiming recovery or reconstructing events, and returns `409` if history changed or obligations remain unsettled.
-- `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence
+- `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence. Returns `503` when the saved history cannot be read, instead of an empty list.
 - `DELETE /api/alerts/history`
 - `GET /api/alerts/incidents`
 - `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`). Signs the note with the authenticated caller and ignores any client-supplied `user` field.
@@ -2231,9 +2231,9 @@ describes each one.
 - `pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg`
   polls visible until scheduler accounting, freshness accounting, and PBS
   publication return rather than reporting a contended finalizer idle, and
-  counting non-empty executing sequential `truenas` and `vmware` platform
+  counting non-empty executing `truenas` and `vmware` platform
   passes from admission through inventory publication, including TrueNAS
-  recovery ingestion and org-level cache rebuild, without subtracting canceled
+  recovery ingestion and cache rebuild, without subtracting canceled
   work until it returns)
 - `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker,
   or Kubernetes agent report applies

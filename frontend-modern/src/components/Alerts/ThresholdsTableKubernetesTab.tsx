@@ -37,6 +37,14 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         emptyMessage={KUBERNETES_EMPTY_MESSAGE}
         globalDisableFlag={props.tableProps.disableAllKubernetes}
         onToggleGlobalDisable={toggleDisableAllKubernetes}
+        showOfflineAlertsColumn={true}
+        globalDisableOfflineFlag={props.tableProps.disableAllKubernetesOffline}
+        onToggleGlobalDisableOffline={() =>
+          props.tableProps.setDisableAllKubernetesOffline(
+            !props.tableProps.disableAllKubernetesOffline(),
+          )
+        }
+        onToggleNodeConnectivity={props.state.toggleNodeConnectivity}
         defaults={defaults()}
         factoryDefaults={props.tableProps.factoryKubernetesDefaults}
         setGlobalDefaults={props.tableProps.setKubernetesDefaults}

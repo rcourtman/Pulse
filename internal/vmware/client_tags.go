@@ -289,7 +289,11 @@ func (c *Client) resolveTagCatalog(
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			tag, err := c.fetchTag(ctx, sessionID, tagID)
+			var tag InventoryTag
+			err := recovered(func() (err error) {
+				tag, err = c.fetchTag(ctx, sessionID, tagID)
+				return err
+			})()
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

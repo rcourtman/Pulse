@@ -271,6 +271,12 @@ func advanceHostReportOrder(
 		// when they arrive in the reconnect burst; after a normal report
 		// interval, accept a clock epoch reset so a corrected host clock cannot
 		// freeze telemetry indefinitely.
+		// A receipt well before the last one means that the clock of this server
+		// was set back. Measure from this report then, not from a time that the
+		// clock may not reach for hours.
+		if receivedAt.Sub(order.LastReceivedAt) < -legacyHostReportReorderWindow(intervalSeconds) {
+			order.LastReceivedAt = time.Time{}
+		}
 		if !order.ObservedAt.IsZero() &&
 			authoredAt.Before(order.ObservedAt) &&
 			!order.LastReceivedAt.IsZero() &&
@@ -6366,11 +6372,7 @@ const (
 // This prevents a panic in one component from crashing the entire monitoring system.
 func recoverFromPanic(goroutineName string) {
 	if r := recover(); r != nil {
-		log.Error().
-			Str("goroutine", goroutineName).
-			Interface("panic", r).
-			Stack().
-			Msg("Recovered from panic in monitoring goroutine")
+		logRecoveredPanic(goroutineName, r)
 	}
 }
 
@@ -6800,6 +6802,14 @@ func dockerAgentHealthWindow(interval int) time.Duration {
 	return dockerAgentReportLease.Window(interval)
 }
 
+// evaluateAgentReports updates the health of every agent from its last report.
+func (m *Monitor) evaluateAgentReports(now time.Time) {
+	m.state.BoundAgentReportTimes(now)
+	m.evaluateDockerAgents(now)
+	m.evaluateKubernetesAgents(now)
+	m.evaluateHostAgents(now)
+}
+
 // evaluateDockerAgents updates health for Docker hosts based on last report time.
 func (m *Monitor) evaluateDockerAgents(now time.Time) {
 	hosts := m.state.DockerAgentLiveness(now, dockerAgentReportLease)
@@ -6955,7 +6965,9 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 			continue
 		}
 		window := hostAgentHealthWindow(entry.IntervalSeconds)
-		healthy := !entry.LastSeen.IsZero() && now.Sub(entry.LastSeen) <= window
+		// A report ahead of the clock was received before the clock was set back.
+		age := now.Sub(entry.LastSeen)
+		healthy := !entry.LastSeen.IsZero() && age <= window && age >= -window
 		m.state.SetConnectionHealth(hostConnectionPrefix+entry.HostID, healthy)
 		// The silence may be Pulse's own: it was not running to hear a report.
 		if healthy || now.Sub(m.startTime) <= window {

@@ -457,6 +457,7 @@ type AlertConfig struct {
 	DisableAllPBSOffline         bool                       `json:"disableAllPBSOffline"`         // Disable PBS offline alerts globally
 	DisableAllPMGOffline         bool                       `json:"disableAllPMGOffline"`         // Disable PMG offline alerts globally
 	DisableAllDockerHostsOffline bool                       `json:"disableAllDockerHostsOffline"` // Disable Docker host offline alerts globally
+	DisableAllKubernetesOffline  bool                       `json:"disableAllKubernetesOffline"`  // Disable alerts for Kubernetes clusters that stop reporting
 	MinimumDelta                 float64                    `json:"minimumDelta"`                 // Minimum % change to trigger new alert
 	SuppressionWindow            int                        `json:"suppressionWindow"`            // Minutes to suppress duplicate alerts
 	HysteresisMargin             float64                    `json:"hysteresisMargin"`             // Default margin for legacy thresholds

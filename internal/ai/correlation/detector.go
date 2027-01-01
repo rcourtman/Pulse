@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/spacedsave"
@@ -143,7 +144,7 @@ func NewDetector(cfg Config) *Detector {
 	// Load existing data
 	if cfg.DataDir != "" {
 		if err := d.loadFromDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to load correlation data from disk")
+			securityutil.SetAsideAfterFailedLoad(filepath.Join(cfg.DataDir, "ai_correlations.json"), "correlation history", err)
 		} else if len(d.events) > 0 {
 			log.Info().Int("events", len(d.events)).Int("correlations", len(d.correlations)).
 				Msg("Loaded correlation data from disk")

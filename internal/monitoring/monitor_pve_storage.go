@@ -49,6 +49,7 @@ func (m *Monitor) startStorageFallback(
 
 	go func() {
 		defer close(sf.done)
+		defer recoverFromPanic(fmt.Sprintf("storageFallback-%s", instanceName))
 
 		// Use a short timeout for storage fallback - it's an optimization, not critical
 		storageFallbackTimeout := 10 * time.Second
@@ -86,7 +87,8 @@ func (m *Monitor) startStorageFallback(
 			}
 
 			// Skip offline nodes to avoid 595 errors
-			if nodeEffectiveStatus[node.Node] != "online" {
+			// and a silent one, which would use up the time of the rest.
+			if nodeEffectiveStatus[node.Node] != "online" || pveNodeSilent(ctx, node.Node) {
 				continue
 			}
 
@@ -279,6 +281,7 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 }
 
 func (m *Monitor) pollStorageAsync(
+	ctx context.Context,
 	instanceName string,
 	instanceCfg *config.PVEInstance,
 	client PVEClientInterface,
@@ -320,6 +323,8 @@ func (m *Monitor) pollStorageAsync(
 		if parentCtx == nil {
 			parentCtx = context.Background()
 		}
+		// The poll's own deadline does not apply, but what it learned does.
+		parentCtx = context.WithValue(parentCtx, pvePollReadsContextKey{}, ctx.Value(pvePollReadsContextKey{}))
 		storageCtx, storageCancel := context.WithTimeout(parentCtx, storageTimeout)
 		defer storageCancel()
 

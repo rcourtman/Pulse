@@ -472,22 +472,22 @@ func (c *Client) handleAuthResponse(resp *http.Response) error {
 		return err
 	}
 
-	var result struct {
-		Data struct {
-			Ticket              string `json:"ticket"`
-			CSRFPreventionToken string `json:"CSRFPreventionToken"`
-		} `json:"data"`
+	body, err := readResponseBodyLimited(resp.Body)
+	if err != nil {
+		return err
 	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	// An answer without a usable ticket is not a session. Keeping it for the
+	// session's lifetime would send every read unauthenticated until then.
+	ticket, csrf, err := securityutil.ParseProxmoxSession(body)
+	if err != nil {
 		return err
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.auth.ticket = result.Data.Ticket
-	c.auth.csrfToken = result.Data.CSRFPreventionToken
+	c.auth.ticket = ticket
+	c.auth.csrfToken = csrf
 	c.auth.expiresAt = time.Now().Add(90 * time.Minute)
 
 	return nil
@@ -551,6 +551,17 @@ func (c *Client) ensureAuth(ctx context.Context) error {
 	return nil
 }
 
+// dropRefusedSession makes the next request sign in again after the server
+// refused a ticket that has not expired yet, unless it was already replaced.
+// The refused request itself is not repeated.
+func (c *Client) dropRefusedSession(ticket string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.auth.ticket == ticket {
+		c.auth.expiresAt = time.Time{}
+	}
+}
+
 func (c *Client) request(ctx context.Context, method, path string, params url.Values, body io.Reader, contentType string) (*http.Response, error) {
 	if err := c.ensureAuth(ctx); err != nil {
 		return nil, err
@@ -599,6 +610,9 @@ func (c *Client) request(ctx context.Context, method, path string, params url.Va
 
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized && ticket != "" {
+			c.dropRefusedSession(ticket)
+		}
 		body, err := readResponseBodyLimited(resp.Body)
 		if err != nil {
 			return nil, err
@@ -629,6 +643,19 @@ func (c *Client) getJSON(ctx context.Context, path string, params url.Values, ou
 	}
 
 	return nil
+}
+
+// getList reads a list. An empty one arrives as []: an answer without a list is
+// a failed read, which must not pass for a gateway that has nothing to show.
+func getList[T any](ctx context.Context, c *Client, path string, params url.Values) ([]T, error) {
+	var resp apiResponse[[]T]
+	if err := c.getJSON(ctx, path, params, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Data == nil {
+		return nil, fmt.Errorf("PMG %s response contains no list", path)
+	}
+	return resp.Data, nil
 }
 
 // GetVersion returns version information for the PMG instance.
@@ -662,19 +689,11 @@ func (c *Client) GetMailCount(ctx context.Context, timespanSeconds int) ([]MailC
 		params.Set("timespan", fmt.Sprintf("%d", timespanSeconds))
 	}
 
-	var resp apiResponse[[]MailCountEntry]
-	if err := c.getJSON(ctx, "/statistics/mailcount", params, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[MailCountEntry](ctx, c, "/statistics/mailcount", params)
 }
 
 func (c *Client) GetSpamScores(ctx context.Context) ([]SpamScore, error) {
-	var resp apiResponse[[]SpamScore]
-	if err := c.getJSON(ctx, "/statistics/spamscores", nil, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[SpamScore](ctx, c, "/statistics/spamscores", nil)
 }
 
 func (c *Client) GetClusterStatus(ctx context.Context, listSingle bool) ([]ClusterStatusEntry, error) {
@@ -682,11 +701,7 @@ func (c *Client) GetClusterStatus(ctx context.Context, listSingle bool) ([]Clust
 	if listSingle {
 		params.Set("list_single_node", "1")
 	}
-	var resp apiResponse[[]ClusterStatusEntry]
-	if err := c.getJSON(ctx, "/config/cluster/status", params, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[ClusterStatusEntry](ctx, c, "/config/cluster/status", params)
 }
 
 func (c *Client) GetQuarantineStatus(ctx context.Context, category string) (*QuarantineStatus, error) {
@@ -757,20 +772,12 @@ func queueShapeTotal(rows []queueShapeRow) (queueShapeRow, bool) {
 // ListBackups returns configuration backup archives available on a PMG node.
 func (c *Client) ListBackups(ctx context.Context, node string) ([]BackupEntry, error) {
 	path := fmt.Sprintf("/nodes/%s/backup", url.PathEscape(node))
-	var resp apiResponse[[]BackupEntry]
-	if err := c.getJSON(ctx, path, nil, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[BackupEntry](ctx, c, path, nil)
 }
 
 // ListRelayDomains returns relay domains configured on the PMG instance.
 func (c *Client) ListRelayDomains(ctx context.Context) ([]RelayDomainEntry, error) {
-	var resp apiResponse[[]RelayDomainEntry]
-	if err := c.getJSON(ctx, "/config/domains", nil, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[RelayDomainEntry](ctx, c, "/config/domains", nil)
 }
 
 // GetDomainStatistics returns per-domain statistics for a time range.
@@ -783,9 +790,5 @@ func (c *Client) GetDomainStatistics(ctx context.Context, startTimeUnix, endTime
 		params.Set("endtime", fmt.Sprintf("%d", endTimeUnix))
 	}
 
-	var resp apiResponse[[]DomainStatisticsEntry]
-	if err := c.getJSON(ctx, "/statistics/domains", params, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Data, nil
+	return getList[DomainStatisticsEntry](ctx, c, "/statistics/domains", params)
 }

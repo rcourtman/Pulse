@@ -3,7 +3,6 @@ package truenas
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
@@ -250,6 +249,9 @@ func (c *Client) GetSystemInfo(ctx context.Context) (*SystemInfo, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(response.Hostname) == "" && strings.TrimSpace(response.Version) == "" {
+		return nil, fmt.Errorf("truenas returned no system information")
 	}
 	c.updateTransportStatus(func(status *TransportStatus) {
 		status.ApplianceVersion = strings.TrimSpace(response.Version)
@@ -658,6 +660,9 @@ func (c *Client) getPoolsRPC(ctx context.Context) ([]Pool, error) {
 	if err := c.queryRPC(ctx, "pool.query", &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("pool")
+	}
 
 	pools := make([]Pool, 0, len(response))
 	for _, item := range response {
@@ -1051,6 +1056,9 @@ func (c *Client) getPoolsREST(ctx context.Context) ([]Pool, error) {
 	if err := c.getJSON(ctx, http.MethodGet, "/pool", &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("pool")
+	}
 
 	pools := make([]Pool, 0, len(response))
 	for _, item := range response {
@@ -1108,6 +1116,9 @@ func (c *Client) getDatasetsRPC(ctx context.Context) ([]Dataset, error) {
 	if err := c.queryRPC(ctx, "pool.dataset.query", &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("dataset")
+	}
 
 	datasets := make([]Dataset, 0, len(response))
 	for _, item := range response {
@@ -1149,6 +1160,9 @@ func (c *Client) getDatasetsREST(ctx context.Context) ([]Dataset, error) {
 	var response []datasetResponse
 	if err := c.getJSON(ctx, http.MethodGet, "/pool/dataset", &response); err != nil {
 		return nil, err
+	}
+	if response == nil {
+		return nil, errNoList("dataset")
 	}
 
 	datasets := make([]Dataset, 0, len(response))
@@ -1219,6 +1233,9 @@ func (c *Client) getDisksRPC(ctx context.Context) ([]Disk, error) {
 	}}, &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("disk")
+	}
 	return c.disksFromMaps(ctx, response)
 }
 
@@ -1226,6 +1243,9 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 	var response []diskResponse
 	if err := c.getJSON(ctx, http.MethodGet, "/disk", &response); err != nil {
 		return nil, err
+	}
+	if response == nil {
+		return nil, errNoList("disk")
 	}
 	if len(response) == 0 {
 		return nil, nil
@@ -1575,6 +1595,9 @@ func (c *Client) getAlertsRPC(ctx context.Context) ([]Alert, error) {
 	if err := c.callRPC(ctx, "alert.list", []any{}, &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("alert")
+	}
 
 	alerts := make([]Alert, 0, len(response))
 	for _, item := range response {
@@ -1613,6 +1636,9 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 	var response []alertResponse
 	if err := c.getJSON(ctx, http.MethodGet, "/alert/list", &response); err != nil {
 		return nil, err
+	}
+	if response == nil {
+		return nil, errNoList("alert")
 	}
 
 	alerts := make([]Alert, 0, len(response))
@@ -1712,6 +1738,9 @@ func (c *Client) getServicesRPC(ctx context.Context) ([]Service, error) {
 	}}, &response); err != nil {
 		return nil, err
 	}
+	if response == nil {
+		return nil, errNoList("service")
+	}
 	return parseServices(response), nil
 }
 
@@ -1719,6 +1748,9 @@ func (c *Client) getServicesREST(ctx context.Context) ([]Service, error) {
 	var response []map[string]any
 	if err := c.getJSON(ctx, http.MethodGet, "/service", &response); err != nil {
 		return nil, err
+	}
+	if response == nil {
+		return nil, errNoList("service")
 	}
 	return parseServices(response), nil
 }
@@ -2138,6 +2170,13 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 	}
 
 	return tasks
+}
+
+// errNoList rejects a successful reply that holds no list, such as null. An
+// empty list is "[]"; taking anything else for one would remove everything of
+// that kind from Pulse, and clear its alerts, until the next good poll.
+func errNoList(kind string) error {
+	return fmt.Errorf("truenas returned no %s list", kind)
 }
 
 // FetchSnapshot collects a complete fixture-compatible snapshot.
@@ -4972,27 +5011,16 @@ func buildTLSConfig(insecureSkipVerify bool, fingerprint string) (*tls.Config, e
 		return nil, err
 	}
 
-	tlsConfig := &tls.Config{
+	if normalizedFingerprint != "" {
+		// The exact certificate is checked instead of its chain and name, which a
+		// self-signed certificate cannot satisfy.
+		return tlsutil.FingerprintVerifier(normalizedFingerprint), nil
+	}
+
+	return &tls.Config{
 		InsecureSkipVerify: insecureSkipVerify,
 		MinVersion:         tls.VersionTLS12,
-	}
-
-	if normalizedFingerprint != "" {
-		tlsConfig.VerifyConnection = func(state tls.ConnectionState) error {
-			if len(state.PeerCertificates) == 0 {
-				return fmt.Errorf("truenas tls pinning failed: missing peer certificate")
-			}
-
-			sum := sha256.Sum256(state.PeerCertificates[0].Raw)
-			actual := hex.EncodeToString(sum[:])
-			if actual != normalizedFingerprint {
-				return fmt.Errorf("truenas tls pinning failed: fingerprint mismatch")
-			}
-			return nil
-		}
-	}
-
-	return tlsConfig, nil
+	}, nil
 }
 
 func normalizeFingerprint(fingerprint string) (string, error) {

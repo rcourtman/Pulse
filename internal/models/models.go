@@ -3215,6 +3215,9 @@ type PBSDatastore struct {
 	Error               string         `json:"error,omitempty"`
 	Namespaces          []PBSNamespace `json:"namespaces"`
 	DeduplicationFactor float64        `json:"deduplicationFactor,omitempty"`
+	// LastSeen is set on a row carried over from an earlier poll: the time its
+	// figures were read. Otherwise they are as old as the instance's reading.
+	LastSeen time.Time `json:"-"`
 }
 
 func (d PBSDatastore) NormalizeCollections() PBSDatastore {
@@ -6435,6 +6438,46 @@ func (s *State) PBSInstanceByID(instanceID string) (PBSInstance, bool) {
 		}
 	}
 	return PBSInstance{}, false
+}
+
+// PMGInstanceByID returns a copy of the last stored reading of a PMG instance.
+func (s *State) PMGInstanceByID(instanceID string) (PMGInstance, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, instance := range s.PMGInstances {
+		if instance.ID == instanceID {
+			return clonePMGInstance(instance), true
+		}
+	}
+	return PMGInstance{}, false
+}
+
+// RemovePBSInstance removes the PBS instance with the given connection name.
+func (s *State) RemovePBSInstance(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := make([]PBSInstance, 0, len(s.PBSInstances))
+	for _, instance := range s.PBSInstances {
+		if instance.Name != name {
+			kept = append(kept, instance)
+		}
+	}
+	s.PBSInstances = kept
+	s.LastUpdate = time.Now()
+}
+
+// RemovePMGInstance removes the PMG instance with the given connection name.
+func (s *State) RemovePMGInstance(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := make([]PMGInstance, 0, len(s.PMGInstances))
+	for _, instance := range s.PMGInstances {
+		if instance.Name != name {
+			kept = append(kept, instance)
+		}
+	}
+	s.PMGInstances = kept
+	s.LastUpdate = time.Now()
 }
 
 // UpdatePMGInstances replaces the entire PMG instance list

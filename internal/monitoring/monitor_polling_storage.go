@@ -282,6 +282,14 @@ func recoverStorageReadings(ctx context.Context, client PVEClientInterface, node
 	return rows
 }
 
+// A node that already left this poll without an answer gets one short routed
+// read and one short try at its own address, because the other nodes' storage is
+// published only when every node is done.
+const (
+	silentNodeRoutedStorageTimeout = 5 * time.Second
+	silentNodeStorageTimeout       = 20 * time.Second
+)
+
 func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string, client PVEClientInterface, nodes []proxmox.Node) {
 	startTime := time.Now()
 
@@ -340,6 +348,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	statusSlots := make(chan struct{}, 4)
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	// Count online nodes for logging
 	onlineNodes := 0
@@ -387,11 +396,20 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		wg.Add(1)
 		go func(n proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			nodeStart := time.Now()
 
 			// Fetch storage for this node
-			nodeStorage, err := client.GetStorage(ctx, n.Node)
+			listCtx, routedCtx := ctx, ctx
+			if pveNodeSilent(ctx, n.Node) {
+				var cancelNode, cancelRouted context.CancelFunc
+				listCtx, cancelNode = context.WithTimeout(ctx, silentNodeStorageTimeout)
+				defer cancelNode()
+				routedCtx, cancelRouted = context.WithTimeout(listCtx, silentNodeRoutedStorageTimeout)
+				defer cancelRouted()
+			}
+			nodeStorage, err := client.GetStorage(routedCtx, n.Node)
 			partial := false
 			if err != nil && ctx.Err() == nil {
 				// A routed timeout can mean a slow route OR a stuck mount. Give
@@ -399,14 +417,15 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 				// readings in case that list also hangs. Never publish both.
 				var readings []proxmox.Storage
 				var recovery sync.WaitGroup
-				readCtx, cancel := context.WithCancel(ctx)
+				readCtx, cancel := context.WithCancel(listCtx)
 				if clusterConfigRead && isStorageQueryTimeoutError(err) {
 					recovery.Go(func() {
+						defer panics.capture()
 						readings = recoverStorageReadings(readCtx, client, n.Node, clusterStorages, statusSlots)
 					})
 				}
 				if shouldAttemptFallback(err) {
-					if rows, ferr := m.fetchNodeStorageFallback(ctx, instanceCfg, n.Node); ferr == nil && len(rows) > 0 {
+					if rows, ferr := m.fetchNodeStorageFallback(listCtx, instanceCfg, n.Node); ferr == nil && len(rows) > 0 {
 						cancel()
 						log.Warn().Str("instance", instanceName).Str("node", n.Node).Err(err).
 							Msg("Primary storage query failed; using direct node fallback")
@@ -712,6 +731,8 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		}
 	}
 
+	panics.rethrow()
+
 	// Keep all three membership fields in sync for live, retained and
 	// configuration-only rows. A restricted share with no selected peers
 	// must not fall back to the entire cluster.
@@ -960,7 +981,7 @@ func isStorageQueryTimeoutError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || pveForwardingTimedOut(err) {
 		return true
 	}
 	var netErr net.Error
@@ -974,6 +995,9 @@ func isStorageQueryTimeoutError(err error) bool {
 func shouldAttemptFallback(err error) bool {
 	if err == nil {
 		return false
+	}
+	if pveForwardingTimedOut(err) {
+		return true
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded") || strings.Contains(msg, "context canceled")

@@ -504,6 +504,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 	router.SetMonitor(reloadableMonitor.GetMonitor())
 	// Wire multi-tenant monitor to resource handlers for tenant-aware state
 	router.SetMultiTenantMonitor(reloadableMonitor.GetMultiTenantMonitor())
+	go reloadableMonitor.RecoverStorage(ctx, reloadFunc)
 
 	// Start AI patrol service for background infrastructure monitoring
 	router.StartPatrol(ctx)

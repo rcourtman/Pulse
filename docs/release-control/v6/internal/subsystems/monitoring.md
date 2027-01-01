@@ -6365,10 +6365,21 @@ service-history reads plus denial/recovery without fabricated samples.
    `TestResourceStaleThresholdsForConfigFollowAdaptiveBounds` and
    `TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle` in
    `internal/monitoring/adaptive_resource_freshness_test.go`.
-   For the sequential TrueNAS and VMware platform pollers, `pulse_monitor_poll_inflight`
+   The TrueNAS and VMware platform pollers read up to four connections of a
+   platform at the same time (`platformPollConcurrency`), those that answered
+   last time first, and publish each one as it arrives. A connection that hangs
+   does not hold back the others
+   (`TestPlatformPollersPublishHealthyConnectionsWhileOthersHang`,
+   `TestPlatformPollersStartNoReadAfterCancellation`). After the third refused
+   login in a row they wait one, two, four and then five minutes before the
+   next one (`refusedLoginRetryDelay`, with the limit of the Proxmox breakers).
+   Other failures keep the usual pace. `RetryNow` ends the wait and wakes the
+   poller; the API calls it after a connection was saved and after a successful
+   test of the saved settings (`TestPlatformPollersBackOffAfterRefusedLogins`,
+   `TestSavingOrTestingPlatformConnectionRetriesAtOnce`). For them, `pulse_monitor_poll_inflight`
    counts nonempty executing passes as `instance_type="truenas"` or
    `instance_type="vmware"` from admission through result publication. This
-   includes TrueNAS recovery ingestion and its org-level cache rebuild. Empty
+   includes TrueNAS recovery ingestion and its cache rebuild. Empty
    or pre-canceled passes do not count; cancellation does not subtract running
    work until it returns. The labels contain no connection identities and do
    not change watchdog, scheduling, or freshness decisions. The platform
@@ -6392,6 +6403,10 @@ service-history reads plus denial/recovery without fabricated samples.
    lifecycle and config-resolution scaffold through
    `internal/monitoring/platform_poller_shared.go`: `startPollerLoop` owns
    the double-start guard, stopped-channel handshake, and sync+poll cadence,
+   and recovers a panic at the step it happened in, while `refreshRecovered`
+   records one in a connection's read or projection as a failed poll of that
+   connection (`TestPlatformPollerLoopSurvivesPanics`,
+   `TestPlatformPollersReportAPanickingConnectionAndPollTheOthers`),
    and `loadActiveInstanceConfigs` owns the "enabled instances keyed by
    trimmed connection ID with defaults applied" active-connection policy. A
    new platform poller of this family must reuse both rather than copying
@@ -11076,10 +11091,22 @@ pass for a dead service. Regression coverage:
 The Proxmox client treats HTTP 595 from a node-scoped API path as a resource
 availability failure. This is the pveproxy response when a cluster member is
 offline or unreachable, so it remains available at debug level without
-emitting the repeated authentication warning used for cluster-scoped 595,
-401, and 403 responses. Returned errors retain their compatibility shape;
+emitting the repeated authentication warning used for 401 and 403 responses.
 `pkg/proxmox/client_request_test.go` pins both sides of the log classification
 (#1794).
+
+A 595 on any other path means that pveproxy could not reach the daemon or node
+that handles the request. No returned 595 is an authentication error: it says
+what Proxmox could not reach, leaves the connection `unreachable` rather than
+`unauthorized`, and never counts toward removing a connection's inventory after
+repeated credential failures. When another cluster endpoint is configured, a
+595 to 599 on `/nodes` hands the read to it.
+
+Proxmox states why a request failed in the HTTP status line. Pulse adds those
+words to the shown poll error only, after `monitoring.ProxmoxReasonMarker`.
+They never reach the error text that callers classify, and the connection state
+and the headline are decided from the text before the marker, because Proxmox
+may quote another server's status or refused login.
 
 ### Monitoring supplies fail-open shared-system alert identity
 
@@ -11827,8 +11854,8 @@ Docker legacy/observed provenance; the query-plan guard covers both SQL forms.
 vCenter refresh. The default stays twenty seconds. Empty values use the default;
 malformed, nonpositive and overflowing values warn without logging their raw
 contents, then keep the default bound. This changes neither the independent
-per-HTTP-request timeout nor a shorter caller lifetime. Polls stay serial and
-cancellable; extending one connection's allowed time can delay its siblings.
+per-HTTP-request timeout nor a shorter caller lifetime. Polls stay cancellable.
+Up to four connections run at once, and the next pass starts when all are done.
 Failure retains cached records, observed inventory and the last success time;
 only an accepted refresh replaces them and clears its consecutive failures.
 
@@ -11836,7 +11863,7 @@ only an accepted refresh replaces them and clears its consecutive failures.
 warning boundary, then uses Go's virtual clock to
 exercise a twenty-one-second production-provider refresh against the default
 and a configured thirty-second budget, then a shorter parent deadline. It
-checks cache/summary retention, ordinary successful replacement, serial
+checks cache/summary retention, ordinary successful replacement, bounded
 multi-connection dispatch and canonical resource projection for consuming
 browser proof. No poll interval, API limit, TLS setting, provider permissions
 or timeout threshold is waived. These synthetic controls are not vCenter 8.0.3
@@ -11849,7 +11876,7 @@ TrueNAS inventory refresh. The default is forty-five seconds. Empty values use
 the default; malformed, nonpositive and overflowing values warn without logging
 their raw contents, then keep the default bound. This changes neither the
 independent per-request HTTP/RPC timeout nor a shorter caller lifetime. Polls
-stay serial and cancellable; when a poll deadline or cancellation fires during
+stay cancellable and run up to four at once; when a poll deadline or cancellation fires during
 best-effort optional reads (`service`, `app`, `vm`, shares, ZFS snapshots, or
 replication tasks), `FetchSnapshot` stops further reads and returns the context
 error instead of publishing a truncated snapshot as healthy. Failure retains
@@ -12512,6 +12539,26 @@ continue it. Removing a record clears its owner. The package list of a report is
 Proof: `internal/monitoring/agent_record_owner_test.go`,
 `TestConvertHostPackageUpdateStatusLimitsTheList`.
 
+### Records of agents have a last good copy (1 January 2027)
+
+`host_continuity.json`, `docker_report_order.json` and `kubernetes_report_owners.json` are rewritten
+too often to sync every write. Each has a synced copy named `<file>.last-good`. It is written before
+the file when an agent's identity, credentials, links or removal changes, and otherwise at most once
+an hour. A damaged file is set aside as `<file>.corrupt-<time>` and Pulse continues from the copy. A
+file that cannot be read is left alone. Without a usable copy monitoring does not start, because an
+empty record would accept agents that were removed.
+Proof: `internal/config/journal_copy_test.go`.
+
+### Storage that failed at startup is opened later (1 January 2027)
+
+Pulse checks every minute whether metrics history, the notification queue or the alert settings
+failed to open at startup. When one can be opened again, it reloads monitoring the way a changed
+connection does, which opens all of them. It opens the files as startup does, after writing a small
+file to rule out a full disk, so nothing is interrupted while they are still unusable. Reloads that
+do not help are spaced out to one an hour. The defaults Pulse saves in place of damaged alert
+settings are not a reason to reload.
+Proof: `internal/monitoring/storage_recovery_test.go`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again
@@ -12610,3 +12657,12 @@ Proof: `TestClusterPollHonoursEachGuestSwitch`.
 Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
 the exact figure and fall back to whole cores for older agents.
 Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
+
+### Silent Kubernetes clusters are judged after a restart too (1 January 2027)
+
+`evaluateKubernetesClusterAlerts` passes every silent cluster to the alert manager.
+`kubernetes_report_owners.json` keeps each cluster's name and the IDs of the host agents
+on its machines, so one not heard since Pulse started is judged after one reporting window,
+for 30 days from its last report. Removal and a pending uninstall clear the name, and
+without a name Pulse does not wait for the cluster. Ingest, status and the lease are unchanged.
+Proof: `TestSilentClusterAlertsAcrossRestart`, `TestClusterSilentWithItsMachineAlertsOnce`.

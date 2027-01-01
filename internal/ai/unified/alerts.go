@@ -5,6 +5,8 @@ package unified
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -825,6 +827,45 @@ func (s *UnifiedStore) ResolveByAlertIdentifier(alertID string) bool {
 		Msg("Resolved unified finding from alert")
 
 	return true
+}
+
+// resolvedFindingRetention is how long a resolved finding stays available. It
+// matches the alert history.
+const resolvedFindingRetention = 30 * 24 * time.Hour
+
+// Cleanup removes findings that were resolved longer than maxAge ago, and
+// returns how many. What the operator dismissed or suppressed stays.
+func (s *UnifiedStore) Cleanup(maxAge time.Duration) int {
+	s.mu.Lock()
+	cutoff := time.Now().Add(-maxAge)
+	removed := make(map[string]bool)
+	for id, f := range s.findings {
+		if f.ResolvedAt == nil || !f.ResolvedAt.Before(cutoff) || f.DismissedReason != "" || f.Suppressed {
+			continue
+		}
+		delete(s.findings, id)
+		removed[id] = true
+	}
+	if len(removed) > 0 {
+		gone := func(id string) bool { return removed[id] }
+		maps.DeleteFunc(s.byAlertIdentifier, func(_, id string) bool { return removed[id] })
+		for resource, ids := range s.byResource {
+			if ids = slices.DeleteFunc(ids, gone); len(ids) == 0 {
+				delete(s.byResource, resource)
+			} else {
+				s.byResource[resource] = ids
+			}
+		}
+		for source, ids := range s.bySource {
+			s.bySource[source] = slices.DeleteFunc(ids, gone)
+		}
+	}
+	s.mu.Unlock()
+
+	if len(removed) > 0 {
+		s.scheduleSave()
+	}
+	return len(removed)
 }
 
 // EnhanceWithAI adds AI context to a finding

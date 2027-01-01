@@ -322,6 +322,8 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         setDisableAllPMGOffline={props.setDisableAllPMGOffline}
         disableAllDockerHostsOffline={props.disableAllDockerHostsOffline}
         setDisableAllDockerHostsOffline={props.setDisableAllDockerHostsOffline}
+        disableAllKubernetesOffline={props.disableAllKubernetesOffline}
+        setDisableAllKubernetesOffline={props.setDisableAllKubernetesOffline}
       />
     </div>
   );

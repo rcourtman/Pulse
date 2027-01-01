@@ -110,13 +110,26 @@ writable-layer disk runs and active recovery windows without opening or
 resolving container alerts, even when Docker host offline alerts are disabled
 globally or per host. Container alerts stay open while their Docker host is
 offline, because Pulse cannot see whether the problem has passed. The host's
-next report closes those that have, and removing the host closes them all. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
-or `v6.11.0`), turning off node offline alerts globally or per node suppresses
-only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
-CPU temperature alerts while the node is online, and still clears active node
-metric alerts and drops pending sustained-for runs when the node goes offline or
-becomes unreachable so silence during an outage cannot satisfy a delay when the
-node returns.
+next report closes those that have, and removing the host closes them all.
+
+Pulse raises a critical alert when a Kubernetes cluster stops reporting: once
+four reports are overdue (two minutes at the default 30-second interval) and
+three checks in a row find it silent. If a machine of the cluster, or the
+machine that runs its agent, went silent within five minutes of it, only the
+machine's alert opens. If that machine reports again and the cluster does not,
+the cluster gets its own alert. The cluster's next report closes the alert.
+Removing the cluster closes it too, and that message does not call it a
+recovery. Alerts of its pods and nodes stay open in the meantime. Turn this
+alert off for all clusters or for one under **Alerts → Thresholds → Kubernetes →
+Clusters → Offline Alerts**. A cluster still silent after Pulse restarts also
+alerts, until 30 days after its last report.
+
+On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), turning
+off node offline alerts globally or per node suppresses only offline tracking
+and alerts. Pulse still evaluates CPU, memory, disk, and CPU temperature alerts
+while the node is online, and still clears active node metric alerts and drops
+pending sustained-for runs when the node goes offline or becomes unreachable so
+silence during an outage cannot satisfy a delay when the node returns.
 
 To filter short bursts on one Proxmox node, VM or container, open **Alerts →
 Thresholds → Alert delays and exceptions** and choose **Configure policies**. Under

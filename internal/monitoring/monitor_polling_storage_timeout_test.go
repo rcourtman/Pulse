@@ -3,6 +3,8 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -90,4 +92,35 @@ func TestPollStorageWithNodes_PermissionFailureStillLogsDatastoreAuditHint(t *te
 	if !strings.Contains(logs, "Datastore.Audit") {
 		t.Fatalf("expected Datastore.Audit permission warning for 403 failure, got: %s", logs)
 	}
+}
+
+// A cluster member gives up after 30 seconds on a node whose storage list
+// hangs and answers 596. That is the same timeout as one Pulse meets itself, so
+// the stores that still answer one by one must be refreshed.
+func TestStorageListForwardingTimeoutRefreshesIndividualStores(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api2/json/storage":
+			_, _ = w.Write([]byte(`{"data":[{"storage":"local","type":"dir","content":"iso"},{"storage":"nas","type":"nfs","content":"backup"}]}`))
+		case "/api2/json/nodes/pve1/storage/local/status":
+			_, _ = w.Write([]byte(`{"data":{"total":1000,"used":250,"avail":750,"active":1,"enabled":1,"type":"dir","content":"iso"}}`))
+		default:
+			w.WriteHeader(596)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: server.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newTestPVEMonitor("lab")
+	t.Cleanup(m.alertManager.Stop)
+	t.Cleanup(m.notificationMgr.Stop)
+	m.pollStorageWithNodes(t.Context(), "lab", client, []proxmox.Node{{Node: "pve1", Status: "online"}})
+	for _, storage := range m.state.GetSnapshot().Storage {
+		if storage.Name == "local" && storage.Used == 250 {
+			return
+		}
+	}
+	t.Fatalf("storage = %+v, want the local store's current reading", m.state.GetSnapshot().Storage)
 }

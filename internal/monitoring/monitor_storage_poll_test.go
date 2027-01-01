@@ -109,12 +109,12 @@ func TestPollStorageAsync_SkipsOverlappingPollForSameInstance(t *testing.T) {
 	}
 	cfg := &config.PVEInstance{MonitorStorage: true}
 
-	monitor.pollStorageAsync("pve1", cfg, client, nil)
+	monitor.pollStorageAsync(t.Context(), "pve1", cfg, client, nil)
 	waitForSignal(t, client.started, time.Second, "expected first storage poll to start")
 
 	// A second poll while the first is still running for the same instance must be skipped.
-	monitor.pollStorageAsync("pve1", cfg, client, nil)
-	monitor.pollStorageAsync("pve1", cfg, client, nil)
+	monitor.pollStorageAsync(t.Context(), "pve1", cfg, client, nil)
+	monitor.pollStorageAsync(t.Context(), "pve1", cfg, client, nil)
 	if got := client.calls.Load(); got != 1 {
 		t.Fatalf("overlapping GetAllStorage calls = %d, want 1", got)
 	}
@@ -132,7 +132,7 @@ func TestPollStorageAsync_SkipsOverlappingPollForSameInstance(t *testing.T) {
 	}
 
 	// Once finished, the next storage poll for the same instance proceeds normally.
-	monitor.pollStorageAsync("pve1", cfg, client, nil)
+	monitor.pollStorageAsync(t.Context(), "pve1", cfg, client, nil)
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if client.calls.Load() >= 2 {

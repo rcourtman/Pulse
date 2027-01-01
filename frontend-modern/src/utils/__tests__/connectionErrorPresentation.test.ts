@@ -136,16 +136,17 @@ describe('humanizeConnectionError', () => {
       },
     );
 
-    it.each([500, 502, 595])(
-      'does not misclassify HTTP %i provider auth text as a 401',
-      (status) => {
-        const result = humanizeConnectionError(
-          `API error ${status}: Authentication failed; provider mentioned 401 and 403`,
-        );
-        expect(result?.headline).toBe('Server error');
-        expect(result?.hint).not.toMatch(/token|credential/);
-      },
-    );
+    it.each([
+      [500, 'Server error'],
+      [502, 'Server error'],
+      [595, 'Proxmox could not reach the node'],
+    ])('does not misclassify HTTP %i provider auth text as a 401', (status, headline) => {
+      const result = humanizeConnectionError(
+        `API error ${status}: Authentication failed; provider mentioned 401 and 403`,
+      );
+      expect(result?.headline).toBe(headline);
+      expect(result?.hint).not.toMatch(/token|credential/);
+    });
 
     it('ignores status-shaped numbers in the endpoint and poll identity', () => {
       expect(
@@ -192,6 +193,37 @@ describe('humanizeConnectionError', () => {
   it('formats unknown errors as headline only', () => {
     const formatted = formatConnectionErrorMessage('a totally unknown failure mode');
     expect(formatted).toBe('a totally unknown failure mode');
+  });
+});
+
+describe('Proxmox reasons', () => {
+  it('shows what Proxmox said instead of a pointer to its logs', () => {
+    expect(
+      formatConnectionErrorMessage(
+        'poll_nodes failed on lab: API error 500 - Proxmox said: cluster not ready - no quorum?',
+      ),
+    ).toBe('Server error. Proxmox said: cluster not ready - no quorum?');
+  });
+
+  it('does not take the headline from a status that Proxmox quotes', () => {
+    expect(
+      formatConnectionErrorMessage(
+        'poll_nodes failed on lab: API error 500 - Proxmox said: pbs: error fetching datastores - 401 Unauthorized',
+      ),
+    ).toMatch(/^Server error\. Proxmox said: pbs/);
+  });
+
+  it('says that the node was unreachable, not that the login failed', () => {
+    expect(
+      formatConnectionErrorMessage(
+        'poll_nodes failed on lab: API error 595: Proxmox could not reach the node or service that handles this request - Proxmox said: Connection refused',
+      ),
+    ).toBe(
+      'Proxmox could not reach the node. Proxmox said: Connection refused. Check that the node is online and its Proxmox services are running.',
+    );
+    expect(
+      formatPartialReadErrorMessage('pve_node_status failed on lab/pve1: API error 596'),
+    ).toMatch(/^Node status could not be read: The node did not answer Proxmox in time\./);
   });
 });
 

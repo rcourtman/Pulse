@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "3a14ce609036d812313074f5bba4b1839cf0b42d",
+  "verified_at": "2027-01-01T22:16:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts",
+    "frontend-modern/src/features/alerts/thresholds/types.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts",
+    "frontend-modern/src/types/alerts.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx": "4d4d553157528b87a21d045b1920142fd4ba0d8c650eb040b880c4131501cc22",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "4875b7fe70033cf86280efd6082400757a498932ddbc0d5c2d86d5c8439de86f",
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts": "a01a6309c6f0c6d039dae2e5a288404fef70469fa05eb1ecace745d23f697105",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "2a005137ca38518fb52589634e75f58ccbfc360be88c7bb6cab505321b87892f",
+    "frontend-modern/src/features/alerts/helpers.ts": "316317040076a4ccace6a1728e91038c058f87ab1deec0d93ebc818d44b185a4",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "123e61b90bddac0e6ecf4c4794136ff91d94821d0c85ef539eaccf73aca05bcb",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "c1dbd540f953cc9d83dd7b7061f627ce6b1e8f6470fd3a351c6a1dde1d57ffea",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts": "a8383b7243291f0ba897746a50def062b943f549d7245dbef5967757f19cd099",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "6286e863f945297f44c63e3674e2600760bbd1d784253c221e22eeae66e1fa7a",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "58efcffd95806106a5c0afdf81462ecd3d101d07175ea96fa0a0326b88aee839",
+    "frontend-modern/src/types/alerts.ts": "ab2a19d797796a84a6036edc53b8d452b5a5249105bdefef0000ac0e8489abb7",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "356902a53aba9a2e9aa59bca6e8e54e467cdacb568c9d101d601fad5698e5044",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts": "5872c46e5352c72cbf127d61ffbd771f9fa35cdc4c4ed066587e67142e52d8c7"
+  },
+  "routes": [
+    "/alerts/thresholds/kubernetes",
+    "/alerts/overview",
+    "/alerts/destinations",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "two Kubernetes clusters with offline alerts on, off for one, and off for all",
+    "a Kubernetes cluster that stopped reporting, with its critical alert",
+    "a Proxmox connection that answers every request with status 595, shown as unreachable with the new message",
+    "damaged alert settings and a locked notification queue at start, with both warnings and the new delivery text"
+  ],
+  "interactions": [
+    "turned offline alerts off for one cluster, saved and reloaded",
+    "turned offline alerts off for all clusters, saved and reloaded",
+    "turned both back on, saved and reloaded, and the override was gone"
+  ]
+}

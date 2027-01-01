@@ -196,6 +196,10 @@ func (m *Monitor) closeAlertsOfGoneKubernetesObjects(resources []unifiedresource
 	scope.run(func() { m.alertManager.ReconcileKubernetesAlerts(inventory) })
 }
 
+// repeatedFailureLogInterval spaces messages about a lasting failure that every
+// poll or request meets again.
+const repeatedFailureLogInterval = 10 * time.Minute
+
 // migrateAlertIdentities persists the alert identity migration that resources
 // make resolvable.
 func (m *Monitor) migrateAlertIdentities(resources []unifiedresources.Resource) {
@@ -216,11 +220,15 @@ func (m *Monitor) migrateAlertIdentities(resources []unifiedresources.Resource) 
 				Int("deferredOverrides", len(migrationPlan.Deferred)).
 				Msg("cannot persist planned alert identity migration without config persistence")
 		} else if err := m.configPersist.SaveAlertConfig(config); err != nil {
-			log.Error().
-				Err(err).
-				Int("fromVersion", migrationPlan.FromVersion).
-				Int("toVersion", migrationPlan.ToVersion).
-				Msg("failed to persist planned alert identity migration")
+			// Every poll tries again until the file can be written. The error
+			// names a new temporary file each time, so it is not in the key.
+			if logging.FirstWithin(repeatedFailureLogInterval, "alert identity migration "+m.configPersist.DataDir()) {
+				log.Error().
+					Err(err).
+					Int("fromVersion", migrationPlan.FromVersion).
+					Int("toVersion", migrationPlan.ToVersion).
+					Msg("failed to persist planned alert identity migration")
+			}
 		} else {
 			m.alertManager.UpdateConfig(config)
 			log.Info().

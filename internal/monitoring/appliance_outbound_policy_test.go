@@ -127,7 +127,7 @@ func TestSavedVMwareOutboundPolicyBindsWarmAndColdPolls(t *testing.T) {
 	if hits.Load() != 0 || after.LastError == nil || after.LastError.Message != "refresh vmware inventory: This VMware destination requires an instance administrator." || after.LastSuccessAt == nil || !after.LastSuccessAt.Equal(*before.LastSuccessAt) {
 		t.Fatalf("warm policy/freshness failure: hits=%d status=%+v", hits.Load(), after)
 	}
-	if !reflect.DeepEqual(records, poller.GetCurrentRecordsForOrg("default")) {
+	if !retainedVMwareRecords(records, poller.GetCurrentRecordsForOrg("default"), "the last check of vCenter failed") {
 		t.Fatal("failed native read discarded inventory")
 	}
 	cold := NewVMwarePoller(config.NewMultiTenantPersistence(mtp.BaseDataDir()), time.Nanosecond)

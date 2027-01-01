@@ -250,13 +250,13 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	containersDisabled = containersDisabled || dockerHostsDisabled
 	servicesDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
 	servicesDisabled = servicesDisabled || dockerHostsDisabled
-	kubernetesDisabled, _ := m.alertPolicyTypeSwitchesNoLock("k8s-node")
+	kubernetesDisabled, kubernetesOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("k8s-cluster")
 	truenasDisabled, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	vmwareDisabled, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
 
 	if nodesOfflineDisabled || pbsOfflineDisabled || pmgOfflineDisabled || agentsOfflineDisabled ||
 		guestsOfflineDisabled || dockerHostsOfflineDisabled || containersDisabled || servicesDisabled ||
-		kubernetesDisabled || truenasDisabled || vmwareDisabled {
+		kubernetesDisabled || kubernetesOfflineDisabled || truenasDisabled || vmwareDisabled {
 		var toResolve []string
 		for storageKey, alert := range m.activeAlerts {
 			if alert == nil || isIndependentResourceAlert(alert) {
@@ -274,6 +274,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 				agentsOfflineDisabled && ((isConn && (resourceType == "agent" || alert.Type == HostOfflineAlertType)) || alert.Type == ExternalProbeUnavailableAlertType),
 				guestsOfflineDisabled && alert.CanonicalKind == string(alertspecs.AlertSpecKindPoweredState),
 				dockerHostsOfflineDisabled && ((isConn && resourceType == "docker-host") || alert.Type == "docker-host-offline"),
+				kubernetesOfflineDisabled && isConn && primaryType == "k8s-cluster",
 				containersDisabled && (strings.HasPrefix(id, "docker-container-") || isDockerContainerAlert(alert)),
 				servicesDisabled && (strings.HasPrefix(id, "docker-service-") || isDockerServiceAlert(alert)),
 				primaryType != "" && ((kubernetesDisabled && isUnifiedKubernetesAlertType(primaryType)) ||
@@ -948,7 +949,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 				query.DiskType, query.DiskTypeUnknown = diskType, !known
 			}
 			thresholds := m.effectiveAlertPolicyNoLock(query).Thresholds
-			if thresholds.Disabled {
+			if thresholds.Disabled || (thresholds.DisableConnectivity && isConnectivityAlert(alert)) {
 				resolve(storageKey)
 				continue
 			}

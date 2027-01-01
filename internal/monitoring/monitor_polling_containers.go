@@ -27,6 +27,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	// Count online nodes for logging
 	onlineNodes := 0
@@ -58,14 +59,16 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 		wg.Add(1)
 		go func(n proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			nodeStart := time.Now()
 
 			// Fetch containers for this node
-			containers, err := client.GetContainers(ctx, n.Node)
+			containers, err := readPVENodeGuestList(ctx, n.Node, client.GetContainers)
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_containers", instanceName, err).WithNode(n.Node)
 				log.Error().Err(monErr).Str("node", n.Node).Msg("failed to get containers")
+				notePVEReadFailure(ctx, "pve_containers", instanceName, n.Node, err)
 				resultChan <- nodeResult{node: n.Node, err: err}
 				return
 			}
@@ -371,6 +374,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 			}
 		}
 	}
+	panics.rethrow()
 	if failedNodes == 0 && successfulNodes > 0 {
 		stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsForType(instanceName, "lxc", lxcTemplateSubjects) })
 	}

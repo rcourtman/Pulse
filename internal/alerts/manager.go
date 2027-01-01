@@ -124,6 +124,7 @@ type Manager struct {
 	// absent or has been durably imported. Reads keep using JSON while migration
 	// is incomplete or the event store reports a write failure.
 	eventHistoryAuthoritative atomic.Bool
+	eventLogFailed            atomic.Bool // the event log was unusable while state was restored
 	// One derived history fold per event store. Readers share catch-up work,
 	// while live alert overlays remain fresh and outside this mutex.
 	historyProjectionMu sync.Mutex

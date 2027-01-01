@@ -3,7 +3,6 @@ package config
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -12,9 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
+
+const hostContinuityFileName = "host_continuity.json"
 
 // HostContinuityEntry stores the minimum durable identity and report watermark
 // needed to recognise an existing standalone host and reject older telemetry
@@ -75,6 +77,7 @@ type HostContinuityStore struct {
 	dataPath string
 	fs       FileSystem
 	loadErr  error
+	copy     journalCopy
 
 	// dirty marks liveness-only changes held in memory but not yet written.
 	// flushGeneration invalidates a scheduled flush that Flush or Close has
@@ -98,7 +101,9 @@ func NewHostContinuityStore(dataPath string, fs FileSystem) *HostContinuityStore
 		store.mu.Lock()
 		store.loadErr = err
 		store.mu.Unlock()
-		log.Warn().Err(err).Msg("Failed to load host continuity state")
+		if logging.FirstWithin(repeatedLoadFailureInterval, filepath.Join(dataPath, "host_continuity.json")+err.Error()) {
+			log.Warn().Err(err).Msg("Failed to load host continuity state")
+		}
 	}
 	return store
 }
@@ -160,19 +165,12 @@ func (s *HostContinuityStore) LoadError() error {
 }
 
 func (s *HostContinuityStore) Load() error {
-	filePath := filepath.Join(s.dataPath, "host_continuity.json")
-
-	data, err := readLimitedRegularFileFS(s.fs, filePath, maxHostContinuityFileSizeBytes)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("failed to read continuity file: %w", err)
-	}
-
-	entries := make(map[string]HostContinuityEntry)
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return fmt.Errorf("failed to unmarshal continuity: %w", err)
+	var entries map[string]HostContinuityEntry
+	if err := loadJournal(s.fs, s.dataPath, hostContinuityFileName, maxHostContinuityFileSizeBytes, func(data []byte) error {
+		entries = nil
+		return json.Unmarshal(data, &entries)
+	}); err != nil {
+		return err
 	}
 
 	normalized := make(map[string]HostContinuityEntry, len(entries))
@@ -198,21 +196,29 @@ func (s *HostContinuityStore) saveWithSync(durable bool) error {
 	return s.saveWithin(maxHostContinuityFileSizeBytes, durable)
 }
 
+// saveWithin writes a change to a host's identity, credentials or links.
 func (s *HostContinuityStore) saveWithin(maxBytes int64, durable bool) error {
+	return s.write(maxBytes, durable, true)
+}
+
+func (s *HostContinuityStore) write(maxBytes int64, durable, changed bool) error {
 	data, err := json.Marshal(s.entries)
 	if err != nil {
 		return fmt.Errorf("failed to marshal continuity: %w", err)
 	}
-	if err := checkMetadataFileSize("host_continuity.json", data, maxBytes); err != nil {
+	if err := checkMetadataFileSize(hostContinuityFileName, data, maxBytes); err != nil {
+		return err
+	}
+	if err := s.copy.save(s.fs, s.dataPath, hostContinuityFileName, data, changed); err != nil {
 		return err
 	}
 	if durable {
-		path := filepath.Join(s.dataPath, "host_continuity.json")
+		path := filepath.Join(s.dataPath, hostContinuityFileName)
 		if err := writeConfigFileAtomicDurable(s.fs, path, data, 0600); err != nil {
 			return err
 		}
 	} else {
-		if err := persistMetadata(s.fs, s.dataPath, "host_continuity.json", data); err != nil {
+		if err := persistMetadata(s.fs, s.dataPath, hostContinuityFileName, data); err != nil {
 			return err
 		}
 	}
@@ -228,8 +234,8 @@ func (s *HostContinuityStore) saveWithin(maxBytes int64, durable bool) error {
 // process see it immediately, and reaches disk within
 // hostContinuityLivenessFlushDelay, at the next synchronous write, or on
 // Flush/Close. A crash can therefore lose at most that delay of watermark
-// advance; the journal was never fsynced, so a crash could already lose the
-// latest rewrite.
+// advance. If it leaves the journal unreadable, the copy described at
+// journalCopy takes over.
 func (s *HostContinuityStore) ObserveReport(entry HostContinuityEntry) error {
 	normalized, ok := normalizeHostContinuityEntry(entry)
 	if !ok {
@@ -289,7 +295,7 @@ func (s *HostContinuityStore) flushScheduledWrite(generation uint64) {
 	if !s.dirty {
 		return
 	}
-	if err := s.save(); err != nil {
+	if err := s.write(maxHostContinuityFileSizeBytes, false, false); err != nil {
 		// Memory stays authoritative; the next observation schedules another
 		// attempt and Flush/Close report the failure.
 		log.Warn().Err(err).Msg("Failed to persist deferred host continuity state")
@@ -324,7 +330,7 @@ func (s *HostContinuityStore) flushLocked() error {
 	if !s.dirty {
 		return nil
 	}
-	return s.save()
+	return s.write(maxHostContinuityFileSizeBytes, false, false)
 }
 
 // hostContinuityLivenessOnlyChange reports whether next differs from previous

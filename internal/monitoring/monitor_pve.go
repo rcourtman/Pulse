@@ -47,6 +47,7 @@ func (m *Monitor) fetchContainerStatusSnapshot(
 	statusResp, err := client.GetContainerStatus(statusCtx, nodeName, vmid)
 	cancel()
 	if err != nil {
+		notePVEGuestStatusFailure(ctx, nodeName, vmid, err)
 		log.Debug().
 			Err(err).
 			Str("instance", instanceName).
@@ -746,6 +747,7 @@ func (m *Monitor) pollPVENodesParallel(
 
 	resultChan := make(chan nodePollResult, len(nodes))
 	var wg sync.WaitGroup
+	var panics pollPanics
 
 	if debugEnabled {
 		log.Debug().
@@ -758,6 +760,7 @@ func (m *Monitor) pollPVENodesParallel(
 		wg.Add(1)
 		go func(node proxmox.Node) {
 			defer wg.Done()
+			defer panics.capture()
 
 			modelNode, effectiveStatus, diskSource, _ := m.pollPVENode(ctx, instanceName, instanceCfg, client, node, connectionHealthStr, prevInstanceNodes)
 			if haState, ok := haStates[strings.ToLower(strings.TrimSpace(modelNode.Name))]; ok {
@@ -774,6 +777,7 @@ func (m *Monitor) pollPVENodesParallel(
 	}
 
 	wg.Wait()
+	panics.rethrow()
 	close(resultChan)
 
 	for res := range resultChan {
@@ -1028,7 +1032,9 @@ func (m *Monitor) preserveOrExpireNodes(prevInstanceNodes []models.Node) []model
 
 		withinGrace := sawOnline && now.Sub(lastOnline) < gracePeriod
 		if !withinGrace && strings.EqualFold(strings.TrimSpace(prevNode.Status), "online") {
-			withinGrace = !prevNode.LastSeen.IsZero() && now.Sub(prevNode.LastSeen) < gracePeriod
+			// A sighting ahead of the clock only says that the clock was set back.
+			age := now.Sub(prevNode.LastSeen)
+			withinGrace = !prevNode.LastSeen.IsZero() && age < gracePeriod && age > -gracePeriod
 		}
 		if withinGrace {
 			if strings.TrimSpace(nodeCopy.Status) == "" || strings.EqualFold(nodeCopy.Status, "offline") {
@@ -1958,8 +1964,6 @@ func proxmoxDiskFromPhysicalDisk(disk models.PhysicalDisk) proxmox.Disk {
 
 // pollPVEInstance polls a single PVE instance
 func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, client PVEClientInterface) {
-	defer recoverFromPanic(fmt.Sprintf("pollPVEInstance-%s", instanceName))
-
 	start := time.Now()
 	debugEnabled := logging.IsLevelEnabled(zerolog.DebugLevel)
 	var pollErr error
@@ -1986,8 +1990,16 @@ func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, clie
 			}
 		}()
 	}
+	ctx, reads := withPVEPollReads(ctx)
 	defer func() {
-		m.recordTaskResult(InstanceTypePVE, instanceName, pollErr)
+		m.recordTaskOutcome(InstanceTypePVE, instanceName, pollErr, reads.failure())
+	}()
+	// Runs before the outcome is recorded above, so that it counts as failed.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pollErr = errPollPanic
+			logRecoveredPanic(fmt.Sprintf("pollPVEInstance-%s", instanceName), recovered)
+		}
 	}()
 
 	// Check if context is cancelled
@@ -2120,7 +2132,7 @@ func (m *Monitor) pollPVEInstance(ctx context.Context, instanceName string, clie
 	// Update cluster endpoint online status if this is a cluster
 	m.updateClusterEndpointStatus(instanceName, instanceCfg, client, modelNodes)
 
-	m.pollStorageAsync(instanceName, instanceCfg, client, nodes)
+	m.pollStorageAsync(ctx, instanceName, instanceCfg, client, nodes)
 	m.pollPVEBackupsAsync(instanceName, instanceCfg, client, nodes, nodeEffectiveStatus)
 }
 

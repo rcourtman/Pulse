@@ -5942,7 +5942,9 @@ container `restart` at `low_risk`; unspecified capabilities normalize to never.
 Recurring maintenance names the local weekdays on which occurrences start,
 uses inclusive start and exclusive end minutes, may cross midnight, and is
 evaluated in its stored IANA timezone so DST and server relocation cannot
-silently move operator intent. Weekdays normalize to unique Monday-through-
+silently move operator intent. A window whose start the clocks skip opens when
+they change, and one that lies wholly in the skipped hour keeps its length, so
+no occurrence is empty. Weekdays normalize to unique Monday-through-
 Sunday order. `maintenanceScope` defaults to `resource`; the only inherited
 value is `resource_and_descendants`, resolved against the canonical registry
 parent chain with cycle protection. Concrete occurrence start/end boundaries
@@ -12335,3 +12337,11 @@ only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
 Proxmox guests join pools by the volumes behind their disks. A container names them in `ProxmoxData.Disks`;
 a VM names them in `ProxmoxData.DiskVolumes`, because its `Disks` are the filesystems its guest agent reports.
 `DiskVolumes` is internal (`json:"-"`) and each native VM observation replaces it. Proof: `storage_consumers_test.go`.
+
+### Host agents of a cluster's nodes have one matching rule (1 January 2027)
+
+`HostAgentsOnKubernetesNodes` returns the host agents on a cluster's nodes by the same
+token, machine ID and hostname match that links the node resources, so monitoring can tell
+whether a silent cluster shares an outage with its machines. A cluster's shown name comes
+from `models.KubernetesCluster.Label`. Resource shape, identity and status are unchanged.
+Proof: `TestClusterSilentWithItsMachineAlertsOnce`.

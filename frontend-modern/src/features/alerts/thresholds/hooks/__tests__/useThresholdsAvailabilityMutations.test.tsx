@@ -8,6 +8,7 @@ import type { Resource as TableResource } from '@/features/alerts/thresholds/tab
 import type { RawOverrideConfig } from '@/types/alerts';
 import type { Resource } from '@/types/resource';
 
+import { useThresholdsPlatformData } from '../useThresholdsPlatformData';
 import { useThresholdsAvailabilityMutations } from '../useThresholdsAvailabilityMutations';
 
 const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>) => {
@@ -85,6 +86,65 @@ describe('useThresholdsAvailabilityMutations', () => {
     });
     expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
     expect(removeAlerts).not.toHaveBeenCalled();
+  });
+
+  it('turns offline alerts off and on for one Kubernetes cluster', () => {
+    const overrideSignal = createSignal<any[]>([]);
+    const { props, rawOverridesConfig } = buildTableProps(overrideSignal);
+    const cluster = {
+      id: 'k8s-cluster-1',
+      name: 'prod',
+      type: 'k8s-cluster',
+      platformType: 'kubernetes',
+      kubernetes: { clusterId: 'c1', clusterName: 'prod' },
+    } as unknown as Resource;
+    Object.assign(props, { allResources: [cluster], kubernetesDefaults: {} });
+
+    const { result } = renderHook(() => {
+      const { kubernetesClustersWithOverrides } = useThresholdsPlatformData({
+        props,
+        editingId: () => null,
+        searchTerm: () => '',
+      } as unknown as Parameters<typeof useThresholdsPlatformData>[0]);
+      const mutations = useThresholdsAvailabilityMutations({
+        props,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [],
+          dockerContainersFlat: () => [],
+          pbsServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+          kubernetesClustersWithOverrides,
+        },
+      });
+      return { ...mutations, row: () => kubernetesClustersWithOverrides()[0] };
+    });
+    const row = () => result.row();
+
+    result.toggleNodeConnectivity(row().id);
+    expect(rawOverridesConfig()).toEqual({ 'k8s-cluster-1': { disableConnectivity: true } });
+    expect(row()).toMatchObject({ disableConnectivity: true, hasOverride: true });
+    // The saved choice is read back after a reload.
+    expect(
+      buildProjectedOverrides({
+        rawConfig: rawOverridesConfig(),
+        allResources: [cluster],
+        nodeResources: [],
+        vmResources: [],
+        containerResources: [],
+        storageResources: [],
+        agentResourceList: [],
+        containerRuntimeResources: [],
+        getChildren: () => [],
+        pbsInstanceById: new Map(),
+      } as unknown as Parameters<typeof buildProjectedOverrides>[0]),
+    ).toEqual([expect.objectContaining({ id: 'k8s-cluster-1', disableConnectivity: true })]);
+
+    result.toggleNodeConnectivity(row().id);
+    expect(rawOverridesConfig()).toEqual({});
   });
 
   it('persists guest filesystem disables under the stable override identity', () => {
