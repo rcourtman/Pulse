@@ -6436,6 +6436,10 @@ The Patrol-backed correlation endpoint and resource-intelligence payload flow
 through the shared AI intelligence facade first, so the detector remains an
 implementation detail behind one canonical correlation access path instead of
 being routed directly by handlers. The Patrol seed carries no correlations.
+`Service` setters update Patrol while holding `Service.mu`, so the lock order is
+`Service.mu` before `PatrolService.mu`. `GetIntelligence` reads the service's
+timeline store before it takes Patrol's lock. Proof:
+`TestPatrolService_GetIntelligenceDoesNotDeadlockWithServiceSetters`.
 The browser does not read the global learned-correlation list:
 `frontend-modern/src/api/ai.ts` carries no client for
 `/api/ai/intelligence/correlations`, and neither the shared AI intelligence

@@ -5851,6 +5851,10 @@ and not lifecycle surface. No agent lifecycle surface consumes the
 MUST NOT treat that pagination meta as an agent enrollment, admission, or
 report-ingestion contract.
 
+Connection handlers under `internal/api/configapi/` resolve an organization's
+configuration before they take `config.Mu`, which agent report checks also need.
+Registration, token scopes and agent commands are unchanged.
+
 The node connection test handlers under `internal/api/configapi/` record a
 content-free outcome tally for telemetry. This adds no agent lifecycle surface:
 it does not touch agent registration, capability negotiation, command dispatch,

@@ -1068,6 +1068,30 @@ func TestPatrolService_GetThresholds(t *testing.T) {
 	}
 }
 
+// Service setters call into Patrol while holding Service.mu. GetIntelligence
+// must not wait for that lock while holding Patrol's own.
+func TestPatrolService_GetIntelligenceDoesNotDeadlockWithServiceSetters(t *testing.T) {
+	t.Parallel()
+	svc := &Service{}
+	ps := NewPatrolService(svc, nil)
+
+	svc.mu.Lock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ps.GetIntelligence()
+	}()
+	for deadline := time.Now().Add(250 * time.Millisecond); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if !ps.mu.TryLock() {
+			svc.mu.Unlock()
+			t.Fatal("GetIntelligence holds the Patrol lock while it waits for the service lock")
+		}
+		ps.mu.Unlock()
+	}
+	svc.mu.Unlock()
+	<-done
+}
+
 func TestPatrolService_GetIntelligence(t *testing.T) {
 	t.Parallel()
 	svc := &Service{orgID: "org-1"}

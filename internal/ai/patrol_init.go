@@ -859,6 +859,17 @@ func (p *PatrolService) GetFindings() *FindingsStore {
 // This provides a single entry point for getting system-wide and resource-specific AI insights.
 // The facade is lazily initialized and wires together existing subsystems.
 func (p *PatrolService) GetIntelligence() *Intelligence {
+	// Service setters update this service while holding Service.mu, so its
+	// fields are read before p.mu is taken. The other order deadlocks both.
+	var timelineStore unifiedresources.ResourceStore
+	var timelineOrgID string
+	if p.aiService != nil {
+		p.aiService.mu.RLock()
+		timelineStore = p.aiService.resourceExportStore
+		timelineOrgID = p.aiService.resourceExportStoreOrgID
+		p.aiService.mu.RUnlock()
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -880,11 +891,7 @@ func (p *PatrolService) GetIntelligence() *Intelligence {
 	)
 	p.intelligence.SetRunHistoryStore(p.runHistoryStore)
 	if p.aiService != nil {
-		p.aiService.mu.RLock()
-		store := p.aiService.resourceExportStore
-		orgID := p.aiService.resourceExportStoreOrgID
-		p.aiService.mu.RUnlock()
-		p.intelligence.SetResourceTimelineStore(store, orgID)
+		p.intelligence.SetResourceTimelineStore(timelineStore, timelineOrgID)
 	}
 	p.intelligence.SetUnifiedResourceProvider(p.unifiedResourceProvider)
 

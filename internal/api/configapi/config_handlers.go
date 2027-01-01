@@ -596,6 +596,8 @@ func bindMonitorMetadataStores(
 	)
 }
 
+// getConfig can build an organization's monitor, which waits for config.Mu, and
+// returns nil when that fails. Never call it while holding config.Mu.
 func (h *ConfigHandlers) getConfig(ctx context.Context) *config.Config {
 	c, _, _ := h.getContextState(ctx)
 	return c
@@ -1081,8 +1083,10 @@ func (h *ConfigHandlers) maybeRefreshClusterInfo(ctx context.Context, instance c
 		clusterName = instance.Name
 	}
 
+	// A reload during detection can leave this organization's monitor unbuilt.
+	cfg := h.getConfig(ctx)
 	config.Mu.Lock()
-	current := findDetectedPVEInstance(h.getConfig(ctx), &instance)
+	current := findDetectedPVEInstance(cfg, &instance)
 	if current == nil || current.Disabled {
 		config.Mu.Unlock()
 		log.Info().
@@ -2250,16 +2254,21 @@ func detectPVEClusterWithValidator(ctx context.Context, clientConfig proxmox.Cli
 	return isCluster, clusterName, clusterEndpoints
 }
 
-// GetAllNodesForAPI returns all configured nodes for API responses
+// GetAllNodesForAPI returns all configured nodes for API responses, or nil when
+// the organization's configuration is unavailable.
 func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 	nodes := []NodeResponse{}
 
 	// Refresh cluster metadata if we previously failed to detect endpoints.
 	// Detection waits on the monitored servers, so it works from copies and
 	// the list is read again afterwards.
+	cfg := h.getConfig(ctx)
+	if cfg == nil {
+		return nil
+	}
 	config.Mu.RLock()
-	detectable := make([]config.PVEInstance, len(h.getConfig(ctx).PVEInstances))
-	for i, instance := range h.getConfig(ctx).PVEInstances {
+	detectable := make([]config.PVEInstance, len(cfg.PVEInstances))
+	for i, instance := range cfg.PVEInstances {
 		detectable[i] = instance.DeepCopy()
 	}
 	config.Mu.RUnlock()
@@ -2268,12 +2277,15 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 	}
 
 	// Add PVE nodes
+	if cfg = h.getConfig(ctx); cfg == nil {
+		return nil
+	}
 	config.Mu.RLock()
-	pveSnapshot := make([]config.PVEInstance, len(h.getConfig(ctx).PVEInstances))
-	for i, instance := range h.getConfig(ctx).PVEInstances {
+	pveSnapshot := make([]config.PVEInstance, len(cfg.PVEInstances))
+	for i, instance := range cfg.PVEInstances {
 		pveSnapshot[i] = instance.DeepCopy()
 	}
-	discoveryCfg := h.getConfig(ctx).Discovery
+	discoveryCfg := cfg.Discovery
 	config.Mu.RUnlock()
 	for i, pve := range pveSnapshot {
 		node := NodeResponse{
@@ -2310,7 +2322,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 	}
 
 	// Add PBS nodes
-	for i, pbs := range h.getConfig(ctx).PBSInstances {
+	for i, pbs := range cfg.PBSInstances {
 		verificationExpected := pbs.BackupVerificationExpected()
 		node := NodeResponse{
 			ID:                           generateNodeID("pbs", i),
@@ -2342,7 +2354,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 	}
 
 	// Add PMG nodes
-	for i, pmgInst := range h.getConfig(ctx).PMGInstances {
+	for i, pmgInst := range cfg.PMGInstances {
 		monitorMailStats := pmgInst.MailStatsEnabled()
 
 		node := NodeResponse{

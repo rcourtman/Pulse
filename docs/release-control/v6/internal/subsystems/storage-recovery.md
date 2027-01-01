@@ -3591,6 +3591,8 @@ shared API boundary, but it must not own router-level auth configuration reads.
 Those reads stay API/security-owned and must snapshot mutable auth credentials
 under `config.Mu.RLock()` before storage-adjacent routes rely on the resulting
 session or API-token decision.
+Connection handlers likewise resolve an organization's configuration before they
+take `config.Mu`, so building its monitor cannot block those reads.
 Storage/recovery may also consume org-scoped session identity from the shared
 API boundary, but durable user IDs remain the authorization principal. Contact
 email may support display or legacy lookup only; storage and recovery surfaces
