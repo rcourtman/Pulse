@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "efca41ea52471bfb0508be8b843cfbd35d2a83b5",
+  "verified_at": "2027-01-01T21:40:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/OrganizationIncomingSharesSection.tsx",
+    "frontend-modern/src/components/Settings/OrganizationOutgoingSharesSection.tsx",
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx",
+    "frontend-modern/src/components/Settings/organizationSharingCells.tsx",
+    "frontend-modern/src/utils/organizationRolePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/OrganizationIncomingSharesSection.tsx": "cbf44b3c594e7d2ee47637945d4503e76ac86baf5e60ab3698555a370e87c35a",
+    "frontend-modern/src/components/Settings/OrganizationOutgoingSharesSection.tsx": "e52de827844d93c52538d6be8187ea5b567827abc90713ab06a6adf4b371e277",
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx": "e25502f489f4b0369c77fad9aa05cf9965ff32b9caf7154ded0694af960d9914",
+    "frontend-modern/src/components/Settings/organizationSharingCells.tsx": "c5d80385b39376440ce6b3c12da3bb74034bcb3ddbc9839530efcbab79ecc966",
+    "frontend-modern/src/utils/organizationRolePresentation.ts": "67380af42f4a6e07533c8af63250decf78dbbfa8138e543491e1868eb450b217"
+  },
+  "routes": [
+    "/settings/security-users",
+    "/settings/organization/sharing"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium, light and dark, a local build with simulated license, user, role and share responses.",
+    "Manage Access for a user with saved viewer and auditor roles, auditor saved twice. No change labels on opening and Save Changes is disabled. Labels stay readable at both widths.",
+    "Organization Sharing for a member who can't manage shares: outgoing shares for viewer, editor, admin and an empty role, and one incoming share. They read All members (Viewer), Editor or higher, Admin or Owner and Unknown. No horizontal overflow at either width. The manager view with its action buttons was covered by unit tests only."
+  ],
+  "interactions": [
+    "Focused Operator and pressed Space: Add on save. Clicked Viewer: Remove on save. Changed both back and their labels cleared.",
+    "Turned the twice-saved role off and on: Remove on save, then Change role entries from 2 to 1 on save.",
+    "Checked that the checkbox is described by its label. Saved and confirmed the request held only the chosen role IDs."
+  ]
+}

@@ -203,7 +203,7 @@ async function expectWinningSnapshot(panel: Panel) {
     const row = (await screen.findByText('Current saved VM')).closest('tr')!;
     expect(row).toHaveTextContent('vm:vm::202');
     expect(row).toHaveTextContent('Accepted');
-    expect(row).toHaveTextContent('editor');
+    expect(row).toHaveTextContent('Editor or higher');
     expect(screen.queryByText('Old VM')).not.toBeInTheDocument();
     expect(screen.getByText('Unchanged sibling')).toBeInTheDocument();
     expect(shareRemoveButton()).toBeEnabled();
