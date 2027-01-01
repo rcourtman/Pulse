@@ -437,11 +437,12 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 		return strings.TrimSuffix(strings.Repeat(item+",", count), ",")
 	}
 	for name, fake := range map[string]*fakeArr{
-		"health": {health: "[" + many(`{}`, patrolAppMaxListItems+1) + "]"},
-		"queue":  {health: `[]`, queue: many(`{}`, patrolAppMaxListItems+1)},
-		"bytes":  {health: `["` + strings.Repeat("a", patrolAppMaxListBytes) + `"]`},
-		"entry":  {health: `[]`, queue: `{"title":"` + strings.Repeat("a", patrolAppMaxListBytes) + `"}`},
-		"kept":   {health: `[]`, queue: many(`{"downloadId":"`+strings.Repeat("a", patrolAppMaxListBytes/100)+`"}`, 101)},
+		"health":        {health: "[" + many(`{}`, patrolAppMaxListItems+1) + "]"},
+		"queue":         {health: `[]`, queue: many(`{}`, patrolAppMaxListItems+1)},
+		"bytes":         {health: `["` + strings.Repeat("a", patrolAppMaxListBytes) + `"]`},
+		"entry":         {health: `[]`, queue: `{"title":"` + strings.Repeat("a", patrolAppMaxListBytes) + `"}`},
+		"kept":          {health: `[]`, queue: many(`{"downloadId":"`+strings.Repeat("a", patrolAppMaxListBytes/100)+`"}`, 101)},
+		"buffered kept": {health: `[]`, queue: many(`{"downloadId":"`+strings.Repeat("a", 3<<20)+`"}`, 3)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(fake)
@@ -632,14 +633,15 @@ func TestPatrolTellsACutOffQueueFromAStrangeOne(t *testing.T) {
 		cut   bool
 		want  PatrolAppErrorCode
 	}{
-		"any order":  {queue: `{"records":[{"id":1}],"page":1,"totalRecords":1}`},
-		"no records": {queue: `{"totalRecords":0,"records":null}`},
-		"no total":   {queue: `{"records":[]}`, want: PatrolAppUnexpected},
-		"a list":     {queue: `[]`, want: PatrolAppUnexpected},
-		"a page":     {queue: `<html></html>`, want: PatrolAppUnexpected},
-		"repeated":   {queue: `{"totalRecords":1` + strings.Repeat(`,"records":[{},{}]`, patrolAppMaxListItems) + `}`, want: PatrolAppUnexpected},
-		"half":       {queue: `{"totalRecords":1,"records":[{"id":1}`, want: PatrolAppUnexpected},
-		"cut off":    {queue: `{"totalRecords":1,"records":[{"id":1}`, cut: true, want: PatrolAppUnreachable},
+		"any order":               {queue: `{"records":[{"id":1}],"page":1,"totalRecords":1}`},
+		"no records":              {queue: `{"totalRecords":0,"records":null}`},
+		"no total":                {queue: `{"records":[]}`, want: PatrolAppUnexpected},
+		"a list":                  {queue: `[]`, want: PatrolAppUnexpected},
+		"list shaped like fields": {queue: `["totalRecords",1]`, want: PatrolAppUnexpected},
+		"a page":                  {queue: `<html></html>`, want: PatrolAppUnexpected},
+		"repeated":                {queue: `{"totalRecords":1` + strings.Repeat(`,"records":[{},{}]`, patrolAppMaxListItems) + `}`, want: PatrolAppUnexpected},
+		"half":                    {queue: `{"totalRecords":1,"records":[{"id":1}`, want: PatrolAppUnexpected},
+		"cut off":                 {queue: `{"totalRecords":1,"records":[{"id":1}`, cut: true, want: PatrolAppUnreachable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

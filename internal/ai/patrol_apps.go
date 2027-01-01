@@ -604,7 +604,11 @@ func (c *patrolAppClient) readArrQueue(ctx context.Context, header http.Header) 
 		network   = &patrolAppBody{from: body}
 		decoder   = json.NewDecoder(network)
 	)
-	_, err = decoder.Token()
+	if start, tokenErr := decoder.Token(); tokenErr != nil {
+		err = tokenErr
+	} else if start != json.Delim('{') {
+		err = errors.New("not an object")
+	}
 	for err == nil && decoder.More() {
 		var field json.Token
 		if field, err = decoder.Token(); err != nil {
@@ -630,7 +634,7 @@ func (c *patrolAppClient) readArrQueue(ctx context.Context, header http.Header) 
 	switch {
 	case network.err != nil:
 		return nil, c.connectionError(network.err)
-	case err != nil && body.N <= 0:
+	case left < 0 || (err != nil && body.N <= 0):
 		return nil, c.tooLong()
 	case err != nil || total == nil:
 		return nil, c.unexpected()
