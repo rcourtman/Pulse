@@ -440,7 +440,12 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 	log.Debug().Int("count", len(partitions)).Msg("disk: discovered partitions")
 
 	disks := make([]agentshost.Disk, 0, len(partitions))
-	seen := make(map[string]struct{}, len(partitions))
+	// Only the last filesystem mounted at a path can be seen. An automounted
+	// disk comes after the autofs placeholder it covers.
+	visible := make(map[string]int, len(partitions))
+	for index, part := range partitions {
+		visible[part.Mountpoint] = index
+	}
 	zfsDatasets := make([]zfsDatasetUsage, 0)
 
 	// Track device+total combinations to deduplicate shared folders (Synology, BTRFS bind mounts).
@@ -449,14 +454,10 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 	deviceTotals := make(map[string]string, len(partitions))
 	protections := mountProtections(ctx, partitions)
 
-	for _, part := range partitions {
-		if part.Mountpoint == "" {
+	for index, part := range partitions {
+		if part.Mountpoint == "" || visible[part.Mountpoint] != index {
 			continue
 		}
-		if _, ok := seen[part.Mountpoint]; ok {
-			continue
-		}
-		seen[part.Mountpoint] = struct{}{}
 
 		// Check user-defined exclusions first (issue #896, #1142)
 		// Check both device path and mountpoint to support patterns like "/dev/sda" or "/mnt/backup"
