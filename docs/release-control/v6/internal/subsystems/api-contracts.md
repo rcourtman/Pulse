@@ -16804,6 +16804,22 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### TrueNAS, VMware and availability lists keep every change (1 January 2027)
+
+Adding, editing and removing a TrueNAS or VMware connection or an availability
+check loads, changes and saves the list under one lock, as does the background
+migration of availability links. An edit that had to ask the remote system
+first starts over when its entry changed meanwhile. Proof:
+`TestConcurrentConnectionEditsAreAllSaved`,
+`TestConnectionUpdateStartsOverWhenTheEntryChanged` and
+`TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
+
+### Metadata patches keep each other's fields (1 January 2027)
+
+Two patches of one guest, container or host at the same time both take effect:
+each reads the stored entry and saves it in one turn. Proof:
+`TestConcurrentMetadataPatchesKeepEachOthersFields`.
+
 ### Proxmox connection guest agent readings (29 December 2026)
 
 `disableGuestAgentReads` is an optional PVE-only boolean on `/api/config/nodes`

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rs/zerolog/log"
@@ -201,6 +202,9 @@ func (h *DockerMetadataHandler) HandleUpdateRuntimeMetadata(w http.ResponseWrite
 		return
 	}
 
+	metadataPatchMu.Lock()
+	unlockPatches := sync.OnceFunc(metadataPatchMu.Unlock)
+	defer unlockPatches()
 	store := h.getStore(r.Context())
 	meta := store.GetHostMetadata(runtimeID)
 	if meta == nil {
@@ -225,6 +229,8 @@ func (h *DockerMetadataHandler) HandleUpdateRuntimeMetadata(w http.ResponseWrite
 		http.Error(w, metadataSaveErrorMessage(err), http.StatusInternalServerError)
 		return
 	}
+
+	unlockPatches()
 
 	log.Info().Str("runtimeID", runtimeID).Str("url", meta.CustomURL).Msg("Updated Docker / Podman host metadata")
 

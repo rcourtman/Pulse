@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -134,6 +135,9 @@ func (h *HostMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *htt
 		return
 	}
 
+	metadataPatchMu.Lock()
+	unlockPatches := sync.OnceFunc(metadataPatchMu.Unlock)
+	defer unlockPatches()
 	store := h.getStore(r.Context())
 	meta := store.Get(hostID)
 	if meta == nil {
@@ -173,6 +177,8 @@ func (h *HostMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *htt
 		http.Error(w, metadataSaveErrorMessage(err), http.StatusInternalServerError)
 		return
 	}
+
+	unlockPatches()
 
 	log.Info().Str("hostID", hostID).Str("url", meta.CustomURL).Msg("Updated host metadata")
 
