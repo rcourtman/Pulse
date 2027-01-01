@@ -206,7 +206,6 @@ describe('SettingsPageShell mobile navigation', () => {
       'lg:overflow-hidden',
       'block',
     );
-    expect(content).not.toHaveClass('animate-slideInRight');
     expect(content?.lastElementChild).toHaveClass('min-w-0');
     expect(content?.lastElementChild).toHaveClass('py-3', 'sm:p-6', 'lg:p-8');
     expect(content?.lastElementChild).not.toHaveClass('p-4');

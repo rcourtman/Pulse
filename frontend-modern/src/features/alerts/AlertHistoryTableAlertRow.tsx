@@ -12,7 +12,7 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
 import { AlertHistoryDuration } from './AlertHistoryDuration';
-import { getAlertHistoryRowCopy } from './alertHistoryModel';
+import { getAlertHistoryHostText, getAlertHistoryRowCopy } from './alertHistoryModel';
 import { AlertResourceIncidentsPanel } from './AlertResourceIncidentsPanel';
 import type { AlertHistoryState } from './useAlertHistoryState';
 
@@ -31,21 +31,41 @@ const ALERT_HISTORY_MESSAGE_TEXT_CLASS =
 const ALERT_HISTORY_RESOURCE_TEXT_CLASS =
   'line-clamp-2 @min-[50rem]:line-clamp-1 whitespace-normal wrap-break-word text-base-content';
 
+// The host follows the message until the Node column appears at a 64rem card. It
+// takes only the width the message leaves on its line: with too little for the
+// name, or for 4rem of it, it wraps out of the one-line box, so it never shortens
+// a message or adds height.
+function AlertHistoryRowMessage(props: { alert: AlertHistoryAlert; now?: () => number }) {
+  const copy = () => getAlertHistoryRowCopy(props.alert, props.now, { subjectFree: true });
+  const host = () => getAlertHistoryHostText(props.alert);
+
+  return (
+    <div class="flex-wrap items-baseline overflow-hidden @min-[50rem]:flex @min-[50rem]:h-[1lh]">
+      <div
+        class={`max-w-full ${ALERT_HISTORY_MESSAGE_TEXT_CLASS}`}
+        data-alert-history-cell="message"
+        title={[copy().title, host()].filter(Boolean).join('\n')}
+      >
+        {copy().text}
+      </div>
+      <Show when={host()}>
+        {' '}
+        <span
+          class="hidden min-w-0 max-w-max flex-1 basis-16 truncate pl-1 text-xs text-muted @min-[50rem]:block @min-[64rem]:hidden"
+          data-alert-history-cell="host"
+          title={host()}
+        >
+          {host()}
+        </span>
+      </Show>
+    </div>
+  );
+}
+
 // Mounted only for open rows so resolved history rows never subscribe to the
 // shared relative-time clock.
 function LiveAlertHistoryRowMessage(props: { alert: AlertHistoryAlert }) {
-  const now = useRelativeTimeNow();
-  const descriptionCopy = () => getAlertHistoryRowCopy(props.alert, now, { subjectFree: true });
-
-  return (
-    <div
-      class={ALERT_HISTORY_MESSAGE_TEXT_CLASS}
-      data-alert-history-cell="message"
-      title={descriptionCopy().title}
-    >
-      {descriptionCopy().text}
-    </div>
-  );
+  return <AlertHistoryRowMessage alert={props.alert} now={useRelativeTimeNow()} />;
 }
 
 interface AlertHistoryTableAlertRowProps {
@@ -57,7 +77,6 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
   const rowKey = () => props.state.getIncidentRowKey(props.alert);
   const historyStatusPresentation = () =>
     getAlertHistoryStatusPresentation(props.alert.status, { compact: true });
-  const recordedCopy = () => getAlertHistoryRowCopy(props.alert, undefined, { subjectFree: true });
 
   return (
     <>
@@ -107,15 +126,7 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
         <TableCell class={getPlatformTableCellClassForKind('text')}>
           <Show
             when={props.alert.liveAlert}
-            fallback={
-              <div
-                class={ALERT_HISTORY_MESSAGE_TEXT_CLASS}
-                data-alert-history-cell="message"
-                title={recordedCopy().title}
-              >
-                {recordedCopy().text}
-              </div>
-            }
+            fallback={<AlertHistoryRowMessage alert={props.alert} />}
           >
             <LiveAlertHistoryRowMessage alert={props.alert} />
           </Show>

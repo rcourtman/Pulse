@@ -19,6 +19,10 @@
 
 @source '../index.html';
 @source './**/*.{js,ts,jsx,tsx}';
+/* Tests name classes too, often ones the app no longer uses. Ship none of them. */
+@source not './**/__tests__/**';
+@source not './**/*.test.{ts,tsx}';
+@source not './test/**';
 
 /* v3 class-strategy dark mode, including its selector specificity. */
 @custom-variant dark (&:is(.dark *));
@@ -184,28 +188,6 @@
      is translucent blue-500. */
   --default-ring-width: 3px;
   --default-ring-color: rgb(59 130 246 / 0.5);
-
-  --animate-spin-slow: spin 2s linear infinite;
-  --animate-fadeIn: fadeIn 0.2s ease-in;
-  --animate-slideInRight: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-
-  @keyframes fadeIn {
-    0% {
-      opacity: 0;
-    }
-    100% {
-      opacity: 1;
-    }
-  }
-
-  @keyframes slideInRight {
-    0% {
-      transform: translateX(100%);
-    }
-    100% {
-      transform: translateX(0);
-    }
-  }
 }
 
 /* Semantic design system colors, resolved at runtime from the CSS variables
@@ -947,17 +929,6 @@
     }
   }
 
-  /* Upward box-shadow shield for sticky chart panels.
-     Fills the transparent space-y-3 margin above the element so
-     scrolling text doesn't peek through when the element is stuck. */
-  .sticky-shield {
-    box-shadow: 0 -0.75rem 0 0 white;
-  }
-
-  .dark .sticky-shield {
-    box-shadow: 0 -0.75rem 0 0 #1f2937;
-  }
-
   /* Card styles */
   .card {
     @apply bg-surface border border-border shadow-xs rounded-md;
@@ -1676,17 +1647,6 @@
     }
   }
 
-  @keyframes pulse-slow {
-    0%,
-    100% {
-      opacity: 0.25;
-    }
-
-    50% {
-      opacity: 0.75;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .animate-fade-in,
     .animate-slide-up {
@@ -1700,10 +1660,6 @@
 
   .delay-200 {
     animation-delay: 200ms;
-  }
-
-  .delay-300 {
-    animation-delay: 300ms;
   }
 
   /* Staggered Entry Animation */
