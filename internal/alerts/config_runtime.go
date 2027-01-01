@@ -1108,6 +1108,12 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			continue
 		}
 
+		// The override may be stored under the resource's registry ID, which
+		// cannot be matched yet. The next observation judges the alert.
+		if m.overrideIdentityPendingNoLock(resourceID) {
+			continue
+		}
+
 		if threshold == nil || threshold.Trigger <= 0 {
 			resolve(storageKey)
 			continue

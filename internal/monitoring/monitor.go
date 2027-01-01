@@ -2258,6 +2258,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 
 	// Load saved configurations
 	if alertConfig, err := m.configPersist.LoadAlertConfig(); err == nil {
+		m.alertManager.AwaitResourceIntentIdentityResolver()
 		m.alertManager.UpdateConfig(*alertConfig)
 		// Apply schedule settings to notification manager
 		m.notificationMgr.SetEnabled(alertConfig.Enabled && alertConfig.ActivationState == alerts.ActivationActive)
