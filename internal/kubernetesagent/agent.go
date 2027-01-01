@@ -540,28 +540,47 @@ func (a *Agent) runOnce(ctx context.Context) {
 		return
 	}
 
+	// Each destination has its own buffer and connection. One that does not
+	// answer must not hold up the others.
+	var deliveries sync.WaitGroup
 	for _, target := range a.targets {
-		if err := a.sendReportToTarget(ctx, report, target); err != nil {
-			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
-			target.buffer.Push(report)
-			a.logger.Warn().Err(err).
-				Str("destination", target.config.Name).
-				Bool("authoritative", target.config.Authoritative).
-				Int("buffer_depth", target.buffer.Len()).
-				Msg("Failed to send Kubernetes report, buffering only for this destination")
-			continue
-		}
-		agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), true)
-		if target.config.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
-			a.cfg.OnPrimaryReportAccepted()
-		}
-		a.flushTargetReports(ctx, target)
+		deliveries.Go(func() { a.deliverToTarget(ctx, report, target) })
 	}
+	deliveries.Wait()
 	if len(a.targets) == 0 {
 		if err := a.sendReport(ctx, report); err != nil {
 			a.reportBuffer.Push(report)
 		}
 	}
+}
+
+func (a *Agent) deliverToTarget(ctx context.Context, report agentsk8s.Report, target *reportTarget) {
+	// The primary's buffer was sent before collection.
+	var err error
+	if !target.config.Authoritative {
+		err = a.flushTargetReports(ctx, target)
+	}
+	// An observer that just did not answer is not worth a second timeout. One
+	// that refused an older report may still take this one.
+	var unanswered *url.Error
+	if !errors.As(err, &unanswered) {
+		err = a.sendReportToTarget(ctx, report, target)
+	}
+	if err != nil {
+		agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
+		target.buffer.Push(report)
+		a.logger.Warn().Err(err).
+			Str("destination", target.config.Name).
+			Bool("authoritative", target.config.Authoritative).
+			Int("buffer_depth", target.buffer.Len()).
+			Msg("Failed to send Kubernetes report, buffering only for this destination")
+		return
+	}
+	agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), true)
+	if target.config.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
+		a.cfg.OnPrimaryReportAccepted()
+	}
+	_ = a.flushTargetReports(ctx, target)
 }
 
 func kubernetesTargetRole(target TargetConfig) string {
@@ -571,6 +590,8 @@ func kubernetesTargetRole(target TargetConfig) string {
 	return "observer"
 }
 
+// flushReports sends what waited for the primary. Observers get theirs next to
+// the new report, where a silent one delays nobody else.
 func (a *Agent) flushReports(ctx context.Context) {
 	if len(a.targets) == 0 {
 		for {
@@ -582,15 +603,17 @@ func (a *Agent) flushReports(ctx context.Context) {
 		}
 	}
 	for _, target := range a.targets {
-		a.flushTargetReports(ctx, target)
+		if target.config.Authoritative {
+			_ = a.flushTargetReports(ctx, target)
+		}
 	}
 }
 
-func (a *Agent) flushTargetReports(ctx context.Context, target *reportTarget) {
+func (a *Agent) flushTargetReports(ctx context.Context, target *reportTarget) error {
 	for {
 		report, ok := target.buffer.Peek()
 		if !ok {
-			return
+			return nil
 		}
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
 			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
@@ -605,11 +628,11 @@ func (a *Agent) flushTargetReports(ctx context.Context, target *reportTarget) {
 				Int("report_deployments", len(report.Deployments)).
 				Int("buffer_depth", target.buffer.Len()).
 				Msg("Failed to flush buffered Kubernetes report")
-			return
+			return err
 		}
 		if _, ok := target.buffer.Pop(); !ok {
 			a.logger.Debug().Msg("Failed to remove buffered report after successful send")
-			return
+			return nil
 		}
 		agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), true)
 	}
