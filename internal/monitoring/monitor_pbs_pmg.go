@@ -4,7 +4,9 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/internal/readbudget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -673,7 +676,13 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				Msg("Got PBS datastores")
 			datastoresListed = len(datastores) > 0
 
-			for _, ds := range datastores {
+			// One unresponsive datastore must leave time for the others.
+			namespaceLists := make([][]pbs.Namespace, len(datastores))
+			namespaceReadErrs := make([]error, len(datastores))
+			readbudget.Each(ctx, len(datastores), func(ctx context.Context, i int) {
+				namespaceLists[i], namespaceReadErrs[i] = client.ListNamespaces(ctx, datastores[i].Store, "", 0)
+			})
+			for i, ds := range datastores {
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					pollErr = ctxErr
 					pbsInst.Datastores = nil
@@ -728,7 +737,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 					DeduplicationFactor: ds.DeduplicationFactor,
 				}
 
-				namespaces, err := client.ListNamespaces(ctx, ds.Store, "", 0)
+				namespaces, err := namespaceLists[i], namespaceReadErrs[i]
 				if err != nil {
 					if ctxErr := ctx.Err(); ctxErr != nil {
 						pollErr = stderrors.Join(ctxErr, err)
@@ -1380,7 +1389,17 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 
 	if len(cluster) > 0 {
 		nodes := make([]models.PMGNodeStatus, 0, len(cluster))
-		for _, entry := range cluster {
+		// The gateway fetches each member's queues from that member. One that
+		// does not respond must leave time for the others and for the
+		// gateway's own statistics.
+		queues := make([]*pmg.QueueStatusEntry, len(cluster))
+		queueErrs := make([]error, len(cluster))
+		if instanceCfg.MonitorQueues {
+			readbudget.Each(ctx, len(cluster), func(ctx context.Context, i int) {
+				queues[i], queueErrs[i] = client.GetQueueStatus(ctx, cluster[i].Name)
+			})
+		}
+		for i, entry := range cluster {
 			node := models.PMGNodeStatus{
 				Name:   entry.Name,
 				Status: entry.Status(),
@@ -1394,8 +1413,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			backupNodes[entry.Name] = struct{}{}
 
 			if instanceCfg.MonitorQueues {
-				// Fetch queue status for this node
-				if queueData, qErr := client.GetQueueStatus(ctx, entry.Name); qErr != nil {
+				if queueData, qErr := queues[i], queueErrs[i]; qErr != nil {
 					recordReadError("pmg_queue_status", qErr)
 					if debugEnabled {
 						logger.Debug().Err(qErr).
@@ -1451,12 +1469,16 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 	seenBackupIDs := make(map[string]struct{})
 	readBackupNodes := make(map[string]struct{}, len(backupNodes))
 
-	for nodeName := range backupNodes {
-		if ctx.Err() != nil {
-			break
+	backupNodeNames := slices.Collect(maps.Keys(backupNodes))
+	backupLists := make([][]pmg.BackupEntry, len(backupNodeNames))
+	backupErrs := make([]error, len(backupNodeNames))
+	readbudget.Each(ctx, len(backupNodeNames), func(ctx context.Context, i int) {
+		if backupErrs[i] = ctx.Err(); backupErrs[i] == nil {
+			backupLists[i], backupErrs[i] = client.ListBackups(ctx, backupNodeNames[i])
 		}
-
-		backups, backupErr := client.ListBackups(ctx, nodeName)
+	})
+	for i, nodeName := range backupNodeNames {
+		backups, backupErr := backupLists[i], backupErrs[i]
 		if backupErr != nil {
 			recordReadError("pmg_backups", backupErr)
 			if debugEnabled {

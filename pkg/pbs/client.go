@@ -10,10 +10,12 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/readbudget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog/log"
@@ -1096,22 +1098,34 @@ func (c *Client) GetDatastoresFiltered(
 	}
 
 	// Now get status for each datastore
-	var datastores []Datastore
-	for _, ds := range datastoreList {
-		if include != nil && !include(ds.Store) {
-			continue
-		}
+	if include != nil {
+		datastoreList = slices.DeleteFunc(datastoreList, func(ds datastoreEntry) bool { return !include(ds.Store) })
+	}
+	// A datastore whose storage stopped responding never answers. It must not
+	// use up the time for everything else, or the whole server reads as offline.
+	datastores := make([]Datastore, len(datastoreList))
+	readbudget.Each(ctx, len(datastoreList), func(ctx context.Context, i int) {
+		ds := datastoreList[i]
+		datastores[i] = c.readDatastore(ctx, ds.Store, ds.Maintenance)
+	})
+	if len(datastores) == 0 {
+		return nil, nil
+	}
+	return datastores, nil
+}
 
-		// Try to get RRD data first which has more statistics
-		// RRD requires cf (consolidation function) and timeframe parameters
-		// Valid cf values: AVERAGE, MAXIMUM, MINIMUM (all caps per PBS API spec)
-		rrdPath := fmt.Sprintf("/admin/datastore/%s/rrd?cf=AVERAGE&timeframe=hour", ds.Store)
+func (c *Client) readDatastore(ctx context.Context, store, maintenance string) Datastore {
+	// Try to get RRD data first which has more statistics
+	// RRD requires cf (consolidation function) and timeframe parameters
+	// Valid cf values: AVERAGE, MAXIMUM, MINIMUM (all caps per PBS API spec)
+	rrdPath := fmt.Sprintf("/admin/datastore/%s/rrd?cf=AVERAGE&timeframe=hour", store)
+	var dedupFactor float64
+	readRRD := func(ctx context.Context) {
 		rrdResp, err := c.get(ctx, rrdPath)
-		var dedupFactor float64
 		if err == nil {
 			rrdBody, err := readDatastoreDetailBody(rrdResp)
 			if err != nil {
-				log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore RRD response that exceeds size limit")
+				log.Warn().Err(err).Str("store", store).Msg("Skipping datastore RRD response that exceeds size limit")
 				rrdBody = nil
 			}
 
@@ -1125,137 +1139,147 @@ func (c *Client) GetDatastoresFiltered(
 			if json.Unmarshal(rrdBody, &rrdResult) == nil && len(rrdResult.Data) > 0 {
 				// Get the most recent deduplication factor
 				dedupFactor = rrdResult.Data[len(rrdResult.Data)-1].DedupFactor
-				log.Debug().Float64("dedup_from_rrd", dedupFactor).Str("store", ds.Store).Msg("Got dedup factor from RRD")
+				log.Debug().Float64("dedup_from_rrd", dedupFactor).Str("store", store).Msg("Got dedup factor from RRD")
 			}
 		}
 
-		// Get individual datastore status
-		statusResp, err := c.get(ctx, fmt.Sprintf("/admin/datastore/%s/status", ds.Store))
-		if err != nil {
-			log.Error().Str("store", ds.Store).Err(err).Msg("Failed to get datastore status")
-			// Create entry with no size info if status fails
-			datastores = append(datastores, Datastore{
-				Store:  ds.Store,
-				Status: "unavailable",
-				Error:  fmt.Sprintf("Failed to get status: %v", err),
-			})
-			continue
-		}
-		statusBody, err := readDatastoreDetailBody(statusResp)
-		if err != nil {
-			log.Error().Str("store", ds.Store).Err(err).Msg("Failed to read datastore status response")
-			datastores = append(datastores, Datastore{
-				Store:  ds.Store,
-				Status: "unavailable",
-				Error:  fmt.Sprintf("Failed to read status: %v", err),
-			})
-			continue
-		}
-
-		var statusResult struct {
-			Data map[string]interface{} `json:"data"`
-		}
-
-		if err := json.Unmarshal(statusBody, &statusResult); err != nil {
-			log.Error().
-				Str("store", ds.Store).
-				Int("responseBytes", len(statusBody)).
-				Err(err).
-				Msg("Failed to parse datastore status")
-			datastores = append(datastores, Datastore{
-				Store:  ds.Store,
-				Status: "unavailable",
-				Error:  fmt.Sprintf("Failed to parse status: %v", err),
-			})
-			continue
-		}
-
-		// Extract fields from the map
-		total, _ := statusResult.Data["total"].(float64)
-		used, _ := statusResult.Data["used"].(float64)
-		avail, _ := statusResult.Data["avail"].(float64)
-
-		totalSpace, _ := statusResult.Data["total-space"].(float64)
-		usedSpace, _ := statusResult.Data["used-space"].(float64)
-		availSpace, _ := statusResult.Data["avail-space"].(float64)
-
-		// Check for deduplication_factor in status response
-		if df, ok := statusResult.Data["deduplication-factor"].(float64); ok {
-			dedupFactor = df
-		} else if df, ok := statusResult.Data["deduplication_factor"].(float64); ok {
-			dedupFactor = df
-		}
-
-		status := "available"
-		if rawStatus, ok := statusResult.Data["status"].(string); ok && strings.TrimSpace(rawStatus) != "" {
-			status = strings.TrimSpace(rawStatus)
-		} else if maintenanceType(ds.Maintenance) == "read-only" {
-			// PBS still answers status reads in this mode but refuses backups.
-			status = "read_only"
-		}
-		gcStatus, _ := statusResult.Data["gc-status"].(string)
-
-		// If still no dedup factor, try gc-status endpoint
-		if dedupFactor == 0 {
-			gcResp, err := c.get(ctx, fmt.Sprintf("/admin/datastore/%s/gc", ds.Store))
-			if err == nil {
-				gcBody, err := readDatastoreDetailBody(gcResp)
-				if err != nil {
-					log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore GC response that exceeds size limit")
-					gcBody = nil
-				}
-				var gcResult struct {
-					Data struct {
-						IndexDataBytes float64 `json:"index-data-bytes"`
-						DiskBytes      float64 `json:"disk-bytes"`
-					} `json:"data"`
-				}
-				if json.Unmarshal(gcBody, &gcResult) == nil {
-					// Calculate deduplication factor from index-data-bytes / disk-bytes
-					if gcResult.Data.DiskBytes > 0 && gcResult.Data.IndexDataBytes > 0 {
-						// Extreme values can divide to infinity, which JSON cannot carry.
-						if factor := gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes; !math.IsInf(factor, 0) {
-							dedupFactor = factor
-						}
-						log.Debug().
-							Float64("index_bytes", gcResult.Data.IndexDataBytes).
-							Float64("disk_bytes", gcResult.Data.DiskBytes).
-							Float64("dedup_factor", dedupFactor).
-							Str("store", ds.Store).
-							Msg("Calculated dedup factor from gc endpoint")
-					}
-				}
-			}
-		}
-
-		// Create datastore with status info
-		datastore := Datastore{
-			Store:               ds.Store,
-			Total:               int64(total),
-			Used:                int64(used),
-			Avail:               int64(avail),
-			TotalSpace:          int64(totalSpace),
-			UsedSpace:           int64(usedSpace),
-			AvailSpace:          int64(availSpace),
-			Status:              status,
-			GCStatus:            strings.TrimSpace(gcStatus),
-			DeduplicationFactor: dedupFactor,
-		}
-
-		// Routine polls must not write the whole provider payload to the log.
-		// Keep useful named measurements at Debug without copying arbitrary fields.
-		log.Debug().
-			Str("store", datastore.Store).
-			Int64("total", datastore.Total).
-			Int64("used", datastore.Used).
-			Int64("avail", datastore.Avail).
-			Float64("dedup_factor", datastore.DeduplicationFactor).
-			Msg("PBS datastore status")
-
-		datastores = append(datastores, datastore)
 	}
 
-	return datastores, nil
+	// Get individual datastore status
+	var statusBody []byte
+	var statusErr, statusReadErr error
+	readStatus := func(ctx context.Context) {
+		var statusResp *http.Response
+		if statusResp, statusErr = c.get(ctx, fmt.Sprintf("/admin/datastore/%s/status", store)); statusErr == nil {
+			statusBody, statusReadErr = readDatastoreDetailBody(statusResp)
+		}
+	}
+	// The factor is optional: when it is slow, the usage must not wait for it.
+	readbudget.Each(ctx, 2, func(ctx context.Context, i int) {
+		if i == 0 {
+			readRRD(ctx)
+		} else {
+			readStatus(ctx)
+		}
+	})
+	if err := statusErr; err != nil {
+		log.Error().Str("store", store).Err(err).Msg("Failed to get datastore status")
+		// Create entry with no size info if status fails
+		return Datastore{
+			Store:  store,
+			Status: "unavailable",
+			Error:  fmt.Sprintf("Failed to get status: %v", err),
+		}
+	}
+	if err := statusReadErr; err != nil {
+		log.Error().Str("store", store).Err(err).Msg("Failed to read datastore status response")
+		return Datastore{
+			Store:  store,
+			Status: "unavailable",
+			Error:  fmt.Sprintf("Failed to read status: %v", err),
+		}
+	}
+
+	var statusResult struct {
+		Data map[string]interface{} `json:"data"`
+	}
+
+	if err := json.Unmarshal(statusBody, &statusResult); err != nil {
+		log.Error().
+			Str("store", store).
+			Int("responseBytes", len(statusBody)).
+			Err(err).
+			Msg("Failed to parse datastore status")
+		return Datastore{
+			Store:  store,
+			Status: "unavailable",
+			Error:  fmt.Sprintf("Failed to parse status: %v", err),
+		}
+	}
+
+	// Extract fields from the map
+	total, _ := statusResult.Data["total"].(float64)
+	used, _ := statusResult.Data["used"].(float64)
+	avail, _ := statusResult.Data["avail"].(float64)
+
+	totalSpace, _ := statusResult.Data["total-space"].(float64)
+	usedSpace, _ := statusResult.Data["used-space"].(float64)
+	availSpace, _ := statusResult.Data["avail-space"].(float64)
+
+	// Check for deduplication_factor in status response
+	if df, ok := statusResult.Data["deduplication-factor"].(float64); ok {
+		dedupFactor = df
+	} else if df, ok := statusResult.Data["deduplication_factor"].(float64); ok {
+		dedupFactor = df
+	}
+
+	status := "available"
+	if rawStatus, ok := statusResult.Data["status"].(string); ok && strings.TrimSpace(rawStatus) != "" {
+		status = strings.TrimSpace(rawStatus)
+	} else if maintenanceType(maintenance) == "read-only" {
+		// PBS still answers status reads in this mode but refuses backups.
+		status = "read_only"
+	}
+	gcStatus, _ := statusResult.Data["gc-status"].(string)
+
+	// If still no dedup factor, try gc-status endpoint
+	if dedupFactor == 0 {
+		gcResp, err := c.get(ctx, fmt.Sprintf("/admin/datastore/%s/gc", store))
+		if err == nil {
+			gcBody, err := readDatastoreDetailBody(gcResp)
+			if err != nil {
+				log.Warn().Err(err).Str("store", store).Msg("Skipping datastore GC response that exceeds size limit")
+				gcBody = nil
+			}
+			var gcResult struct {
+				Data struct {
+					IndexDataBytes float64 `json:"index-data-bytes"`
+					DiskBytes      float64 `json:"disk-bytes"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(gcBody, &gcResult) == nil {
+				// Calculate deduplication factor from index-data-bytes / disk-bytes
+				if gcResult.Data.DiskBytes > 0 && gcResult.Data.IndexDataBytes > 0 {
+					// Extreme values can divide to infinity, which JSON cannot carry.
+					if factor := gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes; !math.IsInf(factor, 0) {
+						dedupFactor = factor
+					}
+					log.Debug().
+						Float64("index_bytes", gcResult.Data.IndexDataBytes).
+						Float64("disk_bytes", gcResult.Data.DiskBytes).
+						Float64("dedup_factor", dedupFactor).
+						Str("store", store).
+						Msg("Calculated dedup factor from gc endpoint")
+				}
+			}
+		}
+	}
+
+	// Create datastore with status info
+	datastore := Datastore{
+		Store:               store,
+		Total:               int64(total),
+		Used:                int64(used),
+		Avail:               int64(avail),
+		TotalSpace:          int64(totalSpace),
+		UsedSpace:           int64(usedSpace),
+		AvailSpace:          int64(availSpace),
+		Status:              status,
+		GCStatus:            strings.TrimSpace(gcStatus),
+		DeduplicationFactor: dedupFactor,
+	}
+
+	// Routine polls must not write the whole provider payload to the log.
+	// Keep useful named measurements at Debug without copying arbitrary fields.
+	log.Debug().
+		Str("store", datastore.Store).
+		Int64("total", datastore.Total).
+		Int64("used", datastore.Used).
+		Int64("avail", datastore.Avail).
+		Float64("dedup_factor", datastore.DeduplicationFactor).
+		Msg("PBS datastore status")
+
+	return datastore
 }
 
 // NodeStatus represents PBS node status information
@@ -1550,13 +1574,23 @@ func (c *Client) GetJobHealthEvidence(ctx context.Context, datastores []string, 
 				newestGC[store] = task
 			}
 		}
-		for _, datastore := range datastores {
+		gcPath := func(datastore string) string {
+			return fmt.Sprintf("/admin/datastore/%s/gc", url.PathEscape(datastore))
+		}
+		gcConfigs := make([]map[string]interface{}, len(datastores))
+		gcErrs := make([]error, len(datastores))
+		readbudget.Each(ctx, len(datastores), func(ctx context.Context, i int) {
+			if datastore := strings.TrimSpace(datastores[i]); datastore != "" {
+				gcConfigs[i], gcErrs[i] = c.getJobConfigMap(ctx, gcPath(datastore))
+			}
+		})
+		for i, datastore := range datastores {
 			datastore = strings.TrimSpace(datastore)
 			if datastore == "" {
 				continue
 			}
-			path := fmt.Sprintf("/admin/datastore/%s/gc", url.PathEscape(datastore))
-			cfg, err := c.getJobConfigMap(ctx, path)
+			path := gcPath(datastore)
+			cfg, err := gcConfigs[i], gcErrs[i]
 			if err != nil {
 				if isPBSNotFoundError(err) {
 					continue
