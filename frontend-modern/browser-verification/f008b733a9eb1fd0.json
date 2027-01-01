@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "c80fbb0c0e95f5a5d0d0ce4c3432ea54ba27935b",
+  "verified_at": "2027-01-01T18:42:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/BackupTransferDialogs.tsx",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/BackupTransferDialogs.tsx": "dc0bebf9eb24f45a2e22b81b5601ee8e6cdc406e19d103cbfa4c8a38c860e98d",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx": "e59488346a4a0366de9d13a7983bcce90013bf51bd3dcede9cdd0301e569c7c0",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "6f388dacaa0ef9b61d916c9fd76566ad6c8ad59ab4d2f218942ccb80caf43771",
+    "frontend-modern/src/features/summary/summaryModel.ts": "16aeac6c580063056331f13c6aeb8a02e7e2025a3d65aa7541bae3b1155d5e2f"
+  },
+  "routes": [
+    "/summary",
+    "/kubernetes/overview",
+    "/settings/system-recovery"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Release-tagged build of this source with a simulated three-node cluster, Chromium: n2 not ready, n3 not ready and cordoned.",
+    "Summary lists n2 and n3 as warnings, without a Last seen time. Before the change it called both critical.",
+    "Kubernetes overview lists them once, under Nodes needing attention. No horizontal overflow at either width."
+  ],
+  "interactions": [
+    "Opened Summary and the Kubernetes overview at both widths.",
+    "Opened the settings export page and its export dialog and read both lists of what is left out."
+  ]
+}

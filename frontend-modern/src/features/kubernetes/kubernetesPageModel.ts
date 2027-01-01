@@ -540,6 +540,10 @@ const buildKubernetesRollupIncidentRow = (resource: Resource): KubernetesInciden
   };
 };
 
+// A node that is not ready carries this from its first report, before it has an
+// alert and also while it is cordoned. "Nodes needing attention" lists it.
+const NODE_NOT_READY_INCIDENT_CODE = 'kubernetes_node_not_ready';
+
 // Walks resource.incidents[] for each row; when a resource carries only
 // rollup-level incident fields but no per-incident list, emits a single
 // synthesized row. Mirrors buildVmwareIncidentRows / buildTrueNASIncidentRows.
@@ -548,9 +552,10 @@ export function buildKubernetesIncidentRows(resources: Resource[]): KubernetesIn
   for (const resource of resources) {
     const incidents = (resource.incidents ?? []).filter(hasKubernetesIncidentSignal);
     if (incidents.length > 0) {
-      incidents.forEach((incident, index) =>
-        rows.push(buildKubernetesIncidentRow(resource, incident, index)),
-      );
+      incidents.forEach((incident, index) => {
+        if (incident.code === NODE_NOT_READY_INCIDENT_CODE) return;
+        rows.push(buildKubernetesIncidentRow(resource, incident, index));
+      });
       continue;
     }
     if (hasKubernetesIncidentRollup(resource)) {

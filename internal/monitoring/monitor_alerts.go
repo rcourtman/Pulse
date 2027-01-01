@@ -218,6 +218,21 @@ func (m *Monitor) SetConnectionsSnapshotLister(lister func() []alerts.Connection
 	m.connectionsSnapshotLister = lister
 }
 
+// PlatformConnections returns the configured platform connections in the state
+// connection alerts judge them by.
+func (m *Monitor) PlatformConnections() []alerts.ConnectionSnapshot {
+	if m == nil {
+		return nil
+	}
+	m.mu.RLock()
+	lister := m.connectionsSnapshotLister
+	m.mu.RUnlock()
+	if lister == nil {
+		return nil
+	}
+	return lister()
+}
+
 func (m *Monitor) runPeriodicConnectionAlertChecks(ctx context.Context, ticks <-chan struct{}) {
 	for {
 		select {

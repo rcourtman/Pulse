@@ -1305,6 +1305,29 @@ describe('kubernetesPageModel', () => {
       expect(rows[0].summary).toBe('Disk pressure');
     });
 
+    it('leaves a node that is not ready to the nodes that need attention', () => {
+      const model = buildKubernetesPageModel([
+        makeResource({
+          id: 'node-down',
+          type: 'k8s-node',
+          status: 'offline',
+          incidentSeverity: 'warning',
+          incidentSummary: "Kubernetes says node worker-2 isn't ready",
+          incidents: [
+            {
+              code: 'kubernetes_node_not_ready',
+              severity: 'warning',
+              summary: "Kubernetes says node worker-2 isn't ready",
+            },
+          ],
+        }),
+      ]);
+      expect(model.incidents).toEqual([]);
+      expect(getKubernetesNodesNeedingAttention(model, {}, true).map((n) => n.id)).toEqual([
+        'node-down',
+      ]);
+    });
+
     it('surfaces incidents on the page model output', () => {
       const model = buildKubernetesPageModel([
         makeResource({

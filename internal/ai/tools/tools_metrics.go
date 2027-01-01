@@ -550,6 +550,50 @@ func (e *PulseToolExecutor) executeGetTemperatures(_ context.Context, args map[s
 		}
 	}
 
+	// Disk temperatures read from SMART or a storage platform live on the disk,
+	// not in its host's sensors.
+	if e.unifiedResourceProvider != nil {
+		reported := make(map[string]bool)
+		for _, temps := range results {
+			for device := range temps.Disks {
+				reported[temps.Hostname+"/"+strings.TrimPrefix(device, "/dev/")] = true
+			}
+		}
+		disks := sortedResourcesByName(e.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypePhysicalDisk))
+		parents := make(map[string]string)
+		for _, resource := range append(e.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypeStorage), disks...) {
+			if resource.ParentID != nil {
+				parents[resource.ID] = *resource.ParentID
+			}
+		}
+		byHost := make(map[string]int)
+		for _, disk := range disks {
+			summary := physicalDiskSummaryFromResource(disk)
+			// A TrueNAS disk belongs to its pool, and the pool to the system.
+			hostID := parents[disk.ID]
+			if grandparent := parents[hostID]; grandparent != "" {
+				hostID = grandparent
+			}
+			device := firstNonEmptyString(summary.DevPath, resourceDisplayName(disk))
+			if summary.Temperature == nil || reported[summary.Node+"/"+strings.TrimPrefix(device, "/dev/")] ||
+				(hostFilter != "" && summary.Node != hostFilter && disk.ParentName != hostFilter && hostID != hostFilter) ||
+				(resourceFilter != "" && disk.ID != resourceFilter && parents[disk.ID] != resourceFilter && hostID != resourceFilter) {
+				continue
+			}
+			key := firstNonEmptyString(hostID, summary.Node)
+			i, seen := byHost[key]
+			if !seen {
+				i = len(results)
+				byHost[key] = i
+				results = append(results, HostTemps{
+					ResourceID: hostID, Source: "disk_inventory", Hostname: summary.Node,
+					Platform: canonicalResourcePlatform(disk), Disks: make(map[string]float64),
+				})
+			}
+			results[i].Disks[device] = float64(*summary.Temperature)
+		}
+	}
+
 	if len(results) == 0 {
 		if resourceFilter != "" {
 			return NewTextResult(fmt.Sprintf("No temperature data available for resource %q in the current canonical resource observations.", resourceFilter)), nil

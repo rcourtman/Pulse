@@ -1331,6 +1331,25 @@ describe('buildSummaryModel', () => {
     expect(pods.map((guest) => guest.note).sort()).toEqual(['Not ready', 'Unschedulable']);
   });
 
+  it('lists a Kubernetes node that is not ready as a warning, as its alert does', () => {
+    const node = (id: string, unschedulable: boolean) =>
+      resource({
+        id,
+        type: 'k8s-node',
+        name: id,
+        platformType: 'kubernetes',
+        status: 'offline',
+        lastSeen: 1,
+        health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+        kubernetes: { ready: false, unschedulable },
+      });
+    const model = build([node('worker-1', false), node('worker-2', true)]);
+    expect(model.needs.map(({ id, tone, lastSeenMs }) => ({ id, tone, lastSeenMs }))).toEqual([
+      { id: 'worker-1', tone: 'warning', lastSeenMs: undefined },
+      { id: 'worker-2', tone: 'warning', lastSeenMs: undefined },
+    ]);
+  });
+
   it('still says a thing is degraded when nothing it reports says why', () => {
     const model = build([
       ...estate(),
