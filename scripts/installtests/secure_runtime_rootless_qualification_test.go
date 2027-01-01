@@ -979,17 +979,7 @@ func TestRootlessQualificationCancellationKillsProbeProcessGroup(t *testing.T) {
 	if parseErr != nil || childPID <= 1 {
 		t.Fatalf("process-group probe returned invalid child PID %q: %v", out, parseErr)
 	}
-	deadline := time.Now().Add(time.Second)
-	for {
-		err = syscall.Kill(childPID, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("probe child %d survived process-group cancellation: %v", childPID, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	fixtureChildStopped(t, childPID)
 }
 
 func TestRootlessQualificationUnpinnedProbeUsesCleanAutomaticRuntimeEnvironment(t *testing.T) {

@@ -257,16 +257,7 @@ read_agent_id_file_safely "` + path + `"`
 		t.Fatalf("invalid child identity %q: %v", child, err)
 	}
 	defer syscall.Kill(childPID, syscall.SIGKILL)
-	deadline := time.Now().Add(time.Second)
-	for {
-		if errors.Is(syscall.Kill(childPID, 0), syscall.ESRCH) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("blocked helper descendant %d survived the process-group deadline", childPID)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	fixtureChildStopped(t, childPID)
 }
 
 func TestAgentIDRecoveryCancellationStopsDescendants(t *testing.T) {
@@ -304,15 +295,5 @@ func TestAgentIDRecoveryCancellationStopsDescendants(t *testing.T) {
 	if elapsed := time.Since(cancelled); elapsed > time.Second {
 		t.Fatalf("cancellation held an inherited output pipe for %s", elapsed)
 	}
-	deadline = time.Now().Add(time.Second)
-	for {
-		err := syscall.Kill(childPID, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("descendant %d survived cancellation: %v", childPID, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	fixtureChildStopped(t, childPID)
 }

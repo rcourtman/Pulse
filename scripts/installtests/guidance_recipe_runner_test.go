@@ -243,16 +243,7 @@ func guidanceRunnerChildStopped(t *testing.T, childFile string) {
 	if err != nil || pid <= 1 {
 		t.Fatal("invalid owned child identity")
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("owned child remains after fixture cancellation")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	fixtureChildStopped(t, pid)
 }
 
 func TestGuidanceRecipeRunnerSeparatesPreparationFromCurl(t *testing.T) {
