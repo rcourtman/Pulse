@@ -213,7 +213,6 @@ func (c *Client) enrichInventorySnapshot(
 	// Limit launches without canceling the remaining reads on the first error.
 	var group errgroup.Group
 	group.SetLimit(vmwareSignalEnrichmentConcurrency)
-	var live liveReads
 	var issues []InventoryEnrichmentIssue
 	var issuesMu sync.Mutex
 
@@ -234,11 +233,7 @@ func (c *Client) enrichInventorySnapshot(
 			} else if err != nil {
 				return err
 			}
-			var metrics *InventoryMetrics
-			err = live.run(ctx, "performance metrics", func(ctx context.Context) (err error) {
-				metrics, err = c.collectHostPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.Hosts[i])
-				return err
-			})
+			metrics, err := c.collectHostPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.Hosts[i])
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "host", snapshot.Hosts[i].Host, err); ok {
 				recordIssue(issue)
 			} else if err != nil {
@@ -274,11 +269,7 @@ func (c *Client) enrichInventorySnapshot(
 			snapshot.VMs[i].SnapshotTree = snapshotTree
 			snapshot.VMs[i].CurrentSnapshotID = currentSnapshotID
 			snapshot.VMs[i].SnapshotCount = countInventoryVMSnapshotTrees(snapshotTree)
-			var metrics *InventoryMetrics
-			err = live.run(ctx, "performance metrics", func(ctx context.Context) (err error) {
-				metrics, err = c.collectVMPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.VMs[i])
-				return err
-			})
+			metrics, err := c.collectVMPerformanceMetrics(ctx, release, sessionID, perfManagerMoID, perfCounters, snapshot.VMs[i])
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, err); ok {
 				recordIssue(issue)
 			} else if err != nil {
@@ -289,13 +280,7 @@ func (c *Client) enrichInventorySnapshot(
 			// or guest agent not started); classify as a non-fatal issue
 			// and continue without disk usage. Hosts have no equivalent
 			// because ESXi exposes no `guest` shape.
-			var diskTotal, diskUsed int64
-			var diskPercent float64
-			var diskOK bool
-			diskErr := live.run(ctx, "vm guest local filesystem", func(ctx context.Context) (err error) {
-				diskTotal, diskUsed, diskPercent, diskOK, err = c.collectVMGuestLocalFilesystem(ctx, automationSessionID, snapshot.VMs[i].VM)
-				return err
-			})
+			diskTotal, diskUsed, diskPercent, diskOK, diskErr := c.collectVMGuestLocalFilesystem(ctx, automationSessionID, snapshot.VMs[i].VM)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, diskErr); ok {
 				recordIssue(issue)
 			} else if diskErr != nil && !isAutomationNotFound(diskErr) && !isAutomationUnavailable(diskErr) {
@@ -358,6 +343,8 @@ func (c *Client) enrichInventorySnapshot(
 	return issues, nil
 }
 
+// collectManagedEntitySignals returns what it has read also when a later read
+// fails: alarms must not seem cleared because the event list did not load.
 func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessionID, managedType, managedObjectID, perfManagerMoID, eventManagerMoID string, cache *alarmNameCache, allowNotFound bool) (entitySignals, error) {
 	managedObjectID = strings.TrimSpace(managedObjectID)
 	if managedObjectID == "" {
@@ -369,7 +356,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	overallStatus, err := c.collectOverallStatus(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.OverallStatus = overallStatus
@@ -378,7 +365,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	alarms, err := c.collectTriggeredAlarms(ctx, release, sessionID, managedType, managedObjectID, cache)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.Alarms = alarms
@@ -387,7 +374,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	tasks, err := c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentTasks = tasks
@@ -396,7 +383,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	events, err := c.collectRecentEvents(ctx, release, sessionID, eventManagerMoID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentEvents = events

@@ -207,12 +207,18 @@ func checkPerfSelection(t *testing.T, selected []viJSONPerfMetricID, series []vi
 	}
 }
 
-// One VM on a host that stopped answering used to hold its performance read
-// open until the whole poll timed out, so nothing in that vCenter updated.
-func TestCollectInventorySurvivesHungLiveReads(t *testing.T) {
+// A detail request that hangs, such as the performance read of a VM on a host
+// that stopped answering, used to hold the poll open until it timed out, so
+// nothing in that vCenter updated.
+func TestCollectInventorySurvivesHungDetailReads(t *testing.T) {
 	for name, path := range map[string]string{
 		"performance":      "/sdk/vim25/9.0.0.0/PerformanceManager/PerformanceManager/QueryPerf",
 		"guest filesystem": "/api/vcenter/vm/vm-201/guest/local-filesystem",
+		"overall status":   "/sdk/vim25/9.0.0.0/VirtualMachine/vm-201/overallStatus",
+		"alarms":           "/sdk/vim25/9.0.0.0/VirtualMachine/vm-201/triggeredAlarmState",
+		"events":           "/sdk/vim25/9.0.0.0/EventManager/EventManager/QueryEvents",
+		"runtime host":     "/sdk/vim25/9.0.0.0/VirtualMachine/vm-201/runtime",
+		"clusters":         "/api/vcenter/cluster",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -244,7 +250,13 @@ func TestCollectInventorySurvivesHungLiveReads(t *testing.T) {
 			if name == "guest filesystem" && (vm.Metrics == nil || vm.Metrics.CPUPercent == nil || vm.Metrics.DiskPercent != nil) {
 				t.Fatalf("metrics = %+v, want CPU without disk", vm.Metrics)
 			}
-			if len(vm.TriggeredAlarms) != 1 || vm.RuntimeHostName == "" {
+			if name != "performance" && (vm.Metrics == nil || vm.Metrics.CPUPercent == nil) {
+				t.Fatal("CPU reading lost to another read that hung")
+			}
+			if alarmsRead := name != "alarms" && name != "overall status"; alarmsRead != (len(vm.TriggeredAlarms) == 1) {
+				t.Fatalf("alarms = %+v", vm.TriggeredAlarms)
+			}
+			if (name == "runtime host") != (vm.RuntimeHostName == "") {
 				t.Fatalf("readable VM details lost: %+v", vm)
 			}
 			var reported bool
@@ -258,12 +270,12 @@ func TestCollectInventorySurvivesHungLiveReads(t *testing.T) {
 	}
 }
 
-func TestLiveReadsShortenAfterRepeatedStallsAndKeepPollDeadline(t *testing.T) {
-	var live liveReads
-	live.stalled.Store(liveReadStallLimit)
+func TestOptionalReadsShortenAfterRepeatedStallsAndKeepPollDeadline(t *testing.T) {
+	var live optionalReads
+	live.stalled.Store(optionalReadStallLimit)
 	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	started := time.Now()
-	if err := live.run(context.Background(), "test read", hang); err == nil || time.Since(started) > liveReadTimeout/2 {
+	if err := live.run(context.Background(), "test read", hang); err == nil || time.Since(started) > optionalReadTimeout/2 {
 		t.Fatalf("read was not shortened: %v after %v", err, time.Since(started))
 	}
 	// The poll's own deadline still fails the poll.

@@ -225,7 +225,7 @@ func (c *Client) TestConnection(ctx context.Context) (*InventorySummary, error) 
 	if err != nil {
 		return nil, err
 	}
-	issues, err := c.validateSignalFloor(ctx, release, sessionID, refs.PerfManagerMoID, refs.EventManagerMoID, inventory, perfCounters)
+	issues, err := c.validateSignalFloor(withOptionalReads(ctx), release, sessionID, refs.PerfManagerMoID, refs.EventManagerMoID, inventory, perfCounters)
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +263,7 @@ func (c *Client) CollectInventory(ctx context.Context) (*InventorySnapshot, erro
 	if err != nil {
 		return nil, err
 	}
+	ctx = withOptionalReads(ctx)
 	names := newInventoryNames(inventory)
 	c.scope.apply(inventory)
 	signalIssues, err := c.enrichInventorySnapshot(ctx, automationSessionID, release, sessionID, refs.PerfManagerMoID, refs.EventManagerMoID, perfCounters, inventory)
@@ -566,6 +567,18 @@ func (c *Client) getSessionScopedJSON(
 	label string,
 	target any,
 ) error {
+	return boundRead(ctx, label, func(ctx context.Context) error {
+		return c.getSessionScopedJSONUnbounded(ctx, sessionID, path, label, target)
+	})
+}
+
+func (c *Client) getSessionScopedJSONUnbounded(
+	ctx context.Context,
+	sessionID string,
+	path string,
+	label string,
+	target any,
+) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL.String()+path, nil)
 	if err != nil {
 		return fmt.Errorf("build %s request: %w", label, err)
@@ -594,6 +607,19 @@ func (c *Client) getSessionScopedJSON(
 // models several reads as POST actions — CIS tag association lookups are the
 // current case — so they cannot go through getSessionScopedJSON.
 func (c *Client) postSessionScopedJSON(
+	ctx context.Context,
+	sessionID string,
+	path string,
+	label string,
+	payload any,
+	target any,
+) error {
+	return boundRead(ctx, label, func(ctx context.Context) error {
+		return c.postSessionScopedJSONUnbounded(ctx, sessionID, path, label, payload, target)
+	})
+}
+
+func (c *Client) postSessionScopedJSONUnbounded(
 	ctx context.Context,
 	sessionID string,
 	path string,
