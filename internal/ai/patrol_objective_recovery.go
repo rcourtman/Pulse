@@ -31,10 +31,15 @@ func (p *PatrolService) queueMissingObjectiveCoverage(objectives []PatrolObjecti
 // existing Patrol interval, not at the five-second observer sampling rate.
 // The timestamp belongs to retained intent, so pruning run history or
 // restarting the service cannot erase the interval between provider calls.
+// With manual only there is no interval to retry at, so each revision of an
+// outcome is planned once.
 func (p *PatrolService) objectiveCoverageAttemptDue(objective PatrolObjective, now time.Time) bool {
 	p.mu.RLock()
-	interval := p.config.GetInterval()
+	interval, manualOnly := p.config.GetInterval(), p.config.ManualOnly
 	p.mu.RUnlock()
+	if manualOnly {
+		return objective.LastPlanningAttemptAt == nil
+	}
 	return objective.LastPlanningAttemptAt == nil || !now.Before(objective.LastPlanningAttemptAt.Add(interval))
 }
 

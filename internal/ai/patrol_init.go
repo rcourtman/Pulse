@@ -114,6 +114,8 @@ func clampThreshold(v float64) float64 {
 type PatrolConfig struct {
 	// Enabled controls whether background patrol runs
 	Enabled bool `json:"enabled"`
+	// ManualOnly keeps every automatic run off; only a person can start one.
+	ManualOnly bool `json:"manual_only,omitempty"`
 	// Interval is how often to run AI patrol analysis
 	Interval time.Duration `json:"interval"`
 	// QuickCheckInterval is deprecated, kept for backwards compat with old configs
@@ -338,6 +340,7 @@ func (p *PatrolService) SetConfig(cfg PatrolConfig) {
 	oldBlockedReason := strings.TrimSpace(p.config.RuntimeBlockedReason)
 	oldBlockedCause := p.config.RuntimeBlockedCause
 	wasEnabled := p.config.Enabled
+	wasManualOnly := p.config.ManualOnly
 	p.config = cfg
 	newInterval := cfg.GetInterval()
 	configCh := p.configChanged
@@ -363,12 +366,13 @@ func (p *PatrolService) SetConfig(cfg PatrolConfig) {
 	}
 
 	// Signal config change if patrol is running and interval changed
-	if configCh != nil && newInterval != oldInterval {
+	if configCh != nil && (newInterval != oldInterval || cfg.ManualOnly != wasManualOnly) {
 		select {
 		case configCh <- struct{}{}:
 			log.Info().
 				Dur("old_interval", oldInterval).
 				Dur("new_interval", newInterval).
+				Bool("manual_only", cfg.ManualOnly).
 				Msg("Patrol interval updated, resetting ticker")
 		default:
 			// Channel full or not ready, config will be picked up on next cycle
@@ -794,6 +798,13 @@ func (p *PatrolService) TriggerScopedPatrol(ctx context.Context, scope PatrolSco
 
 	if !cfg.Enabled {
 		log.Debug().Msg("AI Patrol: Scoped patrol skipped - patrol disabled")
+		return
+	}
+	// Planning how to watch something is work a person just asked for. Everything
+	// else that arrives here started by itself; a manual targeted check goes
+	// through ForceScopedPatrol.
+	if cfg.ManualOnly && scope.Reason != TriggerReasonObjectiveChanged {
+		log.Debug().Str("reason", string(scope.Reason)).Msg("AI Patrol: Scoped patrol skipped - manual only")
 		return
 	}
 

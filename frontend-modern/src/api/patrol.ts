@@ -775,7 +775,7 @@ export interface PatrolStatus {
   findings_count: number;
   error_count: number;
   healthy: boolean;
-  interval_ms: number; // Patrol interval in milliseconds
+  interval_ms: number; // Patrol interval in milliseconds; 0 when Patrol runs only by hand
   fixed_count: number; // Number of issues remediated by Patrol
   blocked_reason?: string; // Canonical server-authored Patrol block reason.
   blocked_cause?: string;

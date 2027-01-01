@@ -21,6 +21,12 @@
 
 ## Purpose
 
+### Patrol schedule values don't touch recovery (1 January 2027)
+
+`internal/api/ai_handlers.go` now reads `patrol_interval_minutes` 0 as manual
+only instead of off. A backup or storage alert starts no Patrol run under manual
+only; the alert itself, its notifications and recovery readings are unchanged.
+
 ### Capacity and proof match Proxmox's own accounting (26 December 2026)
 
 PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks

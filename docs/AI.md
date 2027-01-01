@@ -1115,9 +1115,15 @@ their own schedule, which you set under **AI checks** on the same page:
 
 | Setting | What it does |
 |---------|--------------|
-| **How often** | **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
+| **How often** | **Off**, **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
 | **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical** |
 | **Something behaves unlike before** | Patrol also looks when a reading differs from what Pulse has learned is normal |
+
+With **Manual only**, Patrol's AI runs only when you select **Run AI check**. It doesn't run on
+a schedule, for alerts or for unusual readings, though your choices for those are kept. If you
+add an instruction that needs AI to set up, Patrol sets it up once. With **Off**, you can't
+start a check either. Before v6.13.0, **Manual only** turned Patrol off. Pulse can't tell those
+two apart in settings saved then, so Patrol stays off until you choose **Manual only** again.
 
 To start a check yourself, select **Run AI check** on the Patrol page. The button
 shows "Starting…" or "Running…" while a check is under way. An integration can use

@@ -17,6 +17,11 @@
 
 ## Purpose
 
+### Patrol schedule values don't touch agents (1 January 2027)
+
+`internal/api/ai_handlers.go` now reads `patrol_interval_minutes` 0 as manual
+only instead of off. Agent enrolment, commands, tokens and updates are unchanged.
+
 ### Agent Proxmox setup and readings (26 December 2026)
 
 Backup Server setup grants the monitoring user and its token `RemoteAudit` on

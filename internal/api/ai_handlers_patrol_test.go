@@ -172,3 +172,38 @@ func TestAISettingsHandler_PatrolTriggerSettings_SplitAndLegacyCompatibility(t *
 		}
 	}
 }
+
+func TestAISettingsHandler_PatrolManualOnly(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	handler := newTestAISettingsHandler(&config.Config{DataPath: tmp}, config.NewConfigPersistence(tmp), nil)
+	for _, step := range []struct {
+		name    string
+		body    string
+		enabled bool
+		minutes int
+	}{
+		{"manual only leaves Patrol on", `{"patrol_interval_minutes":0}`, true, 0},
+		{"off", `{"patrol_enabled":false}`, false, 0},
+		{"back on is still manual only", `{"patrol_enabled":true}`, true, 0},
+		{"a schedule", `{"patrol_interval_minutes":60}`, true, 60},
+		{"off is honoured next to a schedule", `{"patrol_interval_minutes":180,"patrol_enabled":false}`, false, 180},
+	} {
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateAISettings(rec, newLoopbackRequest(http.MethodPut, "/api/settings/ai", bytes.NewReader([]byte(step.body))))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, body=%s", step.name, rec.Code, rec.Body.String())
+		}
+		var resp AISettingsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("%s: decode: %v", step.name, err)
+		}
+		if resp.PatrolEnabled != step.enabled || resp.PatrolIntervalMinutes != step.minutes {
+			t.Fatalf("%s: enabled=%v minutes=%d, want %v and %d", step.name, resp.PatrolEnabled, resp.PatrolIntervalMinutes, step.enabled, step.minutes)
+		}
+		if !resp.PatrolAlertTriggersEnabled {
+			t.Fatalf("%s: lost the saved alert trigger choice", step.name)
+		}
+	}
+}

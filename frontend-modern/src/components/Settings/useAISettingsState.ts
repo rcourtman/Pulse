@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { PATROL_SCHEDULE_OFF, savedPatrolSchedule } from './patrolSchedule';
 import { AIAPI } from '@/api/ai';
 import { runPatrolModelReadiness, type PatrolModelReadinessResponse } from '@/api/patrol';
 import { getPatrolCostPreview, getPatrolModelGuidance } from '@/api/aiPatrolCost';
@@ -340,7 +341,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       if (userSelection && projection) {
         const adjust = getPatrolIntervalAutoAdjust(projection, {
           currentIntervalMinutes: form.patrolIntervalMinutes,
-          savedIntervalMinutes: settings()?.patrol_interval_minutes ?? 360,
+          savedIntervalMinutes: savedPatrolSchedule(settings()),
         });
         if (adjust) {
           setForm('patrolIntervalMinutes', adjust.to);
@@ -542,7 +543,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       patrolReasoningEffort: normalizePatrolReasoningEffort(data.patrol_reasoning_effort),
       autoFixModel: data.auto_fix_model || '',
       authMethod: data.auth_method || 'api_key',
-      patrolIntervalMinutes: data.patrol_interval_minutes ?? 360,
+      patrolIntervalMinutes: savedPatrolSchedule(data),
       alertTriggeredAnalysis: data.alert_triggered_analysis !== false,
       patrolAlertTriggers: data.patrol_alert_triggers_enabled ?? legacyEventTriggersEnabled,
       patrolAnomalyTriggers: data.patrol_anomaly_triggers_enabled ?? legacyEventTriggersEnabled,
@@ -1060,7 +1061,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     }
 
     if (form.patrolIntervalMinutes > 0 && form.patrolIntervalMinutes < 10) {
-      notificationStore.error('Patrol interval must be at least 10 minutes (or 0 to disable)');
+      notificationStore.error('Patrol interval must be at least 10 minutes (or 0 for manual only)');
       return;
     }
 
@@ -1074,8 +1075,12 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       if (form.enabled !== settings()?.enabled) {
         payload.enabled = form.enabled;
       }
-      if (form.patrolIntervalMinutes !== (settings()?.patrol_interval_minutes ?? 360)) {
-        payload.patrol_interval_minutes = form.patrolIntervalMinutes;
+      if (form.patrolIntervalMinutes !== savedPatrolSchedule(settings())) {
+        if (form.patrolIntervalMinutes === PATROL_SCHEDULE_OFF) {
+          payload.patrol_enabled = false;
+        } else {
+          payload.patrol_interval_minutes = form.patrolIntervalMinutes;
+        }
       }
       if (form.alertTriggeredAnalysis !== settings()?.alert_triggered_analysis) {
         payload.alert_triggered_analysis = form.alertTriggeredAnalysis;

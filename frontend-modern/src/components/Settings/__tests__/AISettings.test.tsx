@@ -1350,6 +1350,42 @@ describe('AISettings saved values outside the usual choices', () => {
     expect(schedule).toHaveValue('90');
   });
 
+  it('shows Patrol as off, not as Manual only, and can change it to Manual only', async () => {
+    const off = { ...baseSettings(), patrol_enabled: false, patrol_interval_minutes: 0 };
+    getSettingsMock.mockResolvedValue(off);
+    updateSettingsMock.mockResolvedValue({ ...off, patrol_enabled: true });
+    renderComponent('patrol');
+    const schedule = (await screen.findByLabelText('How often')) as HTMLSelectElement;
+    expect(schedule.selectedOptions[0]).toHaveTextContent('Off');
+    expect(screen.getByLabelText('Look when an alert starts or clears')).toBeDisabled();
+    expect(screen.getByTestId('patrol-triggers-paused')).toHaveTextContent('AI checks are off');
+
+    fireEvent.change(schedule, { target: { value: '0' } });
+    expect(screen.getByTestId('patrol-triggers-paused')).toHaveTextContent('With Manual only');
+    fireEvent.click(screen.getByRole('button', { name: 'Save Patrol settings' }));
+    await waitFor(() => expect(updateSettingsMock).toHaveBeenCalled());
+    const payload = updateSettingsMock.mock.calls[0][0];
+    expect(payload.patrol_interval_minutes).toBe(0);
+    expect(payload).not.toHaveProperty('patrol_enabled');
+    expect(payload).not.toHaveProperty('patrol_alert_triggers_enabled');
+    await waitFor(() => expect(schedule.selectedOptions[0]).toHaveTextContent('Manual only'));
+  });
+
+  it('turns Patrol off from the schedule without losing the saved one', async () => {
+    const saved = { ...baseSettings(), patrol_enabled: true, patrol_interval_minutes: 180 };
+    getSettingsMock.mockResolvedValue(saved);
+    updateSettingsMock.mockResolvedValue({ ...saved, patrol_enabled: false });
+    renderComponent('patrol');
+    const schedule = (await screen.findByLabelText('How often')) as HTMLSelectElement;
+    fireEvent.change(schedule, { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Patrol settings' }));
+    await waitFor(() => expect(updateSettingsMock).toHaveBeenCalled());
+    const payload = updateSettingsMock.mock.calls[0][0];
+    expect(payload.patrol_enabled).toBe(false);
+    expect(payload).not.toHaveProperty('patrol_interval_minutes');
+    await waitFor(() => expect(schedule.selectedOptions[0]).toHaveTextContent('Off'));
+  });
+
   it('checks the shared default model when Patrol has none of its own', async () => {
     getSettingsMock.mockResolvedValue({ ...baseSettings(), model: 'ollama:qwen3:8b' });
     runPatrolModelReadinessMock.mockRejectedValue(new Error('offline'));

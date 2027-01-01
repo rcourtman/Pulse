@@ -112,7 +112,7 @@ type PatrolStatus struct {
 	FindingsCount       int                `json:"findings_count"`
 	ErrorCount          int                `json:"error_count"`
 	Healthy             bool               `json:"healthy"`
-	IntervalMs          int64              `json:"interval_ms"` // Patrol interval in milliseconds
+	IntervalMs          int64              `json:"interval_ms"` // Patrol interval in milliseconds; 0 when manual only
 	BlockedReason       string             `json:"blocked_reason,omitempty"`
 	BlockedCause        PatrolFailureCause `json:"blocked_cause,omitempty"`
 	BlockedAt           *time.Time         `json:"blocked_at,omitempty"`

@@ -1069,6 +1069,7 @@ func (s *Service) patrolConfigFromAIConfig(cfg *config.AIConfig) PatrolConfig {
 		patrolCfg.Enabled = true
 		return patrolCfg
 	}
+	patrolCfg.ManualOnly = cfg.IsPatrolManualOnly()
 	if patrolCfg.Enabled {
 		if readiness := EvaluatePatrolConfigReadiness(cfg); !readiness.Ready {
 			patrolCfg.RuntimeBlockedReason = readiness.Summary
@@ -1152,6 +1153,13 @@ func (s *Service) StartPatrol(ctx context.Context) {
 		// simulated patrol cycles once fixtures enable. Requires a loaded
 		// config because the setup below dereferences it.
 		if cfg == nil || !IsDemoRuntimeIntended() {
+			if cfg != nil {
+				// The service starts from defaults that say "on". Without this, a
+				// restart would report Patrol as on and accept alert-triggered and
+				// manual runs for somebody who turned it off.
+				patrol.SetConfig(s.patrolConfigFromAIConfig(cfg))
+				patrol.SetEventTriggerConfig(patrolEventTriggerConfigFromAIConfig(cfg))
+			}
 			log.Debug().Msg("AI Patrol not enabled")
 			return
 		}

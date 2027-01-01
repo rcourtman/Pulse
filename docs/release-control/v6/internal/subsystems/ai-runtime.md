@@ -33,6 +33,19 @@ The knowledge store publishes each guest's notes with an atomic replace, so a fa
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.
 
+### Manual only is Patrol on without automatic runs (1 January 2027)
+
+A Patrol schedule of 0 minutes is manual only. Patrol stays enabled and ready,
+so a full or targeted check a person starts runs as usual. The timer, startup,
+alert, anomaly, flapping and observer-evidence paths start nothing, whatever the
+saved trigger choices say; those choices are kept. A new or edited outcome that
+needs a model is planned once. Status reports `interval_ms` 0 and no
+`next_patrol_at`. Settings saved before this, with Patrol disabled and interval
+0, stay off. On disk manual only is `patrol_enabled=false` with
+`patrol_manual_only_active=true`, so a rollback leaves Patrol off instead of on
+the 6-hour default. `patrol_manual_only_test.go` in `internal/ai` and
+`internal/config` covers this.
+
 ### Patrol history at tenant shutdown
 
 Permanent service shutdown detaches Patrol history storage, stops its pending
