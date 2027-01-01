@@ -440,6 +440,7 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 		"health": {health: "[" + many(`{}`, patrolAppMaxListItems+1) + "]"},
 		"queue":  {health: `[]`, queue: many(`{}`, patrolAppMaxListItems+1)},
 		"bytes":  {health: `["` + strings.Repeat("a", patrolAppMaxListBytes) + `"]`},
+		"item":   {health: `[]`, queue: `{"title":"` + strings.Repeat("a", patrolAppMaxListBytes) + `"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(fake)
@@ -457,6 +458,52 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte("["+many(`{}`, patrolAppMaxTorrents+1)+"]"), &torrents); err == nil {
 		t.Fatal("an endless torrent list was read")
+	}
+}
+
+// Sonarr and Radarr send long import messages with each queue item.
+func TestPatrolReadsALongQueue(t *testing.T) {
+	var items []string
+	for id := range patrolAppQueuePage {
+		items = append(items, fmt.Sprintf(`{"statusMessages":[{"title":%q}],"id":%d,"downloadId":"season","status":"completed","trackedDownloadState":"importPending","sizeleft":0}`, strings.Repeat("a", 64<<10), id))
+	}
+	items = append(items, `{"id":999,"downloadId":"last","status":"downloading","trackedDownloadState":"downloading","sizeleft":5}`)
+	fake := &fakeArr{health: `[]`, queue: strings.Join(items, ",")}
+	if len(fake.queue) <= patrolAppMaxListBytes {
+		t.Fatalf("the queue is only %d bytes", len(fake.queue))
+	}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	client := newPatrolAppClient(PatrolAppConnection{App: PatrolAppSonarr, URL: server.URL + "/radarr", Secret: "key"})
+	defer client.close()
+	report, err := client.read(context.Background())
+	if err != nil || len(report.waiting) != 2 || report.waiting["last\x00downloading\x00downloading"] != 5 {
+		t.Fatalf("got %+v, %v", report, err)
+	}
+
+	stream := &patrolAppStream{body: strings.NewReader(`{"records":[` + strings.Repeat(`{"id":1},`, 100)), item: 1 << 20, total: 200}
+	if _, err := decodeArrQueue(stream); err == nil || stream.err != errPatrolAppTooLong {
+		t.Fatalf("an endless queue was read: %v, %v", err, stream.err)
+	}
+}
+
+func TestPatrolArrQueueAnswers(t *testing.T) {
+	for answer, want := range map[string]int{
+		`{"page":1,"totalRecords":2,"records":[{"id":1},{"id":2}],"more":{"a":[1]}}`: 2,
+		`{"records":null,"totalRecords":0}`:                                          0,
+		`{"records":[]}`:                                                             -1,
+		`{"totalRecords":null,"records":[]}`:                                         -1,
+		`{"totalRecords":1,"records":{}}`:                                            -1,
+		`{"totalRecords":1,"records":[{"id"`:                                         -1,
+		`{"totalRecords":0,"records":[]} x`:                                          -1,
+		`[]`:                                                                         -1,
+		`<html>`:                                                                     -1,
+		``:                                                                           -1,
+	} {
+		queue, err := decodeArrQueue(&patrolAppStream{body: strings.NewReader(answer), item: 1 << 10, total: 1 << 10})
+		if (err != nil) != (want < 0) || (err == nil && len(queue) != want) {
+			t.Errorf("%s: %d items, %v", answer, len(queue), err)
+		}
 	}
 }
 
