@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "7a8d6d603c40d4bb0d431b3d580089a9ca4db7eb",
+  "verified_at": "2027-01-01T20:49:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/patrolSchedule.ts",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/types/ai.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "ec763fa270bc37759987e80f3044b4f17e94782559ef5457462fcbe09fc2c5a9",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "bce0d50f2cf908da895b41949c936fca3f2f440cdd5d9b10ed6da3b267684f89",
+    "frontend-modern/src/components/Settings/patrolSchedule.ts": "8c0afe9b563322f814d492a4d3d36cde1053ae24b11ecdcb019ebf38b005b5c8",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "c8f0c6712a7804a3d65360b401b0cfa4bc44d1f0dd828acda2a73e2882e67a26",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "78a6ee5ee3de26db6c54073158206d3df87a2b3a8b25ea47a020ecb9400cafe9",
+    "frontend-modern/src/types/ai.ts": "112c98f24dc1d38c17af7e11979e0f1211ae916a8a2a42bc26f108175b520b50"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/patrol",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Patrol off: How often shows Off, the alert and unusual-reading switches are disabled and a line says AI checks are off",
+    "Patrol off: the Patrol page says AI checks are off",
+    "Manual only, after a reload: How often shows Manual only, both switches are disabled and a line says why",
+    "Manual only: the Patrol page shows Runs only when you start it and no next-check countdown",
+    "Every 3 hours: both switches work again and the saved alert choice is still on",
+    "No horizontal overflow on either page while Manual only, at either width, and no page errors"
+  ],
+  "interactions": [
+    "Changed Off to Manual only and saved; the settings API returned Patrol on with interval 0",
+    "Pressed Run AI check under Manual only: accepted at first, and refused by the hourly free-plan limit (429) on later passes",
+    "Changed Manual only to Every 3 hours and saved",
+    "Changed Every 3 hours to Off and saved; the settings API returned Patrol off with the interval kept"
+  ]
+}
