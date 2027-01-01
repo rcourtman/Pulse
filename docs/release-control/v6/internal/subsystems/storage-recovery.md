@@ -11540,6 +11540,13 @@ configured connections under the configuration lock, so a save at that moment
 cannot hand them a half-written entry. Proof:
 `TestConnectionReadersDoNotRaceWithASave`.
 
+### Diagnostics outlive the caller that started them (1 January 2027)
+
+One diagnostics run is shared by everyone who asks within its cache time. It no
+longer ends when the caller that started it leaves, so a closed page does not
+record reachable connections as failed for the next one. The run keeps its own
+30 second limit. Proof: `TestDiagnosticsOutliveTheCallerThatStartedThem`.
+
 ### Guest agent readings choice in saved connections (29 December 2026)
 
 `disableGuestAgentReads` is an optional boolean inside `nodes.enc`
