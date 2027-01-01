@@ -16943,3 +16943,10 @@ and an unlisted value is 400. `storageChartRange` takes the same names and 1 to 
 `stats` carry the range, store state, oldest timestamp and point counts of the series returned.
 `GET /api/storage/{id}` accepts a pool's own ID or its unified resource ID.
 Proof: `chart_range_test.go` and `TestHandleStorageTakesTheResourceID`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+`parseRecoveryVerificationAndScope` in `internal/api/recovery_handlers.go` serves points, rollups, series and
+facets. An unknown value is a 400 with `invalid_verification` or `invalid_scope`, and `verified=true` and
+`verified=false` map to `verified` and `unverified`. Page numbers are bounded before the offset is computed.
+Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.

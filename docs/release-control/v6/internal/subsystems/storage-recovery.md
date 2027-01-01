@@ -11561,3 +11561,9 @@ Proof: `TestListQueryRejectsValuesItCannotHonor`.
 
 Storage charts never relabel or shrink a requested range, and their `stats` describe the returned pool and disk
 series. Stored history, sampling and node selection are unchanged. Proof: `chart_range_test.go`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+A recovery list never answers an unrecognized `verification` or `scope` with unfiltered backups, and a page past
+the end is empty. Stored points, rollups and postures are unchanged.
+Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.

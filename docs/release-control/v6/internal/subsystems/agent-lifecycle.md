@@ -14110,3 +14110,7 @@ honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `re
 ### Chart ranges are honored or refused (1 January 2027)
 
 Chart and storage reads under `internal/api/` honor or refuse the requested range. Agent enrolment, reports, liveness and commands are unchanged. Proof: `chart_range_test.go`.
+
+### Recovery filters are honored or refused (1 January 2027)
+
+Recovery reads in `internal/api/recovery_handlers.go` refuse filters they cannot honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor`.

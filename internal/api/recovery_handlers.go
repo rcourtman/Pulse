@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -251,6 +252,11 @@ func (h *RecoveryHandlers) HandleListPoints(w http.ResponseWriter, r *http.Reque
 		to = t
 	}
 
+	verification, ok := parseRecoveryVerificationAndScope(w, qs)
+	if !ok {
+		return
+	}
+
 	opts := recovery.ListPointsOptions{
 		Provider:          parseRecoveryPlatformQuery(qs),
 		Kind:              recovery.Kind(strings.TrimSpace(qs.Get("kind"))),
@@ -265,8 +271,8 @@ func (h *RecoveryHandlers) HandleListPoints(w http.ResponseWriter, r *http.Reque
 		ClusterLabel:      strings.TrimSpace(firstNonEmpty(qs.Get("cluster"), qs.Get("clusterLabel"))),
 		NodeHostLabel:     strings.TrimSpace(firstNonEmpty(qs.Get("node"), qs.Get("nodeHost"), qs.Get("nodeHostLabel"))),
 		NamespaceLabel:    strings.TrimSpace(firstNonEmpty(qs.Get("namespace"), qs.Get("namespaceLabel"))),
-		WorkloadOnly:      strings.TrimSpace(qs.Get("scope")) == "workload" || strings.TrimSpace(qs.Get("workloadOnly")) == "true",
-		Verification:      strings.TrimSpace(firstNonEmpty(qs.Get("verification"), qs.Get("verified"))),
+		WorkloadOnly:      strings.TrimSpace(qs.Get("scope")) == "workload" || parseBoolQuery(qs, "workloadOnly"),
+		Verification:      verification,
 		Page:              page,
 		Limit:             limit,
 	}
@@ -319,6 +325,28 @@ func parseBoolQuery(qs map[string][]string, key string) bool {
 	}
 }
 
+// parseRecoveryVerificationAndScope reads the verification filter and checks
+// scope. Both were ignored when unrecognized, which returned every point as if
+// it matched. "verified" also takes the boolean form its name suggests.
+func parseRecoveryVerificationAndScope(w http.ResponseWriter, qs url.Values) (string, bool) {
+	if scope := strings.TrimSpace(qs.Get("scope")); scope != "" && scope != "workload" {
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_scope", "Scope must be workload.", map[string]string{"scope": scope})
+		return "", false
+	}
+	value := strings.ToLower(strings.TrimSpace(firstNonEmpty(qs.Get("verification"), qs.Get("verified"))))
+	switch value {
+	case "", "verified", "unverified", "unknown":
+		return value, true
+	case "true":
+		return "verified", true
+	case "false":
+		return "unverified", true
+	}
+	writeErrorResponse(w, http.StatusBadRequest, "invalid_verification",
+		"Verification must be verified, unverified, or unknown.", map[string]string{"verification": value})
+	return "", false
+}
+
 // parseRecoveryListPointsOptions parses the recovery points filter options
 // shared by the points-series and points-facets handlers. It writes a 400
 // response and returns false when a time bound is not RFC3339.
@@ -337,6 +365,11 @@ func parseRecoveryListPointsOptions(w http.ResponseWriter, qs url.Values) (recov
 		to = t
 	}
 
+	verification, ok := parseRecoveryVerificationAndScope(w, qs)
+	if !ok {
+		return recovery.ListPointsOptions{}, false
+	}
+
 	return recovery.ListPointsOptions{
 		Provider:          parseRecoveryPlatformQuery(qs),
 		Kind:              recovery.Kind(strings.TrimSpace(qs.Get("kind"))),
@@ -352,7 +385,7 @@ func parseRecoveryListPointsOptions(w http.ResponseWriter, qs url.Values) (recov
 		NodeHostLabel:     strings.TrimSpace(firstNonEmpty(qs.Get("node"), qs.Get("nodeHost"), qs.Get("nodeHostLabel"))),
 		NamespaceLabel:    strings.TrimSpace(firstNonEmpty(qs.Get("namespace"), qs.Get("namespaceLabel"))),
 		WorkloadOnly:      strings.TrimSpace(qs.Get("scope")) == "workload" || parseBoolQuery(qs, "workloadOnly"),
-		Verification:      strings.TrimSpace(firstNonEmpty(qs.Get("verification"), qs.Get("verified"))),
+		Verification:      verification,
 	}, true
 }
 
@@ -482,7 +515,9 @@ func normalizeRecoveryPage(page int) int {
 	if page <= 0 {
 		return 1
 	}
-	return page
+	// Past any stored history, yet small enough that the page offset cannot
+	// overflow into a negative one.
+	return min(page, math.MaxInt32)
 }
 
 func normalizeRecoveryLimit(limit int) int {
@@ -519,6 +554,11 @@ func (h *RecoveryHandlers) HandleListRollups(w http.ResponseWriter, r *http.Requ
 		to = t
 	}
 
+	verification, ok := parseRecoveryVerificationAndScope(w, qs)
+	if !ok {
+		return
+	}
+
 	opts := recovery.ListPointsOptions{
 		Provider:          parseRecoveryPlatformQuery(qs),
 		Kind:              recovery.Kind(strings.TrimSpace(qs.Get("kind"))),
@@ -534,7 +574,7 @@ func (h *RecoveryHandlers) HandleListRollups(w http.ResponseWriter, r *http.Requ
 		NodeHostLabel:     strings.TrimSpace(firstNonEmpty(qs.Get("node"), qs.Get("nodeHost"), qs.Get("nodeHostLabel"))),
 		NamespaceLabel:    strings.TrimSpace(firstNonEmpty(qs.Get("namespace"), qs.Get("namespaceLabel"))),
 		WorkloadOnly:      strings.TrimSpace(qs.Get("scope")) == "workload" || parseBoolQuery(qs, "workloadOnly"),
-		Verification:      strings.TrimSpace(firstNonEmpty(qs.Get("verification"), qs.Get("verified"))),
+		Verification:      verification,
 		Page:              page,
 		Limit:             limit,
 	}
@@ -652,7 +692,7 @@ func (h *RecoveryHandlers) HandleListProtectionPostures(
 		)
 		return
 	}
-	page := parseIntQuery(qs, "page", 1)
+	page := normalizeRecoveryPage(parseIntQuery(qs, "page", 1))
 	limit := parseIntQuery(qs, "limit", 100)
 	if limit <= 0 {
 		limit = 100
