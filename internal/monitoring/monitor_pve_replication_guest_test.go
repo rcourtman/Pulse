@@ -1,9 +1,12 @@
 package monitoring
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
@@ -45,4 +48,52 @@ func TestReplicationJobsNameContainersAndVMs(t *testing.T) {
 	if got[100] != [2]string{"web", "qemu"} || got[101] != [2]string{"dns", "lxc"} {
 		t.Fatalf("replication guests = %v", got)
 	}
+}
+
+type failedReplicationReadClient struct{ stubPVEClient }
+
+func (*failedReplicationReadClient) GetReplicationStatus(context.Context) ([]proxmox.ReplicationJob, error) {
+	return nil, errors.New("connection refused")
+}
+
+// A replication job that keeps failing must reach the user as an alert, and
+// only Proxmox's own answer may end it.
+func TestReplicationPollRaisesAndClearsFailureAlert(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	const instance = "site-a"
+	m := newTestPVEMonitor(instance)
+	defer m.alertManager.Stop()
+	defer m.notificationMgr.Stop()
+
+	guests := []models.VM{{VMID: 101, Name: "dns", Node: "node1", Type: "lxc"}}
+	poll := func(client PVEClientInterface) {
+		m.pollReplicationStatusOwned(context.Background(), instance, client, guests, nil)
+	}
+	failing := &nodeFilterMockPVEClient{replicationJobs: []proxmox.ReplicationJob{{
+		ID: "101-0", Guest: "101", GuestID: 101, Source: "node1", Target: "node2", Enabled: true,
+		LastSyncStatus: "error", FailCount: 2, Error: "no space left on device",
+	}}}
+	require := func(want int, when string) {
+		t.Helper()
+		got := 0
+		for _, alert := range m.alertManager.GetActiveAlerts() {
+			if alert.Type == alerts.ReplicationFailedAlertType && alert.ResourceID == makeGuestID(instance, "node1", 101) {
+				got++
+			}
+		}
+		if got != want {
+			t.Fatalf("%s: %d replication alerts, want %d", when, got, want)
+		}
+	}
+
+	poll(failing)
+	require(1, "failing job")
+	poll(&failedReplicationReadClient{})
+	require(1, "jobs could not be read")
+	poll(&nodeFilterMockPVEClient{})
+	require(0, "job deleted")
+	poll(failing)
+	require(1, "failing again")
+	m.retirePVEInstanceRuntime(instance)
+	require(0, "connection retired")
 }

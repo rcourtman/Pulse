@@ -7353,6 +7353,24 @@ reports, which is how `internal/alerts/host.go` names it. The array's row and dr
 now show the alert. Alert identity, levels, counts and delivery are unchanged.
 Proof: `utils/__tests__/alerts.test.ts`.
 
+### A replication job that keeps failing raises an alert (1 January 2027)
+
+`internal/alerts/replication.go` owns `replication-failed`: one warning per
+Proxmox replication job, on the replicated guest, once Proxmox reports two
+failures in a row. The count is Proxmox's own, so there is no timer or setting.
+
+- A good sync, a count below two, or a job that is gone, disabled or being
+  removed clears it. A status that could not be read, or a guest Pulse does not
+  list, neither raises nor clears it.
+- It follows the guest's alert settings: all guests off, the guest's own
+  override, ignored prefixes and alert tags. Stopping the guest keeps it, and
+  removing the node clears it.
+- The message carries the count, the last good sync and the Proxmox error. The
+  alert has no threshold to show. Quiet hours treat it as `storage`.
+- A job that is late without failing does not alert.
+
+Proof: `replication_test.go`.
+
 ### What somebody asked for is an ordinary alert (24 December 2026)
 
 `internal/alerts/requested.go` owns the `requested-*` alert types: `requested-down`,

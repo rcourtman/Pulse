@@ -170,6 +170,15 @@ alerts carry no resource tags, destinations with a tag filter will not match
 them. Only Ceph pool capacity thresholds are configured under
 **Alerts → Thresholds**.
 
+For Proxmox VE replication jobs, Pulse opens a warning alert when a job has
+failed twice in a row. One failed run does not alert. The alert is on the
+replicated guest, one per job, and says how many runs failed, when the last good
+sync was and what Proxmox reported. It clears after a good sync, or when the job
+is disabled or deleted. Turning off alerts for the guest, or for all guests,
+turns this one off too, and `pulse-no-alerts` and `pulse-monitor-only` tags
+apply. Pulse does not alert on a job that is late but not failing. See
+[Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
+
 For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
 alert when an array is degraded, has failed devices, is missing required active
 members, or enters a faulted, offline, removed, or unavailable state, and a

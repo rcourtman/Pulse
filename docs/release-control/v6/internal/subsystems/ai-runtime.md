@@ -3915,6 +3915,9 @@ resolve canonical/source IDs and unique aliases before collection, reject
     one. Threshold-alert conversion must not synthesize remediation
     recommendations; unknown alert types must return an empty impact rather
     than synthesizing generic copy.
+    A `replication-failed` alert becomes a backup finding titled
+    "Replication of <guest> keeps failing". Its impact says that what was
+    written since the last good sync can be lost.
     Investigation-record `Rollback` is sourced from the canonical
     `RemediationPlan` when one exists for the finding:
     `AggregatePlanRollbackSteps` in
