@@ -555,7 +555,8 @@ name, ordered by their timestamped names, not by verified restore readiness.
 New installers rotate only copies with a matching `.pulse-snapshot` ownership
 sidecar beside the directory. Older copies without a sidecar, unrecognised
 records and replaced directories are left unchanged and reported; they do not
-count towards that limit and can still occupy disk space. Do not create or
+count towards that limit and can still occupy disk space. You can
+[remove them yourself](#free-up-space-for-an-update). Do not create or
 copy a sidecar to make a directory eligible for deletion. The record identifies
 an installer copy; it does not establish that the copy can be restored.
 An update that aborts before replacing files can remove the verified copy it
@@ -675,14 +676,15 @@ privately when that systemd/LXC update produced one; a server journal alone may
 not contain the installer failure. Missing logs are unavailable evidence, not
 proof that no change occurred. Do not enable Debug or repeat the failing action.
 
-If the error names disk space, check headroom on the actual staging, installation
-and data filesystems before planning another attempt. The updater already prunes
+If the error names disk space, [free up space](#free-up-space-for-an-update)
+before planning another attempt. The updater already prunes
 stale `pulse-update-*` temporary directories older than one hour and excess
 retained `backup-*` snapshots beyond three, reclaims the downloaded archive
 immediately after extraction, and falls back to an alternate temporary root when
 extraction needs more space, yet the release payload and rollback snapshot still
-need headroom. Do not delete configuration backups, keys or history to clear the
-error. A download error surfaces only after up to three automatic attempts on
+need headroom.
+
+A download error surfaces only after up to three automatic attempts on
 transient transport or mid-stream failures, and needs its original HTTP,
 connectivity or certificate evidence, so do not disable TLS verification or switch a
 paid Pro installation to the public Community runtime as a workaround.
@@ -690,6 +692,42 @@ paid Pro installation to the public Community runtime as a workaround.
 Share only the relevant times, versions, failed step and redacted error. Keep
 full logs, service environments, configuration, credentials and private backup
 paths out of public reports.
+
+### Free up space for an update
+
+These steps are for a systemd or LXC server with the default paths. An update
+needs about 1.2 GiB free, plus room for a copy of your configuration.
+
+1. **See what is using the space.** Run this inside the Pulse host or LXC. It
+   only reads:
+
+   ```bash
+   sudo sh -c 'df -h /etc /opt/pulse; du -shc /etc/pulse.backup.* /opt/pulse/config-backups/*'
+   ```
+
+   A `cannot access` line means there are no copies in that place.
+2. **Find the copies Pulse will never remove.** Installers before v6.7.0 left
+   a copy of your configuration at each upgrade, without a matching
+   `.pulse-snapshot` file beside it. Later installers leave those copies alone
+   and say `Left N unrecognised configuration backup directories unchanged`.
+   Copies that do have the file are cleaned up for you, down to the newest five.
+3. **Make sure you don't need them.** Pulse should be running normally, and you
+   should have a [current backup](MIGRATION.md#full-state-recovery) kept
+   somewhere else. If you might go back to v5, move its copy to another disk
+   instead of deleting it. The copies contain passwords and keys, so keep them
+   private.
+4. **Delete the old copies one at a time,** using the full name from step 1:
+
+   ```bash
+   sudo rm -r /etc/pulse.backup.YYYYMMDD-HHMMSS
+   ```
+
+   Don't use a wildcard. Never delete `/etc/pulse` itself or its `backup-*`
+   folders, which **Roll back** uses.
+
+If that isn't enough, `journalctl --disk-usage` shows how much the system logs
+take. Otherwise, give the disk more room. Do not delete keys or history to
+clear the error.
 
 ### In-app update stalls during extraction on a low-memory LXC or small host
 

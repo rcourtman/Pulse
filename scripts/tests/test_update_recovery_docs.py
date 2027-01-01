@@ -454,11 +454,44 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
                        "Do not rerun an update, restart or reinstall",
                        "server journal alone may not contain the installer failure",
                        "not proof that no change occurred",
-                       "Do not delete configuration backups, keys or history",
+                       "[free up space](#free-up-space-for-an-update)",
                        "do not disable TLS verification",
                        "public Community runtime", "out of public reports"):
             self.assertIn(phrase, text)
         self.assertNotRegex(text, r"journalctl\b|docker logs\b|```")
+
+    def test_free_space_steps_list_copies_without_changing_them(self):
+        raw = section("AUTO_UPDATE", "Free up space for an update", "###")
+        listing, removal = (block.strip() for block in
+                            re.findall(r"```bash\n(.*?)```", raw, re.S))
+        self.assertRegex(removal, r"^sudo rm -r /etc/pulse\.backup\.[A-Z-]+$")
+        text = " ".join(raw.split())
+        for phrase in ("without a matching `.pulse-snapshot` file", "current backup",
+                       "Don't use a wildcard", "Never delete `/etc/pulse` itself",
+                       "Do not delete keys or history"):
+            self.assertIn(phrase, text)
+        self.assertIn("unrecognised configuration backup directories unchanged",
+                      (ROOT / "install.sh").read_text(encoding="utf-8"))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "opt/pulse").mkdir(parents=True)
+            for name in ("pulse", "pulse.backup.20260801-120000", "pulse.backup.20261201-120000"):
+                (root / "etc" / name).mkdir(parents=True)
+                (root / "etc" / name / "system.json").write_text("{}")
+            (root / "etc/pulse.backup.20261201-120000.pulse-snapshot").write_text("owned")
+            before = sorted(root.rglob("*"))
+            command = (listing.removeprefix("sudo ").replace("/etc", f"{root}/etc")
+                       .replace("/opt", f"{root}/opt"))
+            result = subprocess.run(["bash", "-c", command], capture_output=True, text=True,
+                                    env={**os.environ, "LC_ALL": "C"})
+            self.assertEqual(sorted(root.rglob("*")), before)
+            listed = [Path(line.split("\t")[1]).name for line in result.stdout.splitlines()
+                      if "\t" in line]
+            self.assertEqual(listed, ["pulse.backup.20260801-120000",
+                                      "pulse.backup.20261201-120000",
+                                      "pulse.backup.20261201-120000.pulse-snapshot", "total"])
+            self.assertIn("cannot access", result.stderr)
 
     def test_restart_failure_entry_distinguishes_updater_and_requires_matched_backup(self):
         text = " ".join(section("AUTO_UPDATE", "Service won't restart after update", "###").split())
