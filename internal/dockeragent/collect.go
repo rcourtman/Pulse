@@ -736,35 +736,25 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	// Docker can report Running during restart backoff, before there is
 	// an application process to sample. Keep that row in the inventory.
 	if (inspect.State.Running || inspect.State.Paused) && !inspect.State.Restarting {
-		statsResp, err := a.docker.ContainerStatsOneShot(containerCtx, summary.ID)
-		if err != nil {
-			return agentsdocker.Container{}, fmt.Errorf("stats: %w", err)
+		stats, err := a.readContainerStats(containerCtx, summary.ID)
+		switch {
+		case err == nil:
+			// Podman's compatibility cpu percentage is not tied to the interval
+			// between our one-shot reads. Use consecutive counter/read pairs for
+			// every Podman sample, including idle and rebaseline samples. The result
+			// stays on the 100%-per-core scale (#1391), as for Docker; only the server
+			// converts it into a share of host capacity.
+			cpuPercent = a.calculateContainerCPUPercent(summary.ID, stats, parseTime(inspect.State.StartedAt))
+			memUsage, memLimit, memPercent = calculateMemoryUsage(stats)
+			blockIO = summarizeBlockIO(stats)
+			networkRX, networkTX = summarizeNetworkIO(stats)
+		case a.runtime == RuntimePodman && podmanHasNoContainerCgroup(err):
+			// Usage is never available for this container. Everything else
+			// about it is, so it still belongs in the inventory.
+			a.logger.Debug().Err(err).Str("container", summary.ID).Msg("Container has no cgroup to read usage from")
+		default:
+			return agentsdocker.Container{}, err
 		}
-		defer func() {
-			if closeErr := statsResp.Body.Close(); closeErr != nil {
-				a.logger.Warn().Err(closeErr).Str("container", summary.ID).Msg("Failed to close container stats response body")
-			}
-		}()
-
-		payload, err := readBodyWithLimit(statsResp.Body, maxContainerStatsBodyBytes)
-		if err != nil {
-			return agentsdocker.Container{}, fmt.Errorf("read stats: %w", err)
-		}
-
-		stats, err := decodeContainerStatsPayload(payload)
-		if err != nil {
-			return agentsdocker.Container{}, fmt.Errorf("decode stats: %w", err)
-		}
-
-		// Podman's compatibility cpu percentage is not tied to the interval
-		// between our one-shot reads. Use consecutive counter/read pairs for
-		// every Podman sample, including idle and rebaseline samples. The result
-		// stays on the 100%-per-core scale (#1391), as for Docker; only the server
-		// converts it into a share of host capacity.
-		cpuPercent = a.calculateContainerCPUPercent(summary.ID, stats, parseTime(inspect.State.StartedAt))
-		memUsage, memLimit, memPercent = calculateMemoryUsage(stats)
-		blockIO = summarizeBlockIO(stats)
-		networkRX, networkTX = summarizeNetworkIO(stats)
 	} else {
 		a.cpuMu.Lock()
 		delete(a.prevContainerCPU, summary.ID)
@@ -1056,6 +1046,36 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 	}
 
 	return container, nil
+}
+
+func (a *Agent) readContainerStats(ctx context.Context, containerID string) (containertypes.StatsResponse, error) {
+	resp, err := a.docker.ContainerStatsOneShot(ctx, containerID)
+	if err != nil {
+		return containertypes.StatsResponse{}, fmt.Errorf("stats: %w", err)
+	}
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			a.logger.Warn().Err(closeErr).Str("container", containerID).Msg("Failed to close container stats response body")
+		}
+	}()
+	payload, err := readBodyWithLimit(resp.Body, maxContainerStatsBodyBytes)
+	if err != nil {
+		return containertypes.StatsResponse{}, fmt.Errorf("read stats: %w", err)
+	}
+	stats, err := decodeContainerStatsPayload(payload)
+	if err != nil {
+		return containertypes.StatsResponse{}, fmt.Errorf("decode stats: %w", err)
+	}
+	return stats, nil
+}
+
+// podmanHasNoContainerCgroup recognises Podman's answer for a container made
+// with cgroups disabled, and for a rootless one on a cgroup v1 host. Podman
+// sends both as a plain server error, so only the text tells.
+func podmanHasNoContainerCgroup(err error) bool {
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "this container does not have a cgroup") ||
+		strings.Contains(text, "no support for cgroups v1 in rootless environments")
 }
 
 func (a *Agent) inspectContainer(ctx context.Context, summary containertypes.Summary, requestSize bool) (containertypes.InspectResponse, error) {
