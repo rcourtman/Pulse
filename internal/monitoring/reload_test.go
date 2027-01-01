@@ -13,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -140,6 +141,14 @@ func TestReloadPreservesLiveAgentCredentialInventory(t *testing.T) {
 		agent = requireAgentDiagnostic(t, monitor.GetAgentFleetDiagnostics("6.4.1", now), "agent-reload-agent")
 		requireReasonCode(t, agent, AgentFleetReasonCredentialUnlisted)
 	}
+}
+
+func TestTokenReloadLogLevelIgnoresOnlyAMissingFileBeforeTheFirstToken(t *testing.T) {
+	_, _, missing := config.NewConfigPersistence(t.TempDir()).LoadAPITokenSnapshotForReload()
+	require.Error(t, missing)
+	assert.Equal(t, zerolog.DebugLevel, tokenReloadLogLevel(missing, 0))
+	assert.Equal(t, zerolog.ErrorLevel, tokenReloadLogLevel(missing, 1))
+	assert.Equal(t, zerolog.ErrorLevel, tokenReloadLogLevel(errors.New("unreadable"), 0))
 }
 
 func TestReloadKeepsTokenChangesCommittedWhileItRuns(t *testing.T) {
