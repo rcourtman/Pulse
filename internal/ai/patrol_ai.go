@@ -605,6 +605,11 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 	if scope != nil {
 		objectiveContext = clonePatrolObjectiveContext(scope.ObjectiveContext)
 	}
+	// Before anything is compared by resource ID, follow resources whose ID
+	// has changed since their findings were filed.
+	if snap.unifiedResourceProvider != nil {
+		p.findings.adoptResourceIDs(supersededResourceIDs(snap.unifiedResourceProvider.GetAll()))
+	}
 	adapter := newPatrolFindingCreatorAdapterState(p, snap, objectiveContext)
 	if scope != nil {
 		adapter.setFindingScope(scope.ResourceIDs)
