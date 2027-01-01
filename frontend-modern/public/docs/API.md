@@ -2136,7 +2136,7 @@ Applies auth changes by restarting the service on systemd deployments (non-syste
 
 ### Get Settings
 `GET /api/system/settings` (instance admin, `settings:read`)
-Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`:
+Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`. A locked setting shows the value in effect, not the one saved in `system.json`:
 - `supported` (boolean) and `previewSupported` (boolean): whether this installation can perform unattended host updates on `stable` and `rc` (Preview) channels.
 - `mechanism`: `"systemd_timer"` on Community systemd/Proxmox VE installs or `"in_app"` on compiled Pulse Pro systemd/Proxmox VE installs. It is also present when `supported` is `false` for `"binary_not_writable"`, `"pro_not_activated"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`, and omitted for `"env_disabled"`, `"source_build"`, `"docker"`, and `"unsupported_deployment"`.
 - `reason` (when `supported` is `false`): `"env_disabled"` (`PULSE_DISABLE_AUTO_UPDATE`), `"source_build"`, `"docker"`, `"pro_not_activated"`, `"binary_not_writable"`, `"unsupported_deployment"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`.
@@ -2158,7 +2158,7 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
-  - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
+  - `allowedOrigins` and every other setting that an environment variable sets, such as `pvePollingInterval`, `connectionTimeout`, `publicURL`, `disableDockerUpdateActions` and the fields of `discoveryConfig`, when changed. Unchanged values are accepted without copying into `system.json`. The error names the variable.
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - `addedPages` (object) takes `patrol` and `summary`, each `true` to show that page in the navigation or `false` to leave it out. Pages it does not name keep their value, and an unknown page returns HTTP `400`.
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.

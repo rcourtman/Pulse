@@ -11574,3 +11574,8 @@ series. Stored history, sampling and node selection are unchanged. Proof: `chart
 A recovery list never answers an unrecognized `verification` or `scope` with unfiltered backups, and a page past
 the end is empty. Stored points, rollups and postures are unchanged.
 Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.
+
+### Backup polling from the environment (1 January 2027)
+
+`BACKUP_POLLING_INTERVAL` and `ENABLE_BACKUP_POLLING` decide backup polling for as long as they are set. The
+settings API shows their values and refuses to change them. Proof: `TestSystemSettingsShowAndProtectEnvironmentValues`.

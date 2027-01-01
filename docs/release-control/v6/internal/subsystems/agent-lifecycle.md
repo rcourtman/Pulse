@@ -14123,3 +14123,9 @@ Chart and storage reads under `internal/api/` honor or refuse the requested rang
 ### Recovery filters are honored or refused (1 January 2027)
 
 Recovery reads in `internal/api/recovery_handlers.go` refuse filters they cannot honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor`.
+
+### Container updates respect the install's switch (1 January 2027)
+
+With `disableDockerUpdateActions` on, Pulse sends no container `update` to an agent, whether the app, the API or
+Patrol asked for it. Lifecycle commands and the agent's own command permission are unchanged. Proof:
+`TestContainerUpdateSwitchStopsUpdatesButNotOtherActions`.

@@ -1395,4 +1395,10 @@ describe('docsLinks', () => {
       expect(guide).toContain(`\`${code}\``);
     }
   });
+
+  it('documents that settings from the environment cannot be changed', () => {
+    const guide = shippedGuide('API.md');
+    expect(guide).toContain('A locked setting shows the value in effect');
+    expect(guide).toContain('every other setting that an environment variable sets');
+  });
 });

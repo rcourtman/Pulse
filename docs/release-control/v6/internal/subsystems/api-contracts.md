@@ -16972,3 +16972,16 @@ Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFa
 `docs/API.md` states which resource, chart and recovery query values return 400, the chart range names, the
 workload chart `node` ID, and the `Origin` header and message types a WebSocket client outside the browser
 needs. Proof: `frontend-modern/src/utils/__tests__/docsLinks.test.ts`.
+
+### Environment settings are shown and protected (1 January 2027)
+
+`internal/api/system_settings_env_locks.go` lists every system setting that an environment variable can decide.
+`GET /api/system/settings` shows the value in effect for each. An update that changes one is a 409 `env_locked`
+before anything is saved, and an unchanged one is dropped so the value never reaches `system.json`. Proof:
+`TestSystemSettingsShowAndProtectEnvironmentValues`.
+
+### The container update switch stops updates (1 January 2027)
+
+`disableDockerUpdateActions` refuses the container `update` capability with `container_updates_disabled` when
+planning and when running an approved update, and Patrol reports it as the reason it does not update a container. Start,
+stop and restart are unaffected. Proof: `TestContainerUpdateSwitchStopsUpdatesButNotOtherActions`.

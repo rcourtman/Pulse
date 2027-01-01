@@ -889,6 +889,7 @@ func (h *SystemSettingsHandler) readOnlySystemSettingChange(rawRequest map[strin
 	inEffect := saved
 	config.Mu.RLock()
 	cfg := h.currentConfig()
+	showEnvironmentSettings(&inEffect, cfg)
 	inEffect.FrontendPort = cfg.FrontendPort
 	inEffect.LogLevel = cfg.LogLevel
 	config.Mu.RUnlock()
@@ -995,6 +996,7 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 		cfgDisableDockerUpdateActions := cfg.DisableDockerUpdateActions
 		cfgEnableProxmoxGuestDockerInventory := cfg.EnableProxmoxGuestDockerInventory
 		cfgEnvOverrides := maps.Clone(cfg.EnvOverrides)
+		showEnvironmentSettings(settings, cfg)
 		config.Mu.RUnlock()
 
 		settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, cfgUpdateChannel)
@@ -1226,7 +1228,14 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		return
 	}
 
-	// Decode original validated JSON bytes directly into updates struct
+	if h.dropUnchangedEnvironmentSettings(rawRequest) {
+		if bodyBytes, err = json.Marshal(rawRequest); err != nil {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
+			return
+		}
+	}
+
+	// Decode the validated JSON into updates struct
 	var updates config.SystemSettings
 	if err := json.Unmarshal(bodyBytes, &updates); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
@@ -1236,6 +1245,11 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// Validate the settings
 	if err := validateSystemSettings(&updates, rawRequest); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+		return
+	}
+
+	if key, variable := h.lockedEnvironmentSetting(rawRequest); key != "" {
+		writeErrorResponse(w, http.StatusConflict, "env_locked", key+" is locked by the "+variable+" environment variable", nil)
 		return
 	}
 
@@ -1666,6 +1680,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	guestDockerInventoryChanged, telemetryChanged := false, false
 	var telemetryPublishedGen uint64
 	appliedDiscoverySubnet := ""
+	appliedDiscoveryEnabled := false
 	var appliedBackupPollingInterval time.Duration
 	h.updateInstanceConfig(func() {
 		config.Mu.Lock()
@@ -1720,7 +1735,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 			cfg.DiscoverySubnet = settings.DiscoverySubnet
 		}
 		if discoveryConfigUpdated {
-			cfg.Discovery = config.CloneDiscoveryConfig(settings.DiscoveryConfig)
+			cfg.Discovery = keepEnvironmentDiscovery(config.CloneDiscoveryConfig(settings.DiscoveryConfig), cfg)
 		}
 		if tempToggleRequested {
 			cfg.TemperatureMonitoringEnabled = settings.TemperatureMonitoringEnabled
@@ -1755,6 +1770,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 			cfg.PublicURLAutoDetected = false
 		}
 		appliedDiscoverySubnet = cfg.DiscoverySubnet
+		appliedDiscoveryEnabled = cfg.DiscoveryEnabled
 		appliedBackupPollingInterval = cfg.BackupPollingInterval
 	})
 	if guestDockerInventoryChanged {
@@ -1778,12 +1794,12 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		} else if discoveryToggleRequested && !settings.DiscoveryEnabled && prevDiscoveryEnabled {
 			h.getMonitor(r.Context()).StopDiscoveryService()
 			log.Info().Msg("Discovery service stopped via settings update")
-		} else if discoverySubnetUpdated && settings.DiscoveryEnabled {
+		} else if discoverySubnetUpdated && appliedDiscoveryEnabled {
 			if svc := h.getMonitor(r.Context()).GetDiscoveryService(); svc != nil {
 				svc.SetSubnet(settings.DiscoverySubnet)
 			}
 		}
-		if discoveryConfigUpdated && settings.DiscoveryEnabled {
+		if discoveryConfigUpdated && appliedDiscoveryEnabled {
 			if svc := h.getMonitor(r.Context()).GetDiscoveryService(); svc != nil {
 				log.Info().Msg("Discovery configuration changed; triggering refresh")
 				svc.ForceRefresh()

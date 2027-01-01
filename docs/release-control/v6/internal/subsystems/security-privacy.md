@@ -6693,3 +6693,9 @@ Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
 `handleStorage` in `internal/api/router.go` also resolves a pool by its unified resource ID, inside the caller's
 organization. The route keeps its `monitoring:read` scope and its fields.
 Proof: `TestHandleStorageTakesTheResourceID`.
+
+### Settings from the environment cannot be changed through the API (1 January 2027)
+
+An update that changes a setting decided by an environment variable, including `hideLocalLogin`, is a 409
+`env_locked` and saves nothing. The value in effect is never copied into `system.json`. Proof:
+`TestSystemSettingsShowAndProtectEnvironmentValues`.
