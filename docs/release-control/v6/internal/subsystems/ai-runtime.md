@@ -50,6 +50,12 @@ stays resolved, with no regression counted and no message sent. Deleting the
 rule lets it return. A finding that is open when the rule is made stays open
 until it is resolved or dismissed.
 
+### List tools count every match and page in a fixed order (1 January 2027)
+
+`pulse_alerts` `action=resolved` filters, sorts newest first and then applies
+the advertised `limit` (default 100) and `offset`. Its `total` is the number
+of alerts that match the filters.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
