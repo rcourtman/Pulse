@@ -147,6 +147,7 @@ type Router struct {
 	cachedAllowedOrigins           string
 	publicURLMu                    sync.Mutex
 	publicURLDetected              bool
+	bootstrapTokenMu               sync.RWMutex // guards the two fields below
 	bootstrapTokenHash             string
 	bootstrapTokenPath             string
 	checksumMu                     sync.RWMutex

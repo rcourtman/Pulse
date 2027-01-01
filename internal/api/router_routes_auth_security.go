@@ -107,7 +107,7 @@ func (r *Router) authorizeSecurityRestart(w http.ResponseWriter, req *http.Reque
 		return ensureSettingsWriteScope(r.config, w, req)
 	}
 
-	if r.bootstrapTokenHash == "" {
+	if !r.bootstrapTokenAvailable() {
 		log.Error().Msg("Bootstrap setup token unavailable; refusing unauthenticated service restart")
 		http.Error(w, "Bootstrap token unavailable", http.StatusServiceUnavailable)
 		return false

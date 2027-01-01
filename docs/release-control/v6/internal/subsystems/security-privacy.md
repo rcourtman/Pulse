@@ -4742,6 +4742,12 @@ under `config.Mu` too, because a settings save, a setup or an `.env` reload
 replaces them while requests are being served.
 `TestRequestsReadLiveSettingsUnderTheConfigLock` pins this.
 
+The setup token is good for one first-run setup. Setup checks for a login again
+once it holds the auth env file lock, and refuses a second request that started
+before the first was saved. The in-memory token has its own lock, because
+setup, reset and token checks can overlap.
+`TestSecondFirstRunSetupDoesNotReplaceTheFirst` pins this.
+
 Command admission is a separate security fact from report health. A live
 session is owned by one organization, one token identity, one runtime agent ID,
 and one hostname. Multi-organization exec tokens are ambiguous and must be

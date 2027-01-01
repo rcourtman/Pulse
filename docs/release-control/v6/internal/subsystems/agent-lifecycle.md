@@ -11134,6 +11134,9 @@ Requests read the allowed CORS origins, and the security status handler reads
 the login name, under the config lock. Agent enrollment, reports and install
 addresses are unchanged.
 
+First-run setup saves one login and API token even when it is submitted twice.
+Agents installed with the token from the first setup keep working.
+
 ### Generic host onboarding preserves API-first Proxmox setup
 
 `frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx`

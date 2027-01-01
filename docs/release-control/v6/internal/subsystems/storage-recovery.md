@@ -8835,6 +8835,9 @@ dropped. This changes no backup, restore or recovery-token route.
 Opening a recovery session reads the login name under the config lock. Who may
 open one is unchanged.
 
+Setup opened with a recovery session can still replace the saved login. Only
+first-run setup refuses when another request has just saved one.
+
 ### Adjacent Proxmox registration authorization neutrality
 
 The shared `internal/api/configapi/config_setup_handlers.go` Proxmox registration fix is

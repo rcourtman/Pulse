@@ -14013,6 +14013,10 @@ Every request reads the allowed CORS origins, the license and SSO handlers read
 the public URL, and the security status handler reads the login name, under the
 config lock that settings saves hold. Answers and headers are unchanged.
 
+First-run security setup answers 409 when another request has saved a login
+since it started, instead of replacing that login and API token. Other setup
+answers are unchanged.
+
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
 guard protects the complete system settings object, including origin, public
