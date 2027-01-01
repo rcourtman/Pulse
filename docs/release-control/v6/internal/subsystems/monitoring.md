@@ -4800,6 +4800,10 @@ while keeping the last successful observation timestamp on retained records.
 Quick temperature refreshes and typed read-state conversions must preserve that
 cadence rather than falling back to the general node polling interval. It feeds
 the canonical source-freshness contract, not a model-generated diagnosis.
+Records of a node the poll did not read stay only while that node is in the
+reconciled membership, which includes offline and temporarily unlisted members.
+Disks of a node that left the cluster go at the next disk poll.
+Proof: `TestMaybePollPhysicalDisksAsync_DropsDisksOfRemovedNode`.
 Proof: the async fallback poll in `monitor_pve_disk_fallback_test.go`, the canonical
 roundtrip in `issue1595_collection_trust_test.go`, and registry cadence/recovery
 coverage. Live `/api/resources` and final Assistant browser proof are also required.

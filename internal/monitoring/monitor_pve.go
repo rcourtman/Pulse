@@ -1498,6 +1498,11 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 
 		// Preserve existing disk data for nodes that weren't polled (offline or error)
 		for _, existingDisk := range existingDisksMap {
+			// nodeStatus also names members missing from the node list. A node
+			// in neither has left, and its disks go with it.
+			if _, known := nodeStatus[existingDisk.Node]; !known && len(nodeStatus) > 0 {
+				continue
+			}
 			// Only preserve if we didn't poll this node
 			if !polledNodes[existingDisk.Node] {
 				// Keep the existing disk data but update the LastChecked to indicate it's stale
