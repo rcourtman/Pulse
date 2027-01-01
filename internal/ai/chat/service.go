@@ -395,8 +395,6 @@ func (s *Service) Start(ctx context.Context) error {
 		return fmt.Errorf("Pulse Assistant config is nil")
 	}
 
-	s.applyChatContextSettings()
-
 	// Create session store
 	dataDir := s.dataDir
 	if dataDir == "" {
@@ -476,8 +474,6 @@ func (s *Service) Restart(ctx context.Context, newCfg *config.AIConfig) error {
 	if newCfg != nil {
 		s.cfg = newCfg
 	}
-
-	s.applyChatContextSettings()
 
 	// Update executor settings
 	if s.executor != nil && s.cfg != nil {
@@ -3717,10 +3713,6 @@ func chatModelForInjectedProviderFactory(cfg *config.AIConfig) string {
 		}
 	}
 	return ""
-}
-
-func (s *Service) applyChatContextSettings() {
-	StatelessContext = DefaultStatelessContext
 }
 
 // buildSystemPrompt builds the base system prompt for Pulse Assistant.

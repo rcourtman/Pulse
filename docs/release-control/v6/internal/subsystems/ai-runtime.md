@@ -78,6 +78,9 @@ budget check and configuration under the service lock, so settings saved during
 a turn apply to the next one. Proof:
 `internal/ai/chat/service_concurrency_test.go`.
 
+Starting or restarting the chat service leaves the package-wide context setting
+alone, because running turns read it. Proof: `TestService_RestartWhilePatrolRuns`.
+
 Patrol readiness reads a copy of the configuration, because a mode change or
 Emergency Stop edits the stored one in place. Proof:
 `internal/ai/patrol_concurrency_test.go`.

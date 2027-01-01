@@ -80,6 +80,40 @@ func TestService_SettingsChangeWhileTurnsRun(t *testing.T) {
 	}
 }
 
+// Saving a model or provider restarts the service while Patrol may be running.
+func TestService_RestartWhilePatrolRuns(t *testing.T) {
+	t.Parallel()
+	svc := concurrencyTestService(t)
+	svc.patrolProviderFactory = func(string) (providers.StreamingProvider, error) {
+		return &stubServiceProvider{}, nil
+	}
+	ctx := context.Background()
+	done := make(chan struct{})
+	runTogether(
+		func() {
+			defer close(done)
+			for range 10 {
+				if _, err := svc.ExecutePatrolStream(ctx, PatrolRequest{Prompt: "check", SystemPrompt: "p"}, func(StreamEvent) {}); err != nil {
+					t.Error(err)
+				}
+			}
+		},
+		func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				if err := svc.Restart(ctx, nil); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		},
+	)
+}
+
 // Two browser tabs can send to the same session at once.
 func TestService_TwoTurnsInOneSession(t *testing.T) {
 	t.Parallel()
