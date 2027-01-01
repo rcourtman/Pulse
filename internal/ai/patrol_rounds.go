@@ -1140,15 +1140,19 @@ func (p *PatrolService) SetBackupPostures(postures PatrolBackupPostures) {
 }
 
 func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresources.Resource) (map[string]recoverymodel.ProtectionPosture, bool) {
-	p.mu.RLock()
-	postures := p.backupPostures
-	p.mu.RUnlock()
 	var guests []string
 	for _, resource := range resources {
 		if resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer {
 			guests = append(guests, resource.ID)
 		}
 	}
+	return p.readBackupPostures(guests)
+}
+
+func (p *PatrolService) readBackupPostures(guests []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+	p.mu.RLock()
+	postures := p.backupPostures
+	p.mu.RUnlock()
 	if postures == nil || len(guests) == 0 {
 		return nil, true
 	}

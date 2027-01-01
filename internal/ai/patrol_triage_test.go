@@ -190,7 +190,7 @@ func TestTriageBackupChecks(t *testing.T) {
 		},
 	}
 
-	flags := triageBackupChecksState(state, nil)
+	flags := triageBackupChecks(patrolGuestInventoryRows(state, nil, nil))
 	if len(flags) != 2 {
 		t.Fatalf("expected 2 backup flags, got %d", len(flags))
 	}
@@ -247,7 +247,7 @@ func TestTriageBackupChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T
 		},
 	}
 
-	flags := triageBackupChecksState(state, nil)
+	flags := triageBackupChecks(patrolGuestInventoryRows(state, nil, nil))
 	if len(flags) != 2 {
 		t.Fatalf("expected 2 backup flags from readState, got %d", len(flags))
 	}

@@ -95,7 +95,7 @@ func (p *PatrolService) runDeterministicTriageState(
 	}
 	flags = append(flags, triageThresholdChecksState(snap, scopedSet, thresholds)...)
 	flags = append(flags, triageAnomalyChecks(intel)...)
-	flags = append(flags, triageBackupChecksState(snap, scopedSet)...)
+	flags = append(flags, triageBackupChecks(p.withBackupHistory(patrolGuestInventoryRows(snap, scopedSet, nil)))...)
 	flags = append(flags, triageDiskHealthChecksState(snap, scopedSet)...)
 	flags = append(flags, triageContainerHealthChecksState(snap, scopedSet)...)
 	flags = append(flags, triageContainerRestartChecksState(snap, scopedSet)...)
@@ -503,11 +503,11 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 	return flags
 }
 
-func triageBackupChecksState(snap patrolRuntimeState, scopedSet map[string]bool) []TriageFlag {
+func triageBackupChecks(guests []patrolGuestInventoryRow) []TriageFlag {
 	flags := make([]TriageFlag, 0)
 	now := time.Now()
-	for _, guest := range patrolGuestInventoryRows(snap, scopedSet, nil) {
-		if guest.backupsUnseen || !strings.EqualFold(guest.status, "running") {
+	for _, guest := range guests {
+		if guest.backupsUnseen || guest.backupsExcluded || !strings.EqualFold(guest.status, "running") {
 			continue
 		}
 		resourceType := "system-container"

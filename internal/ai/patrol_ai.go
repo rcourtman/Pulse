@@ -27,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
@@ -1843,7 +1844,9 @@ type patrolGuestInventoryRow struct {
 	// backupsUnseen marks a guest of a platform whose backups Pulse does not
 	// read, so an empty lastBackup is not evidence that it was never backed up.
 	backupsUnseen bool
-	reachable     string
+	// backupsExcluded says that somebody left it out of the backup checks.
+	backupsExcluded bool
+	reachable       string
 	// fullest is how full the fullest filesystem is, and fullestWhere names it.
 	// disk is of all of them together, and can hide a full one.
 	fullest      float64
@@ -1993,6 +1996,30 @@ func patrolNodeInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool)
 		})
 	}
 	return scopedNodes
+}
+
+// withBackupHistory adds what the recovery history knows to these guests: a
+// good backup that Pulse can't list right now, as after a restart while the
+// backup server is away, and that somebody left a guest out of the checks.
+func (p *PatrolService) withBackupHistory(guests []patrolGuestInventoryRow) []patrolGuestInventoryRow {
+	var ids []string
+	for _, guest := range guests {
+		if !guest.backupsUnseen {
+			ids = append(ids, guest.id)
+		}
+	}
+	postures, _ := p.readBackupPostures(ids)
+	for i := range guests {
+		posture, found := postures[guests[i].id]
+		if !found {
+			continue
+		}
+		guests[i].backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+		if good := posture.LastSuccessfulPointAt; good != nil && good.After(guests[i].lastBackup) {
+			guests[i].lastBackup = *good
+		}
+	}
+	return guests
 }
 
 // patrolFullestGuestFilesystem names the fullest of a guest's filesystems when it
@@ -2931,10 +2958,14 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 			sb.WriteString("# Guest Metrics\n")
 			sb.WriteString("| Name | Resource ID | Type | Node | CPU | Mem | Disk | Status | Reachable | Last Backup |\n")
 			sb.WriteString("|------|-------------|------|------|-----|-----|------|--------|-----------|-------------|\n")
-			for _, g := range guests {
+			for _, g := range p.withBackupHistory(guests) {
 				backup := "never"
 				if g.backupsUnseen {
 					backup = "unknown (Pulse does not read this platform's backups)"
+				} else if g.backupsExcluded {
+					backup = "left out of backup checks by the user"
+				} else if g.lastBackup.After(now.Add(patrolBackupClockSkew)) {
+					backup = "dated in the future"
 				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
