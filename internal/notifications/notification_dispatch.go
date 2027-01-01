@@ -1441,6 +1441,9 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 			queued:              job.QueueID != "",
 			isolating:           groupIsolationRootID(job.QueueID) != job.QueueID,
 		}
+		if job.WebhookConfig.Service == "ntfy" {
+			delivery.ntfySequenceID = job.queuedMessageKey()
+		}
 		if job.Event == eventResolved {
 			return delivery.sendResolvedWebhook(*job.WebhookConfig, job.Alerts, job.ResolvedAt)
 		}

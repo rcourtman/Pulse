@@ -34,6 +34,7 @@ func TestQueuedNtfyRecoveryAfterProviderOutageAndRestart(t *testing.T) {
 func testQueuedNtfyRecoveryAfterProviderRejection(t *testing.T, status int, class NotificationFailureClass) {
 	var unavailable atomic.Bool
 	var accepted atomic.Int32
+	sequences := make(chan string, 3)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -48,6 +49,11 @@ func testQueuedNtfyRecoveryAfterProviderRejection(t *testing.T, status int, clas
 		}
 		if r.Header.Get("X-Pulse-Event-ID") != expectedEvent {
 			t.Error("retry/restart delivery changed its event correlation")
+		}
+		select {
+		case sequences <- r.Header.Get("X-Sequence-ID"):
+		default:
+			t.Error("unexpected fourth request")
 		}
 		if unavailable.Load() {
 			w.WriteHeader(status)
@@ -146,6 +152,13 @@ func testQueuedNtfyRecoveryAfterProviderRejection(t *testing.T, status int, clas
 	}
 	if got := accepted.Load(); got != 2 {
 		t.Fatalf("accepted HTTP requests = %d, want firing and recovery only", got)
+	}
+	if len(sequences) != 3 {
+		t.Fatalf("expected three attempts, got %d", len(sequences))
+	}
+	firing, recoveryID, retry := <-sequences, <-sequences, <-sequences
+	if firing == "" || recoveryID == "" || firing == recoveryID || recoveryID != retry {
+		t.Fatalf("wrong ntfy sequence across restart: %q, %q, %q", firing, recoveryID, retry)
 	}
 	var failures, successes int
 	if err := m.queue.db.QueryRow("SELECT count(*) FROM notification_audit WHERE notification_id = 'recovery' AND success = 0").Scan(&failures); err != nil {

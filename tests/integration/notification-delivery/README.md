@@ -108,11 +108,12 @@ success reply. Require one request and no failure in Recent delivery
 activity for each. Discord, the generic webhook and Apprise have not
 returned a recognisable receipt. Count their copies too.
 
-In both disconnect tests and both abrupt restarts, compare the two
-`messageId` values for the original email. The retry must keep the first
+In both disconnect tests and both abrupt restarts, compare `messageId`
+for email and `sequenceId` for ntfy. The retry must keep the original
 ID, even if the receiver did nothing. A new alert and a recovery need
-their own IDs. An inbox can use this to recognise a retransmission.
-Matching IDs alone do not prove that only one copy arrived.
+their own IDs. Mailboxes can recognise a retransmission and ntfy clients
+can update the existing notification. Matching IDs alone do not prove
+that only one copy arrived.
 
 These checks cannot prove inbox receipt, the behavior of a hosted provider,
 or exactly-once delivery across two independent systems.

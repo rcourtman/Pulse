@@ -311,6 +311,8 @@ class HTTP(BaseHTTPRequestHandler):
         row["bytes"] = len(raw)
         row["test"] = self.headers.get("User-Agent", "").endswith("(Test)")
         row["eventId"] = self.headers.get("X-Pulse-Event-ID")
+        if channel == "ntfy":
+            row["sequenceId"] = self.headers.get("X-Sequence-ID")
         mode = lab.verdict(row)
         if mode in ("close", "lost-ack"):
             return
