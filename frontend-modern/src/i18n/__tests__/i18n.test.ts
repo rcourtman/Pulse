@@ -693,4 +693,12 @@ describe('i18n foundation', () => {
       expect(messages['settings.shell.showAll']).not.toBe(messages['settings.shell.showFewer']);
     }
   });
+
+  it('says in every supported catalog that the switch also stops Patrol and the API', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const description = I18N_MESSAGES[locale]['settings.general.docker.toggle.description'];
+      expect(description, locale).toContain('Patrol');
+      expect(description, locale).toContain('API');
+    }
+  });
 });

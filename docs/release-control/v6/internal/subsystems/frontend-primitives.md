@@ -13134,3 +13134,8 @@ Collection scope on PVE connections (`Pulse#2439`). It remains available when VM
 what is lost. The guest drawer shows guest agent readings as **Turned off** and names
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
+
+### The container update switch says what it does (1 January 2027)
+
+The General settings toggle for `disableDockerUpdateActions` reads **Turn off container updates** in every locale,
+because it also stops updates by Patrol and the API. Proof: `systemSettingsPresentation.test.ts`.

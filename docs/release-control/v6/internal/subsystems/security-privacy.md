@@ -6699,3 +6699,8 @@ Proof: `TestHandleStorageTakesTheResourceID`.
 An update that changes a setting decided by an environment variable, including `hideLocalLogin`, is a 409
 `env_locked` and saves nothing. The value in effect is never copied into `system.json`. Proof:
 `TestSystemSettingsShowAndProtectEnvironmentValues`.
+
+### The container update switch names its effect (1 January 2027)
+
+Settings confirms the `disableDockerUpdateActions` switch as container updates turned off or on, because it governs
+updates by Patrol and the API as well as the buttons. Proof: `systemSettingsPresentation.test.ts`.
