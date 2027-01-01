@@ -1276,6 +1276,12 @@ describe('docsLinks', () => {
     }
   });
 
+  it('documents why a role change is refused', () => {
+    const guide = shippedGuide('API.md');
+    expect(guide).toContain('Returns `409` (`role_exists`) when the ID is already in use.');
+    expect(guide).toContain('(`unknown_role`) and changes nothing.');
+  });
+
   it('documents the mark of an install that waits for its first system', () => {
     expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
     expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');

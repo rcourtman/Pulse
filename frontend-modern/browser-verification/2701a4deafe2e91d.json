@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "e630aa64843ee35fc796bf9f0bb2490fac8075de",
+  "verified_at": "2027-01-01T18:22:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useRolesPanelState.ts",
+    "frontend-modern/src/utils/rbacPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useRolesPanelState.ts": "13726bf63116bc3d17aa83170d21c1e0725117708ea7b6b11ac49eb0b5182015",
+    "frontend-modern/src/utils/rbacPresentation.ts": "a5c4b1ab4499ce2c04b32c585f7b35fd7960b4b287a74dde76ac566e1733f306"
+  },
+  "routes": [
+    "/settings/security-roles"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Role list with the four built-in roles",
+    "New Role editor after another writer took the same ID: 409 role_exists shows 'Another role already uses this ID. Choose a different ID.' and keeps the draft",
+    "New Role editor with a 65-character ID: 400 invalid_role_id shows the allowed characters and length",
+    "New Role editor after another 400 rejection: the general 'Failed to save role'",
+    "No horizontal overflow at either width"
+  ],
+  "interactions": [
+    "Opened New Role, created the same ID through the API, then pressed Create Role",
+    "Changed the ID to 65 characters and pressed Create Role",
+    "Answered one save with a stubbed 400 of another code, then saved for real and the editor closed",
+    "Edited the saved role's name and saved it"
+  ]
+}

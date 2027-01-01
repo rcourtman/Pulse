@@ -2563,6 +2563,8 @@ Returns all defined roles.
 }
 ```
 
+`id` and `name` are required. Returns `409` (`role_exists`) when the ID is already in use.
+
 ### Update Role
 `PUT /api/admin/roles/{id}`
 Full policy replacement. [Preserve saved fields](RBAC.md#before-using-the-api).
@@ -2579,6 +2581,10 @@ Returns all users with their role assignments and, when available, mutable SSO p
 ```json
 { "roleIds": ["alert-manager", "viewer"] }
 ```
+
+Every role in the list must exist, or the request returns `400`
+(`unknown_role`) and changes nothing. An empty list removes all of the user's
+roles.
 
 When the active licence sets `max_users`, assigning roles to a previously
 unseated user once the seat cap is reached returns HTTP `402`

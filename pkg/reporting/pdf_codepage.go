@@ -1,6 +1,13 @@
 package reporting
 
-import "reflect"
+import (
+	"reflect"
+	"strings"
+	"unicode"
+
+	"github.com/go-pdf/fpdf"
+	"golang.org/x/text/unicode/norm"
+)
 
 // The PDF renderer uses fpdf core fonts (Arial), which read text as cp1252
 // bytes. Free-form strings entering ReportData/MultiReportData are UTF-8:
@@ -13,15 +20,70 @@ import "reflect"
 // rendering, so individual write sites never have to think about encoding.
 // Reflection (rather than a hand-maintained field list) keeps newly added
 // narrative, branding, and enrichment fields covered without anyone having
-// to remember this layer exists. Runes cp1252 cannot represent degrade to
-// "." (fpdf's documented behaviour), which is unfortunate but readable;
-// raw UTF-8 bytes are neither.
+// to remember this layer exists. Runes cp1252 cannot represent become their
+// nearest plain spelling ("Łódź" prints as "Lódz", "≥" as ">="). Only scripts
+// with no Latin spelling, such as Cyrillic, degrade to "." (fpdf's documented
+// behaviour).
 //
 // The translator must be created per Generate call: fpdf's translator
 // closure reuses an internal buffer, so it is not safe for concurrent use,
 // and one PDFGenerator is shared across concurrent requests. Translation
 // mutates the data in place; report data is built per request, so no caller
 // observes the rewrite.
+
+// plainSpellings covers letters that Unicode does not decompose, and the
+// punctuation and symbols that AI prose uses most.
+var plainSpellings = map[rune]string{
+	'ł': "l", 'Ł': "L", 'đ': "d", 'Đ': "D", 'ħ': "h", 'Ħ': "H", 'ı': "i", 'ŧ': "t", 'Ŧ': "T",
+	'\u2010': "-", '\u2011': "-", '\u2012': "-", '\u2015': "—", '\u2212': "-",
+	'\u2009': " ", '\u202f': " ", '\u200b': "", '\u2060': "", '\ufe0f': "", '\ufeff': "",
+	'→': "->", '←': "<-", '↔': "<->", '≥': ">=", '≤': "<=", '≠': "!=", '≈': "~", '✓': "OK", '✔': "OK",
+}
+
+// cp1252Translator returns fpdf's cp1252 translator with plain spellings for
+// the characters cp1252 lacks.
+func cp1252Translator(pdf *fpdf.Fpdf) func(string) string {
+	tr := pdf.UnicodeTranslatorFromDescriptor("")
+	return func(text string) string {
+		var out strings.Builder
+		for _, r := range norm.NFC.String(text) {
+			encoded := tr(string(r))
+			if r == '.' || encoded != "." {
+				out.WriteString(encoded)
+				continue
+			}
+			if spelling, ok := plainSpellings[r]; ok {
+				out.WriteString(tr(spelling))
+				continue
+			}
+			// A letter with an accent cp1252 lacks prints without the accent.
+			base := []rune(norm.NFD.String(string(r)))[0]
+			if base != r {
+				out.WriteString(tr(string(base)))
+			} else if !unicode.Is(unicode.Mn, r) {
+				out.WriteString(encoded)
+			}
+		}
+		return out.String()
+	}
+}
+
+// upperCP1252 upper-cases text that is already in cp1252. strings.ToUpper reads
+// it as UTF-8 and turns every accented letter into a replacement character.
+func upperCP1252(text string) string {
+	upper := []byte(text)
+	for i, c := range upper {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 0xe0 && c <= 0xfe && c != 0xf7:
+			upper[i] = c - 0x20
+		case c == 0x9a, c == 0x9c, c == 0x9e:
+			upper[i] = c - 0x10
+		case c == 0xff:
+			upper[i] = 0x9f
+		}
+	}
+	return string(upper)
+}
 
 // translateReportStrings rewrites every string field reachable from data
 // into the cp1252 byte space the core PDF fonts expect. tr is the output of

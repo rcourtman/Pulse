@@ -175,7 +175,7 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 		if len(item.Names) == 0 || item.ID == "" {
 			return nil, nil, errors.New("incomplete Docker inventory")
 		}
-		name := strings.TrimPrefix(item.Names[0], "/")
+		name := listedContainerName(item.Names)
 		ids[name] = item.ID
 		deps.Add(item.ID, name, item.HostConfig.NetworkMode)
 	}

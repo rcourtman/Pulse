@@ -6588,6 +6588,16 @@ auto-register mutation boundary.
     `internal/api/rbac_handlers_test.go`, and the rejection cases in
     `pkg/auth/sqlite_manager_test.go`.
 
+    Role writes in `internal/api/access_control_handlers.go` never replace a role
+    by accident and say what was wrong. `POST /api/admin/roles` answers 409
+    `role_exists` for an ID in use; only `PUT` updates a saved role. Both answer
+    400 for a missing or malformed ID, a missing name, a permission without an
+    action or resource, or an effect other than `allow` or `deny`. A built-in role
+    answers 409 `built_in_role`; an unknown role or an inheritance loop answers
+    400. HTTP 500 is left for storage failures, so a client can tell a request to
+    correct from a result it must check. Proof:
+    `internal/api/rbac_role_save_test.go`.
+
 35. A published capability is a promise the route has to keep. Every field of
     `securityStatusSettingsCapabilities` names a surface the frontend gates on,
     so a capability that reports `true` where the matching route answers `403`
