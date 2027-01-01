@@ -2,6 +2,7 @@ package dockeragent
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/netip"
 	"slices"
@@ -144,5 +145,51 @@ func TestUpdateKeepsAnEmulatedPlatform(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The daemon can make the replacement and lose its answer, for example when it
+// restarts. The original then could not get its name back.
+func TestUpdateRollsBackAReplacementWhoseCreateWentUnanswered(t *testing.T) {
+	t.Parallel()
+	var created containertypes.CreateRequest
+	agent, docker := preserveTestAgent(baseInspect(), systemtypes.Info{}, &created)
+	names := map[string]string{"app": "container1"}
+	docker.containerRenameFn = func(_ context.Context, id, name string) error {
+		if holder := names[name]; holder != "" && holder != id {
+			return errors.New("name is already in use")
+		}
+		for old, holder := range names {
+			if holder == id {
+				delete(names, old)
+			}
+		}
+		names[name] = id
+		return nil
+	}
+	docker.containerCreateFn = func(context.Context, *containertypes.Config, *containertypes.HostConfig, *network.NetworkingConfig, *v1.Platform, string) (containertypes.CreateResponse, error) {
+		names["app"] = "new123"
+		return containertypes.CreateResponse{}, errors.New("unexpected EOF")
+	}
+	docker.containerRemoveFn = func(_ context.Context, id string, _ dockerContainerRemoveOptions) error {
+		if id != "new123" || names["app"] != id {
+			t.Errorf("removed %q", id)
+		}
+		delete(names, "app")
+		return nil
+	}
+	inspect := docker.containerInspectFn
+	docker.containerInspectFn = func(ctx context.Context, ref string) (containertypes.InspectResponse, error) {
+		if ref == "app" && names["app"] == "new123" {
+			got, _ := inspect(ctx, "new123")
+			got.ID = "new123"
+			got.State = &containertypes.State{Status: containertypes.StateCreated}
+			return got, nil
+		}
+		return inspect(ctx, ref)
+	}
+	result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
+	if result.Success || !result.RolledBack || names["app"] != "container1" {
+		t.Fatalf("result = %+v, names = %v", result, names)
 	}
 }
