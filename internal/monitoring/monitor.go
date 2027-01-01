@@ -1351,6 +1351,7 @@ type Monitor struct {
 	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
 	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
 	availabilityPushStates         map[string]availabilityPushState
+	availabilityPushMu             sync.Mutex // Held from a push check's state change until its status is published. Taken before mu.
 	availabilityPushSaveMu         sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
 	pollProviders                  map[InstanceType]PollProvider
 	pollMetrics                    *PollMetrics

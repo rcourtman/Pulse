@@ -12142,6 +12142,12 @@ report first. A resumed check owes its next ping counted from the moment it
 resumes; pings are ignored while it is paused, so neither the pause nor a
 failure from before it counts against the job.
 
+A ping can arrive while its deadline is being judged. `availabilityPushMu` is held from
+a push check's change of state until its status is published, and a missed deadline
+counts only if nothing was heard since it was judged. The job's last report therefore
+always wins. The lock is taken before `m.mu` and never held while saving. Proof:
+`TestMonitorPushAvailabilityPingWinsOverConcurrentDeadlineCheck`.
+
 
 ### PBS and PMG poll truthfulness, pause isolation, and unified storage reconciliation
 

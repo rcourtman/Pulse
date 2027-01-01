@@ -13990,6 +13990,8 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 `New` in `internal/monitoring/monitor.go` restores what each push check last
 heard. Jobs report to push checks directly, so no agent runs one, and agent
 reports, assignment and enrolment are unchanged.
+The lock that keeps a ping from being overwritten by a deadline judged at the same
+moment belongs to push checks alone; agent reports do not take it.
 
 ### Docker and Kubernetes reports can confirm an update (30 December 2026)
 

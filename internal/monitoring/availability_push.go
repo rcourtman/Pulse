@@ -182,6 +182,7 @@ func (m *Monitor) RecordAvailabilityPushPing(
 	cleanedMessage := sanitizePushMessage(message)
 
 	var durationMs int64
+	m.availabilityPushMu.Lock()
 	m.mu.Lock()
 	if m.availabilityPushStates == nil {
 		m.availabilityPushStates = make(map[string]availabilityPushState)
@@ -254,6 +255,7 @@ func (m *Monitor) RecordAvailabilityPushPing(
 			time.Time{},
 		)
 	}
+	m.availabilityPushMu.Unlock()
 	m.saveAvailabilityPushStates()
 
 	if m.state != nil {
@@ -312,10 +314,14 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 		return
 	}
 
+	m.availabilityPushMu.Lock()
 	m.mu.Lock()
 	currentState := m.availabilityPushStates[target.ID]
-	if currentState.LastMissedDeadline.Equal(deadline) {
+	// A ping, pause or removal since the state was read above makes this
+	// verdict out of date. The next evaluation judges the new state.
+	if currentState != state || currentState.LastMissedDeadline.Equal(deadline) {
 		m.mu.Unlock()
+		m.availabilityPushMu.Unlock()
 		return
 	}
 	currentState.LastMissedDeadline = deadline
@@ -338,6 +344,7 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 		"",
 		time.Time{},
 	)
+	m.availabilityPushMu.Unlock()
 	m.saveAvailabilityPushStates()
 	if m.state != nil {
 		m.updateResourceStore(m.currentStateWithScope())
