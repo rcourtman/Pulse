@@ -84,3 +84,39 @@ func TestSwarmReportSaysWhenServicesCouldNotBeRead(t *testing.T) {
 		})
 	}
 }
+
+// Podman refuses stats for a container without a cgroup of its own. The
+// container still runs, so it must not vanish from Pulse.
+func TestPodmanContainerWithoutCgroupStaysInInventory(t *testing.T) {
+	for _, message := range []string{
+		"failed to obtain Container app stats: cannot run top on container app as it did not create a cgroup: this container does not have a cgroup",
+		"failed to obtain Container app stats: unable to load cgroup at /user.slice: no support for CGroups V1 in rootless environments",
+		"some other failure",
+	} {
+		agent := &Agent{
+			logger: zerolog.Nop(), runtime: RuntimePodman,
+			docker: &fakeDockerClient{
+				containerListFunc: func(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) {
+					return []containertypes.Summary{{ID: "app-container-1", Names: []string{"/app"}, State: "running"}}, nil
+				},
+				containerInspectWithRawFn: func(context.Context, string, bool) (containertypes.InspectResponse, []byte, error) {
+					return baseInspect(), nil, nil
+				},
+				containerStatsOneShotFn: func(context.Context, string) (dockerStatsResponseReader, error) {
+					return dockerStatsResponseReader{}, errors.New(message)
+				},
+			},
+		}
+		got, err := agent.collectContainers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if message == "some other failure" {
+			if len(got) != 0 || len(agent.unreadContainers) != 1 {
+				t.Errorf("a passing stats failure reported %v, want the container unread", got)
+			}
+		} else if len(got) != 1 || got[0].State != "running" || len(agent.unreadContainers) != 0 {
+			t.Errorf("%q: containers = %v, unread = %v, want the running container", message, got, agent.unreadContainers)
+		}
+	}
+}

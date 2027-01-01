@@ -48,7 +48,7 @@ func (a *Agent) adoptUnrecordedUpdates(ctx context.Context) {
 		if len(c.Names) == 0 {
 			continue
 		}
-		name, stamp, ok := parseBackupName(c.Names[0])
+		name, stamp, ok := parseBackupName(listedContainerName(c.Names))
 		if ok && stamp.After(newest[name].stamp) {
 			newest[name] = leftover{id: c.ID, stamp: stamp, stopped: !strings.EqualFold(string(c.State), "running")}
 		}

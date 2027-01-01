@@ -122,7 +122,7 @@ func (p *recoveryPlan) inspect(ctx context.Context, a *Agent) (*networkTransacti
 		if row.ID == "" || len(row.Names) == 0 || listed[row.ID] {
 			return nil, "", errors.New("incomplete container inventory")
 		}
-		name := strings.TrimPrefix(row.Names[0], "/")
+		name := listedContainerName(row.Names)
 		if names[name] != "" {
 			return nil, "", errors.New("ambiguous container inventory")
 		}
