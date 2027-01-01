@@ -1029,9 +1029,11 @@ func nextReportScheduleRunAt(schedule config.ReportSchedule, after time.Time) (t
 	localAfter := after.In(location)
 	switch schedule.Cadence.Type {
 	case config.ReportScheduleCadenceMonthly:
+		// Each candidate is built from the scheduled time: one the clock change
+		// skipped is an hour late, and its neighbours must not be.
 		candidate := time.Date(localAfter.Year(), localAfter.Month(), schedule.Cadence.DayOfMonth, hour, minute, 0, 0, location)
 		if !candidate.After(localAfter) {
-			candidate = candidate.AddDate(0, 1, 0)
+			candidate = time.Date(localAfter.Year(), localAfter.Month()+1, schedule.Cadence.DayOfMonth, hour, minute, 0, 0, location)
 		}
 		return candidate.UTC(), nil
 	case config.ReportScheduleCadenceWeekly:
@@ -1043,7 +1045,7 @@ func nextReportScheduleRunAt(schedule config.ReportSchedule, after time.Time) (t
 		candidateDate := localAfter.AddDate(0, 0, dayDelta)
 		candidate := time.Date(candidateDate.Year(), candidateDate.Month(), candidateDate.Day(), hour, minute, 0, 0, location)
 		if !candidate.After(localAfter) {
-			candidate = candidate.AddDate(0, 0, 7)
+			candidate = time.Date(candidateDate.Year(), candidateDate.Month(), candidateDate.Day()+7, hour, minute, 0, 0, location)
 		}
 		return candidate.UTC(), nil
 	default:
@@ -1066,7 +1068,7 @@ func lastReportScheduleOccurrenceAt(schedule config.ReportSchedule, now time.Tim
 	case config.ReportScheduleCadenceMonthly:
 		occurrence = time.Date(localNow.Year(), localNow.Month(), schedule.Cadence.DayOfMonth, hour, minute, 0, 0, location)
 		if occurrence.After(localNow) {
-			occurrence = occurrence.AddDate(0, -1, 0)
+			occurrence = time.Date(localNow.Year(), localNow.Month()-1, schedule.Cadence.DayOfMonth, hour, minute, 0, 0, location)
 		}
 	case config.ReportScheduleCadenceWeekly:
 		weekday, ok := parseReportScheduleWeekday(schedule.Cadence.Weekday)
@@ -1077,7 +1079,7 @@ func lastReportScheduleOccurrenceAt(schedule config.ReportSchedule, now time.Tim
 		occurrenceDate := localNow.AddDate(0, 0, -dayDelta)
 		occurrence = time.Date(occurrenceDate.Year(), occurrenceDate.Month(), occurrenceDate.Day(), hour, minute, 0, 0, location)
 		if occurrence.After(localNow) {
-			occurrence = occurrence.AddDate(0, 0, -7)
+			occurrence = time.Date(occurrenceDate.Year(), occurrenceDate.Month(), occurrenceDate.Day()-7, hour, minute, 0, 0, location)
 		}
 	default:
 		return time.Time{}, "", fmt.Errorf("unsupported cadence %q", schedule.Cadence.Type)
