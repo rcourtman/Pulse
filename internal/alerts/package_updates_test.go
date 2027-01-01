@@ -349,6 +349,47 @@ func TestPackageUpdateRestart(t *testing.T) {
 	}
 }
 
+// A Proxmox poll can land before the node's agent reports again. That is not
+// another reporter, so a warning that was sent must not go out a second time.
+func TestPackageUpdateRestartWithProxmoxFirst(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	node := packageMachine(now, 6)
+	node.Agent.AgentID, node.Agent.MachineID = "agent-1", "machine-1"
+	node.Proxmox = &u.ProxmoxData{PendingUpdates: 6, PendingUpdatesStatus: "checked", PendingUpdatesCheckedAt: &now}
+	start := func() (*Manager, *atomic.Int32) {
+		m := NewManagerWithDataDir(dir)
+		t.Cleanup(m.Stop)
+		cfg := m.GetConfig()
+		cfg.ActivationState = ActivationActive
+		cfg.Enabled, cfg.PackageUpdateMinimum = true, 5
+		sent := new(atomic.Int32)
+		m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+		m.UpdateConfig(cfg)
+		return m, sent
+	}
+	before, _ := start()
+	before.SyncPackageUpdateAlerts([]u.Resource{node})
+	opened := before.GetActiveAlerts()
+	if len(opened) != 1 {
+		t.Fatalf("setup: %+v", opened)
+	}
+	if err := before.SaveActiveAlerts(); err != nil {
+		t.Fatal(err)
+	}
+	before.Stop()
+
+	after, sent := start()
+	pveOnly := node
+	pveOnly.Agent = nil
+	after.SyncPackageUpdateAlerts([]u.Resource{pveOnly})
+	after.SyncPackageUpdateAlerts([]u.Resource{node})
+	after.Stop()
+	if active := after.GetActiveAlerts(); len(active) != 1 || !active[0].StartTime.Equal(opened[0].StartTime) || sent.Load() != 0 {
+		t.Fatalf("the restart repeated the warning: %+v (%d sent)", active, sent.Load())
+	}
+}
+
 func TestPackageUpdateSourcesAndPolicy(t *testing.T) {
 	now := time.Now()
 	m := NewManagerWithDataDir(t.TempDir())
