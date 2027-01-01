@@ -6526,9 +6526,10 @@ notification APIs:
   the health warning and show just the destination check in the log.
 - **Unconfirmed delivery** uses the existing `unknown` cause. A lost final
   mail reply leaves acceptance uncertain. Ask the user to check the inbox
-  before retrying. When a later attempt succeeds, mark the earlier attempt
-  as unconfirmed and remove its retry advice. A confirmed retry cannot
-  establish whether the first message arrived.
+  before retrying. After a confirmed retry, flag a possible duplicate on
+  the earlier unconfirmed attempt and remove its retry advice. Do the
+  same for an interrupted HTTP reply. A successful retry cannot establish
+  whether the first message arrived.
 - **Delivery storage.** When a direct send succeeds but Pulse cannot save its delivery record,
   show one storage warning. Explain what to check without marking that
   message as rejected. Keep the count of failed deliveries visible and

@@ -132,15 +132,15 @@ test('a dismissed warning stays behind the notification still retrying', () => {
   }
 });
 
-test('a lost mail reply leaves the first attempt unconfirmed even after success', () => {
+test('a successful retry can repeat a message when the first reply was lost', () => {
   const inbox = 'Check the inbox before retrying.';
   const step = { text: inbox, insideDetails: false };
   const active = ['Retrying', 'Email', 'Delivery unconfirmed', inbox, 'Open settings'].join('\n');
-  const past = 'Sent later\nEmail\nEarlier attempt unconfirmed';
+  const past = 'Sent later\nEmail\nPossible duplicate';
   for (const scenario of ['close-before-accept', 'lost-ack']) {
     const replies = Array.from(
       { length: 8 },
-      (_, i) => 'Sent later\nLocal receiver' + i + '\nNo complete reply',
+      (_, i) => 'Sent later\nLocal receiver' + i + '\nPossible duplicate',
     );
     const review = (row, action) =>
       checkReadback('problems', [row, ...replies], [action], 'unconfirmed', scenario);
@@ -150,8 +150,10 @@ test('a lost mail reply leaves the first attempt unconfirmed even after success'
       review(active.replace('Delivery unconfirmed', 'Rejected by destination'), step),
     );
     assert.throws(() => review(active.replace(inbox, login), { ...step, text: login }));
-    assert.throws(() => review(past.replace('Earlier attempt', 'Delivery'), null));
+    assert.throws(() => review(past.replace('Possible duplicate', 'Delivery unconfirmed'), null));
     assert.throws(() => review(past + '\n' + inbox, step));
+    replies[0] = replies[0].replace('Possible duplicate', 'No complete reply');
+    assert.throws(() => review(past, null));
   }
 });
 
@@ -165,7 +167,11 @@ test('a partial HTTP reply needs a check only when the receipt is missing', () =
     checkReadback('problems', rows, steps, 'unconfirmed', 'truncated');
   };
   check('No complete reply', advice);
-  assert.throws(() => check('No complete reply', advice, 'Local ntfy'), /without a complete receipt/);
+  assert.throws(() => check('Possible duplicate', advice));
+  assert.throws(
+    () => check('No complete reply', advice, 'Local ntfy'),
+    /without a complete receipt/,
+  );
   assert.throws(() => check('Connection refused', advice));
   assert.throws(() => check('No complete reply', login), /advice does not address the cause/);
 });

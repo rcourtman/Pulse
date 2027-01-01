@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "a917896272a5e1224988dd4f53a55fe802d97510",
+  "verified_at": "2027-01-01T01:14:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "10b9df2f9520d197c7c6e50886e8c3a4896f27302e74d334d39cbb5362755eb9"
+  },
+  "routes": [
+    "/alerts/notifications#notification-delivery-activity",
+    "/alerts/overview",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/ALERTING#rehearse-the-saved-delivery-path",
+    "/docs/API#queue-and-dead-letter-tools"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Email and HTTP delivery awaiting a reply, an interrupted attempt followed by success, a refusal, a confirmed first send and an interrupted restart with two attempts.",
+    "Mixed failures, removed and read-only destinations, earlier records, empty history, failed read, busy refresh and recovery."
+  ],
+  "interactions": [
+    "Checked the retry label against local mail and webhook records. Filtered failures by destination and cause, refreshed after success, cleared filters and reloaded.",
+    "Used hover, focus, Enter and Space on Technical details and the explanation below the list. Checked Escape, outside clicks, keyboard focus and scrolling at each width.",
+    "Followed the delivery warning from Overview, opened destination settings and returned. Checked the alerting guide and verified that inspecting a retry sent no messages."
+  ]
+}

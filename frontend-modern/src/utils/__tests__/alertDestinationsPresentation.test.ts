@@ -466,7 +466,15 @@ describe('alert destinations delivery log copy', () => {
         failureClass: 'unknown',
         followUp: 'sent',
       }).label,
-    ).toBe('Earlier attempt unconfirmed');
+    ).toBe('Possible duplicate');
+    const lost = { ...attempt, connectionIssue: 'interrupted' as const };
+    expect(getAlertDeliveryLogDiagnosis(lost).label).toBe('No complete reply');
+    expect(getAlertDeliveryLogDiagnosis({ ...lost, followUp: 'sent' }).label).toBe(
+      'Possible duplicate',
+    );
+    expect(getAlertDeliveryLogDiagnosis({ ...lost, followUp: 'cancelled' }).label).toBe(
+      'No complete reply',
+    );
   });
 
   it('labels every delivery outcome in plain language, not queue jargon', () => {
@@ -518,9 +526,7 @@ describe('alert destinations delivery log copy', () => {
 
   it('distinguishes an unconfirmed attempt from a refusal and a later success', () => {
     expect(getAlertDeliveryLogFailureClassLabel('unknown')).toBe('Delivery unconfirmed');
-    expect(getAlertDeliveryLogFailureClassLabel('unknown', 'sent')).toBe(
-      'Earlier attempt unconfirmed',
-    );
+    expect(getAlertDeliveryLogFailureClassLabel('unknown', 'sent')).toBe('Possible duplicate');
     expect(getAlertDeliveryLogFailureClassLabel('rejected', 'sent')).toBe(
       'Rejected by destination',
     );
@@ -624,12 +630,13 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
-  it('names the retention window and the test-send caveat so absence is not read as failure', () => {
+  it('explains the retention window and why a retry can deliver a second copy', () => {
     expect(getAlertDestinationsDeliveryLogTitle()).toBe('Recent delivery activity');
     const description = getAlertDestinationsDeliveryLogDescription(7, 30);
     expect(description).toContain('completed attempts for 7 days');
     expect(description).toContain('stopped retries for 30 days');
-    expect(description).toContain('Test messages bypass the queue');
+    expect(description).toContain('A retry after a lost reply can send a second copy.');
+    expect(description).not.toContain('Test messages');
     expect(getAlertDestinationsDeliveryLogEmpty()).toContain('No alert deliveries were attempted');
     // An unreadable log must never present itself as an empty one.
     expect(getAlertDestinationsDeliveryLogUnavailable()).toContain(

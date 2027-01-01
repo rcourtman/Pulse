@@ -920,14 +920,11 @@ export const getAlertDestinationsHeldEventsLoading = () =>
   'Loading held and deferred notifications...';
 export const getAlertDestinationsDeliveryLogTitle = () => ALERT_DESTINATIONS_DELIVERY_LOG_TITLE;
 
-// The test-send caveat matters: test messages skip the queue entirely, so a
-// user who sends a test and then checks this log would otherwise read its
-// absence as a delivery failure.
 export function getAlertDestinationsDeliveryLogDescription(
   completedRetentionDays: number,
   deadLetterRetentionDays: number,
 ) {
-  return `Pulse keeps completed attempts for ${completedRetentionDays} days and stopped retries for ${deadLetterRetentionDays} days. Test messages bypass the queue.`;
+  return `Pulse keeps completed attempts for ${completedRetentionDays} days and stopped retries for ${deadLetterRetentionDays} days. A retry after a lost reply can send a second copy.`;
 }
 
 export function getAlertDestinationsDeliveryLogEmpty() {
@@ -939,6 +936,9 @@ export function getAlertDestinationsDeliveryLogUnavailable(includeHeld = false) 
     ? 'Could not load delivery activity. Refresh to try again.'
     : ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE;
 }
+
+// A later success says nothing about whether the first attempt arrived.
+const POSSIBLE_DUPLICATE = 'Possible duplicate';
 
 type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
 
@@ -1054,7 +1054,7 @@ export function getAlertDeliveryLogDiagnosis(entry: DeliveryEvidence) {
         };
       case 'interrupted':
         return {
-          label: 'No complete reply',
+          label: followUp === 'sent' ? POSSIBLE_DUPLICATE : 'No complete reply',
           step: 'Check for the message before retrying.',
         };
     }
@@ -1079,8 +1079,7 @@ export function getAlertDeliveryLogFailureClassLabel(
     configuration: 'Configuration problem',
     rejected: 'Rejected by destination',
     server_error: 'Destination server error',
-    // If the final mail reply was lost, only the retry has a confirmed outcome.
-    unknown: followUp === 'sent' ? 'Earlier attempt unconfirmed' : 'Delivery unconfirmed',
+    unknown: followUp === 'sent' ? POSSIBLE_DUPLICATE : 'Delivery unconfirmed',
   };
   return labels[failureClass] ?? labels.unknown;
 }

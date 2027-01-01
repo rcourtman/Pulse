@@ -12606,9 +12606,10 @@ See `AlertDeliveryHealthCard.test.tsx` and `alertDestinationsPresentation.test.t
 
 The cause filter and active row use `Delivery unconfirmed` for `unknown`.
 After a successful retry, the original row pairs `Sent later` with
-`Earlier attempt unconfirmed`. Keep the inbox check on active email
-problems and the original error in `Technical details`. This uses the
-existing disclosure, filters and touch targets.
+`Possible duplicate` for an unconfirmed delivery or an interrupted
+reply. Keep the inbox check on active email problems and the original
+error in `Technical details`. Explain repeated copies in the existing
+disclosure below the list.
 
 `frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx`, `AlertDeliveryHealthCard.tsx`, `AlertWebhookDestinationsSection.tsx`, `DestinationsTabContent.tsx`, and `frontend-modern/src/components/Alerts/WebhookConfigList.tsx` reuse existing `Card`, `Button`, and `SettingsPanel` primitives while adding destination filtering, fail-closed `Disabled`/`Removed` badges, `Open settings` focus-managed section jumps (`#email-notifications`, `#apprise-notifications`, `#webhook-notifications`, `[data-webhook-id]`), inline filtered-cause guidance when the degraded health card is absent, and `min-h-11 sm:min-h-0` (44px mobile) touch targets on delivery health and activity cause/destination filters. Shared primitives are unchanged; verified by `AlertDeliveryLogCard.test.tsx`, `AlertDeliveryHealthCard.test.tsx`, `DestinationsTab.recoveryediting.test.tsx`, `alertDestinationsPresentation.test.ts`, and comparable desktop/mobile browser captures on `/alerts/notifications`.
 

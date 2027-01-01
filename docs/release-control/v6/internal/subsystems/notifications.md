@@ -1765,6 +1765,10 @@ or a pending retry of a terminal failure can take effect without another
 send, so reads also report `cancelled` and `requeued` from queue state.
 Neither timestamps nor attempt counts can order a manual retry reliably.
 This projection does not affect classification, retry eligibility or counts.
+Only a sent follow-up to an unconfirmed attempt or an interrupted reply
+warrants a possible duplicate label. An attempt count alone cannot tell
+whether the receiver accepted a second copy. Check the history before
+and after a retry with the local mail and HTTP receivers.
 The Failures & retries filter uses this disposition to put current failures
 ahead of past attempts. All retains the timeline. The receiver test checks
 both views after a user dismisses the failed delivery warning while Pulse
