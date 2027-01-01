@@ -1519,6 +1519,106 @@ func (c *ConfigPersistence) SaveAlertConfig(config alerts.AlertConfig) error {
 	return nil
 }
 
+// backfillLegacyAlertFields fills in alert settings that raw, the JSON config was
+// decoded from, was written without. It applies to a saved alerts.json and to
+// the alerts section of a configuration backup: both come from older releases,
+// and saving a decoded copy turns every missing field into an explicit zero.
+func backfillLegacyAlertFields(raw []byte, config *alerts.AlertConfig) {
+	// Back-fill legacy alert schedule defaults for configs saved
+	// before these fields existed (pre-5.1.12). Because Go unmarshals a missing
+	// field to its zero value, we probe the raw JSON to distinguish "field
+	// absent" (apply default) from "explicitly set to 0/false" (preserve it).
+	// These are the values such a config has been running with, not the current
+	// factory ones: new installs start with a longer cooldown.
+	defaultSchedule := alerts.ScheduleConfig{
+		Cooldown:        5,
+		MaxAlertsHour:   10,
+		InitialNotify:   "all",
+		NotifyOnResolve: true,
+		Grouping: alerts.GroupingConfig{
+			Enabled: true,
+			Window:  30,
+			ByNode:  true,
+			ByGuest: false,
+		},
+	}
+	var presence alertSchedulePresence
+	// Ignore error here as we've already unmarshaled successfully above.
+	if json.Unmarshal(raw, &presence) == nil {
+		sched := presence.Schedule
+		if sched == nil || sched.Cooldown == nil {
+			config.Schedule.Cooldown = defaultSchedule.Cooldown
+		}
+		if sched == nil || sched.MaxAlertsHour == nil {
+			config.Schedule.MaxAlertsHour = defaultSchedule.MaxAlertsHour
+		}
+		if sched == nil || sched.InitialNotify == nil {
+			config.Schedule.InitialNotify = defaultSchedule.InitialNotify
+		}
+		if sched == nil || sched.NotifyOnResolve == nil {
+			config.Schedule.NotifyOnResolve = defaultSchedule.NotifyOnResolve
+		}
+		if sched == nil || sched.Grouping == nil {
+			config.Schedule.Grouping = defaultSchedule.Grouping
+		} else {
+			if sched.Grouping.Enabled == nil {
+				config.Schedule.Grouping.Enabled = defaultSchedule.Grouping.Enabled
+			}
+			if sched.Grouping.Window == nil {
+				config.Schedule.Grouping.Window = defaultSchedule.Grouping.Window
+			}
+			if sched.Grouping.ByNode == nil {
+				config.Schedule.Grouping.ByNode = defaultSchedule.Grouping.ByNode
+			}
+			if sched.Grouping.ByGuest == nil {
+				config.Schedule.Grouping.ByGuest = defaultSchedule.Grouping.ByGuest
+			}
+		}
+
+		// One-time recovery for flapping detection and alert TTL
+		// cleanup. Before f7ac26b573, every Thresholds-page save omitted these
+		// fields (the UI has no controls for them) and persisted false/0/0/0 to
+		// alerts.json. Recover factory noise-protection defaults once for
+		// configs written before AlertHygieneDefaultsMigrated existed; once the
+		// marker is true, explicit false/0 settings are preserved verbatim.
+		if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
+			defaults := alerts.DefaultAlertConfig()
+			allZeroedByLegacySave := !config.FlappingEnabled &&
+				config.MaxAlertAgeDays == 0 &&
+				config.MaxAcknowledgedAgeDays == 0 &&
+				config.AutoAcknowledgeAfterHours == 0
+			if presence.FlappingEnabled == nil || allZeroedByLegacySave {
+				config.FlappingEnabled = defaults.FlappingEnabled
+			}
+			if presence.MaxAlertAgeDays == nil || allZeroedByLegacySave {
+				config.MaxAlertAgeDays = defaults.MaxAlertAgeDays
+			}
+			if presence.MaxAcknowledgedAgeDays == nil || allZeroedByLegacySave {
+				config.MaxAcknowledgedAgeDays = defaults.MaxAcknowledgedAgeDays
+			}
+			config.AlertHygieneDefaultsMigrated = true
+		}
+	}
+
+	// One-time migration: Set I/O metrics to Off (0) if they have old default
+	// values. Every save writes the marker, so in a marked file these numbers are
+	// the user's own choice and must survive a restart.
+	if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
+		if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
+			config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
+			config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
+			config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
+			config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+	}
+}
+
 // LoadAlertConfig loads alert configuration from file
 func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	c.mu.RLock()
@@ -1551,81 +1651,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		config.Enabled = true
 	}
 
-	// Load-specific: back-fill legacy alert schedule defaults for configs saved
-	// before these fields existed (pre-5.1.12). Because Go unmarshals a missing
-	// field to its zero value, we probe the raw JSON to distinguish "field
-	// absent" (apply default) from "explicitly set to 0/false" (preserve it).
-	// These are the values such a config has been running with, not the current
-	// factory ones: new installs start with a longer cooldown.
-	defaultSchedule := alerts.ScheduleConfig{
-		Cooldown:        5,
-		MaxAlertsHour:   10,
-		InitialNotify:   "all",
-		NotifyOnResolve: true,
-		Grouping: alerts.GroupingConfig{
-			Enabled: true,
-			Window:  30,
-			ByNode:  true,
-			ByGuest: false,
-		},
-	}
-	var presence alertSchedulePresence
-	// Ignore error here as we've already unmarshaled successfully above.
-	if json.Unmarshal(data, &presence) == nil {
-		sched := presence.Schedule
-		if sched == nil || sched.Cooldown == nil {
-			config.Schedule.Cooldown = defaultSchedule.Cooldown
-		}
-		if sched == nil || sched.MaxAlertsHour == nil {
-			config.Schedule.MaxAlertsHour = defaultSchedule.MaxAlertsHour
-		}
-		if sched == nil || sched.InitialNotify == nil {
-			config.Schedule.InitialNotify = defaultSchedule.InitialNotify
-		}
-		if sched == nil || sched.NotifyOnResolve == nil {
-			config.Schedule.NotifyOnResolve = defaultSchedule.NotifyOnResolve
-		}
-		if sched == nil || sched.Grouping == nil {
-			config.Schedule.Grouping = defaultSchedule.Grouping
-		} else {
-			if sched.Grouping.Enabled == nil {
-				config.Schedule.Grouping.Enabled = defaultSchedule.Grouping.Enabled
-			}
-			if sched.Grouping.Window == nil {
-				config.Schedule.Grouping.Window = defaultSchedule.Grouping.Window
-			}
-			if sched.Grouping.ByNode == nil {
-				config.Schedule.Grouping.ByNode = defaultSchedule.Grouping.ByNode
-			}
-			if sched.Grouping.ByGuest == nil {
-				config.Schedule.Grouping.ByGuest = defaultSchedule.Grouping.ByGuest
-			}
-		}
-
-		// Load-specific one-time recovery for flapping detection and alert TTL
-		// cleanup. Before f7ac26b573, every Thresholds-page save omitted these
-		// fields (the UI has no controls for them) and persisted false/0/0/0 to
-		// alerts.json. Recover factory noise-protection defaults once for
-		// configs written before AlertHygieneDefaultsMigrated existed; once the
-		// marker is true, explicit false/0 settings are preserved verbatim.
-		if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
-			defaults := alerts.DefaultAlertConfig()
-			allZeroedByLegacySave := !config.FlappingEnabled &&
-				config.MaxAlertAgeDays == 0 &&
-				config.MaxAcknowledgedAgeDays == 0 &&
-				config.AutoAcknowledgeAfterHours == 0
-			if presence.FlappingEnabled == nil || allZeroedByLegacySave {
-				config.FlappingEnabled = defaults.FlappingEnabled
-			}
-			if presence.MaxAlertAgeDays == nil || allZeroedByLegacySave {
-				config.MaxAlertAgeDays = defaults.MaxAlertAgeDays
-			}
-			if presence.MaxAcknowledgedAgeDays == nil || allZeroedByLegacySave {
-				config.MaxAcknowledgedAgeDays = defaults.MaxAcknowledgedAgeDays
-			}
-			config.AlertHygieneDefaultsMigrated = true
-		}
-	}
+	backfillLegacyAlertFields(data, &config)
 
 	// Load-specific: NodeDefaults.Temperature normalization
 	config.NodeDefaults.Temperature = alerts.NormalizeHysteresisThreshold(config.NodeDefaults.Temperature, 80, 75, "node.temperature")
@@ -1642,24 +1668,6 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	}
 	if config.BackupDefaults.StaleHours < config.BackupDefaults.FreshHours {
 		config.BackupDefaults.StaleHours = config.BackupDefaults.FreshHours
-	}
-
-	// Load-specific migration: Set I/O metrics to Off (0) if they have old default
-	// values. Every save writes the marker, so in a marked file these numbers are
-	// the user's own choice and must survive a restart.
-	if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
-		if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
-			config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-		}
-		if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
-			config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-		}
-		if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
-			config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-		}
-		if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
-			config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-		}
 	}
 
 	// A saved file without an activation state predates activation, when alerts
