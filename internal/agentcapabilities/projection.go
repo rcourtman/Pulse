@@ -499,9 +499,13 @@ func ToolInputSchema(cap Capability) json.RawMessage {
 	properties := map[string]any{}
 	required := []string{}
 	for _, name := range PathParameterNames(cap.Path) {
+		description := "Canonical " + name
+		if name == ResourceIDArgumentName {
+			description += " (e.g. \"vm-24bae4f81cb24f06\", \"app-container-5d1f0c9a7be34e82\")"
+		}
 		properties[name] = map[string]any{
 			"type":        "string",
-			"description": "Canonical " + name + " (e.g. \"vm:101\", \"container:web-1\")",
+			"description": description,
 		}
 		required = append(required, name)
 	}

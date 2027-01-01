@@ -10156,7 +10156,8 @@ That same backend-owned setup/install boundary also owns shipped security-doc
 guidance in runtime responses and logs: `internal/api/configapi/config_setup_handlers.go`
 and adjacent lifecycle setup helpers must not point operators at GitHub
 `main` for security instructions that the running build already serves
-locally, and should use the shipped `/docs/SECURITY.md` path instead.
+locally, and should use the shipped `/docs/SECURITY` path instead. An address
+ending in `.md` is served as plain text, so its section link cannot work.
 The same optional-auth continuity must hold after install as well: Unified Agent
 runtime startup may not reject a blank token unless enrollment is explicitly
 enabled, agent report transport must omit auth headers when no token is

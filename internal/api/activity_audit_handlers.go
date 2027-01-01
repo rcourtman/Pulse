@@ -581,9 +581,6 @@ func (h *AuditHandlers) HandleListUnifiedActionAudits(w http.ResponseWriter, r *
 }
 
 func normalizeUnifiedActionAuditResponse(audits []unifiedresources.ActionAuditRecord) []unifiedresources.ActionAuditRecord {
-	if len(audits) == 0 {
-		return audits
-	}
 	normalized := make([]unifiedresources.ActionAuditRecord, 0, len(audits))
 	for _, audit := range audits {
 		canonical, err := unifiedresources.NormalizeActionAuditRecord(audit)
@@ -634,6 +631,9 @@ func (h *AuditHandlers) HandleListUnifiedActionLifecycleEvents(w http.ResponseWr
 		writeErrorResponse(w, http.StatusInternalServerError, "query_failed", "Failed to query action lifecycle events", nil)
 		return
 	}
+	if events == nil {
+		events = []unifiedresources.ActionLifecycleEvent{}
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
@@ -665,6 +665,9 @@ func (h *AuditHandlers) HandleListUnifiedExportAudits(w http.ResponseWriter, r *
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "query_failed", "Failed to query export audits", nil)
 		return
+	}
+	if records == nil {
+		records = []unifiedresources.ExportAuditRecord{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

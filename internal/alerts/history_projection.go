@@ -141,7 +141,7 @@ func (m *Manager) AlertHistoryFromEvents(since time.Time, limit int) ([]Alert, b
 	if store == nil || !m.eventHistoryAuthoritative.Load() {
 		return nil, false
 	}
-	results, err := m.projectedHistory(store, since, limit)
+	results, err := m.projectedHistory(store, since, limit, nil)
 	if err != nil {
 		return nil, false
 	}
@@ -276,7 +276,8 @@ func (m *Manager) currentHistoryProjection(store *eventlog.Store) (*historyProje
 // projectedHistory selects the history list, newest first, under the
 // projection lock, and copies only the entries it returns. Callers may mutate
 // the result without touching the shared fold or another reader's result.
-func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit int) ([]Alert, error) {
+// A non-nil match selects entries before the limit counts them.
+func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit int, match func(Alert) bool) ([]Alert, error) {
 	m.historyProjectionMu.Lock()
 	defer m.historyProjectionMu.Unlock()
 	p, err := m.currentHistoryProjection(store)
@@ -372,9 +373,15 @@ func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit
 	if limit > 0 && limit < size {
 		size = limit
 	}
-	results := make([]Alert, 0, size)
+	capacity := size
+	if match != nil {
+		capacity = 0
+	}
+	results := make([]Alert, 0, capacity)
 	for i := len(rows) - 1; i >= 0 && len(results) < size; i-- {
-		results = append(results, rows[i].materialize())
+		if alert := rows[i].materialize(); historyAlertMatches(alert, match) {
+			results = append(results, alert)
+		}
 	}
 	return canonicalizeAlertHistoryForOutput(results), nil
 }

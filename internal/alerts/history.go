@@ -528,6 +528,12 @@ func (hm *HistoryManager) MigrateActiveAlert(oldTrackingKey string, updated Aler
 
 // GetHistory returns alert history within the specified time range
 func (hm *HistoryManager) GetHistory(since time.Time, limit int) []Alert {
+	return hm.findHistory(since, limit, nil)
+}
+
+// findHistory is GetHistory with an optional match that selects entries before
+// the limit counts them.
+func (hm *HistoryManager) findHistory(since time.Time, limit int, match func(Alert) bool) []Alert {
 	hm.mu.RLock()
 	defer hm.mu.RUnlock()
 
@@ -537,7 +543,7 @@ func (hm *HistoryManager) GetHistory(since time.Time, limit int) []Alert {
 	// Iterate from newest to oldest
 	for i := len(hm.history) - 1; i >= 0 && (limit <= 0 || count < limit); i-- {
 		entry := hm.history[i]
-		if entry.Timestamp.After(since) {
+		if (since.IsZero() || entry.Timestamp.After(since)) && historyAlertMatches(entry.Alert, match) {
 			results = append(results, entry.Alert)
 			count++
 		}

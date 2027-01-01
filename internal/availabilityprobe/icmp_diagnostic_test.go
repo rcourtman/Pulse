@@ -80,7 +80,7 @@ func TestICMPProbeDiagnostics(t *testing.T) {
 					t.Fatal("permission failure was reported as success")
 				}
 				message := err.Error()
-				for _, required := range []string{"icmp probe blocked", "local permissions", "selected observation host", "server or agent", "docs/CONFIGURATION.md#icmp-probe-privileges", "NoNewPrivileges", "intentional", "restrictions"} {
+				for _, required := range []string{"icmp probe blocked", "local permissions", "selected observation host", "server or agent", "/docs/CONFIGURATION#icmp-probe-privileges", "NoNewPrivileges", "intentional", "restrictions"} {
 					if !strings.Contains(message, required) {
 						t.Errorf("permission diagnostic %q omits %q", message, required)
 					}

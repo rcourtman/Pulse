@@ -305,8 +305,8 @@ func testPulseMCPSurfaceToolContracts(toolNames ...string) []agentcapabilities.S
 // pins the rule that turns capability paths into MCP tool input
 // schemas: every {name} segment in the path becomes a required
 // string property the agent must supply, with a description that
-// hints at the canonical shape ("vm:101", "container:web-1") so
-// the LLM forms the right id without back-and-forth.
+// hints at the canonical shape ("vm-24bae4f81cb24f06") so the LLM
+// forms the right id without back-and-forth.
 func TestToolInputSchema_PathPlaceholdersBecomeRequiredStringProps(t *testing.T) {
 	cap := agentCapability{
 		Name:   "get_resource_context",

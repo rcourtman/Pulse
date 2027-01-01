@@ -3616,7 +3616,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 
 	// Return public configuration
 	payload := map[string]interface{}{
-		"csrfProtection":    false, // Not implemented yet
+		"csrfProtection":    true, // CheckCSRF runs on every session-authenticated write
 		"autoUpdateEnabled": config.EffectiveAutoUpdateEnabledForEdition(r.config.UpdateChannel, r.config.AutoUpdateEnabled, r.config.AutoUpdatePreviewConsent, edition.IsPro(), r.config.AutoUpdateProConsent),
 		"updateChannel":     config.EffectiveUpdateChannel(r.config.UpdateChannel, ""),
 	}

@@ -439,6 +439,8 @@ func TestDockerComposeHealthcheckPreservesImageProbe(t *testing.T) {
 				{"https numeric healthy", "shipped", "1", 1, 0, 0, "https\n"},
 				{"https unhealthy with healthy http", "shipped", "true", 0, 1, 1, "https\n"},
 				{"https numeric unhealthy with healthy http", "shipped", "1", 0, 1, 1, "https\n"},
+				{"https uppercase unhealthy with healthy http", "shipped", "TRUE", 0, 1, 1, "https\n"},
+				{"https off uses http", "shipped", "FALSE", 0, 1, 0, "http\n"},
 				{"unset uses http", "shipped", "", 0, 1, 0, "http\n"},
 				{"legacy healthy", "absent", "", 0, 1, 0, "http\n"},
 				{"legacy unhealthy", "absent", "", 1, 0, 1, "http\n"},

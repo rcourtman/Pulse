@@ -386,7 +386,7 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Backup polling or per-connection collection turned off:**",
             "**Backup polling is turned off.**",
-            "**Open General settings**",
+            "**Open Recovery settings**",
             "(Backup monitoring off)",
             "(Backup snapshots off)",
             "(Datastore monitoring off)",

@@ -1416,7 +1416,7 @@ queued report. If platform polls or alert rules also seem stuck, use
 
 ### Kubernetes Probes
 
-The default listener binds to `127.0.0.1`, which kubelet probes cannot reach because they connect to the pod IP. Set `PULSE_HEALTH_ADDR=:9191` (or `--health-addr :9191`) on the agent container before using these probes. That exposes `/healthz`, `/readyz`, `/status`, and `/metrics` on all pod interfaces, so restrict access with a NetworkPolicy.
+The default listener binds to `127.0.0.1`, which kubelet probes cannot reach because they connect to the pod IP. Set `PULSE_HEALTH_ADDR=:9191` (or `--health-addr :9191`) on the agent container before using these probes. That exposes `/healthz`, `/readyz`, `/status`, and `/metrics` on all pod interfaces, so restrict access with a NetworkPolicy. The Helm chart sets this address from `agent.healthPort` for you.
 
 ```yaml
 livenessProbe:

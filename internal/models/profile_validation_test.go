@@ -528,3 +528,17 @@ func TestHostMonitoringSchemaDoesNotGrantCommandAuthority(t *testing.T) {
 	}
 	t.Fatal("enable_host missing from schema")
 }
+
+// The agent decides for itself when a profile leaves enable_docker out, so no
+// fixed default may be shown for it.
+func TestEnableDockerHasNoFixedDefault(t *testing.T) {
+	for _, def := range GetConfigKeyDefinitions() {
+		if def.Key == "enable_docker" {
+			if def.Default != nil {
+				t.Fatalf("enable_docker default = %v, want none", def.Default)
+			}
+			return
+		}
+	}
+	t.Fatal("enable_docker is missing")
+}

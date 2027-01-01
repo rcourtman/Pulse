@@ -18106,10 +18106,10 @@ func TestContract_EmbeddedFrontendWarningUsesCanonicalDevEntrypoints(t *testing.
 }
 
 func TestContract_ShippedSecurityDocReferencesStayLocal(t *testing.T) {
-	if shippedSecurityDocPath != "/docs/SECURITY.md" {
+	if shippedSecurityDocPath != "/docs/SECURITY" {
 		t.Fatalf("expected shipped security doc path, got %q", shippedSecurityDocPath)
 	}
-	if shippedSecurityContainerNoticeDocAnchor != "/docs/SECURITY.md#critical-security-notice-for-container-deployments" {
+	if shippedSecurityContainerNoticeDocAnchor != "/docs/SECURITY#critical-security-notice-for-container-deployments" {
 		t.Fatalf("expected shipped security container notice path, got %q", shippedSecurityContainerNoticeDocAnchor)
 	}
 }

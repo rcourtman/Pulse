@@ -46,7 +46,7 @@ type AlertManager interface {
 	UnsnoozeAlert(id, user string) error
 	ClearAlert(id string) bool
 	GetAlertHistory(limit int) []alerts.Alert
-	GetAlertHistorySince(since time.Time, limit int) []alerts.Alert
+	FindAlertHistory(since time.Time, limit int, match func(alerts.Alert) bool) []alerts.Alert
 }
 
 // ConfigPersistence defines the interface for saving configuration.
@@ -842,12 +842,17 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 	mockEnabled := mock.IsMockEnabled()
 	log.Debug().Bool("mockEnabled", mockEnabled).Msg("GetAlertHistory: mock mode status")
 
+	filtering := startTime != nil || endTime != nil || severity != "" || resourceID != ""
+
 	fetchLimit := limit
 	if fetchLimit > 0 && offset > 0 {
 		fetchLimit += offset
 	}
 
 	if mockEnabled {
+		if filtering {
+			fetchLimit = 0 // filter the whole fixture before paging
+		}
 		mockHistory := mock.GetMockAlertHistory(fetchLimit)
 		filtered := make([]models.Alert, 0, len(mockHistory))
 		for _, alert := range mockHistory {
@@ -869,21 +874,25 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 
 	manager := monitor.GetAlertManager()
 	var history []alerts.Alert
-	if startTime != nil {
-		history = manager.GetAlertHistorySince(*startTime, fetchLimit)
+	if filtering {
+		// Filter before the limit, or older matches behind newer entries are
+		// never found.
+		var since time.Time
+		if startTime != nil {
+			since = *startTime
+		}
+		history = manager.FindAlertHistory(since, fetchLimit, func(alert alerts.Alert) bool {
+			return matchesFilters(alert.StartTime, string(alert.Level), alert.ResourceID)
+		})
 	} else {
 		history = manager.GetAlertHistory(fetchLimit)
 	}
-
-	filtered := make([]alerts.Alert, 0, len(history))
-	for _, alert := range history {
-		if matchesFilters(alert.StartTime, string(alert.Level), alert.ResourceID) {
-			filtered = append(filtered, alert)
-		}
+	if history == nil {
+		history = []alerts.Alert{}
 	}
-	filtered = trimAlertPage(filtered, offset, limit)
+	history = trimAlertPage(history, offset, limit)
 
-	if err := utils.WriteJSONResponse(w, filtered); err != nil {
+	if err := utils.WriteJSONResponse(w, history); err != nil {
 		log.Error().Err(err).Msg("Failed to write alert history response")
 	}
 }

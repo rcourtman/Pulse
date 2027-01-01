@@ -464,8 +464,9 @@ list in `alerts`, even when there is only one.
 - **Each alert:** includes `id`, `type`, `level`, `resourceId`, `resourceName`,
   `node`, `message`, `value`, `threshold` and `startTime`.
 
-`alertUrl` is added when Pulse has a public URL. To send a labelled sample in
-this exact format, use [Rehearse alert delivery](ALERTING.md#rehearse-the-saved-delivery-path).
+`alertUrl` is added when Pulse has a public URL. **Test** sends a sample alert
+in the firing format. To send a labelled sample through your saved delivery
+settings, use [Rehearse alert delivery](ALERTING.md#rehearse-the-saved-delivery-path).
 
 **Severity.** Metric alerts commonly use `"warning"` or `"critical"`;
 informational conditions can use `"info"`. Event and severity are separate:

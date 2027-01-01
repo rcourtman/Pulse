@@ -128,7 +128,7 @@ func TestConfigExportAndImportCommands(t *testing.T) {
 	tc := newTestCLI(t)
 	tempDir := t.TempDir()
 	t.Setenv("PULSE_DATA_DIR", tempDir)
-	t.Setenv("PULSE_PASSPHRASE", "testpass")
+	t.Setenv("PULSE_PASSPHRASE", "test-passphrase")
 	createTestEncryptionKey(t, tempDir)
 
 	outputFile := filepath.Join(tempDir, "export.enc")
@@ -208,8 +208,8 @@ func TestConfigCommandErrorPaths(t *testing.T) {
 		t.Fatalf("mkdir output dir: %v", err)
 	}
 
-	tc.passphrase = "test"
-	_, err = tc.execute("config", "export", "--passphrase", "test", "-o", outputDir)
+	tc.passphrase = "test-passphrase"
+	_, err = tc.execute("config", "export", "--passphrase", "test-passphrase", "-o", outputDir)
 	if err == nil || !containsAll(err.Error(), "failed to write export file") {
 		t.Fatalf("expected export write error, got %v", err)
 	}

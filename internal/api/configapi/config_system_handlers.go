@@ -17,7 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const shippedSecurityDocPath = "/docs/SECURITY.md"
+const shippedSSHCollectionDocPath = "/docs/TEMPERATURE_MONITORING#ssh-based-collection-fallback"
 
 type SystemSettingsResponse struct {
 	config.SystemSettings
@@ -171,7 +171,7 @@ func (h *ConfigHandlers) handleVerifyTemperatureSSH(w http.ResponseWriter, r *ht
 			response.WriteString(fmt.Sprintf("  • %s\n", node))
 		}
 		response.WriteString("\n")
-		response.WriteString("See: " + shippedSecurityDocPath + " for detailed SSH configuration options.\n")
+		response.WriteString("See: " + shippedSSHCollectionDocPath + " for detailed SSH configuration options.\n")
 	}
 
 	w.Header().Set("Content-Type", "text/plain")

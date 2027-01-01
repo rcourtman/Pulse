@@ -1,6 +1,9 @@
 package agentcapabilities
 
 import (
+	"encoding/json"
+	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -223,5 +226,31 @@ func TestSubstitutePathParametersErrorIsNonTyped(t *testing.T) {
 	}
 	if !strings.HasPrefix(err.Error(), "missing path argument(s):") {
 		t.Fatalf("SubstitutePathParameters err = %q, want 'missing path argument(s):' prefix", err.Error())
+	}
+}
+
+// Resource IDs are a type and 16 hex digits. The example must look like one,
+// and must not stand in for other kinds of ID.
+func TestToolInputSchemaExampleMatchesResourceIDFormat(t *testing.T) {
+	description := func(path, name string) string {
+		var schema struct {
+			Properties map[string]struct{ Description string }
+		}
+		if err := json.Unmarshal(ToolInputSchema(Capability{Path: path, Method: http.MethodGet}), &schema); err != nil {
+			t.Fatal(err)
+		}
+		return schema.Properties[name].Description
+	}
+	quoted := regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(description("/api/resources/{resourceId}", "resourceId"), -1)
+	if len(quoted) == 0 {
+		t.Fatal("resourceId has no example")
+	}
+	for _, example := range quoted {
+		if !regexp.MustCompile(`^(vm|app-container)-[0-9a-f]{16}$`).MatchString(example[1]) {
+			t.Errorf("example %q is not a resource ID", example[1])
+		}
+	}
+	if got := description("/api/findings/{findingId}", "findingId"); got != "Canonical findingId" {
+		t.Errorf("findingId description = %q", got)
 	}
 }

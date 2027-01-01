@@ -225,7 +225,7 @@ func probeICMP(ctx context.Context, target config.AvailabilityTarget) error {
 	// does not identify a particular unit setting. Keep the guidance within the
 	// agent's 240-byte error limit without recommending privilege escalation.
 	if strings.Contains(details, "Operation not permitted") || strings.Contains(details, "cap_net_raw") {
-		return fmt.Errorf("icmp probe blocked by local permissions on the selected observation host (server or agent). See docs/CONFIGURATION.md#icmp-probe-privileges. Preserve NoNewPrivileges and intentional capability/container restrictions.")
+		return fmt.Errorf("icmp probe blocked by local permissions on the selected observation host (server or agent). See /docs/CONFIGURATION#icmp-probe-privileges on the Pulse server. Preserve NoNewPrivileges and intentional capability/container restrictions.")
 	}
 	if len(details) > 240 {
 		details = details[:240]

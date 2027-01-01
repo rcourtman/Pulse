@@ -35,7 +35,7 @@ Helm chart for deploying the Pulse hub and optional Docker, Kubernetes, or OpenS
 | agent.extraEnvFrom | list | `[]` |  |
 | agent.extraVolumeMounts | list | `[]` |  |
 | agent.extraVolumes | list | `[]` |  |
-| agent.healthPort | int | `9191` |  |
+| agent.healthPort | int | `9191` | Port the agent's probes use. While a probe is enabled the chart sets `PULSE_HEALTH_ADDR` to this port on all pod interfaces, unless `agent.env`, `agent.extraEnv` or `agent.secretEnv` already sets it. The port also serves `/status` and `/metrics` without a login. |
 | agent.image.pullPolicy | string | `"IfNotPresent"` |  |
 | agent.image.repository | string | `"rcourtman/pulse"` |  |
 | agent.image.tag | string | `""` |  |
@@ -127,6 +127,7 @@ Helm chart for deploying the Pulse hub and optional Docker, Kubernetes, or OpenS
 | server.podAnnotations | object | `{}` |  |
 | server.podLabels | object | `{}` |  |
 | server.podSecurityContext | object | `{}` |  |
+| server.probeScheme | string | `""` | Scheme for both server probes, `HTTP` or `HTTPS`. Empty uses `HTTPS` when `server.env` or `server.extraEnv` sets `HTTPS_ENABLED=true` and both TLS files are set here or in `server.secretEnv`. Set it yourself when they come from elsewhere. |
 | server.readinessProbe.enabled | bool | `true` |  |
 | server.readinessProbe.failureThreshold | int | `3` |  |
 | server.readinessProbe.initialDelaySeconds | int | `10` |  |

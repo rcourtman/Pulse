@@ -1109,7 +1109,7 @@ func TestUpdater_CheckAndUpdate_ExplainsServerWithoutThisPlatformsAgent(t *testi
 	if status.State != UpdateStateError {
 		t.Fatalf("status = %+v", status)
 	}
-	for _, want := range []string{"could not get it from GitHub", "/docs/UNIFIED_AGENT"} {
+	for _, want := range []string{"could not get it from GitHub", "/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server"} {
 		if !strings.Contains(status.LastError, want) {
 			t.Errorf("error does not mention %q: %s", want, status.LastError)
 		}

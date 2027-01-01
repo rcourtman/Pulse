@@ -49,7 +49,7 @@ func TestContainerSSHSetupRefusalDoesNotPromiseCollectionBlock(t *testing.T) {
 			for _, want := range []string{
 				"SSH key generation disabled in containerized deployments",
 				"This setup refusal does not disable legacy SSH collection with an existing key",
-				"/docs/SECURITY.md#critical-security-notice-for-container-deployments",
+				"/docs/SECURITY#critical-security-notice-for-container-deployments",
 				"NEVER in production",
 			} {
 				if !strings.Contains(messages.String(), want) {

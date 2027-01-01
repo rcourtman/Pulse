@@ -750,3 +750,72 @@ func TestHistoryFallbackKeepsOnlyTheNewestEvidence(t *testing.T) {
 		t.Fatalf("a JSON-history entry carries %+v, want only ev-06", got)
 	}
 }
+
+func TestFindAlertHistoryMatchesBeforeLimiting(t *testing.T) {
+	t.Parallel()
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	entry := func(i int) Alert {
+		// Two old criticals, one under its legacy level name, sit behind
+		// newer warnings.
+		level := AlertLevelWarning
+		switch i {
+		case 0:
+			level = "error"
+		case 1:
+			level = AlertLevelCritical
+		}
+		start := at.Add(time.Duration(i) * time.Minute)
+		return Alert{ID: fmt.Sprintf("a%d", i), ResourceID: fmt.Sprintf("vm-%d", i), Level: level, StartTime: start, LastSeen: start}
+	}
+	critical := func(alert Alert) bool { return alert.Level == AlertLevelCritical }
+	check := func(t *testing.T, m *Manager) {
+		t.Helper()
+		ids := func(alerts []Alert) string {
+			var out []string
+			for _, alert := range alerts {
+				out = append(out, alert.ResourceID)
+			}
+			return strings.Join(out, ",")
+		}
+		if got := ids(m.FindAlertHistory(time.Time{}, 2, critical)); got != "vm-1,vm-0" {
+			t.Errorf("criticals = %q, want vm-1,vm-0", got)
+		}
+		if got := ids(m.FindAlertHistory(time.Time{}, 1, critical)); got != "vm-1" {
+			t.Errorf("limited criticals = %q, want vm-1", got)
+		}
+		if got := ids(m.FindAlertHistory(at.Add(30*time.Second), 2, critical)); got != "vm-1" {
+			t.Errorf("criticals since = %q, want vm-1", got)
+		}
+	}
+	t.Run("event log", func(t *testing.T) {
+		m := newHistoryParityManager(t)
+		for i := 0; i < 6; i++ {
+			alert := entry(i)
+			snapshot, err := json.Marshal(alert)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := m.eventLogStore().AppendDurable(eventlog.Event{Type: eventlog.TypeFired, AlertID: alert.ID, OccurredAt: alert.StartTime, Snapshot: snapshot}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, ok := m.AlertHistoryFromEvents(time.Time{}, 0); !ok {
+			t.Fatal("event history unavailable")
+		}
+		check(t, m)
+	})
+	t.Run("saved history", func(t *testing.T) {
+		m := newTestManager(t)
+		m.historyManager.mu.Lock()
+		m.historyManager.history = nil
+		for i := 0; i < 6; i++ {
+			alert := entry(i)
+			m.historyManager.history = append(m.historyManager.history, HistoryEntry{Alert: alert, Timestamp: alert.StartTime})
+		}
+		m.historyManager.mu.Unlock()
+		if _, ok := m.AlertHistoryFromEvents(time.Time{}, 0); ok {
+			t.Fatal("expected the saved history fallback")
+		}
+		check(t, m)
+	})
+}

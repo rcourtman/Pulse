@@ -508,6 +508,29 @@ func (m *Manager) GetAlertHistorySince(since time.Time, limit int) []Alert {
 	return m.applyCurrentNodeDisplayNames(canonicalizeAlertHistoryForOutput(m.historyManager.GetHistory(since, limit)))
 }
 
+// FindAlertHistory returns the newest history entries that match, up to limit.
+// It checks every entry before the limit applies, so older matches are found,
+// and copies only the entries it returns. A zero since covers all history.
+// match sees the entry as it would be returned and must not change it.
+func (m *Manager) FindAlertHistory(since time.Time, limit int, match func(Alert) bool) []Alert {
+	if store := m.eventLogStore(); store != nil && m.eventHistoryAuthoritative.Load() {
+		if projected, err := m.projectedHistory(store, since, limit, match); err == nil {
+			return m.applyCurrentNodeDisplayNames(projected)
+		}
+	}
+	return m.applyCurrentNodeDisplayNames(canonicalizeAlertHistoryForOutput(m.historyManager.findHistory(since, limit, match)))
+}
+
+// historyAlertMatches checks a stored entry against its output form. It
+// normalizes a shallow copy, which writes scalar fields only.
+func historyAlertMatches(alert Alert, match func(Alert) bool) bool {
+	if match == nil {
+		return true
+	}
+	normalizeOwnedAlertForOutput(&alert)
+	return match(alert)
+}
+
 func (m *Manager) applyCurrentNodeDisplayNames(alerts []Alert) []Alert {
 	if !packageAlertsAvailable {
 		alerts = slices.DeleteFunc(alerts, func(a Alert) bool { return a.Type == packageUpdateAlert })

@@ -138,9 +138,15 @@ func (m *MockAlertManager) GetAlertHistory(limit int) []alerts.Alert {
 	return args.Get(0).([]alerts.Alert)
 }
 
-func (m *MockAlertManager) GetAlertHistorySince(since time.Time, limit int) []alerts.Alert {
+func (m *MockAlertManager) FindAlertHistory(since time.Time, limit int, match func(alerts.Alert) bool) []alerts.Alert {
 	args := m.Called(since, limit)
-	return args.Get(0).([]alerts.Alert)
+	var found []alerts.Alert
+	for _, alert := range args.Get(0).([]alerts.Alert) {
+		if match(alert) && (limit <= 0 || len(found) < limit) {
+			found = append(found, alert)
+		}
+	}
+	return found
 }
 
 type MockAlertMonitor struct {
@@ -740,7 +746,7 @@ func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
 		{ID: "warning", Level: alerts.AlertLevelWarning},
 		{ID: "critical", Level: alerts.AlertLevelCritical},
 	}
-	mockManager.On("GetAlertHistory", 10).Return(history).Once()
+	mockManager.On("FindAlertHistory", time.Time{}, 10).Return(history).Once()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/alerts/history?limit=10&severity=info", nil)
 	w := httptest.NewRecorder()
@@ -753,6 +759,44 @@ func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
 		assert.Equal(t, "info", response[0].ID)
 	}
 	mockManager.AssertExpectations(t)
+}
+
+// Each filter must reach matches that sit behind newer entries, and pages must
+// count matches only.
+func TestGetAlertHistoryFiltersBeforeLimiting(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	history := []alerts.Alert{
+		{ID: "newest", Level: alerts.AlertLevelWarning, ResourceID: "vm-b", StartTime: at.Add(4 * time.Hour)},
+		{ID: "newer", Level: alerts.AlertLevelWarning, ResourceID: "vm-b", StartTime: at.Add(3 * time.Hour)},
+		{ID: "older", Level: alerts.AlertLevelCritical, ResourceID: "vm-a", StartTime: at.Add(time.Hour)},
+		{ID: "oldest", Level: alerts.AlertLevelCritical, ResourceID: "vm-a", StartTime: at},
+	}
+	for query, want := range map[string]string{
+		"limit=1&severity=critical":            "older",
+		"limit=1&resourceId=vm-a":              "older",
+		"limit=1&endTime=2026-05-01T13:30:00Z": "older",
+		"limit=1&offset=1&severity=critical":   "oldest",
+		"limit=1&offset=2&severity=critical":   "",
+		"limit=1&resourceId=vm-none":           "",
+	} {
+		mockMonitor := new(MockAlertMonitor)
+		mockManager := new(MockAlertManager)
+		mockMonitor.On("GetAlertManager").Return(mockManager)
+		mockManager.On("FindAlertHistory", testifymock.Anything, testifymock.Anything).Return(history)
+		w := httptest.NewRecorder()
+		NewAlertHandlers(nil, mockMonitor, nil).GetAlertHistory(w, httptest.NewRequest(http.MethodGet, "/api/alerts/history?"+query, nil))
+		assert.Equal(t, http.StatusOK, w.Code)
+		var response []alerts.Alert
+		assert.NoError(t, json.NewDecoder(w.Body).Decode(&response))
+		assert.NotNil(t, response, query)
+		got := ""
+		if len(response) > 0 {
+			got = response[0].ID
+		}
+		assert.LessOrEqual(t, len(response), 1, query)
+		assert.Equal(t, want, got, query)
+	}
 }
 
 func TestClearAlertHistory(t *testing.T) {

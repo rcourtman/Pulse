@@ -59,6 +59,45 @@ jobs:
             --set persistence.enabled=false \
             > /tmp/pulse-agent-rendered.yaml
 
+      - name: Verify the probes reach the listeners
+        run: |
+          render() { helm template pulse deploy/helm/pulse "$@"; }
+          agent() { render --set agent.enabled=true --show-only templates/agent.yaml "$@"; }
+          server() { render --show-only templates/deployment.yaml "$@"; }
+          health_addr() { grep -A1 "name: PULSE_HEALTH_ADDR" | tail -n1 | tr -d ' "'; }
+          expect() {
+            if [ "$2" != "$3" ]; then
+              echo "$1: expected '$2', got '$3'" >&2
+              exit 1
+            fi
+          }
+
+          # The agent listens on loopback by default, where the kubelet cannot probe it.
+          expect "default health address" "value::9191" "$(agent | health_addr)"
+          expect "custom health port" "value::9300" "$(agent --set agent.healthPort=9300 | health_addr)"
+          expect "supplied health address" "value:0.0.0.0:9191" "$(agent \
+            --set 'agent.extraEnv[0].name=PULSE_HEALTH_ADDR' \
+            --set 'agent.extraEnv[0].value=0.0.0.0:9191' | health_addr)"
+          expect "one health address" "1" "$(agent \
+            --set 'agent.extraEnv[0].name=PULSE_HEALTH_ADDR' \
+            --set 'agent.extraEnv[0].value=0.0.0.0:9191' | grep -c PULSE_HEALTH_ADDR)"
+          expect "probes off" "" "$(agent --set agent.livenessProbe.enabled=false \
+            --set agent.readinessProbe.enabled=false | health_addr)"
+
+          expect "default server scheme" "0" "$(server | grep -c 'scheme:' || true)"
+          expect "HTTPS server scheme" "2" "$(server \
+            --set 'server.extraEnv[0].name=HTTPS_ENABLED' --set-string 'server.extraEnv[0].value=true' \
+            --set 'server.extraEnv[1].name=TLS_CERT_FILE' --set 'server.extraEnv[1].value=/tls/tls.crt' \
+            --set 'server.extraEnv[2].name=TLS_KEY_FILE' --set 'server.extraEnv[2].value=/tls/tls.key' \
+            | grep -c 'scheme: HTTPS')"
+          expect "chosen server scheme" "2" "$(server --set server.probeScheme=HTTPS | grep -c 'scheme: HTTPS')"
+
+          if render --set 'persistence.accessModes[0]=ReadWriteAlways' >/dev/null 2>&1; then
+            echo "an unknown access mode must be refused" >&2
+            exit 1
+          fi
+          render --set persistence.existingClaim=mine --set persistence.accessModes=null >/dev/null
+
       - name: Render and verify the OpenShift profile
         run: |
           helm template pulse deploy/helm/pulse \

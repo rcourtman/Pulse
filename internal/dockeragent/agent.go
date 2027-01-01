@@ -1622,7 +1622,7 @@ func (a *Agent) sendReportToTarget(ctx context.Context, target TargetConfig, pay
 				Str("pulseURL", target.URL).
 				Msg("DOCKER REGISTRATION FAILED: This API token is already used by another Docker / Podman module. " +
 					"Each Docker host requires its own unique token. " +
-					"Generate a new token in Pulse Settings > Agents and reinstall with the new token.")
+					"Generate a new install command in Pulse under Settings → Infrastructure → Install on a host and run it on this host.")
 		}
 		if resp.StatusCode == http.StatusRequestEntityTooLarge {
 			return fmt.Errorf("target %s: %w: pulse responded %s: %s", target.URL, errReportTooLarge, resp.Status, errMsg)

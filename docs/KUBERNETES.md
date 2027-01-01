@@ -111,6 +111,8 @@ Already running Pulse? Follow [Upgrade and recover an existing Helm release](#up
 
     For permanent access, set `ingress.enabled=true` or `service.type=LoadBalancer`.
 
+    If Pulse itself serves HTTPS, the chart's probes switch to HTTPS when `HTTPS_ENABLED`, `TLS_CERT_FILE` and `TLS_KEY_FILE` are in `server.env` or `server.extraEnv`. If you set them another way, such as `server.envFrom`, also set `server.probeScheme=HTTPS`.
+
 ### Upgrade and recover an existing Helm release
 
 Use the **existing release and namespace** in your cluster manager. Do not
@@ -192,6 +194,15 @@ kubectl apply -f pulse-server.yaml
 
 The Helm chart includes an optional `agent` section that deploys the unified `pulse-agent`.
 By default, this workload runs in container-monitoring mode (`--enable-docker --enable-host=false`).
+
+The chart's probes reach the agent on the pod IP, so while a probe is enabled
+the chart makes the agent listen on `agent.healthPort` (`9191`) on all pod
+interfaces. Anything that can reach the pod can then also read `/status` and
+`/metrics` without a login. They show module states, error messages, the agent
+version and destination names. Limit access with a NetworkPolicy. To choose the
+address yourself, set `PULSE_HEALTH_ADDR` in `agent.extraEnv`. To keep the
+agent on loopback only, turn off both `agent.livenessProbe.enabled` and
+`agent.readinessProbe.enabled`.
 
 For Kubernetes monitoring, use a custom DaemonSet as shown below.
 

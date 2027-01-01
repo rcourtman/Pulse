@@ -741,7 +741,7 @@ backup-collection gates before changing PBS permissions or recreating tokens:
 **Proxmox → Backups** also tells you when collection is off. An amber banner says
 **Backup polling is turned off.**, or names the connections marked
 `(Backup snapshots off)` or `(Datastore monitoring off)`. If your account can
-open them, it links to **Open General settings** or **Open Infrastructure
+open them, it links to **Open Recovery settings** or **Open Infrastructure
 settings**. The **Backup servers** row shows **Polling off**, **Snapshots off** or
 **Collection off** instead of `0 listed`. See
 [Partial reads, unread sources and undated entries](RECOVERY.md#partial-reads-unread-sources-and-undated-entries).

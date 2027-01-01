@@ -89,6 +89,20 @@ spec:
           env:
             {{- toYaml $envList | nindent 12 }}
           {{- end }}
+          {{- /* Match the server, which serves HTTPS only when it is enabled and both TLS files are set. */}}
+          {{- $probeScheme := .Values.server.probeScheme | default "" }}
+          {{- if not $probeScheme }}
+          {{- $https := false }}
+          {{- $certFile := false }}
+          {{- $keyFile := false }}
+          {{- range $envList }}
+          {{- $isSet := or .value .valueFrom }}
+          {{- if eq .name "HTTPS_ENABLED" }}{{- $https = has (toString .value) (list "true" "1") }}{{- end }}
+          {{- if eq .name "TLS_CERT_FILE" }}{{- $certFile = $isSet }}{{- end }}
+          {{- if eq .name "TLS_KEY_FILE" }}{{- $keyFile = $isSet }}{{- end }}
+          {{- end }}
+          {{- if and $https $certFile $keyFile }}{{- $probeScheme = "HTTPS" }}{{- end }}
+          {{- end }}
           {{- $envFrom := concat .Values.server.envFrom .Values.server.extraEnvFrom }}
           {{- if $envFrom }}
           envFrom:
@@ -108,6 +122,9 @@ spec:
             httpGet:
               path: {{ .path }}
               port: http
+              {{- with $probeScheme }}
+              scheme: {{ . }}
+              {{- end }}
             initialDelaySeconds: {{ .initialDelaySeconds }}
             periodSeconds: {{ .periodSeconds }}
             timeoutSeconds: {{ .timeoutSeconds }}
@@ -120,6 +137,9 @@ spec:
             httpGet:
               path: {{ .path }}
               port: http
+              {{- with $probeScheme }}
+              scheme: {{ . }}
+              {{- end }}
             initialDelaySeconds: {{ .initialDelaySeconds }}
             periodSeconds: {{ .periodSeconds }}
             timeoutSeconds: {{ .timeoutSeconds }}

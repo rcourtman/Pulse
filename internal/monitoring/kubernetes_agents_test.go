@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +86,9 @@ func TestApplyKubernetesReport(t *testing.T) {
 	report.Cluster.ID = "cluster-2"
 	if _, err := monitor.ApplyKubernetesReport(report, nil); err == nil {
 		t.Fatal("expected error for removed cluster")
+	} else if !strings.Contains(err.Error(), "Allow re-enrol") || strings.Contains(err.Error(), "installer") {
+		// A new token does not clear the block for a cluster.
+		t.Fatalf("removed cluster error gives the wrong way back: %v", err)
 	}
 
 	token := &config.APITokenRecord{ID: "token-1", Name: "Token"}

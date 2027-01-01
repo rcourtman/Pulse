@@ -178,7 +178,7 @@ fails, instead of hiding the whole view or guessing guest coverage:
 - **Backup polling or per-connection collection turned off:** An amber notice
   says **Backup polling is turned off.**, or names the connections marked
   `(Backup monitoring off)`, `(Backup snapshots off)` or
-  `(Datastore monitoring off)`. The notice links to **Open General settings** or
+  `(Datastore monitoring off)`. The notice links to **Open Recovery settings** or
   **Open Infrastructure settings**. These links are hidden in read-only or
   restricted sessions. To turn polling back on, use **Enable backup polling** in
   **Settings → System → Recovery**. Until then the page shows what Pulse last

@@ -180,8 +180,7 @@ a password, API token or session cookie.
 If you cannot open Pulse in a browser, `pulse config export` and `pulse config
 import` transfer the same settings for the default organisation. The
 isolation and handover steps on this page still apply. Each command asks for the
-passphrase. Export asks only once, so type it carefully and use at least 12
-characters.
+passphrase. Export asks for it twice and needs at least 12 characters.
 
 On a systemd or LXC server, export with:
 
