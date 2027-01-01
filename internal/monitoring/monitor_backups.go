@@ -2084,6 +2084,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 	datastoreCount := len(datastores) // Number of datastores to query
 	datastoreFetches := 0             // Number of successful datastore fetches
 	datastoreErrors := 0              // Datastores with incomplete history
+	retryUseful := false              // Whether an incomplete datastore failed in a way that can pass
 	datastoreTerminalFailures := 0    // Number of datastores that failed only with terminal errors
 	collectionTerminalFailures := 0   // Datastores with any rejected namespace or snapshot request
 
@@ -2266,6 +2267,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 		if datastoreNamespaceErrors > 0 {
 			datastoreErrors++
 		}
+		retryUseful = retryUseful || datastoreNamespaceErrors > datastoreTerminalNamespaceErrors
 		if datastoreTerminalNamespaceErrors > 0 {
 			collectionTerminalFailures++
 		}
@@ -2296,6 +2298,10 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 					Msg("No namespaces succeeded for PBS datastore; using cached backups")
 			}
 		}
+	}
+
+	if owner, _ := ctx.Value(pbsBackupPollContextKey{}).(*pbsBackupPoll); owner != nil {
+		owner.partial = retryUseful
 	}
 
 	if ctx.Err() != nil && ctx.Err() != context.DeadlineExceeded {

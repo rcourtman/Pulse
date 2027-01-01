@@ -19,6 +19,9 @@ type pbsBackupPoll struct {
 	// Set by the worker when the datastores could not be listed, so that no
 	// backup was read.
 	unread bool
+	// Set by the worker when it read backups, but a part of the server did not
+	// answer. A refused part does not count: asking again soon changes nothing.
+	partial bool
 }
 
 type pbsBackupPollContextKey struct{}
@@ -62,11 +65,29 @@ func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, 
 func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
 	// An outage while a scan was due must not postpone the next one by a whole
 	// configured interval, which can be a day.
-	var earlier time.Duration
-	if owner.unread {
-		earlier = max(0, m.backupPollingIntervalSetting()-m.backupPollCyclePeriod())
+	var interval, retry time.Duration
+	if owner.unread || owner.partial {
+		if interval = m.backupPollingIntervalSetting(); interval > 0 {
+			retry = m.backupPollCyclePeriod()
+		}
 	}
 	m.mu.Lock()
+	if owner.partial && m.pbsBackupPollers[instance] == owner {
+		// The rest of the server is read again too, so a part that stays away
+		// for long is tried less and less often.
+		if m.pbsBackupPartialScans == nil {
+			m.pbsBackupPartialScans = make(map[string]int)
+		}
+		for range m.pbsBackupPartialScans[instance] {
+			if retry *= 2; retry >= interval {
+				break
+			}
+		}
+		m.pbsBackupPartialScans[instance]++
+	} else if !owner.unread {
+		delete(m.pbsBackupPartialScans, instance)
+	}
+	earlier := max(0, interval-retry)
 	if m.pbsBackupPollers[instance] == owner {
 		delete(m.pbsBackupPollers, instance)
 		if owner.ctx.Err() == nil && m.pbsClients[instance] == owner.client {
@@ -95,6 +116,7 @@ func (m *Monitor) cancelPBSBackupPollLocked(instance string) {
 		delete(m.pbsBackupPollers, instance)
 	}
 	delete(m.lastPBSBackupPoll, instance)
+	delete(m.pbsBackupPartialScans, instance)
 }
 
 func (m *Monitor) replacePBSClient(instance string, client *pbs.Client) {

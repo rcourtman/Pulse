@@ -69,3 +69,50 @@ func TestPBSBackupsReturnWhenAccessIsRestored(t *testing.T) {
 		t.Errorf("%d backups after access was restored, want 2", n)
 	}
 }
+
+// A scan in which one part of the server did not answer is repeated soon, and
+// less and less often while that part stays away. A refusal is not repeated.
+func TestPBSPartialBackupScanIsRepeatedBeforeTheInterval(t *testing.T) {
+	t.Parallel()
+	f := newPBSNamespacePollFixture(t)
+	f.m.config.BackupPollingInterval = 24 * time.Hour
+	cycle := f.m.backupPollCyclePeriod()
+	// scan runs the scan that is due and returns how long the next one waits.
+	scan := func(status int) time.Duration {
+		t.Helper()
+		f.namespaceStatus.Store(int32(status))
+		f.m.mu.Lock()
+		if last, ok := f.m.lastPBSBackupPoll["pbs-main"]; ok {
+			f.m.lastPBSBackupPoll["pbs-main"] = last.Add(-24 * time.Hour)
+		}
+		f.m.mu.Unlock()
+		before := f.backupReads.Load()
+		pollPBSOnSchedule(t, f)
+		if f.backupReads.Load() == before {
+			t.Fatal("no backup was read")
+		}
+		return time.Until(f.m.lastPBSBackupPoll["pbs-main"].Add(24 * time.Hour)).Round(time.Second)
+	}
+	for i, step := range []struct {
+		status int
+		want   time.Duration
+	}{
+		{0, 24 * time.Hour},
+		{http.StatusServiceUnavailable, cycle},
+		{http.StatusServiceUnavailable, 2 * cycle},
+		{http.StatusServiceUnavailable, 4 * cycle},
+		{0, 24 * time.Hour},
+		{http.StatusServiceUnavailable, cycle},
+		{http.StatusForbidden, 24 * time.Hour},
+	} {
+		if got := scan(step.status); got != step.want {
+			t.Errorf("scan %d (namespaces answer %d): next in %v, want %v", i, step.status, got, step.want)
+		}
+	}
+	for range 15 {
+		scan(http.StatusServiceUnavailable)
+	}
+	if got := scan(http.StatusServiceUnavailable); got != 24*time.Hour {
+		t.Errorf("after a long outage the next scan is in %v, want the interval", got)
+	}
+}
