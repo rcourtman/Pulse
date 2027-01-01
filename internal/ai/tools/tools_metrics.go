@@ -301,8 +301,14 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 
 	if resourceID != "" {
 		response.ResourceID = resourceID
+		baselineIDs := e.baselineLookupIDs(resourceID, resourceType)
 		for _, metric := range []string{"cpu", "memory", "disk"} {
-			learned := e.baselineProvider.GetBaseline(resourceID, metric)
+			var learned *MetricBaseline
+			for _, id := range baselineIDs {
+				if learned = e.baselineProvider.GetBaseline(id, metric); learned != nil {
+					break
+				}
+			}
 			if learned == nil {
 				continue
 			}
@@ -378,6 +384,27 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 	}
 
 	return NewJSONResult(response.NormalizeCollections()), nil
+}
+
+// baselineLookupIDs lists the IDs a resource's baselines can be stored under.
+// They are learned from metrics history, so under its source ID, while the
+// other tools hand out canonical IDs.
+func (e *PulseToolExecutor) baselineLookupIDs(resourceID, resourceType string) []string {
+	ids := []string{resourceID}
+	if e.unifiedResourceProvider == nil {
+		return ids
+	}
+	resource, err := e.resolvePerformanceResource(resourceID, resourceType)
+	if err != nil {
+		return ids
+	}
+	if resource.Proxmox != nil {
+		ids = append(ids, strings.TrimSpace(resource.Proxmox.SourceID))
+	}
+	if target := e.resourceMetricsTarget(resource); target != nil {
+		ids = append(ids, strings.TrimSpace(target.ResourceID))
+	}
+	return append(ids, resource.ID)
 }
 
 func canonicalMetricsResourceType(raw string) string {

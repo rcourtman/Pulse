@@ -1028,6 +1028,8 @@ by its source ID from the same retained store, in five-minute steps for a day
 and hourly steps for longer. Averages come from the steps and peaks are kept.
 The summary is keyed by canonical ID. Unscoped baseline paths still use their
 existing provider and are a modernization residual.
+A baseline read for one `resource_id` accepts the canonical ID and looks up the
+source ID the baseline was learned under.
 `TestPerformanceMetricsRetainedAcrossRestart` verifies native store coordinates,
 canonical response identity, node/agent/guest families, restart retention and
 store failure. The `node` get alias resolves to canonical `agent`, whose CPU
