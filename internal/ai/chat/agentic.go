@@ -789,6 +789,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 	maxTurns := a.maxTurns
 	patrolFindingDecisionPrompt := a.patrolFindingDecisionPrompt
 	investigationProposalPrompt := a.investigationProposalPrompt
+	knowledgeAccumulator := a.knowledgeAccumulator
 	suppressProviderErrorEvents := a.suppressProviderErrorEvents
 	a.aborted[sessionID] = false
 	a.mu.Unlock()
@@ -797,6 +798,10 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 		delete(a.aborted, sessionID)
 		a.mu.Unlock()
 	}()
+
+	if knowledgeAccumulator != nil {
+		knowledgeAccumulator.BeginRun()
+	}
 
 	// Convert our messages to provider format
 	messagesForModel := pruneMessagesForModel(messages)

@@ -39,6 +39,10 @@ const (
 	defaultMaxEntries = 60
 	defaultMaxChars   = 2000
 	maxValueLen       = 200
+
+	// staleFactAge is how long a reading from an earlier chat message is still
+	// presented as current.
+	staleFactAge = 5 * time.Minute
 )
 
 // KnowledgeAccumulator stores extracted facts from tool results.
@@ -53,6 +57,7 @@ type KnowledgeAccumulator struct {
 	maxEntries  int
 	maxChars    int
 	currentTurn int
+	runStart    int // currentTurn value at which the current run began
 }
 
 // NewKnowledgeAccumulator creates a new bounded accumulator.
@@ -65,10 +70,21 @@ func NewKnowledgeAccumulator() *KnowledgeAccumulator {
 	}
 }
 
-// SetTurn updates the current turn number for new facts.
+// BeginRun marks the start of a new agentic run, such as the next message in a
+// chat session. Each run counts its turns from zero, so they are offset here to
+// keep facts from earlier runs older than, and evictable before, new ones.
+func (ka *KnowledgeAccumulator) BeginRun() {
+	ka.mu.Lock()
+	ka.currentTurn++
+	ka.runStart = ka.currentTurn
+	ka.mu.Unlock()
+}
+
+// SetTurn updates the current turn number, counted from the start of the run,
+// for new facts.
 func (ka *KnowledgeAccumulator) SetTurn(turn int) {
 	ka.mu.Lock()
-	ka.currentTurn = turn
+	ka.currentTurn = ka.runStart + turn
 	ka.mu.Unlock()
 }
 
@@ -241,7 +257,9 @@ func (ka *KnowledgeAccumulator) RelatedFacts(prefix string) string {
 	return strings.Join(parts, "; ")
 }
 
-// Render produces the system prompt section with grouped facts.
+// Render produces the system prompt section with grouped facts. Old readings
+// from earlier runs are listed separately with their age, so the model does not
+// report them as the current state.
 func (ka *KnowledgeAccumulator) Render() string {
 	ka.mu.Lock()
 	defer ka.mu.Unlock()
@@ -269,30 +287,60 @@ func (ka *KnowledgeAccumulator) Render() string {
 		FactCategoryFinding:  "Findings",
 	}
 
-	grouped := make(map[FactCategory][]*Fact)
+	now := time.Now()
+	current := make(map[FactCategory][]*Fact)
+	stale := make(map[FactCategory][]*Fact)
 	for _, key := range ka.order {
 		if isMarkerKey(key) {
 			continue
 		}
 		if fact, ok := ka.facts[key]; ok {
-			grouped[fact.Category] = append(grouped[fact.Category], fact)
+			if fact.Turn < ka.runStart && now.Sub(fact.ObservedAt) >= staleFactAge {
+				stale[fact.Category] = append(stale[fact.Category], fact)
+			} else {
+				current[fact.Category] = append(current[fact.Category], fact)
+			}
 		}
 	}
 
 	var sb strings.Builder
-	sb.WriteString("## Known Facts (auto-collected — do NOT re-query unless user asks for fresh data)")
-
-	for _, cat := range categoryOrder {
-		facts, ok := grouped[cat]
-		if !ok || len(facts) == 0 {
-			continue
-		}
-		label := categoryLabels[cat]
-		sb.WriteString(fmt.Sprintf("\n%s:", label))
-		for _, fact := range facts {
-			sb.WriteString(fmt.Sprintf("\n- [%s] %s", fact.Key, fact.Value))
+	writeFacts := func(grouped map[FactCategory][]*Fact, showAge bool) {
+		for _, cat := range categoryOrder {
+			facts, ok := grouped[cat]
+			if !ok || len(facts) == 0 {
+				continue
+			}
+			label := categoryLabels[cat]
+			sb.WriteString(fmt.Sprintf("\n%s:", label))
+			for _, fact := range facts {
+				sb.WriteString(fmt.Sprintf("\n- [%s] %s", fact.Key, fact.Value))
+				if showAge {
+					sb.WriteString(fmt.Sprintf(" (%s ago)", formatFactAge(now.Sub(fact.ObservedAt))))
+				}
+			}
 		}
 	}
 
+	if len(current) > 0 || len(stale) == 0 {
+		sb.WriteString("## Known Facts (auto-collected — do NOT re-query unless user asks for fresh data)")
+		writeFacts(current, false)
+	}
+	if len(stale) > 0 {
+		if sb.Len() > 0 {
+			sb.WriteString("\n\n")
+		}
+		sb.WriteString("## Earlier Readings (from earlier in this conversation, may be out of date — query again before reporting current state)")
+		writeFacts(stale, true)
+	}
+
 	return sb.String()
+}
+
+// formatFactAge renders an age in whole minutes, e.g. "12m" or "2h5m".
+func formatFactAge(age time.Duration) string {
+	minutes := int(age / time.Minute)
+	if minutes < 60 {
+		return fmt.Sprintf("%dm", minutes)
+	}
+	return fmt.Sprintf("%dh%dm", minutes/60, minutes%60)
 }
