@@ -6716,6 +6716,13 @@ auto-register mutation boundary.
     groups list, is never replaced, and an unusable userinfo answer leaves the
     claim missing.
 
+Account requests that cannot do what they say return `400` and change nothing.
+A role assignment whose body has members but no `roleIds` is refused with
+`missing_role_ids`, while `{}`, `null` and `[]` still clear the roles. Recovery
+refuses an unknown action and a token `duration` outside 1 to 60 minutes, and
+still accepts 0 as the default. A lockout reset needs a nonblank identifier.
+Verified by `account_request_validation_test.go`.
+
 ## Current State
 
 ### Connections changed at the same time (1 January 2027)

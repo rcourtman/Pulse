@@ -1954,7 +1954,7 @@ For POST, send the chosen `action` in the JSON body:
 
 | Action | Effect |
 |---|---|
-| `generate_token` | Direct loopback only. Writes a token to `.recovery_token` in the Pulse data directory, readable by its owner only, and never returns it in the response. The token is valid for 15 minutes by default. An integer `duration` from 1 to 60 selects its lifetime in minutes. It does not create a browser session. |
+| `generate_token` | Direct loopback only. Writes a token to `.recovery_token` in the Pulse data directory, readable by its owner only, and never returns it in the response. The token is valid for 15 minutes by default. An integer `duration` from 1 to 60 selects its lifetime in minutes, and any other value except 0 returns `400`. It does not create a browser session. |
 | `disable_auth` | Despite its legacy name, creates a recovery session for the requesting client, using its session cookie. Requires the token as `X-Recovery-Token`, including from loopback. It does not remove configured authentication or unlock other clients. The session is usable only on matching direct loopback requests. |
 | `enable_auth` | Clears the requesting client's session. It does not reset a password, revoke other clients' sessions or change IdP access. |
 
@@ -2600,6 +2600,9 @@ Returns all users with their role assignments and, when available, mutable SSO p
 ```json
 { "roleIds": ["alert-manager", "viewer"] }
 ```
+This replaces the user's roles, and `[]` removes them all. A request that names
+the list wrongly, such as `{"roles": [...]}`, returns `400` (`missing_role_ids`)
+and changes nothing.
 
 Every role in the list must exist, or the request returns `400`
 (`unknown_role`) and changes nothing. An empty list removes all of the user's
@@ -3393,7 +3396,7 @@ TrueNAS connection management endpoints for adding, testing, and removing TrueNA
 
 ### Connection Management (Admin)
 - `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum. On TrueNAS CORE over legacy REST, FreeBSD GPT partition entries (`<disk>p<n>`) are excluded from the whole-disk total and `diskTotalMissingDevices` when their parent whole disk is listed in the same reporting catalogue, while missing parent readings remain unknown and unpaired members and TrueNAS SCALE are unchanged.
-- `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection. `pollIntervalSeconds` is at most 86400, and zero or less means 60. Returns `201` with the redacted connection, or `400` (`validation_error`) for a masked secret, an address that cannot be used, or an `id` containing `/` or `%`. Leave `id` out and Pulse chooses one.
+- `POST /api/truenas/connections` (admin, `settings:write`): Add a new TrueNAS connection. `pollIntervalSeconds` is at most 86400, and zero or less means 60. Returns `201` with the redacted connection, or `400` (`validation_error`) for a masked secret, an address that cannot be used, or an `id` containing `/` or `%`. Leave `id` out and Pulse chooses one.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
 - `POST /api/truenas/connections/{id}/test` (admin, `settings:write`): Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Overriding the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`). Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
 - `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes. Previewing a changed address of a saved connection needs its secret again, as saving does.

@@ -5930,6 +5930,9 @@ Role writes in `internal/api/access_control_handlers.go` now refuse an ID that i
 in use and say why a change was rejected. They touch no agent registration,
 token, install or profile route.
 
+Role assignment, recovery and lockout validation does not alter agent
+enrollment, reporting or credentials. It affects account administration only.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.

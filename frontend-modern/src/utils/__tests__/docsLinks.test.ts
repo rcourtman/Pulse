@@ -1345,7 +1345,13 @@ describe('docsLinks', () => {
     expect(reference).toContain('`pollIntervalSeconds` is at most 86400');
   });
 
+  it('documents delivery and availability requests that are refused', () => {
+    const reference = shippedGuide('API.md');
     expect(reference).toContain('For both endpoints an unknown `id` returns `404`, and');
-
     expect(reference).toContain('A negative interval, timeout or failure threshold returns `400`.');
+  });
+
+  it('documents that a misnamed role list changes nothing', () => {
+    expect(shippedGuide('API.md')).toContain('returns `400` (`missing_role_ids`)');
+  });
 });

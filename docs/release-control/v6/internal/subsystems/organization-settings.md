@@ -1142,6 +1142,11 @@ and other sessions that open the address still get the access-restricted notice.
     `internal/api/rbac_handlers_test.go`, and the rejection cases in
     `pkg/auth/sqlite_manager_test.go`.
 
+A resource share that nobody has accepted omits `acceptedAt`. Previously it
+carried the zero time, which reads as an acceptance in the year 1. Accepted
+shares are unchanged. A role assignment that names its list wrongly is refused
+rather than removing every role from the user.
+
 ## Current State
 
 Roles and Users distinguish a missing plan from an existing grant blocked

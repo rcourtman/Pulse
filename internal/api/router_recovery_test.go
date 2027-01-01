@@ -313,8 +313,8 @@ func TestRecoveryEndpointInvalidAction(t *testing.T) {
 
 	router.mux.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d (%s)", http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d (%s)", http.StatusBadRequest, rec.Code, rec.Body.String())
 	}
 
 	var payload map[string]interface{}

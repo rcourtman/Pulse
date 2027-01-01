@@ -5000,6 +5000,10 @@ separate Actions route is gone. Storage and recovery routes, their preloading
 and their redirects are unchanged, and storage actions keep their existing
 review addresses under `/actions`.
 
+Backup recovery is separate from sign-in recovery. Only
+`/api/security/recovery` refuses unknown actions and unusable durations. The
+`/api/recovery/*` routes are unchanged.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner
