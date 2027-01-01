@@ -3,6 +3,8 @@ package dockeragent
 import (
 	"context"
 	"io"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +67,34 @@ func TestUpdateKeepsHostnameOnHostNetwork(t *testing.T) {
 			}
 			if created.Hostname != tc.wantHost || created.Domainname != tc.wantDomain {
 				t.Errorf("hostname = %q.%q, want %q.%q", created.Hostname, created.Domainname, tc.wantHost, tc.wantDomain)
+			}
+		})
+	}
+}
+
+// On Docker 27.5 a container updated with its generated MAC address fixed
+// shared it with the next container that got its old IP address.
+func TestUpdateFixesOnlyChosenMACAddresses(t *testing.T) {
+	t.Parallel()
+	generated := network.HardwareAddr{0x02, 0x42, 172, 19, 0, 2}
+	chosen := network.HardwareAddr{0x02, 0x42, 0xac, 0x1e, 0x00, 0x99}
+	for _, tc := range []struct {
+		name   string
+		mac    network.HardwareAddr
+		static bool
+		want   network.HardwareAddr
+	}{
+		{name: "generated", mac: generated},
+		{name: "chosen", mac: chosen, want: chosen},
+		{name: "static address", mac: generated, static: true, want: generated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			endpoint := &network.EndpointSettings{MacAddress: tc.mac, IPAddress: netip.MustParseAddr("172.19.0.2")}
+			if tc.static {
+				endpoint.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: endpoint.IPAddress}
+			}
+			if got := desiredEndpointSettings(endpoint).MacAddress; !slices.Equal(got, tc.want) {
+				t.Errorf("MAC address = %s, want %s", got, tc.want)
 			}
 		})
 	}
