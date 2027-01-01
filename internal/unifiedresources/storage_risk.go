@@ -1,8 +1,6 @@
 package unifiedresources
 
 import (
-	"strings"
-
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 )
 
@@ -47,9 +45,4 @@ func StorageStatus(base ResourceStatus, risk *StorageRisk) ResourceStatus {
 
 func storageStatus(base ResourceStatus, risk *StorageRisk) ResourceStatus {
 	return StorageStatus(base, risk)
-}
-
-func isInternalHostRAIDDevice(device string) bool {
-	deviceLower := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(device), "/dev/"))
-	return deviceLower == "md0" || deviceLower == "md1"
 }

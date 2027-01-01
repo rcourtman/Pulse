@@ -1526,6 +1526,34 @@ func TestResourceFromHostUnraidStorageKeepsReportedDiskPercent(t *testing.T) {
 	}
 }
 
+func TestResourceFromHostCountsOrdinaryMD0InHostHealth(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		osName string
+		status ResourceStatus
+	}{
+		{"Debian GNU/Linux", StatusWarning},
+		{"Synology DSM", StatusOnline}, // md0 is DSM's own system partition
+	} {
+		resource, _ := resourceFromHost(models.Host{
+			ID:       "nas",
+			Hostname: "nas",
+			OSName:   tc.osName,
+			Status:   "online",
+			RAID: []models.HostRAIDArray{{
+				Device: "/dev/md0", Level: "raid1", State: "clean, degraded",
+				RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 1, WorkingDevices: 1, FailedDevices: 1,
+			}},
+		})
+		if resource.Status != tc.status {
+			t.Errorf("%s: Status = %q, want %q", tc.osName, resource.Status, tc.status)
+		}
+		if want := tc.status == StatusWarning; resource.Agent.ProtectionReduced != want {
+			t.Errorf("%s: ProtectionReduced = %v, want %v", tc.osName, resource.Agent.ProtectionReduced, want)
+		}
+	}
+}
+
 func TestResourceFromHostDerivesStorageTopologyRisk(t *testing.T) {
 	t.Parallel()
 	host := models.Host{
