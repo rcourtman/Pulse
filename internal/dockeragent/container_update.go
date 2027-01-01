@@ -331,6 +331,38 @@ func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.Insp
 	}
 }
 
+// daemonHostname returns the daemon's host name when a container on the host's
+// network needs it, and "" when it is not needed or not known.
+func (a *Agent) daemonHostname(ctx context.Context, inspect containertypes.InspectResponse) string {
+	if inspect.HostConfig == nil || !inspect.HostConfig.NetworkMode.IsHost() {
+		return ""
+	}
+	info, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, a.docker.Info)
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Could not read the daemon's host name")
+		return ""
+	}
+	return strings.TrimSpace(info.Name)
+}
+
+// keepHostNetworkHostname gives a container on the host's network the hostname
+// it was created with. Inspect shows the host's name when none was set, so only
+// a different one is known to be the container's own.
+func keepHostNetworkHostname(config *containertypes.Config, inspect containertypes.InspectResponse, hostName string) {
+	if hostName == "" || inspect.Config.Hostname == "" || inspect.HostConfig.UTSMode.IsHost() {
+		return
+	}
+	full := inspect.Config.Hostname
+	if inspect.Config.Domainname != "" {
+		full += "." + inspect.Config.Domainname
+	}
+	if strings.EqualFold(inspect.Config.Hostname, hostName) || strings.EqualFold(full, hostName) {
+		return
+	}
+	config.Hostname = inspect.Config.Hostname
+	config.Domainname = inspect.Config.Domainname
+}
+
 func healthchecksEqual(a, b *containertypes.HealthConfig) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -571,6 +603,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if a.runtime == RuntimePodman && len(current.Config.Entrypoint) == 0 {
 		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
 	}
+	keepHostNetworkHostname(recreatePlan.config, current, a.daemonHostname(ctx, current))
 
 	if !a.beginContainerUpdate(containerID) {
 		result.Error = "Another update of this container is still in progress"
