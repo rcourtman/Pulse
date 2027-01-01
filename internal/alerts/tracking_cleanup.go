@@ -33,6 +33,8 @@ func (m *Manager) cleanupStaleMaps() {
 	cleaned := 0
 
 	cleaned += m.core.PruneStalePending(now.Add(-staleThreshold))
+	// A resolved occurrence is worth reopening only while history shows it.
+	cleaned += m.core.PruneResolved(now.AddDate(0, 0, -MaxHistoryDays))
 	// A native sensor's or disk temperature's link identity is kept only while its run is pending.
 	for resourceID := range m.hostNativeSensorPendingCtx {
 		if !m.hostNativeSensorPendingNoLock(resourceID) {
