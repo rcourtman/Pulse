@@ -31,6 +31,8 @@ completion time, and the one time TrueNAS gives for a finished run is its end.
 Drawer health reasons take the severity of their own incident. A Backup Server job
 that never ran has no last run, and an unread queue differs from an empty one.
 Map and last known percentages prefer the reported percentage.
+A Backup Server datastore carries the free space the server reports, which can be
+less than its total minus its used space.
 
 ### Proxmox resource fields for absent and native states (26 December 2026)
 
