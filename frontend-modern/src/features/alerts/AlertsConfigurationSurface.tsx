@@ -414,6 +414,8 @@ export function AlertsConfigurationSurface(
           setDisableAllPMGOffline={state.setDisableAllPMGOffline}
           disableAllDockerHostsOffline={state.disableAllDockerHostsOffline}
           setDisableAllDockerHostsOffline={state.setDisableAllDockerHostsOffline}
+          disableAllKubernetesOffline={state.disableAllKubernetesOffline}
+          setDisableAllKubernetesOffline={state.setDisableAllKubernetesOffline}
           resetDockerIgnoredPrefixes={state.resetDockerIgnoredPrefixes}
           factoryGuestDefaults={state.factoryGuestDefaults}
           factoryNodeDefaults={state.factoryNodeDefaults}

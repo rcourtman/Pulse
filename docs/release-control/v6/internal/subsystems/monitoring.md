@@ -12657,3 +12657,12 @@ Proof: `TestClusterPollHonoursEachGuestSwitch`.
 Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
 the exact figure and fall back to whole cores for older agents.
 Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
+
+### Silent Kubernetes clusters are judged after a restart too (1 January 2027)
+
+`evaluateKubernetesClusterAlerts` passes every silent cluster to the alert manager.
+`kubernetes_report_owners.json` keeps each cluster's name and the IDs of the host agents
+on its machines, so one not heard since Pulse started is judged after one reporting window,
+for 30 days from its last report. Removal and a pending uninstall clear the name, and
+without a name Pulse does not wait for the cluster. Ingest, status and the lease are unchanged.
+Proof: `TestSilentClusterAlertsAcrossRestart`, `TestClusterSilentWithItsMachineAlertsOnce`.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -76,14 +77,20 @@ func (m *Monitor) dockerHostHandoverFromSavedOwner(report agentsdocker.Report, t
 	return &dockerHostHandover{hostID: plainID, oldTokenID: saved.TokenID, dropIDs: ownIDs}
 }
 
-func (m *Monitor) saveKubernetesClusterOwner(clusterID string, tokenRecord *config.APITokenRecord, intervalSeconds int, receivedAt time.Time) {
+// saveKubernetesClusterOwner also saves what an alert needs if the cluster never
+// reports again after a restart.
+func (m *Monitor) saveKubernetesClusterOwner(cluster models.KubernetesCluster, tokenRecord *config.APITokenRecord, receivedAt time.Time) {
 	if m.kubernetesReportOwnerStore == nil {
 		return
 	}
-	entry := config.DockerReportOrderEntry{HostID: clusterID, LastReceivedAt: receivedAt, IntervalSeconds: intervalSeconds}
+	entry := config.DockerReportOrderEntry{HostID: cluster.ID, LastReceivedAt: receivedAt, IntervalSeconds: cluster.IntervalSeconds}
 	entry.SetOwner(tokenRecord)
+	if !cluster.Hidden && !cluster.PendingUninstall {
+		entry.Name = cluster.Label()
+		entry.HostAgents = m.hostAgentsOfKubernetesCluster(cluster)
+	}
 	if err := m.kubernetesReportOwnerStore.Upsert(entry); err != nil {
-		log.Warn().Err(err).Str("k8sClusterID", clusterID).Msg("Could not save which agent reports a Kubernetes cluster")
+		log.Warn().Err(err).Str("k8sClusterID", cluster.ID).Msg("Could not save which agent reports a Kubernetes cluster")
 	}
 }
 
@@ -93,10 +100,11 @@ func forgetSavedOwner(store *config.DockerReportOrderStore, id string) {
 		return
 	}
 	saved, known := store.Get(id)
-	if !known || saved.TokenID == "" {
+	if !known || (saved.TokenID == "" && saved.Name == "") {
 		return
 	}
 	saved.SetOwner(nil)
+	saved.Name, saved.HostAgents = "", nil
 	if err := store.Upsert(saved); err != nil {
 		log.Warn().Err(err).Str("id", id).Msg("Could not clear which agent reported a removed record")
 	}

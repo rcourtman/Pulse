@@ -81,8 +81,23 @@ func (s *State) DockerAgentLiveness(now time.Time, lease AgentReportLease) []Doc
 
 // KubernetesAgentLiveness carries connectivity evidence for one cluster.
 type KubernetesAgentLiveness struct {
-	ID      string
-	Current bool
+	ID       string
+	Name     string
+	LastSeen time.Time
+	Current  bool
+	// Unwatched is set while the cluster is hidden or being uninstalled, so its
+	// silence is expected.
+	Unwatched bool
+}
+
+// Label is the name a cluster is shown under.
+func (c *KubernetesCluster) Label() string {
+	for _, name := range []string{c.CustomDisplayName, c.DisplayName, c.Name} {
+		if name = strings.TrimSpace(name); name != "" {
+			return name
+		}
+	}
+	return strings.TrimSpace(c.ID)
 }
 
 // KubernetesAgentLiveness checks only cluster reports; no workload data is
@@ -94,8 +109,11 @@ func (s *State) KubernetesAgentLiveness(now time.Time, lease AgentReportLease) [
 	for i := range s.KubernetesClusters {
 		cluster := &s.KubernetesClusters[i]
 		result[i] = KubernetesAgentLiveness{
-			ID:      cluster.ID,
-			Current: lease.current(now, cluster.LastSeen, cluster.IntervalSeconds),
+			ID:        cluster.ID,
+			Name:      cluster.Label(),
+			LastSeen:  cluster.LastSeen,
+			Current:   lease.current(now, cluster.LastSeen, cluster.IntervalSeconds),
+			Unwatched: cluster.Hidden || cluster.PendingUninstall,
 		}
 	}
 	return result

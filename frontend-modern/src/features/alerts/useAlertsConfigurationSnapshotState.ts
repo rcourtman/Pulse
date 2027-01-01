@@ -176,6 +176,9 @@ export function useAlertsConfigurationSnapshotState(
   const [disableAllPMGOffline, setDisableAllPMGOffline] = createSignal(
     defaultSnapshot.disableAllPMGOffline,
   );
+  const [disableAllKubernetesOffline, setDisableAllKubernetesOffline] = createSignal(
+    defaultSnapshot.disableAllKubernetesOffline,
+  );
   const [disableAllDockerHostsOffline, setDisableAllDockerHostsOffline] = createSignal(
     defaultSnapshot.disableAllDockerHostsOffline,
   );
@@ -252,6 +255,7 @@ export function useAlertsConfigurationSnapshotState(
     setDisableAllPBSOffline(snapshot.disableAllPBSOffline);
     setDisableAllPMGOffline(snapshot.disableAllPMGOffline);
     setDisableAllDockerHostsOffline(snapshot.disableAllDockerHostsOffline);
+    setDisableAllKubernetesOffline(snapshot.disableAllKubernetesOffline);
   };
 
   const captureConfigurationSnapshot = (): AlertsConfigurationSnapshot => ({
@@ -326,6 +330,7 @@ export function useAlertsConfigurationSnapshotState(
     disableAllPBSOffline: disableAllPBSOffline(),
     disableAllPMGOffline: disableAllPMGOffline(),
     disableAllDockerHostsOffline: disableAllDockerHostsOffline(),
+    disableAllKubernetesOffline: disableAllKubernetesOffline(),
   });
 
   const resetDockerIgnoredPrefixes = () => {
@@ -442,6 +447,8 @@ export function useAlertsConfigurationSnapshotState(
     setDisableAllPMGOffline,
     disableAllDockerHostsOffline,
     setDisableAllDockerHostsOffline,
+    disableAllKubernetesOffline,
+    setDisableAllKubernetesOffline,
     rememberSavedThresholds(config: Parameters<typeof savedThresholds>[0]) {
       saved = savedThresholds(config);
     },

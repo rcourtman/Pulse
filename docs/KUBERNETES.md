@@ -634,6 +634,13 @@ offline alert, or while the cluster itself has stopped reporting. An alert that 
 already open closes once the node is ready again or has left the cluster. Turning
 off Kubernetes alerts turns this one off as well.
 
+### A cluster that stops reporting
+
+Pulse raises a critical alert when the agent of a cluster goes silent. The cluster
+may still run: check the agent's pod or service first. See
+[Alerting](ALERTING.md#wait-before-a-cpu-or-memory-alert-fires) for when it opens,
+when a machine's alert covers it, and how to turn it off.
+
 ### Cluster health counts
 
 In the **Clusters** table on **Kubernetes → Overview** (`/kubernetes/overview`), the

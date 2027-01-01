@@ -87,6 +87,8 @@ func (m *Manager) alertPolicyTypeSwitchesNoLock(typeKey string) (allDisabled, of
 		return m.config.DisableAllPBS, m.config.DisableAllPBSOffline
 	case "pmg":
 		return m.config.DisableAllPMG, m.config.DisableAllPMGOffline
+	case "k8s-cluster":
+		return m.config.DisableAllKubernetes, m.config.DisableAllKubernetesOffline
 	default:
 		if isUnifiedModernPlatformAlertType(typeKey) {
 			return m.unifiedPlatformAlertsDisabledNoLock(typeKey), false

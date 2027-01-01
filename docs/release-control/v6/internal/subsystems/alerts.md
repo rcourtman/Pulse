@@ -3798,6 +3798,25 @@ reports before its cluster does, as after a restart, keeps it open. The Kubernet
 switch (`DisableAllKubernetes`) governs it on an agent resource too, and so do the
 machine's own overrides. `internal/alerts/kubernetes_node_ready_test.go` pins this.
 
+### A Kubernetes cluster that stops reporting alerts
+
+`HandleKubernetesClusterOffline` in `internal/alerts/kubernetes_cluster_offline.go`
+opens one critical `offline` alert after three checks past the reporting lease. Its
+`ResourceID` is the cluster's canonical resource ID
+(`KubernetesClusterResourceID`), so links, overrides and operator state apply, and
+its metadata holds `clusterId`. `DisableAllKubernetesOffline`
+(`disableAllKubernetesOffline`) turns it off for all clusters, `DisableConnectivity`
+for one, and `DisableAllKubernetes` turns off every Kubernetes alert.
+
+No new alert opens while an agent on one of its nodes, or the host agent with the
+same agent ID and token, that went quiet within five minutes of the cluster has an
+offline alert or one pending. Confirmation starts over afterwards. That never closes an
+open alert. A report closes it as a recovery. Removal closes it with
+`kubernetes_cluster_removed`, and hiding or a pending uninstall with
+`no_longer_monitored`. Silence holds the open alerts of the cluster's pods and nodes.
+`internal/alerts/kubernetes_cluster_offline_test.go` and
+`internal/monitoring/kubernetes_cluster_alerts_test.go` pin this.
+
 ### One failing PBS datastore sends one message (25 December 2026)
 
 A datastore whose status cannot be read, or that is offline, used to raise four messages.

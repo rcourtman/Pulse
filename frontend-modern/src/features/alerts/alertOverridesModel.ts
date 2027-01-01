@@ -560,6 +560,7 @@ export const buildProjectedOverrides = ({
           resource.vmware?.vcenterHost ||
           (resource.vmware ? 'vSphere' : undefined),
         disabled: thresholds.disabled || false,
+        disableConnectivity: thresholds.disableConnectivity || false,
         thresholds: extractTriggerValues(thresholds),
       });
       return;

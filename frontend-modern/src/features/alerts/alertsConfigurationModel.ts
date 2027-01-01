@@ -114,6 +114,7 @@ const DISABLE_ALL_KEYS = [
   'disableAllPBSOffline',
   'disableAllPMGOffline',
   'disableAllDockerHostsOffline',
+  'disableAllKubernetesOffline',
 ] as const;
 
 type DisableAllKey = (typeof DISABLE_ALL_KEYS)[number];

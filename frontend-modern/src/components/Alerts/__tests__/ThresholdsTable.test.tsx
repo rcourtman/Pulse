@@ -377,7 +377,9 @@ const baseProps = () => ({
   disableAllPMGOffline: () => false,
   setDisableAllPMGOffline: vi.fn(),
   disableAllDockerHostsOffline: () => false,
+  disableAllKubernetesOffline: () => false,
   setDisableAllDockerHostsOffline: vi.fn(),
+  setDisableAllKubernetesOffline: vi.fn(),
   vmMemoryAlertsIncludeCache: () => false,
   setVmMemoryAlertsIncludeCache: vi.fn(),
   ignoredGuestPrefixes: () => [] as string[],
@@ -1796,6 +1798,38 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     render(() => <ThresholdsTable {...(vmwareProps as any)} />);
     const netSection = screen.getByTestId('section-Networks');
     expect(within(netSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
+  });
+
+  it('offers the offline switch for Kubernetes clusters only', () => {
+    setPathname('/alerts/thresholds/kubernetes');
+    const resource = (id: string, type: string) => ({
+      id,
+      name: id,
+      displayName: id,
+      type,
+      platformId: 'prod',
+      platformType: 'kubernetes',
+      status: 'online',
+      kubernetes: { clusterId: 'prod', clusterName: 'prod' },
+    });
+    render(() => (
+      <ThresholdsTable
+        {...({
+          ...baseProps(),
+          disableAllKubernetesOffline: () => true,
+          allResources: [resource('cluster-1', 'k8s-cluster'), resource('node-1', 'k8s-node')],
+        } as any)}
+      />
+    ));
+    const offline = (id: string) =>
+      screen
+        .getByTestId(`resource-row-${id}`)
+        .closest('[data-global-disable-offline]')
+        ?.getAttribute('data-global-disable-offline');
+    expect(offline('cluster-1')).toBe('true');
+    expect(screen.getByTestId('toggle-connectivity-cluster-1')).toBeInTheDocument();
+    expect(offline('node-1')).toBe('false');
+    expect(screen.queryByTestId('toggle-connectivity-node-1')).not.toBeInTheDocument();
   });
 
   it('keeps Kubernetes and TrueNAS sections mounted on zero-match search and recovers via Reset filters', () => {

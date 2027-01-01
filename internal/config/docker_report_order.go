@@ -36,6 +36,11 @@ type DockerReportOrderEntry struct {
 	IntervalSeconds int       `json:"intervalSeconds,omitempty"`
 	// NetworkCards tell a cloned machine from the one that owns the record.
 	NetworkCards []string `json:"networkCards,omitempty"`
+	// Name and HostAgents are kept for Kubernetes clusters, so one that is silent
+	// since a restart can still alert. HostAgents holds the IDs of the agents on
+	// its machines. Without a name Pulse doesn't wait for the cluster.
+	Name       string   `json:"name,omitempty"`
+	HostAgents []string `json:"hostAgents,omitempty"`
 }
 
 // SetOwner records the token behind a report. A report without one has no owner.
@@ -195,7 +200,25 @@ func (s *DockerReportOrderStore) Get(hostID string) (DockerReportOrderEntry, boo
 	entry, ok := s.entries[hostID]
 	entry.RetiredStreamIDs = append([]string(nil), entry.RetiredStreamIDs...)
 	entry.NetworkCards = append([]string(nil), entry.NetworkCards...)
+	entry.HostAgents = append([]string(nil), entry.HostAgents...)
 	return entry, ok
+}
+
+// Named returns the saved entries that have a name.
+func (s *DockerReportOrderStore) Named() []DockerReportOrderEntry {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var named []DockerReportOrderEntry
+	for _, entry := range s.entries {
+		if entry.Name != "" {
+			entry.HostAgents = append([]string(nil), entry.HostAgents...)
+			named = append(named, entry)
+		}
+	}
+	return named
 }
 
 func (s *DockerReportOrderStore) Upsert(entry DockerReportOrderEntry) error {

@@ -273,7 +273,9 @@ const buildProps = (): ThresholdsTabProps =>
     disableAllPMGOffline: () => false,
     setDisableAllPMGOffline: vi.fn(),
     disableAllDockerHostsOffline: () => false,
+    disableAllKubernetesOffline: () => false,
     setDisableAllDockerHostsOffline: vi.fn(),
+    setDisableAllKubernetesOffline: vi.fn(),
   }) as unknown as ThresholdsTabProps;
 
 describe('ThresholdsTab', () => {

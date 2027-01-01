@@ -4203,16 +4203,7 @@ func namespacedKubernetesIdentity(clusterName, namespace, name string) ResourceI
 }
 
 func kubernetesClusterDisplayName(cluster models.KubernetesCluster) string {
-	if v := strings.TrimSpace(cluster.CustomDisplayName); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(cluster.DisplayName); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(cluster.Name); v != "" {
-		return v
-	}
-	return strings.TrimSpace(cluster.ID)
+	return cluster.Label()
 }
 
 func cloneK8sPodContainers(in []models.KubernetesPodContainer) []K8sPodContainer {

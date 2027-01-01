@@ -898,6 +898,7 @@ describe('readAlertsConfigurationSnapshot — disableAll flags', () => {
         disableAllPBSOffline: true,
         disableAllPMGOffline: true,
         disableAllDockerHostsOffline: true,
+        disableAllKubernetesOffline: true,
       }),
     );
     expect(snapshot.disableAllNodes).toBe(true);
@@ -918,6 +919,7 @@ describe('readAlertsConfigurationSnapshot — disableAll flags', () => {
     expect(snapshot.disableAllPBSOffline).toBe(true);
     expect(snapshot.disableAllPMGOffline).toBe(true);
     expect(snapshot.disableAllDockerHostsOffline).toBe(true);
+    expect(snapshot.disableAllKubernetesOffline).toBe(true);
   });
 
   it('defaults to false when explicitly set to false', () => {

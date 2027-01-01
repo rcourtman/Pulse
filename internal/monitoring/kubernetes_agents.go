@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
@@ -206,7 +207,6 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	receivedAt := time.Now()
 	observedAt := receivedAt.UTC()
-	m.saveKubernetesClusterOwner(identifier, tokenRecord, report.Agent.IntervalSeconds, receivedAt)
 
 	agentID := strings.TrimSpace(report.Agent.ID)
 	if agentID == "" {
@@ -489,6 +489,15 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		cluster.TokenLastUsedAt = tokenRecord.LastUsedAt
 	}
 
+	for _, existing := range clusters {
+		if existing.ID == identifier {
+			// The upsert keeps these too.
+			cluster.CustomDisplayName = existing.CustomDisplayName
+			cluster.Hidden = existing.Hidden
+			cluster.PendingUninstall = existing.PendingUninstall
+		}
+	}
+	m.saveKubernetesClusterOwner(cluster, tokenRecord, receivedAt)
 	m.state.UpsertKubernetesCluster(cluster)
 	if tokenRecord != nil && tokenRecord.ID != "" && cluster.TokenID == tokenRecord.ID {
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
@@ -1258,6 +1267,9 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	})
 
 	m.state.RemoveConnectionHealth(kubernetesConnectionPrefix + clusterID)
+	if m.alertManager != nil {
+		m.alertManager.HandleKubernetesClusterUnwatched(clusterID, alerts.AlertResolutionKubernetesClusterRemoved)
+	}
 
 	if cluster.TokenID != "" {
 		log.Debug().
@@ -1317,6 +1329,7 @@ func (m *Monitor) MarkKubernetesClusterPendingUninstall(clusterID string) (model
 	if !ok {
 		return models.KubernetesCluster{}, fmt.Errorf("kubernetes cluster %q not found", clusterID)
 	}
+	m.stopAwaitingKubernetesCluster(clusterID)
 	return cluster, nil
 }
 
@@ -1341,7 +1354,8 @@ var kubernetesAgentReportLease = models.AgentReportLease{
 }
 
 func (m *Monitor) evaluateKubernetesAgents(now time.Time) {
-	for _, cluster := range m.state.KubernetesAgentLiveness(now, kubernetesAgentReportLease) {
+	clusters := m.state.KubernetesAgentLiveness(now, kubernetesAgentReportLease)
+	for _, cluster := range clusters {
 		key := kubernetesConnectionPrefix + cluster.ID
 		m.state.SetConnectionHealth(key, cluster.Current)
 		if cluster.Current {
@@ -1350,6 +1364,7 @@ func (m *Monitor) evaluateKubernetesAgents(now time.Time) {
 			m.state.SetKubernetesClusterStatus(cluster.ID, "offline")
 		}
 	}
+	m.evaluateKubernetesClusterAlerts(clusters, now)
 }
 
 // cleanupRemovedKubernetesClusters expires removed cluster blocks older than
