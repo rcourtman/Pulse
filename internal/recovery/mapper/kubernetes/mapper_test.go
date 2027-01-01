@@ -192,19 +192,36 @@ func TestMapVeleroPhaseCoversEveryPhase(t *testing.T) {
 	}
 }
 
-func TestVeleroBackupKeepsItsIDWhenItFinishes(t *testing.T) {
-	started := time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)
-	completed := started.Add(10 * time.Minute)
-	point := func(backup agentsk8s.VeleroBackup) recovery.RecoveryPoint {
-		points := FromKubernetesRecoveryReport(agentsk8s.ClusterInfo{ID: "c"}, &agentsk8s.RecoveryReport{VeleroBackups: []agentsk8s.VeleroBackup{backup}})
-		if len(points) != 1 {
-			t.Fatalf("got %d points, want 1", len(points))
-		}
-		return points[0]
+// A backup is reported while it runs and again when it is done. Both must be
+// the same point, or the first one stays listed as running.
+func TestFromKubernetesRecoveryReport_RunningPointKeepsItsID(t *testing.T) {
+	created := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	cut := created.Add(2 * time.Second)
+	completed := created.Add(5 * time.Minute)
+	notReady, ready := false, true
+
+	ids := make(map[string]bool)
+	for _, backup := range []agentsk8s.VeleroBackup{
+		{Phase: "New"},
+		{Phase: "InProgress", StartedAt: &created},
+		{Phase: "Completed", StartedAt: &created, CompletedAt: &completed},
+	} {
+		backup.UID, backup.Name, backup.Namespace = "b1", "daily", "velero"
+		ids[FromKubernetesRecoveryReport(agentsk8s.ClusterInfo{}, &agentsk8s.RecoveryReport{VeleroBackups: []agentsk8s.VeleroBackup{backup}})[0].ID] = true
 	}
-	running := point(agentsk8s.VeleroBackup{UID: "u", Name: "daily", Namespace: "velero", Phase: "InProgress", StartedAt: &started})
-	finished := point(agentsk8s.VeleroBackup{UID: "u", Name: "daily", Namespace: "velero", Phase: "Completed", StartedAt: &started, CompletedAt: &completed})
-	if running.ID != finished.ID {
-		t.Fatal("a finished backup would be stored beside its own running record")
+	if len(ids) != 1 {
+		t.Errorf("one Velero backup became %d points", len(ids))
+	}
+
+	ids = make(map[string]bool)
+	for _, snap := range []agentsk8s.VolumeSnapshot{
+		{ReadyToUse: &notReady, CreationTime: &created},
+		{ReadyToUse: &ready, CreationTime: &cut},
+	} {
+		snap.UID, snap.Name, snap.Namespace = "s1", "db", "apps"
+		ids[FromKubernetesRecoveryReport(agentsk8s.ClusterInfo{}, &agentsk8s.RecoveryReport{VolumeSnapshots: []agentsk8s.VolumeSnapshot{snap}})[0].ID] = true
+	}
+	if len(ids) != 1 {
+		t.Errorf("one volume snapshot became %d points", len(ids))
 	}
 }

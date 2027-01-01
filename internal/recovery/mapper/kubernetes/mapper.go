@@ -2,6 +2,7 @@ package kubernetesmapper
 
 import (
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery/idgen"
@@ -38,6 +39,16 @@ func mapVeleroPhase(phase string) recovery.Outcome {
 	}
 }
 
+// runTimeKey is the time part of a point's ID. Kubernetes never reuses a UID,
+// so an object with one needs no time. Its times change while it runs, and an ID
+// that followed them would leave a point behind that reads "running" for good.
+func runTimeKey(uid string, completedAt, startedAt *time.Time) string {
+	if strings.TrimSpace(uid) != "" {
+		return ""
+	}
+	return idgen.TimeKey(completedAt, startedAt)
+}
+
 // FromKubernetesRecoveryReport maps agent-reported Kubernetes recovery artifacts
 // (VolumeSnapshots and/or Velero backups) into canonical recovery points.
 func FromKubernetesRecoveryReport(cluster agentsk8s.ClusterInfo, report *agentsk8s.RecoveryReport) []recovery.RecoveryPoint {
@@ -56,14 +67,13 @@ func FromKubernetesRecoveryReport(cluster agentsk8s.ClusterInfo, report *agentsk
 			completedAt = startedAt
 		}
 
-		// The UID names one object for life. Its times change as it progresses, and
-		// a running record must turn into the finished one, not stay beside it.
 		id := idgen.StableID(
 			string(recovery.ProviderKubernetes),
 			string(recovery.KindSnapshot),
 			snap.Namespace,
 			snap.Name,
 			snap.UID,
+			runTimeKey(snap.UID, completedAt, startedAt),
 		)
 
 		var details = map[string]any{
@@ -130,6 +140,7 @@ func FromKubernetesRecoveryReport(cluster agentsk8s.ClusterInfo, report *agentsk
 			b.Namespace,
 			b.Name,
 			b.UID,
+			runTimeKey(b.UID, completedAt, startedAt),
 		)
 
 		details := map[string]any{
