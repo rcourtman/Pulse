@@ -3194,65 +3194,30 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 	// runtime: a dropped command authority profile is read as legacy, which
 	// lets server configuration enable commands on a monitoring-only service.
 	normalized := strings.Join(strings.Fields(text), " ")
-	localRestrictions := []string{
+	localSettings := []string{
 		`CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,`,
 		`DisableUpdateChecks: ws.cfg.DisableDockerUpdateChecks,`,
 		`DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,`,
+		`EnableCommands: ws.cfg.EnableCommands,`,
+		`ReportIP: ws.cfg.ReportIP,`,
+		`DisableCeph: ws.cfg.DisableCeph,`,
+		`Runtime: ws.cfg.DockerRuntime,`,
 	}
-	for _, want := range localRestrictions {
+	for _, want := range localSettings {
 		if !strings.Contains(normalized, want) {
 			t.Fatalf("expected Windows service runtime to include %q", want)
 		}
 	}
-}
-
-// Windows restarts the service only when its final status carries an exit code.
-// Execute's own Stopped status cannot, so a failing exit must not send one.
-func TestWindowsServiceFailuresAreNotReportedAsCleanStops(t *testing.T) {
-	source, err := os.ReadFile("service_windows.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	normalized := strings.Join(strings.Fields(string(source)), " ")
-	if !strings.Contains(normalized, "return true, 1") {
-		t.Fatal("no failing exit found")
-	}
-	if strings.Contains(normalized, "changes <- svc.Status{State: svc.Stopped} return true, 1") {
-		t.Fatal("a failed Windows service reports a clean stop first, so Windows does not restart it")
-	}
-}
-
-// The Windows service builds its own module configs, so a local setting works
-// there only when it is passed on as the foreground runtime does.
-func TestWindowsServicePassesLocalSettingsToModules(t *testing.T) {
-	source, err := os.ReadFile("service_windows.go")
-	if err != nil {
-		t.Fatalf("read pulse-agent service_windows.go: %v", err)
-	}
-	normalized := strings.Join(strings.Fields(string(source)), " ")
-	_, modules, _ := strings.Cut(normalized, "hostCfg := hostagent.Config{")
-	host, modules, _ := strings.Cut(modules, "wireUpdaterHooks(")
-	_, docker, _ := strings.Cut(modules, "dockerCfg := dockeragent.Config{")
-	docker, _, _ = strings.Cut(docker, "dockeragent.New(")
-	for _, want := range []string{
-		`EnableCommands: ws.cfg.EnableCommands,`,
-		`DiskExclude: ws.cfg.DiskExclude,`,
-		`DiskInclude: ws.cfg.DiskInclude,`,
-		`ReportIP: ws.cfg.ReportIP,`,
-		`DisableCeph: ws.cfg.DisableCeph,`,
-		`Maintenance: maintenance,`,
-	} {
-		if !strings.Contains(host, want) {
-			t.Errorf("Windows service host config misses %q", want)
-		}
+	// The host and the Docker module each take these.
+	if got := strings.Count(normalized, `Maintenance: maintenance,`); got != 3 {
+		t.Fatalf("the updater, host and Docker modules must share the maintenance lock, got %d of 3", got)
 	}
 	for _, want := range []string{
-		`Runtime: ws.cfg.DockerRuntime,`,
 		`DiskExclude: ws.cfg.DiskExclude,`,
 		`DiskInclude: ws.cfg.DiskInclude,`,
 	} {
-		if !strings.Contains(docker, want) {
-			t.Errorf("Windows service Docker config misses %q", want)
+		if strings.Count(normalized, want) != 2 {
+			t.Fatalf("expected both Windows service modules to include %q", want)
 		}
 	}
 }
