@@ -236,6 +236,18 @@ func supervisePendingPrivilegedUpdate(
 
 	deadlineDelay := time.Until(activation.RollbackDeadline)
 	if deadlineDelay <= 0 {
+		// Power can fail after the helper made the commit durable but before the
+		// handoff was cleared. The helper then refuses every rollback, and it
+		// answers a repeated commit only for an update it has already committed.
+		commitCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		result, err := update.Commit(commitCtx, activation)
+		cancel()
+		if err == nil && result.Action == "committed" && strings.EqualFold(result.ActiveSHA256, activation.ActiveSHA256) {
+			if err := agentupdate.ClearPendingPrivilegedUpdate(stateDir); err != nil {
+				return fmt.Errorf("clear committed update handoff: %w", err)
+			}
+			return nil
+		}
 		return rollback(errors.New("pending update health deadline expired before startup"))
 	}
 	deadline := time.NewTimer(deadlineDelay)
