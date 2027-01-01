@@ -3223,7 +3223,7 @@ clients to recompute and compare.
 ```
 
 `PATCH /api/agents/agent/{agent_id}/config` (admin, `agent:manage`)  
-Updates server-side config for an agent (e.g., `commandsEnabled`).
+Sets the command-execution override for an agent: `{"commandsEnabled": true}`, `false`, or `null` to follow the agent's own setting. A request without `commandsEnabled` returns `400`.
 
 ### Agent Enrollment and Cluster Deployment
 - `POST /api/agents/agent/enroll` (`agent:enroll` bootstrap token): exchanges a single-use, job- and target-bound bootstrap deploy token for a long-lived, host-bound runtime token (`runtimeToken`, `runtimeTokenId`, `reportInterval`). Accepts up to 1 MiB JSON (`hostname` required, and `commandsEnabled: true` adds `agent:exec` alongside `agent:report`, `agent:config:read`, `docker:report`, and `kubernetes:report`). Validates expected node binding when set and returns `409 Conflict` if the target is not `enrolling`/`installing` or the bootstrap token was already consumed.
@@ -3255,7 +3255,7 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `POST /api/agents/docker/runtimes/{agentId}/allow-reenroll` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/unhide` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)
-- `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`)
+- `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`): JSON body `{"displayName": "..."}`. An empty name goes back to the reported one.
 - `POST /api/agents/docker/runtimes/{agentId}/check-updates` (`docker:manage`)
 - `POST /api/agents/docker/log-tail` (org admin, `docker:manage`): reads a bounded live container log tail (`Cache-Control: no-store`, JSON `{ "lines": [...], "truncated": false }`, with no history or persistence). Accepts up to 2 KiB JSON (`{ "hostId": "...", "containerId": "<64-char ID>" }`) and requires live logs enabled on the host with no identity conflict (`409` if unavailable, `429` if a log read is already in progress on that host or the 16 per-org / 128 global slot cap is reached, `504` after 90 seconds if the runtime does not respond, `403` if access expires while waiting).
 - `POST /api/agents/docker/log-tail/result` (`docker:report` reporting token): agent callback delivering a bounded container log tail (up to 32 KiB JSON body, returning `204 No Content`, or `404` if the waiting log read expired).
@@ -3267,14 +3267,14 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `POST /api/agents/kubernetes/clusters/{clusterId}/allow-reenroll` (`kubernetes:manage`)
 - `PUT /api/agents/kubernetes/clusters/{clusterId}/unhide` (`kubernetes:manage`)
 - `PUT /api/agents/kubernetes/clusters/{clusterId}/pending-uninstall` (`kubernetes:manage`)
-- `PUT /api/agents/kubernetes/clusters/{clusterId}/display-name` (`kubernetes:manage`)
+- `PUT /api/agents/kubernetes/clusters/{clusterId}/display-name` (`kubernetes:manage`): JSON body `{"displayName": "..."}`. An empty name goes back to the reported one.
 
 ### Agent Profiles (Pro)
 Requires the `agent_profiles` capability (included in Pulse Pro, Business, and Enterprise).
 `GET /api/admin/profiles/` (admin, `settings:write`, Pro)
 `POST /api/admin/profiles/` (admin, `settings:write`, Pro)
 `GET /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
-`PUT /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
+`PUT /api/admin/profiles/{id}` (admin, `settings:write`, Pro): send `name` every time. `config` and `parent_id` keep their saved values when left out, and a left-out `description` is cleared.
 `DELETE /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
 `GET /api/admin/profiles/schema` (admin, `settings:write`, Pro)
 `POST /api/admin/profiles/validate` (admin, `settings:write`, Pro)
@@ -3417,7 +3417,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 ### Relay Configuration (Relay and Above, admin session or instance token)
 - `GET /api/settings/relay` (instance admin session or instance token with `settings:read`, Relay+): get current relay configuration.
-- `PUT /api/settings/relay` (instance admin session or instance token with `settings:write`, Relay+): update relay configuration.
+- `PUT /api/settings/relay` (instance admin session or instance token with `settings:write`, Relay+): update relay configuration. Fields you leave out keep their values. `server_url` must start with `ws://` or `wss://`, and `alert_minimum_severity` is `all` or `critical`.
 - `GET /api/settings/relay/status` (instance admin session or instance token with `settings:read`, Relay+): get relay connection status.
 
 ### Mobile Onboarding (Relay and Above, admin session or scoped token)

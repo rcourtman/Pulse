@@ -97,6 +97,9 @@ func TestHandleCandidatesEmptyCluster(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
+	if body := rec.Body.String(); strings.Contains(body, "null") {
+		t.Errorf("empty cluster answered with null lists: %s", body)
+	}
 
 	var resp candidatesResponse
 	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {

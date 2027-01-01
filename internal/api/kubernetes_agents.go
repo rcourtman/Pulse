@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -286,15 +285,10 @@ func (h *KubernetesAgentHandlers) HandleSetCustomDisplayName(w http.ResponseWrit
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
 	defer r.Body.Close()
 
-	var req struct {
-		DisplayName string `json:"displayName"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_json", "Failed to decode request body", map[string]string{"error": err.Error()})
+	customName, ok := decodeCustomDisplayName(w, r)
+	if !ok {
 		return
 	}
-
-	customName := strings.TrimSpace(req.DisplayName)
 
 	monitor := h.requireMonitor(w, r)
 	if monitor == nil {

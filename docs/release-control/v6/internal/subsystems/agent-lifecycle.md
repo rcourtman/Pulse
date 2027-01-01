@@ -6463,6 +6463,14 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Agent settings change only when named (1 January 2027)
+
+`internal/api/agent_ingest.go` refuses a config change without `commandsEnabled`, so a
+misspelled request cannot remove an administrator's command override. A profile keeps
+its settings and its parent when an update leaves them out, so agents do not lose
+inherited settings when someone edits a profile in the web UI, which does not send
+the parent.
+
 ### TrueNAS and vCenter connections (1 January 2027)
 
 The address and ID checks in `internal/api/platform_connection_shared.go` apply to

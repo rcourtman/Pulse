@@ -1313,4 +1313,10 @@ describe('docsLinks', () => {
       'when `monitorVms`, `monitorHosts` and `monitorDatastores` are all `false`',
     );
   });
+
+  it('documents what an update does with a field that is left out', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('A request without `commandsEnabled` returns `400`.');
+    expect(reference).toContain('`config` and `parent_id` keep their saved values when left out');
+  });
 });

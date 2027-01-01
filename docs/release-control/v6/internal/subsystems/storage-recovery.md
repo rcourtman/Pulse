@@ -5478,6 +5478,11 @@ vdev layout is reported` in
 
 ## Current State
 
+### Left-out fields in agent and profile updates (1 January 2027)
+
+Stored agent profiles, agent overrides and relay settings keep their form. Only how an
+update treats a left-out field changed, so existing backups restore as before.
+
 ### TrueNAS and vCenter connections (1 January 2027)
 
 Saved TrueNAS and vCenter connections keep their form and load as before, also with

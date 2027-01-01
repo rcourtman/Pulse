@@ -1677,11 +1677,24 @@ func (h *UnifiedAgentHandlers) handlePatchConfig(w http.ResponseWriter, r *http.
 	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	defer r.Body.Close()
 
-	var req struct {
-		CommandsEnabled *bool `json:"commandsEnabled"`
+	var body struct {
+		CommandsEnabled json.RawMessage `json:"commandsEnabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var req struct {
+		CommandsEnabled *bool
+	}
+	err := json.NewDecoder(r.Body).Decode(&body)
+	if err == nil && len(body.CommandsEnabled) > 0 {
+		err = json.Unmarshal(body.CommandsEnabled, &req.CommandsEnabled)
+	}
+	if err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_json", "Failed to decode request body", map[string]string{"error": err.Error()})
+		return
+	}
+	// null removes the override. A request without the field, such as one that
+	// misspells it, must not do the same.
+	if len(body.CommandsEnabled) == 0 {
+		writeErrorResponse(w, http.StatusBadRequest, "missing_commands_enabled", "commandsEnabled is required: true, false, or null to follow the agent's own setting", nil)
 		return
 	}
 

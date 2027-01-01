@@ -739,6 +739,10 @@ func (h *UpdateHandlers) HandleGetUpdatePlan(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "version parameter required", http.StatusBadRequest)
 		return
 	}
+	if _, err := updates.ParseVersion(version); err != nil {
+		http.Error(w, "version must be a release version such as v6.1.0", http.StatusBadRequest)
+		return
+	}
 	channel, err := normalizeRequestedUpdateChannel(r.URL.Query().Get("channel"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

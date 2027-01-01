@@ -6718,6 +6718,17 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Left-out fields in agent, profile and relay updates (1 January 2027)
+
+A left-out field is never read as clearing a setting. `PATCH
+/api/agents/agent/{id}/config` needs `commandsEnabled` (`null` removes the override),
+and the Docker and Kubernetes `display-name` routes need `displayName` (empty goes
+back to the reported name). `PUT /api/admin/profiles/{id}` keeps `config` and
+`parent_id` when they are left out. `PUT /api/settings/relay` refuses an address the
+relay client refuses and a severity other than `all` or `critical`. `GET
+/api/updates/plan` needs a release version. Deployment candidates are always lists.
+Proof: `internal/api/partial_update_requests_test.go`.
+
 ### TrueNAS and vCenter connections that cannot work (1 January 2027)
 
 `POST /api/truenas/connections` and `POST /api/vmware/connections` answer `400`
