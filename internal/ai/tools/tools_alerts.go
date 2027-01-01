@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 // registerAlertsTools registers the pulse_alerts tool
@@ -122,6 +123,19 @@ func (e *PulseToolExecutor) executeAlerts(ctx context.Context, args map[string]i
 	}
 }
 
+// canonicalAlertResourceID returns the inventory ID of the resource an alert is
+// about. Alerts carry their collector's identity, such as
+// "docker:<host>/<container>", which the other tools cannot look up. An alert
+// whose resource has left the inventory keeps the ID it was raised with.
+func (e *PulseToolExecutor) canonicalAlertResourceID(resourceID string) string {
+	if resolver, ok := e.unifiedResourceProvider.(unifiedresources.AlertResourceReferenceResolver); ok {
+		if binding, _ := resolver.ResolveAlertResourceReference(resourceID); binding.ResourceID != "" {
+			return binding.ResourceID
+		}
+	}
+	return resourceID
+}
+
 func (e *PulseToolExecutor) executeListAlerts(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	if e.alertProvider == nil {
 		return NewTextResult("Alert data not available."), nil
@@ -133,31 +147,27 @@ func (e *PulseToolExecutor) executeListAlerts(_ context.Context, args map[string
 
 	allAlerts := e.alertProvider.GetActiveAlerts()
 
-	var filtered []ActiveAlert
-	for i, a := range allAlerts {
-		if i < offset {
-			continue
-		}
-		if len(filtered) >= limit {
-			break
-		}
+	filtered := []ActiveAlert{}
+	total := 0
+	for _, a := range allAlerts {
 		if severityFilter != "" && a.Severity != severityFilter {
 			continue
 		}
+		total++
+		if total <= offset || len(filtered) >= limit {
+			continue
+		}
+		a.ResourceID = e.canonicalAlertResourceID(a.ResourceID)
 		filtered = append(filtered, a)
-	}
-
-	if filtered == nil {
-		filtered = []ActiveAlert{}
 	}
 
 	response := EmptyAlertsResponse()
 	response.Alerts = filtered
 	response.Count = len(filtered)
 
-	if offset > 0 || len(allAlerts) > limit {
+	if offset > 0 || total > limit {
 		response.Pagination = &PaginationInfo{
-			Total:  len(allAlerts),
+			Total:  total,
 			Limit:  limit,
 			Offset: offset,
 		}
@@ -421,7 +431,7 @@ func (e *PulseToolExecutor) executeListResolvedAlerts(_ context.Context, args ma
 			ID:           alert.ID,
 			Type:         alert.Type,
 			Level:        alert.Level,
-			ResourceID:   alert.ResourceID,
+			ResourceID:   e.canonicalAlertResourceID(alert.ResourceID),
 			ResourceName: alert.ResourceName,
 			Node:         alert.Node,
 			Instance:     alert.Instance,
