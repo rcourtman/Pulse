@@ -68,7 +68,12 @@ func (c *Client) UpdateCompanionConfig(cfg CompanionConfig, opts CompanionSyncOp
 	}
 
 	c.mu.Lock()
+	previous := c.companionCfg
 	c.companionCfg = cfg
+	if c.browser != nil && (!cfg.BrowserRemoteEnabled || cfg.BrowserTokenHash != previous.BrowserTokenHash) {
+		// Turning access off or replacing the link ends open live connections.
+		c.browser.closeSockets()
+	}
 	ch := c.sendCh
 	connected := c.connected
 	c.mu.Unlock()
@@ -160,36 +165,70 @@ func (c *Client) handleCompanionHTTPFrame(
 
 	c.mu.RLock()
 	browserEnabled := c.companionCfg.BrowserRemoteEnabled
+	browser := c.browser
 	c.mu.RUnlock()
+	if req.Stream {
+		if browser != nil {
+			browser.receive(req)
+		}
+		return
+	}
 
-	sendResp := func(resp CompanionHTTPResponse) {
+	// Wait for room instead of dropping a chunk, which would corrupt the file
+	// that the browser is loading.
+	sendResp := func(resp CompanionHTTPResponse) bool {
 		outFrame, err := NewControlFrame(FrameCompanionHTTP, 0, resp)
+		if err == nil {
+			var data []byte
+			if data, err = EncodeFrame(outFrame); err == nil {
+				select {
+				case browser.out <- data:
+					return true
+				case <-ctx.Done():
+					return false
+				}
+			}
+		}
+		c.logger.Warn().Err(err).Str("request_id", req.ID).Msg("Failed to encode companion HTTP response")
+		return false
+	}
+	// A refusal comes from the connection's reader, which must not wait.
+	refuse := func(status int, message string) {
+		frame, err := NewControlFrame(FrameCompanionHTTP, 0, CompanionHTTPResponse{ID: req.ID, Status: status, Error: message, Done: true})
 		if err != nil {
-			c.logger.Warn().Err(err).Str("request_id", req.ID).Msg("Failed to encode companion HTTP response")
+			c.logger.Warn().Err(err).Str("request_id", req.ID).Msg("Failed to encode companion HTTP refusal")
 			return
 		}
-		queueFrame(sendCh, outFrame, c.logger)
+		queueFrame(sendCh, frame, c.logger)
 	}
 
 	if !browserEnabled {
-		sendResp(CompanionHTTPResponse{
-			ID:     req.ID,
-			Status: http.StatusForbidden,
-			Error:  "browser remote access is disabled on this instance",
-			Done:   true,
-		})
+		refuse(http.StatusForbidden, "browser remote access is disabled on this instance")
+		return
+	}
+	if browser == nil {
+		return // the connection is closing
+	}
+
+	if req.WebSocket {
+		socket, socketCtx := browser.open(ctx, req.ID)
+		if socket == nil {
+			refuse(http.StatusServiceUnavailable, "too many live remote connections")
+			return
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer browser.close(req.ID)
+			c.proxy.handleCompanionWebSocket(socketCtx, req, c.config.ServerURL, socket, sendResp)
+		}()
 		return
 	}
 
 	select {
 	case limiter <- struct{}{}:
 	default:
-		sendResp(CompanionHTTPResponse{
-			ID:     req.ID,
-			Status: http.StatusTooManyRequests,
-			Error:  "instance remote proxy busy",
-			Done:   true,
-		})
+		refuse(http.StatusTooManyRequests, "instance remote proxy busy")
 		return
 	}
 
@@ -197,7 +236,13 @@ func (c *Client) handleCompanionHTTPFrame(
 	go func() {
 		defer wg.Done()
 		defer func() { <-limiter }()
-		c.proxy.HandleCompanionHTTPRequest(ctx, req, sendResp)
+		requestCtx, cancel := context.WithTimeout(ctx, proxyStreamTimeout)
+		defer cancel()
+		c.proxy.HandleCompanionHTTPRequest(requestCtx, req, func(resp CompanionHTTPResponse) {
+			if !sendResp(resp) {
+				cancel()
+			}
+		})
 	}()
 }
 
@@ -283,7 +328,8 @@ func (p *HTTPProxy) HandleCompanionHTTPRequest(
 	// keeps Pulse from treating a remote browser as a client on its own host.
 	httpReq.Header.Set("Via", relayViaHeader)
 
-	resp, err := p.client.Do(httpReq)
+	// An Assistant reply can stream for minutes, so only ctx bounds it.
+	resp, err := p.streamClient.Do(httpReq)
 	if err != nil {
 		sendResp(CompanionHTTPResponse{
 			ID:     req.ID,

@@ -188,4 +188,17 @@ describe('held global update check age', () => {
     expect(screen.queryByText('Up to date')).not.toBeInTheDocument();
     expect(screen.getByText('Could not confirm update status')).toBeInTheDocument();
   });
+
+  it('says why a check failed and does not call it unchecked', () => {
+    const controls = mount();
+    controls.setCheckedAt(null);
+    expect(screen.getByText('Not checked yet')).toBeInTheDocument();
+    controls.setError('Pulse could not get the release list.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Pulse could not get the release list. Showing the last successful result.',
+    );
+    expect(screen.queryByText('Not checked yet')).not.toBeInTheDocument();
+    controls.setCheckedAt(Date.now() - 30_000);
+    expect(screen.getByText('Checked 30s ago')).toBeInTheDocument();
+  });
 });

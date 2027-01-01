@@ -1825,6 +1825,57 @@ func TestOpenAIClient_TestConnection(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestOpenAIClient_TestConnectionWithoutModelList(t *testing.T) {
+	const reply = `{"model":"gw-model","choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`
+	tests := []struct {
+		name       string
+		model      string
+		listStatus int
+		chatStatus int
+		chatBody   string
+		wantChats  int
+		wantErr    string
+	}{
+		{"no list, chat works", "gw-model", http.StatusNotFound, http.StatusOK, reply, 1, ""},
+		{"list method not allowed, chat works", "gw-model", http.StatusMethodNotAllowed, http.StatusOK, reply, 1, ""},
+		{"list not implemented, chat works", "gw-model", http.StatusNotImplemented, http.StatusOK, reply, 1, ""},
+		{"no list, chat refuses the key", "gw-model", http.StatusNotFound, http.StatusUnauthorized, `{"error":{"message":"bad key"}}`, 1, "API error (401): bad key"},
+		{"no list, chat reply is not a completion", "gw-model", http.StatusNotFound, http.StatusOK, `{}`, 1, "openai test connection failed"},
+		{"list refuses the key", "gw-model", http.StatusUnauthorized, http.StatusOK, reply, 0, "API error (401)"},
+		{"list forbidden", "gw-model", http.StatusForbidden, http.StatusOK, reply, 0, "API error (403)"},
+		{"no list and no model", "", http.StatusNotFound, http.StatusOK, reply, 0, "API error (404)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			chats := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/models" {
+					http.Error(w, "no list", tt.listStatus)
+					return
+				}
+				assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+				chats++
+				var body map[string]any
+				assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+				assert.Equal(t, "gw-model", body["model"])
+				assert.EqualValues(t, connectionTestMaxTokens, body["max_tokens"])
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tt.chatStatus)
+				_, _ = w.Write([]byte(tt.chatBody))
+			}))
+			defer server.Close()
+
+			err := NewOpenAIClient("sk-test", tt.model, server.URL+"/v1", 0).TestConnection(context.Background())
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+			assert.Equal(t, tt.wantChats, chats)
+		})
+	}
+}
+
 func TestOpenAIClient_ListModelsLocalEndpointSkipsModelsDev(t *testing.T) {
 	modelsDevHits := 0
 	modelsDevServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

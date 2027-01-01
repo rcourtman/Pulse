@@ -5692,6 +5692,8 @@ Server update-check freshness changes observation only. A refreshed availability
 result or an omitted publication date does not create a backup, perform rollback
 or establish recovery success. Existing update history and recovery authority
 remain independent of GET /api/updates/check.
+The reason given for a failed check describes release lookup only and says
+nothing about backup or recovery state.
 
 
 ### TrueNAS workflows hydrate only their owning inventory
@@ -8973,6 +8975,11 @@ reporting actually produced output, not whether it is currently armed. The read
 is in `applyLicensedFeatureConfigSnapshot`
 (`pkg/server/telemetry_licensed_features.go`), pinned by
 `TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles`.
+
+Agent profile writes in `internal/api/config_profiles.go` now record their author
+and refuse missing or looping parents, blank names and intervals under one second.
+Saved profiles keep their stored form and are not rewritten, so an existing
+backup restores as before.
 
 ### Single-resource report AI narration requires POST
 

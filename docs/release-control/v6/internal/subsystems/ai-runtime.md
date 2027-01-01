@@ -9994,3 +9994,14 @@ Verified against `ai.google.dev` pricing, deprecations, and caching documentatio
 - Unknown Gemini models stay `known=false, usd=0`, distinct from free models (`known=true, usd=0`).
 - `/api/ai/cost/export` (JSON and CSV in `internal/api/ai_handlers.go`) prices each exported usage event at `e.Timestamp` via `cost.EstimateUsageUSDAt` so exports match `cost.Store.GetSummary` across tariff transitions, and `adaptPatrolTurnUsages` in `internal/api/chat_service_adapter.go` preserves `ResponseModel` across the chat-to-patrol fallback boundary.
 Proof: `internal/ai/cost/pricing_gemini_test.go`, `internal/ai/providers/cached_usage_test.go`, `internal/ai/patrol_cost_projection_test.go`, `internal/ai/chat/patrol_budget_accounting_test.go`, `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`, `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### Connection tests on endpoints without a model list (1 January 2027 — #5578)
+
+`OpenAIClient.TestConnection` lists models first. When that answers 404, 405 or 501 and a model is
+configured, it sends one chat request of at most `connectionTestMaxTokens` to the same endpoint with the
+same key, and that reply decides the result. Other list failures, including 401, 403, 429 and 5xx, fail
+the test without a chat request, as does a missing model. The settings page runs this test on load and
+after a save, so such an endpoint can be billed for it, and the request is not in the AI usage ledger.
+Passing proves only that the model answers: Patrol capability still needs the readiness tool probes.
+Proof: `TestOpenAIClient_TestConnectionWithoutModelList`,
+`TestRunPatrolModelReadinessWithProvider_ProbesToolsWithoutAModelList`.

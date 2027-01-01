@@ -53,7 +53,7 @@ class AgentProfileDocsTest(unittest.TestCase):
         for key in keys:
             with self.subTest(key=key):
                 self.assertIn(f'case "{key}":', startup)
-        self.assertIn("must be a positive duration string", self.guide)
+        self.assertIn("must be a duration string of at least one second", self.guide)
 
     def test_host_metrics_do_not_grant_command_authority(self):
         row = next(line for line in self.central.splitlines() if line.startswith("| `enable_host`"))

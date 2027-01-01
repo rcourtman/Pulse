@@ -7089,6 +7089,9 @@ passes freshness explicitly to the manager and marks responses no-store. Manual
 checks send force=true without overriding the saved channel. UpdateInfo.releaseDate
 is optional when the provider has no publication date. Handler and client tests
 cover this transport contract.
+A failed check stays a plain-text 500. Its body is one fixed sentence chosen by
+failure category from `updates.UpdateCheckFailureMessage`, never the underlying
+error, which is only logged.
 
 
 ### Attention flapping summary and finding alert-mirror fields
@@ -11878,6 +11881,16 @@ payload shape: `agentId`, `commandsEnabled`, `settings`, `issuedAt`, and
 signed command decision and the signed settings payload, restricted to the
 agent-applied settings key schema, rather than treating `desiredConfig` itself
 as a direct member of that signature payload.
+
+Agent profile writes name their author and refuse settings that cannot work.
+`internal/api/config_profiles.go` takes the user from the authenticated request
+for profile versions, the deployment log and the signed audit log, and records
+`agent_profile_created`, `_updated`, `_rolled_back` and `_deleted` with the full
+request path. Creating or updating a profile answers 400 for an empty name, a
+parent that does not exist or would form a loop, or an interval under one
+second. Deleting a profile that others inherit from answers 409 and keeps it.
+Stored profiles are not rewritten. Proof:
+`internal/api/config_profiles_audit_test.go`.
 
 Its `agent_config_fetch` audit events record every failed fetch but a
 successful fetch only when it is new audit information: the agent's first

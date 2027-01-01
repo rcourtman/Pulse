@@ -320,6 +320,8 @@ list once while Pulse retries. Reserve the inbox check for sends that
 could have arrived. See `alertDestinationsPresentation.test.ts`.
 Keep each keyboard focus ring inside the scrolling activity list,
 including Technical details, the grouped alert and Open settings.
+Keep the group size visible before expansion, separate from the attempt
+count. The long-message browser case checks a group on phone and desktop.
 See `AlertDeliveryLogCard.test.tsx` and the delivery browser checks.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;

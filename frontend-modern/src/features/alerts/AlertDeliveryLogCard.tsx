@@ -315,13 +315,11 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     return alert ? resourceAndTypeLabel(alert.resourceName, alert.type) : alertId;
   };
 
-  const alertSummary = (entry: NotificationDeliveryLogEntry): string => {
+  const firstAlertLabel = (entry: NotificationDeliveryLogEntry): string => {
     if (entry.alertIds.length === 0) {
       return entry.alertCount === 1 ? '1 alert' : `${entry.alertCount} alerts`;
     }
-    const [first, ...rest] = entry.alertIds;
-    const label = alertLabel(entry, first);
-    return rest.length > 0 ? `${label} +${rest.length} more` : label;
+    return alertLabel(entry, entry.alertIds[0]);
   };
 
   const entries = () => (props.unavailable ? [] : (props.log?.entries ?? []));
@@ -835,7 +833,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                               class="min-w-0 [overflow-wrap:anywhere] text-sm text-muted"
                               title={row.entry.alertIds.join(', ')}
                             >
-                              {alertSummary(row.entry)}
+                              {firstAlertLabel(row.entry)}
                             </span>
                           }
                         >
@@ -843,10 +841,13 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                             type="button"
                             aria-expanded={expanded()}
                             aria-controls={batchId}
-                            class="min-w-0 [overflow-wrap:anywhere] rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                            class="inline-flex min-w-0 max-w-full items-baseline gap-1 rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                             onClick={() => setExpanded((value) => !value)}
                           >
-                            {alertSummary(row.entry)}
+                            <span class="truncate">{firstAlertLabel(row.entry)}</span>
+                            <span class="shrink-0 whitespace-nowrap">
+                              +{row.entry.alertIds.length - 1} more
+                            </span>
                           </button>
                         </Show>
                         <Show when={row.entry.attempts > 1}>

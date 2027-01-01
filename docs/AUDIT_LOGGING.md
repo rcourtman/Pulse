@@ -66,6 +66,10 @@ Pulse automatically captures the following events:
 | `patrol_updates_scheduled` | Patrol allowed to install updates on a schedule, or an attempt that failed | Schedule updates for a resource |
 | `patrol_updates_unscheduled` | Patrol update schedule removed | Stop scheduled updates for a resource |
 | `patrol_round_check_accepted` | A problem Patrol found on its rounds marked as fine, or that mark removed | Accept a Patrol check on a resource |
+| `agent_profile_created` | Agent profile created | profile_id=... version=1 |
+| `agent_profile_updated` | Agent profile changed | profile_id=... version=3 |
+| `agent_profile_rolled_back` | Agent profile restored to an earlier version | profile_id=... from_version=3 to_version=1 |
+| `agent_profile_deleted` | Agent profile deleted | profile_id=... |
 | `agent_profile_assigned` | Agent profile assignments | Profile `production` assigned to agent |
 | `agent_profile_unassigned` | Agent profile removals | Profile removed from agent |
 | `role_created` | Custom RBAC role created | Created role `ops-viewer` |
