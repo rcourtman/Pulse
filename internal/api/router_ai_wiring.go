@@ -574,7 +574,9 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 				aiService.SetBaselineStore(baselineStore)
 
 				// Start background baseline learning loop
-				go r.startBaselineLearning(ctx, orgID, baselineStore)
+				r.startPatrolLoop(ctx, orgID, func(ctx context.Context) {
+					r.startBaselineLearning(ctx, orgID, baselineStore)
+				})
 			}
 		}
 	}
@@ -903,7 +905,9 @@ func (r *Router) initializeAIIntelligenceServices(ctx context.Context, orgID, da
 					}
 				}
 			})
-			go r.startBaselineAnomalyMonitor(ctx, orgID, baselineStore, triggerManager)
+			r.startPatrolLoop(ctx, orgID, func(ctx context.Context) {
+				r.startBaselineAnomalyMonitor(ctx, orgID, baselineStore, triggerManager)
+			})
 			log.Info().Msg("AI Intelligence: Baseline anomaly callback wired to trigger manager")
 		}
 
@@ -950,7 +954,34 @@ func (r *Router) StopPatrolForOrg(orgID string) {
 	r.clearPatrolStarted(orgID)
 	r.patrolLifecycleMu.Lock()
 	delete(r.startedWatchOrgs, orgID)
+	stops := r.patrolLoopStops[orgID]
+	delete(r.patrolLoopStops, orgID)
 	r.patrolLifecycleMu.Unlock()
+	for _, stop := range stops {
+		stop()
+	}
+}
+
+// startPatrolLoop runs loop until ctx ends or Patrol is stopped for orgID.
+// Stopping waits for loop to return: it saves the organization's baselines on
+// the way out, which must not happen once its data directory is being removed.
+func (r *Router) startPatrolLoop(ctx context.Context, orgID string, loop func(context.Context)) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	r.patrolLifecycleMu.Lock()
+	if r.patrolLoopStops == nil {
+		r.patrolLoopStops = make(map[string][]func())
+	}
+	r.patrolLoopStops[orgID] = append(r.patrolLoopStops[orgID], func() {
+		cancel()
+		<-done
+	})
+	r.patrolLifecycleMu.Unlock()
+	go func() {
+		defer close(done)
+		defer cancel()
+		loop(ctx)
+	}()
 }
 
 // ShutdownAIIntelligence gracefully shuts down all AI intelligence services (Phase 6)

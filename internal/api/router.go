@@ -175,6 +175,7 @@ type Router struct {
 	patrolLifecycleMu              sync.Mutex
 	startedPatrolOrgs              map[string]bool
 	startedWatchOrgs               map[string]func(*monitoring.Monitor) // points an organisation's watches at the monitor in use
+	patrolLoopStops                map[string][]func()                  // stops each organisation's baseline loops and waits for them
 	patrolAlertSources             patrolAlertSources                   // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints

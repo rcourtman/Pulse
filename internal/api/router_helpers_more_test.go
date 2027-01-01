@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	gorillaws "github.com/gorilla/websocket"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -445,6 +447,56 @@ func TestStartPatrolForContext_DoesNotOverwriteOtherTenantPatrolComponents(t *te
 	}
 	if got := patrolTenantOne.GetRemediationLog(); got != remediationLogOne {
 		t.Fatal("expected tenant-1 remediation log to remain unchanged after tenant-2 startup")
+	}
+}
+
+// Deleting an organization must end its baseline loops. One left running kept
+// looking for the organization, and would save over the baselines of a new one
+// with the same ID when Pulse stopped.
+func TestRouterStopPatrolForOrg_EndsBaselineLoops(t *testing.T) {
+	setMockModeForTest(t, true)
+	mtp := config.NewMultiTenantPersistence(t.TempDir())
+	defaultMonitor, _, _ := newTestMonitor(t)
+	tenantMonitor, _, _ := newTestMonitor(t)
+	tenantMonitor.SetResourceStore(unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil)))
+	mtm := &monitoring.MultiTenantMonitor{}
+	setUnexportedField(t, mtm, "monitors", map[string]*monitoring.Monitor{
+		"default":  defaultMonitor,
+		"tenant-1": tenantMonitor,
+	})
+	router := &Router{
+		monitor:                 defaultMonitor,
+		mtMonitor:               mtm,
+		multiTenant:             mtp,
+		aiSettingsHandler:       NewAISettingsHandler(mtp, mtm, nil),
+		startedPatrolOrgs:       make(map[string]bool),
+		monitorResourceAdapters: make(map[string]*unifiedresources.MonitorAdapter),
+	}
+	router.aiSettingsHandler.SetStateProvider(&stubStateProvider{})
+	defer router.ShutdownAIIntelligence()
+
+	baselineLoops := func() int {
+		stacks := make([]byte, 16<<20)
+		stacks = stacks[:runtime.Stack(stacks, true)]
+		return bytes.Count(stacks, []byte("(*Router).startBaselineLearning("))
+	}
+	before := baselineLoops()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	router.StartPatrolForOrg(ctx, "tenant-1")
+	deadline := time.Now().Add(10 * time.Second)
+	for baselineLoops() <= before {
+		if time.Now().After(deadline) {
+			t.Fatal("baseline learning did not start")
+		}
+		runtime.Gosched()
+	}
+
+	router.StopPatrolForOrg("tenant-1")
+
+	if got := baselineLoops(); got > before {
+		t.Fatalf("baseline learning loops after stop = %d, want %d", got, before)
 	}
 }
 
