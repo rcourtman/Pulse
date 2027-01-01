@@ -4782,7 +4782,9 @@ established connectivity, marks node metrics unavailable, and must not resolve
 an active metric incident from that response. Populated objects must include
 non-null CPU, memory used and memory total measurements, with non-negative
 usage and a positive memory denominator. Missing fields must not become zero
-usage. Since the poller has a single node-metrics availability flag, incomplete
+usage. A wrongly typed measurement returns a decode error that names its field;
+the Go struct name in that error is not a contract.
+Since the poller has a single node-metrics availability flag, incomplete
 CPU or memory makes the node metrics unavailable together; unrelated status
 fields are not required. Explicit zero CPU and memory usage remain valid.
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,7 +39,9 @@ func TestBroadcastDirectJSONEncodersMatchStdlib(t *testing.T) {
 	for i, sc := range statusCases {
 		var got json.RawMessage
 		arena.encodeSourceStatus(&got, sc)
-		want := stdlibEncodeCompact(t, sc)
+		// Go releases spell the replacement for invalid UTF-8 as either the
+		// escape or the character. Both decode to the same value.
+		want := strings.ReplaceAll(stdlibEncodeCompact(t, sc), "\uFFFD", `\ufffd`)
 		if string(got) != want {
 			t.Fatalf("SourceStatus[%d] mismatch:\ngot:  %s\nwant: %s", i, got, want)
 		}
