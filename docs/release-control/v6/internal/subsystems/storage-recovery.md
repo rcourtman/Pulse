@@ -5501,6 +5501,11 @@ an address or ID that `internal/api/vmware_handlers.go` or
 export of a large installation exceeds, so such a backup could not be restored. A
 larger one answers `413` and nothing is imported.
 
+### Forecasts and AI list answers (1 January 2027)
+
+Forecasts resolve resources by canonical id. Storage and backup history, and the
+capacity forecast on storage findings, are unchanged.
+
 ### Field names in action request errors (1 January 2027)
 
 Action request errors name the field that was wrong, also for actions on storage.

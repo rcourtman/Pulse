@@ -3028,6 +3028,11 @@ evaluation and stored roles are unchanged.
 
 ## Current State
 
+### Forecasts and AI list answers (1 January 2027)
+
+`router.go` gives the forecast handler a resolver that reads the registry of the
+organization in the request. Routes, scopes and authentication are unchanged.
+
 ### Setup keys (27 December 2026)
 
 `setup:assist` is the one scope of a setup key, an API token that lets a person's

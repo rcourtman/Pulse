@@ -61,6 +61,36 @@ func (r *Router) handleAgentMetricHistory(w http.ResponseWriter, req *http.Reque
 	r.handleMetricsHistory(w, delegated)
 }
 
+// metricHistoryTargetID returns the key the live metrics history records a
+// resource under, as the charts read it, or "" when the resource is unknown or has no recorded metrics.
+func (r *Router) metricHistoryTargetID(orgID, reference string) string {
+	if r.resourceHandlers == nil {
+		return ""
+	}
+	registry, err := r.resourceHandlers.buildRegistry(orgID)
+	if err != nil || registry == nil {
+		return ""
+	}
+	_, canonicalID, ok := registry.GetByReference(reference)
+	if !ok {
+		return ""
+	}
+	target := registry.MetricsTarget(canonicalID)
+	if target == nil {
+		return ""
+	}
+	switch target.ResourceType {
+	case "agent":
+		return "agent:" + target.ResourceID
+	case "docker-host":
+		return "dockerHost:" + target.ResourceID
+	case "app-container":
+		return "docker:" + target.ResourceID
+	default:
+		return target.ResourceID
+	}
+}
+
 type agentMetricHistoryQuery struct {
 	resourceID string
 	metric     string

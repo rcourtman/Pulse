@@ -128,3 +128,13 @@ func TestAgentMetricHistoryQuery_DefaultsAndCaps(t *testing.T) {
 		t.Fatalf("caps: %+v %q", query, problem)
 	}
 }
+
+func TestMetricHistoryTargetIDUsesTheLiveHistoryKey(t *testing.T) {
+	router := metricHistoryFixture(t, []unified.Resource{metricHistoryVM})
+	if got, want := router.metricHistoryTargetID("default", "vm:101"), metricHistoryVM.MetricsTarget.ResourceID; got != want {
+		t.Errorf("vm key = %q; want %q", got, want)
+	}
+	if got := router.metricHistoryTargetID("default", "vm:999"); got != "" {
+		t.Errorf("unknown resource key = %q; want none", got)
+	}
+}

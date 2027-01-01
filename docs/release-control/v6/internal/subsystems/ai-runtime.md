@@ -4317,6 +4317,13 @@ verdict on its own check.
 
 ## Current State
 
+### Forecasts and AI list answers (1 January 2027)
+
+The forecast service marks too little history with `ErrInsufficientData` and leaves
+out a time to threshold that a duration cannot hold. The router gives the AI
+settings handler the live history key of a resource. The chat handler refuses a
+request with no prompt, finding or handoff before it starts a session.
+
 ### Agent read errors (1 January 2027)
 
 The capabilities manifest declares `invalid_request` for the changes, metric

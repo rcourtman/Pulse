@@ -803,6 +803,7 @@ func (r *Router) setupRoutes() {
 			return stopped, nil
 		})
 		r.aiSettingsHandler.SetResourceStoreProvider(r.resourceHandlers.getStore)
+		r.aiSettingsHandler.SetForecastTargetResolver(r.metricHistoryTargetID)
 		r.aiSettingsHandler.SetPolicyMutationCoordinator(r.resourceHandlers.ActionLifecycle().WithPolicyMutation)
 		r.resourceHandlers.SetActionTransitionPublisher(r.aiSettingsHandler.ReconcilePatrolActionTransition)
 		resourceHandlers := r.resourceHandlers

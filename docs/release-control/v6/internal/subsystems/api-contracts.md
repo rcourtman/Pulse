@@ -6760,6 +6760,16 @@ on add, because monitoring keys its clients by name. `POST /api/config/import`
 accepts 32 MiB and answers `413` above that. Proof:
 `internal/api/configapi/config_node_requests_test.go`.
 
+### Forecasts and AI list answers (1 January 2027)
+
+`GET /api/ai/forecast` accepts a canonical resource id and finds the history its
+source records. Both forecast reads answer `400` `invalid_forecast_request` for a
+horizon or threshold they cannot use, cut the horizon to 720 hours and report the
+horizon used. The AI session, dismissed finding, suppression, finding history,
+intelligence, forecast and Proxmox event lists are `[]` when empty. An unreadable
+`start_time` on the finding history is `400` `invalid_request`. A chat request
+with no prompt, finding or handoff is `400`.
+
 ### Field names in action request errors (1 January 2027)
 
 When a plan, decision, execute or force-fail body has an unknown field or a value

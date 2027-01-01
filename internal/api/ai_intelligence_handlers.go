@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/forecast"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/unified"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -16,6 +19,14 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/rs/zerolog/log"
 )
+
+// emptyIfNil keeps an empty list an empty JSON array instead of null.
+func emptyIfNil[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
 
 type proxmoxWorkload interface {
 	ID() string
@@ -157,7 +168,7 @@ func (h *AISettingsHandler) HandleGetPatterns(w http.ResponseWriter, r *http.Req
 	resourceID := r.URL.Query().Get("resource_id")
 
 	patterns := detector.GetPatterns()
-	var result []map[string]interface{}
+	result := []map[string]interface{}{}
 
 	for key, pattern := range patterns {
 		if resourceID != "" && pattern.ResourceID != resourceID {
@@ -243,7 +254,7 @@ func (h *AISettingsHandler) HandleGetPredictions(w http.ResponseWriter, r *http.
 		predictions = detector.GetPredictions()
 	}
 
-	var result []map[string]interface{}
+	result := []map[string]interface{}{}
 	for _, pred := range predictions {
 		isOverdue := pred.DaysUntil < 0
 		result = append(result, map[string]interface{}{
@@ -319,7 +330,7 @@ func (h *AISettingsHandler) HandleGetCorrelations(w http.ResponseWriter, r *http
 	resourceID := r.URL.Query().Get("resource_id")
 	correlations := intel.GetCorrelations(resourceID)
 
-	var result []map[string]interface{}
+	result := []map[string]interface{}{}
 	for _, corr := range correlations {
 		result = append(result, map[string]interface{}{
 			"source_id":     corr.SourceID,
@@ -407,9 +418,15 @@ func (h *AISettingsHandler) HandleGetRecentChanges(w http.ResponseWriter, r *htt
 	since := time.Now().Add(-time.Duration(hours) * time.Hour)
 	changes := intel.GetRecentChanges(since, 100)
 
-	var result []map[string]interface{}
+	result := []map[string]interface{}{}
+	changedIDs := make([]string, 0, len(changes))
 	for _, change := range changes {
-		resourceName, resourceType := intel.DescribeResource(change.ResourceID)
+		changedIDs = append(changedIDs, change.ResourceID)
+	}
+	described := intel.DescribeResources(changedIDs)
+	for _, change := range changes {
+		description := described[strings.TrimSpace(change.ResourceID)]
+		resourceName, resourceType := description.Name, description.Type
 		if strings.TrimSpace(resourceName) == "" {
 			resourceName = change.ResourceID
 		}
@@ -493,7 +510,7 @@ func (h *AISettingsHandler) HandleGetBaselines(w http.ResponseWriter, r *http.Re
 	learnedID := store.LearnedID(resourceID)
 
 	baselines := store.GetAllBaselines()
-	var result []map[string]interface{}
+	result := []map[string]interface{}{}
 
 	for key, baseline := range baselines {
 		if resourceID != "" && baseline.ResourceID != learnedID {
@@ -959,29 +976,33 @@ func (h *AISettingsHandler) HandleGetForecast(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Default horizon to 24 hours
-	horizon := 24 * time.Hour
-	if horizonStr != "" {
-		hours, err := strconv.Atoi(horizonStr)
-		if err == nil && hours > 0 {
-			horizon = time.Duration(hours) * time.Hour
-		}
+	horizon, threshold, problem := parseForecastWindow(horizonStr, thresholdStr, 24*time.Hour, forecastSvc.MaxHorizon())
+	if problem != "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_forecast_request", problem)
+		return
 	}
 
-	// Default threshold to 90%
-	threshold := 90.0
-	if thresholdStr != "" {
-		if t, err := strconv.ParseFloat(thresholdStr, 64); err == nil && t > 0 {
-			threshold = t
+	result, err := forecastSvc.Forecast(resourceID, resourceName, metric, horizon, threshold)
+	if errors.Is(err, forecast.ErrInsufficientData) && h.forecastTargetResolver != nil {
+		// Metric history is keyed by the id of the source that reports it.
+		if target := h.forecastTargetResolver(GetOrgID(r.Context()), resourceID); target != "" && target != resourceID {
+			result, err = forecastSvc.Forecast(target, resourceName, metric, horizon, threshold)
+			if result != nil {
+				result.ResourceID = resourceID
+			}
 		}
 	}
-
-	forecast, err := forecastSvc.Forecast(resourceID, resourceName, metric, horizon, threshold)
 	if err != nil {
-		log.Error().Err(err).Str("resource_id", resourceID).Str("metric", metric).Msg("Forecast failed")
+		message := "Forecast generation failed"
+		if errors.Is(err, forecast.ErrInsufficientData) {
+			message = "Pulse has too little history of this metric for this resource to forecast it"
+			log.Debug().Err(err).Str("resource_id", resourceID).Str("metric", metric).Msg("Forecast skipped")
+		} else {
+			log.Error().Err(err).Str("resource_id", resourceID).Str("metric", metric).Msg("Forecast failed")
+		}
 		if err := utils.WriteJSONResponse(w, map[string]interface{}{
 			"forecast": nil,
-			"error":    "Forecast generation failed",
+			"error":    message,
 		}); err != nil {
 			log.Error().Err(err).Msg("Failed to write forecast error response")
 		}
@@ -989,10 +1010,35 @@ func (h *AISettingsHandler) HandleGetForecast(w http.ResponseWriter, r *http.Req
 	}
 
 	if err := utils.WriteJSONResponse(w, map[string]interface{}{
-		"forecast": forecast,
+		"forecast": result,
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to write forecast response")
 	}
+}
+
+// parseForecastWindow reads the optional forecast horizon and threshold. A
+// horizon past the longest one the service predicts is cut to it, and a value
+// that cannot be used is reported instead of being replaced by the default.
+func parseForecastWindow(horizonHours, threshold string, defaultHorizon, maxHorizon time.Duration) (time.Duration, float64, string) {
+	horizon, limit := defaultHorizon, 90.0
+	if horizonHours != "" {
+		hours, err := strconv.Atoi(horizonHours)
+		if err != nil || hours <= 0 {
+			return 0, 0, "horizon_hours must be a positive whole number"
+		}
+		horizon = maxHorizon
+		if hours < int(maxHorizon.Hours()) {
+			horizon = time.Duration(hours) * time.Hour
+		}
+	}
+	if threshold != "" {
+		value, err := strconv.ParseFloat(threshold, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value <= 0 {
+			return 0, 0, "threshold must be a positive number"
+		}
+		limit = value
+	}
+	return horizon, limit, ""
 }
 
 // HandleGetForecastOverview returns forecasts for all resources sorted by urgency (GET /api/ai/forecasts/overview)
@@ -1023,22 +1069,10 @@ func (h *AISettingsHandler) HandleGetForecastOverview(w http.ResponseWriter, r *
 	}
 
 	// Default horizon to 168 hours (7 days)
-	horizonStr := r.URL.Query().Get("horizon_hours")
-	horizon := 168 * time.Hour
-	if horizonStr != "" {
-		hours, err := strconv.Atoi(horizonStr)
-		if err == nil && hours > 0 {
-			horizon = time.Duration(hours) * time.Hour
-		}
-	}
-
-	// Default threshold to 90%
-	thresholdStr := r.URL.Query().Get("threshold")
-	threshold := 90.0
-	if thresholdStr != "" {
-		if t, err := strconv.ParseFloat(thresholdStr, 64); err == nil && t > 0 {
-			threshold = t
-		}
+	horizon, threshold, problem := parseForecastWindow(r.URL.Query().Get("horizon_hours"), r.URL.Query().Get("threshold"), 168*time.Hour, forecastSvc.MaxHorizon())
+	if problem != "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_forecast_request", problem)
+		return
 	}
 
 	overview, err := forecastSvc.ForecastAll(metric, horizon, threshold)
@@ -1323,14 +1357,14 @@ func (h *AISettingsHandler) HandleGetProxmoxEvents(w http.ResponseWriter, r *htt
 
 	var events interface{}
 	if resourceID != "" {
-		events = correlator.GetEventsForResource(resourceID, limit)
+		events = emptyIfNil(correlator.GetEventsForResource(resourceID, limit))
 	} else {
-		events = correlator.GetRecentEventsWithLimit(duration, limit)
+		events = emptyIfNil(correlator.GetRecentEventsWithLimit(duration, limit))
 	}
 
 	if err := utils.WriteJSONResponse(w, map[string]interface{}{
 		"events":            events,
-		"active_operations": correlator.GetActiveOperations(),
+		"active_operations": emptyIfNil(correlator.GetActiveOperations()),
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to write proxmox events response")
 	}
@@ -1366,9 +1400,9 @@ func (h *AISettingsHandler) HandleGetProxmoxCorrelations(w http.ResponseWriter, 
 
 	var correlations interface{}
 	if resourceID != "" {
-		correlations = correlator.GetCorrelationsForResource(resourceID)
+		correlations = emptyIfNil(correlator.GetCorrelationsForResource(resourceID))
 	} else {
-		correlations = correlator.GetCorrelations(limit)
+		correlations = emptyIfNil(correlator.GetCorrelations(limit))
 	}
 
 	if err := utils.WriteJSONResponse(w, map[string]interface{}{

@@ -1259,11 +1259,11 @@ while every underlying endpoint enforces its own authentication and scopes.
 ### Agent Context, History & Live Events
 These read-only endpoints expose Pulse's fleet context, change history, metric history, live topology, Patrol control readiness, and Server-Sent Events stream for external agents and automation. All require `monitoring:read`. For `monitoring:read` API tokens without `ai:execute`, command text, output, and free-text execution metadata are redacted.
 
-- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
-- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID.
+- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). `pendingApprovalCount` includes planned actions that wait for a decision. Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
+- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID. `pendingApprovals` includes planned actions that wait for a decision, the ones `GET /api/actions/pending` lists. An action in `recentActions` that has not run reports execution `not_run` with the reason.
 - `GET /api/agent/topology` (`monitoring:read`): returns the live infrastructure topology and dependency graph (`generatedAt`, `summary`, `networks`, `nodes`, `edges`, `exposed`), capped at 4 MiB (`413` `topology_response_too_large`). Accepts strict query parameters `resourceId`, `platform`, `network`, `relationshipType`, `anonymize=true|false`, `summaryOnly=true|false`, and positive integer `limit` (unknown parameters return `400`).
 - `GET /api/agent/changes` (`monitoring:read`): returns observed fleet change history newest first (`changes`, `count`, `truncated`, `since`, `before`, `limit`, `generatedAt`). Optional query parameters: `since` (RFC 3339, defaults to 24 hours ago), `before` (RFC 3339, must be later than `since`), `limit` (defaults to `50`, capped at `200`), `resourceId` (includes related changes), `kind`, and `sourceType`. Malformed values return `400`. Redacted command or runbook entries set `commandRedacted: true`.
-- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` if missing, `404` if unknown or unrecorded). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
+- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` `invalid_request` if missing, `404` `resource_not_found` if unknown, `404` `metric_history_not_recorded` if Pulse records none). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
 - `GET /api/agent/patrol-control/status` (`monitoring:read`, compatibility alias `GET /api/agent/operations-loop/status`): returns a content-safe Patrol, Assistant, governed action, verification, and external-agent readiness summary (`steps`, `externalAgentReady`, `windowStart`, `generatedAt`) containing counts and stage state only (no finding IDs, action IDs, commands, prompts, output, or resource names).
 - `GET /api/agent/events` (`monitoring:read`): Server-Sent Events stream (`text/event-stream`, `X-Accel-Buffering: no`) delivering an initial `stream.connected` frame, periodic `heartbeat` frames, and org-scoped live events. Live token authority is revalidated before each frame, closing the stream on revocation or expiry.
 
@@ -2762,7 +2762,7 @@ agent, connect an MCP client through `pulse-mcp` instead.
 
 API tokens need `ai:chat` or, except on `/api/ai/status`, `relay:mobile:access`.
 - `GET /api/ai/status` reports whether the chat service is running
-- `POST /api/ai/chat` (streaming). Every signed-in user can ask about Pulse data. Running a
+- `POST /api/ai/chat` (streaming). Needs a `prompt` unless a finding or handoff is attached (`400`). Every signed-in user can ask about Pulse data. Running a
   command on a host needs permission to execute actions, and planning an action needs
   permission to plan actions, as on the Actions routes.
 - `GET /api/ai/sessions` returns session summaries; scoped handoffs may include a safe `handoff_summary` marker without model-only context text or command payloads.
@@ -2977,7 +2977,7 @@ Runs a focused investigation for an alert payload (used by the UI).
     or Patrol can't update it.
 - `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
   permission to approve and execute actions)
-- `GET /api/ai/patrol/history` (`ai:execute`)
+- `GET /api/ai/patrol/history` (`ai:execute`, optional RFC 3339 `start_time`, `400` `invalid_request` when it cannot be read)
 - `GET /api/ai/patrol/runs` (`ai:execute`)
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)
   - Returns one retained Patrol run by the `id` from `GET /api/ai/patrol/runs`.
@@ -3061,8 +3061,11 @@ API tokens need `ai:execute`.
 - `GET /api/ai/intelligence/remediations`
 - `GET /api/ai/intelligence/anomalies`
 - `GET /api/ai/intelligence/learning`
-- `GET /api/ai/forecast` (params: `resource_id`, `metric`, optional `resource_name`, `horizon_hours`, `threshold`)
+- `GET /api/ai/forecast` (params: `resource_id`, `metric`, optional `resource_name`, `horizon_hours`, `threshold`). `resource_id` takes the canonical id. When there is too little history, `forecast` is `null` and `error` says so
 - `GET /api/ai/forecasts/overview` (params: `metric`, `horizon_hours`, `threshold`)
+  - On both, `horizon_hours` is a positive whole number, cut to 720, and
+    `threshold` is a positive number. Other values return `400`
+    `invalid_forecast_request`
 - `GET /api/ai/learning/preferences` (optional `resource_id`)
 - `GET /api/ai/proxmox/events`
 - `GET /api/ai/proxmox/correlations`

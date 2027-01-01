@@ -805,6 +805,20 @@ describe('docsLinks', () => {
     expect(cloneGuide).toContain('do not delete tokens, re-enrol');
   });
 
+  it('documents what agent and forecast reads answer', () => {
+    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
+    for (const fact of [
+      '`pendingApprovals` includes planned actions that wait for a decision',
+      '`404` `metric_history_not_recorded` if Pulse records none',
+      '`resource_id` takes the canonical id',
+      '`invalid_forecast_request`',
+      '`400` `invalid_request` when it cannot be read',
+      'Needs a `prompt` unless a finding or handoff is attached',
+    ]) {
+      expect(apiReference).toContain(fact);
+    }
+  });
+
   it('ships a bounded maintenance example separately from incident snoozing', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const maintenance = apiReference

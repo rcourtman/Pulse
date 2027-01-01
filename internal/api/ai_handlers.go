@@ -93,6 +93,10 @@ type AISettingsHandler struct {
 	unifiedStore      *unified.UnifiedStore         // Unified alert/finding store
 	alertBridge       *unified.AlertBridge          // Bridge between alerts and unified store
 
+	// forecastTargetResolver maps a resource id onto the id its metric history
+	// is recorded under, or returns "".
+	forecastTargetResolver func(orgID, resourceID string) string
+
 	// Event-driven patrol (Phase 7)
 	triggerManager     *ai.TriggerManager       // Event-driven patrol trigger manager
 	incidentArchive    *metrics.IncidentArchive // Read-only legacy incident archive
@@ -1169,6 +1173,14 @@ func (h *AISettingsHandler) SetForecastServiceForOrg(orgID string, svc *forecast
 	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.forecastService = svc
+	}
+}
+
+// SetForecastTargetResolver sets how forecasts find the metric history of a
+// resource named by its canonical id.
+func (h *AISettingsHandler) SetForecastTargetResolver(resolve func(orgID, resourceID string) string) {
+	if h != nil {
+		h.forecastTargetResolver = resolve
 	}
 }
 
@@ -3571,33 +3583,33 @@ func (h *AISettingsHandler) HandleTestProvider(w http.ResponseWriter, r *http.Re
 	// Get provider from URL path (e.g., /api/ai/test/anthropic -> anthropic)
 	provider := strings.TrimPrefix(r.URL.Path, "/api/ai/test/")
 	if provider == "" || provider == r.URL.Path {
-		http.Error(w, `{"error":"Provider is required"}`, http.StatusBadRequest)
+		writeAIProviderRequestError(w, http.StatusBadRequest, "Provider is required")
 		return
 	}
 
 	// Validate provider name: only allow lowercase alphanumeric and hyphens,
 	// max 64 chars. This rejects path traversal, slashes, and injection attempts.
 	if len(provider) > 64 || !isValidProviderName(provider) {
-		http.Error(w, `{"error":"Invalid provider name"}`, http.StatusBadRequest)
+		writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid provider name")
 		return
 	}
 
 	var body aiProviderTestRequest
 	if r.ContentLength > 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-			http.Error(w, `{"error":"Invalid JSON body"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid JSON body")
 			return
 		}
 	}
 	requestedModel := config.NormalizeQuickstartModelString(body.Model)
 	if len(requestedModel) > 256 {
-		http.Error(w, `{"error":"Model id too long"}`, http.StatusBadRequest)
+		writeAIProviderRequestError(w, http.StatusBadRequest, "Model id too long")
 		return
 	}
 	if requestedModel != "" && strings.Contains(requestedModel, ":") {
 		modelProvider, _ := config.ParseModelString(requestedModel)
 		if modelProvider != provider {
-			http.Error(w, `{"error":"Model provider does not match test provider"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Model provider does not match test provider")
 			return
 		}
 	}
@@ -4494,8 +4506,9 @@ func (h *AISettingsHandler) HandleSaveGuestNote(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{"success": true}`))
+	if err := utils.WriteJSONResponse(w, map[string]bool{"success": true}); err != nil {
+		log.Error().Err(err).Msg("Failed to write guest note response")
+	}
 }
 
 // HandleDeleteGuestNote deletes a note from a guest
@@ -4539,8 +4552,9 @@ func (h *AISettingsHandler) HandleDeleteGuestNote(w http.ResponseWriter, r *http
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{"success": true}`))
+	if err := utils.WriteJSONResponse(w, map[string]bool{"success": true}); err != nil {
+		log.Error().Err(err).Msg("Failed to write guest note response")
+	}
 }
 
 // HandleExportGuestKnowledge exports all knowledge for a guest as JSON
@@ -6293,18 +6307,18 @@ func (h *AISettingsHandler) HandlePatrolPreflight(w http.ResponseWriter, r *http
 	var body aiPatrolPreflightRequest
 	if r.ContentLength > 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-			http.Error(w, `{"error":"Invalid JSON body"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid JSON body")
 			return
 		}
 	}
 	if body.Provider != "" {
 		if len(body.Provider) > 64 || !isValidProviderName(body.Provider) {
-			http.Error(w, `{"error":"Invalid provider name"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid provider name")
 			return
 		}
 	}
 	if len(body.Model) > 256 {
-		http.Error(w, `{"error":"Model id too long"}`, http.StatusBadRequest)
+		writeAIProviderRequestError(w, http.StatusBadRequest, "Model id too long")
 		return
 	}
 
@@ -6451,18 +6465,18 @@ func (h *AISettingsHandler) HandlePatrolModelReadiness(w http.ResponseWriter, r 
 	var body aiPatrolPreflightRequest
 	if r.ContentLength > 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-			http.Error(w, `{"error":"Invalid JSON body"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid JSON body")
 			return
 		}
 	}
 	if body.Provider != "" {
 		if len(body.Provider) > 64 || !isValidProviderName(body.Provider) {
-			http.Error(w, `{"error":"Invalid provider name"}`, http.StatusBadRequest)
+			writeAIProviderRequestError(w, http.StatusBadRequest, "Invalid provider name")
 			return
 		}
 	}
 	if len(body.Model) > 256 {
-		http.Error(w, `{"error":"Model id too long"}`, http.StatusBadRequest)
+		writeAIProviderRequestError(w, http.StatusBadRequest, "Model id too long")
 		return
 	}
 
@@ -7162,6 +7176,14 @@ func (h *AISettingsHandler) HandleClearAllFindings(w http.ResponseWriter, r *htt
 	}
 }
 
+// writeAIProviderRequestError answers a provider test or model check request
+// that cannot be used. Its body has always been JSON and now says so.
+func writeAIProviderRequestError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
 // HandleGetFindingsHistory returns all findings including resolved for history (GET /api/ai/patrol/history)
 func (h *AISettingsHandler) HandleGetFindingsHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -7186,12 +7208,15 @@ func (h *AISettingsHandler) HandleGetFindingsHistory(w http.ResponseWriter, r *h
 	// Parse optional startTime query parameter
 	var startTime *time.Time
 	if startTimeStr := r.URL.Query().Get("start_time"); startTimeStr != "" {
-		if t, err := time.Parse(time.RFC3339, startTimeStr); err == nil {
-			startTime = &t
+		t, err := time.Parse(time.RFC3339, startTimeStr)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, agentcapabilities.AgentErrCodeInvalidRequest, "start_time must be an RFC 3339 time such as 2026-01-31T08:00:00Z")
+			return
 		}
+		startTime = &t
 	}
 
-	findings := patrol.GetFindingsHistory(startTime)
+	findings := emptyIfNil(patrol.GetFindingsHistory(startTime))
 
 	if err := utils.WriteJSONResponse(w, findings); err != nil {
 		log.Error().Err(err).Msg("Failed to write findings history response")
@@ -7556,7 +7581,7 @@ func (h *AISettingsHandler) HandleGetSuppressionRules(w http.ResponseWriter, r *
 	}
 
 	findings := patrol.GetFindings()
-	rules := findings.GetSuppressionRules()
+	rules := emptyIfNil(findings.GetSuppressionRules())
 
 	if err := utils.WriteJSONResponse(w, rules); err != nil {
 		log.Error().Err(err).Msg("Failed to write suppression rules response")
@@ -7729,7 +7754,7 @@ func (h *AISettingsHandler) HandleGetDismissedFindings(w http.ResponseWriter, r 
 	}
 
 	findings := patrol.GetFindings()
-	dismissed := findings.GetDismissedFindings()
+	dismissed := emptyIfNil(findings.GetDismissedFindings())
 
 	if err := utils.WriteJSONResponse(w, dismissed); err != nil {
 		log.Error().Err(err).Msg("Failed to write dismissed findings response")

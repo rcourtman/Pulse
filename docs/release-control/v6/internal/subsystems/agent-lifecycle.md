@@ -6489,6 +6489,11 @@ not change agent registration. Auto-register still names a connection through
 `disambiguateNodeNameInSlices`, which now also adds the port when the address alone
 does not tell two connections apart.
 
+### Forecasts and AI list answers (1 January 2027)
+
+The router maps a machine or container to the key its agent's metrics are kept under
+in the live history, so forecasts find them. Agent reports are unchanged.
+
 ### Field names in action request errors (1 January 2027)
 
 Action request errors name the field that was wrong. Nothing is sent to an agent for
