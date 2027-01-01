@@ -80,7 +80,7 @@ func sanitizeSharedNamespaceConfig(config *containertypes.Config, hostConfig *co
 	if config == nil || hostConfig == nil {
 		return
 	}
-	if !hostConfig.NetworkMode.IsContainer() && !hostConfig.NetworkMode.IsHost() {
+	if !hostConfig.NetworkMode.IsContainer() && !usesHostNetwork(hostConfig) {
 		return
 	}
 	config.Hostname = ""
@@ -95,6 +95,13 @@ func sanitizeSharedNamespaceConfig(config *containertypes.Config, hostConfig *co
 		hostConfig.DNSSearch = nil
 		hostConfig.ExtraHosts = nil
 	}
+}
+
+// usesHostNetwork reports whether a container is on the host's network. The
+// library's own check says no whenever it is compiled for Windows, where an
+// agent can manage Linux containers too.
+func usesHostNetwork(hostConfig *containertypes.HostConfig) bool {
+	return hostConfig.NetworkMode == network.NetworkHost
 }
 
 type recreateNetworkAttachment struct {
@@ -142,7 +149,7 @@ func buildContainerRecreatePlanWithOldImage(inspect containertypes.InspectRespon
 		config:     &config,
 		hostConfig: &hostConfig,
 	}
-	if hostConfig.NetworkMode.IsContainer() || hostConfig.NetworkMode.IsHost() ||
+	if hostConfig.NetworkMode.IsContainer() || usesHostNetwork(&hostConfig) ||
 		inspect.NetworkSettings == nil || len(inspect.NetworkSettings.Networks) == 0 {
 		return plan, nil
 	}
@@ -351,7 +358,7 @@ func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.Insp
 // daemonHostname returns the daemon's host name when a container on the host's
 // network needs it, and "" when it is not needed or not known.
 func (a *Agent) daemonHostname(ctx context.Context, inspect containertypes.InspectResponse) string {
-	if inspect.HostConfig == nil || !inspect.HostConfig.NetworkMode.IsHost() {
+	if inspect.HostConfig == nil || !usesHostNetwork(inspect.HostConfig) {
 		return ""
 	}
 	info, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, a.docker.Info)

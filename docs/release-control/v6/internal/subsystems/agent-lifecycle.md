@@ -14036,3 +14036,11 @@ Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedList
 Enrolment, commands and updates are unchanged.
 Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADomainNamedLikeAnID`,
 `TestFetchZFSDatasetsListsChildren`, `TestCollectKeepsTheWindowsLoadSamplerRunning`.
+
+### Host networking on Windows agents (1 January 2027)
+
+An update decides whether a container is on the host's network from its network
+mode alone. Docker's library says no whenever it is compiled for Windows, so an
+agent there kept a hostname the daemon refuses or that belongs to the host.
+
+Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.
