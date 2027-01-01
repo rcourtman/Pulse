@@ -127,18 +127,16 @@ func (m *Monitor) readStateWithStandaloneHostContinuityAt(
 		// it, but never present persisted telemetry as a current online sighting.
 		host := hostFromContinuityEntry(entry)
 		host.Status = "offline"
-		waiting := hostAgentReportCurrent(entry.LastSeen, entry.IntervalSeconds, now)
-		if waiting {
-			host.Status = "pending"
+		delivery := "stale"
+		if hostAgentReportCurrent(entry.LastSeen, entry.IntervalSeconds, now) {
+			host.Status, delivery = "pending", "pending"
 		}
 		record := unifiedresources.HostIngestRecord(host)
 		record.Resource.Metrics = nil
-		if waiting {
-			// The saved receipt bounds the wait, but is not a delivery in this
-			// monitor generation. Keep its timestamp without claiming freshness.
-			record.Resource.SourceStatus = map[unifiedresources.DataSource]unifiedresources.SourceStatus{
-				unifiedresources.SourceAgent: {Status: "pending", LastSeen: entry.LastSeen},
-			}
+		// The saved receipt bounds the wait, but is not a delivery in this
+		// monitor generation. Keep its timestamp without claiming freshness.
+		record.Resource.SourceStatus = map[unifiedresources.DataSource]unifiedresources.SourceStatus{
+			unifiedresources.SourceAgent: {Status: delivery, LastSeen: entry.LastSeen},
 		}
 		records = append(records, record)
 	}
