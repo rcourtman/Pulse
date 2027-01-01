@@ -213,6 +213,36 @@ func TestRecoveryThatFailedDuringLongOutageArrivesAfterIt(t *testing.T) {
 	})
 }
 
+// A receiver refused a recovery, then the same alert fired again and got
+// through. The operator now retries the failed messages. "Resolved" would close
+// an incident that is still open.
+func TestOperatorRetryDoesNotResolveAnAlertThatFiredAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newGapReceivers()
+		m := r.open(t, t.TempDir(), "ops")
+		disk, cpu := gapAlert("disk"), gapAlert("cpu")
+		m.SendAlert(disk)
+		gapPass(time.Second)
+		m.SendAlert(cpu)
+		gapPass(time.Second)
+		r.answer("ops", http.StatusNotFound)
+		gapResolve(m, disk)
+		gapPass(time.Second)
+		gapResolve(m, cpu)
+		gapPass(time.Minute)
+		r.answer("ops", http.StatusOK)
+		m.SendAlert(gapAlert("disk"))
+		gapPass(time.Minute)
+		require.Equal(t, []string{"new disk", "new cpu", "new disk"}, r.messages("ops"))
+
+		retried, err := m.GetQueue().RetryTerminalFailures()
+		require.NoError(t, err)
+		require.Equal(t, 2, retried)
+		gapPass(time.Minute)
+		require.Equal(t, []string{"new disk", "new cpu", "new disk", "resolved cpu"}, r.messages("ops"))
+	})
+}
+
 // Every reminder of one alert failed on its own. An operator who fixes the
 // receiver and retries must cause one message, not one for each reminder.
 func TestOperatorRetrySendsOneMessagePerAlert(t *testing.T) {
