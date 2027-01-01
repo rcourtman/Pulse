@@ -79,3 +79,21 @@ func TestRequestContextWindowTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestContextWindowTokens_LaterGPT4ModelsAreNotTheOriginal(t *testing.T) {
+	for model, want := range map[string]int{
+		"openai:gpt-4.1":                 1_047_576,
+		"openai:gpt-4.1-mini":            1_047_576,
+		"openai:gpt-4.1-nano-2025-04-14": 1_047_576,
+		"openai:gpt-4.5-preview":         128_000,
+		"openai:gpt-4-0125-preview":      128_000,
+		"openai:gpt-4-1106-preview":      128_000,
+		// Snapshots of a known model still use its window.
+		"openai:gpt-4-0613":             8_192,
+		"openai:gpt-4o-mini-2024-07-18": 128_000,
+	} {
+		if got := ContextWindowTokens(model); got != want {
+			t.Errorf("ContextWindowTokens(%q) = %d, want %d", model, got, want)
+		}
+	}
+}

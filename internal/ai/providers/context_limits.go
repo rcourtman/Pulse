@@ -16,9 +16,13 @@ var modelContextWindows = map[string]int{
 	"claude-3-haiku":    200_000,
 
 	// OpenAI
+	"gpt-4.1":     1_047_576,
+	"gpt-4.5":     128_000,
 	"gpt-4o":      128_000,
 	"gpt-4o-mini": 128_000,
 	"gpt-4-turbo": 128_000,
+	"gpt-4-0125":  128_000,
+	"gpt-4-1106":  128_000,
 	"gpt-4":       8_192,
 	"o1":          200_000,
 	"o1-mini":     128_000,
