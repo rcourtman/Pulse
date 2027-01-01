@@ -254,3 +254,30 @@ func TestSavedGroupingWindowSendsOneMessageForTwoAlerts(t *testing.T) {
 	p.waitQueue(m, map[string]int{"sent": 1, "pending": 0})
 	p.expectReceived(map[string][]string{"chat": {"firing"}})
 }
+
+// One address is refused when the alert fires and works again by the time the
+// resource recovers. An all-clear for an alert it never saw would only confuse.
+func TestAllClearGoesToTheAddressesThatGotTheAlert(t *testing.T) {
+	p := newSavedPulse(t)
+	var refused atomic.Bool
+	refused.Store(true)
+	host, port := refusingMailServer(t, func(command string) bool { return refused.Load() && strings.Contains(command, "moved@") },
+		func(accepted []string, message string) {
+			for _, address := range accepted {
+				p.record(address, message)
+			}
+		})
+	require.NoError(t, p.saved().SaveEmailConfig(notifications.EmailConfig{Enabled: true, SMTPHost: host, SMTPPort: port,
+		From: "pulse@example.com", To: []string{"ops@example.com", "moved@example.com"}}))
+	m := p.start()
+	p.poll(m, 99)
+	p.waitQueue(m, map[string]int{"sent": 1, "pending": 0})
+	m.Stop()
+
+	refused.Store(false)
+	m = p.start()
+	defer m.Stop()
+	p.poll(m, 10)
+	p.waitQueue(m, map[string]int{"sent": 2, "pending": 0})
+	p.expectReceived(map[string][]string{"ops@example.com": {"firing", "all-clear"}})
+}
