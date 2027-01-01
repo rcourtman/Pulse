@@ -269,6 +269,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ExpiredToken(t *te
 		CreatedAt: time.Now().Add(-2 * time.Hour),
 		ExpiresAt: time.Now().Add(-time.Hour), // Expired
 		Used:      false,
+		IP:        recoveryBindIP, // Otherwise refused for its address, not its age
 	}
 	store.mu.Unlock()
 
