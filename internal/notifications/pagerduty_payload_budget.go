@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -35,7 +34,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n", utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -60,10 +59,8 @@ func pagerDutyGroupedSummary(primary string, total int, others []string) string 
 // A JSON body that already satisfies PagerDuty's rules, or a non-object body,
 // is returned unchanged byte for byte.
 func fitPagerDutyPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -158,14 +155,10 @@ func fitPagerDutyPayload(payload []byte) []byte {
 	if !changed {
 		return payload
 	}
-
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(body); err != nil {
-		return payload
+	if encoded, ok := encodeWebhookJSONBody(body); ok {
+		return encoded
 	}
-	return bytes.TrimRight(buf.Bytes(), "\n")
+	return payload
 }
 
 func fitPagerDutyEventPayload(eventPayload map[string]any) bool {

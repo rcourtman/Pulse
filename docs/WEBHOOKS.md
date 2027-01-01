@@ -75,7 +75,7 @@ for the JSON payload. Clear the template to use **Default JSON** again.
 - `{{.CustomFields.<name>}}` (user-defined fields in the UI)
 - `{{.Metadata}}` (alert metadata map)
 - `{{.AlertCount}}`, `{{.Alerts}}` (grouped alerts)
-- `{{.Mention}}` (platform-specific mention, if configured)
+- `{{.Mention}}` (platform-specific mention, if configured. **Test** sends it too, so a test can notify a whole channel. Versions up to v6.12.0 left it out of tests)
 
 **Convenience fields:**
 - `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}` (value and threshold with the

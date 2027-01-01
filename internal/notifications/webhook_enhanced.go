@@ -175,6 +175,7 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 func (n *NotificationManager) prepareEnhancedWebhookExecution(webhook EnhancedWebhookConfig, alert *alerts.Alert) (EnhancedWebhookConfig, []byte, error) {
 	data := n.prepareWebhookData(alert, webhook.CustomFields)
 	canonical := canonicalWebhookConfigForEnhanced(webhook)
+	data.Mention = canonical.Mention
 
 	var err error
 	canonical, data, err = n.prepareWebhookDeliveryContext(canonical, data)

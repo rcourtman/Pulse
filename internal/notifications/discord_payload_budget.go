@@ -1,9 +1,6 @@
 package notifications
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -47,45 +44,7 @@ func discordGroupedResolvedMessage(verb string, total int, entries []string) str
 // out, so the recipient knows the message is partial and the count still
 // covers the whole group. The other alerts stay in Pulse's alert list.
 func discordGroupedMessage(primary string, total int, others []string) string {
-	head := fmt.Sprintf("%s | %s: ", primary, moreAlerts(total-1))
-	full := head + strings.Join(others, ", ")
-	if chatTextSize(full) <= discordEmbedDescriptionLimit {
-		return full
-	}
-	omissionHead := fmt.Sprintf(" | %s: ", moreAlerts(total-1))
-	maxPrimary := max(discordEmbedDescriptionLimit-chatTextSize(omissionHead)-discordGroupedOmissionReserve, 0)
-	if chatTextSize(primary) > maxPrimary {
-		orig := primary
-		for keep := maxPrimary; chatTextSize(primary) > maxPrimary; {
-			primary, _ = truncateWebhookText(orig, keep, discordTruncationMarker)
-			keep = keep * maxPrimary / max(chatTextSize(primary), maxPrimary+1)
-		}
-		head = primary + omissionHead
-	}
-	used := chatTextSize(head) + discordGroupedOmissionReserve
-	var b strings.Builder
-	b.WriteString(head)
-	shown := 0
-	for _, line := range others {
-		cost := chatTextSize(line)
-		if shown > 0 {
-			cost += 2
-		}
-		if used+cost > discordEmbedDescriptionLimit {
-			break
-		}
-		if shown > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(line)
-		used += cost
-		shown++
-	}
-	if shown > 0 {
-		b.WriteString(", ")
-	}
-	fmt.Fprintf(&b, "… and %d more not shown", len(others)-shown)
-	return b.String()
+	return fitGroupedAlertLines(primary, total, others, discordEmbedDescriptionLimit, discordGroupedOmissionReserve, discordTruncationMarker, " | ", " ", ", ", chatTextSize)
 }
 
 // fitDiscordPayload returns a rendered Discord webhook body that Discord can
@@ -102,10 +61,8 @@ func discordGroupedMessage(primary string, total int, others []string) string {
 // not a JSON object, is returned unchanged byte for byte, so custom templates
 // that Discord already accepts are left exactly as the user wrote them.
 func fitDiscordPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var message map[string]any
-	if err := decoder.Decode(&message); err != nil || message == nil {
+	message, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -137,14 +94,10 @@ func fitDiscordPayload(payload []byte) []byte {
 	if !changed {
 		return payload
 	}
-
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(message); err != nil {
-		return payload
+	if encoded, ok := encodeWebhookJSONBody(message); ok {
+		return encoded
 	}
-	return bytes.TrimRight(buf.Bytes(), "\n")
+	return payload
 }
 
 func fitDiscordEmbed(embed map[string]any) bool {
