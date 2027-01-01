@@ -10142,9 +10142,9 @@ updates. Keeping `k8s.io/*` in `go-kubernetes` lets those coupled modules move
 with a governed Go toolchain upgrade when `GO_BUILD_INPUTS` advances, while
 leaving `go-minor-patch` free to land Go 1.26.12-compatible updates.
 
-Isolation alone left Dependabot PR #7194 rebuilding v0.38.0 after `go.mod`
-changes on `main`. Its seven revisions from 26 December to 1 January all failed,
-and each ran the full native agent suite. Kubernetes minor version updates are
+Isolation alone left Dependabot PR #7194 proposing v0.38.0 again after changes
+to `go.mod` or `.github/dependabot.yml` on `main`. Its seven revisions from 26
+December to 1 January all failed, and each ran the full native agent suite. Kubernetes minor version updates are
 therefore ignored while `go.mod` is below Go 1.27. Patch updates stay in
 `go-kubernetes`, and `go-security` still covers `k8s.io/*`. The change that moves
 `go.mod` to Go 1.27 must remove the ignore; the configuration test fails until it

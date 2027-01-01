@@ -109,8 +109,8 @@ updates:
           - "*"
     # Kubernetes 0.38 needs Go 1.27, so its proposal cannot pass while Pulse
     # builds with Go 1.26. PR 7194 went through seven revisions, all failing and
-    # each running the full native agent suite. Patch releases and
-    # security updates stay eligible. Remove this with the move to Go 1.27;
+    # each running the full native agent suite. Patch releases and security
+    # updates stay eligible. Remove this with the move to Go 1.27;
     # test_dependabot_config.py fails if it is left behind.
     ignore:
       - dependency-name: "k8s.io/*"
