@@ -34,6 +34,7 @@ type SQLiteLogger struct {
 	db              *sql.DB
 	dbPath          string
 	signer          *Signer
+	webhookMu       sync.RWMutex // guards the webhookDelivery pointer
 	webhookDelivery *WebhookDelivery
 	retentionDays   int
 	cleanupInterval time.Duration
@@ -599,9 +600,11 @@ func (l *SQLiteLogger) Record(event Event) error {
 	}
 
 	// Send to webhooks if configured
+	l.webhookMu.RLock()
 	if l.webhookDelivery != nil {
 		l.webhookDelivery.Enqueue(event)
 	}
+	l.webhookMu.RUnlock()
 
 	return nil
 }
@@ -882,8 +885,11 @@ func countAuditEvents(reader auditSQLReader, filter QueryFilter) (int, error) {
 
 // GetWebhookURLs returns the configured webhook URLs.
 func (l *SQLiteLogger) GetWebhookURLs() []string {
-	if l.webhookDelivery != nil {
-		return l.webhookDelivery.GetURLs()
+	l.webhookMu.RLock()
+	delivery := l.webhookDelivery
+	l.webhookMu.RUnlock()
+	if delivery != nil {
+		return delivery.GetURLs()
 	}
 	return l.loadWebhookURLs()
 }
@@ -907,7 +913,10 @@ func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 		return fmt.Errorf("failed to save webhook URLs: %w", err)
 	}
 
-	// Update delivery worker
+	// Update delivery worker. Record reads it from other goroutines. Stop can
+	// wait for deliveries in progress, so call it without holding the lock.
+	var stopped *WebhookDelivery
+	l.webhookMu.Lock()
 	if len(urls) > 0 {
 		if l.webhookDelivery == nil {
 			l.webhookDelivery = NewWebhookDelivery(urls)
@@ -915,9 +924,12 @@ func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 		} else {
 			l.webhookDelivery.UpdateURLs(urls)
 		}
-	} else if l.webhookDelivery != nil {
-		l.webhookDelivery.Stop()
-		l.webhookDelivery = nil
+	} else {
+		stopped, l.webhookDelivery = l.webhookDelivery, nil
+	}
+	l.webhookMu.Unlock()
+	if stopped != nil {
+		stopped.Stop()
 	}
 
 	return nil
@@ -933,8 +945,11 @@ func (l *SQLiteLogger) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.stopChan)
 
-		if l.webhookDelivery != nil {
-			l.webhookDelivery.Stop()
+		l.webhookMu.RLock()
+		delivery := l.webhookDelivery
+		l.webhookMu.RUnlock()
+		if delivery != nil {
+			delivery.Stop()
 		}
 
 		l.wg.Wait()
