@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "b65c51813eb937a204e65eb4e1d619e0cd94f5ee",
+  "verified_at": "2027-01-01T04:03:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "192b6dfdfaaae64b190faba6e68c7014fbbfe389b2bc7ef16294666db8a0f488"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 820,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Five supplied replication jobs: two healthy, one failed with a long pvesm command error, one failed with a short error, and one failed with no reported error. Light theme at every size and dark at 390px."
+  ],
+  "interactions": [
+    "Compared the unmodified and changed builds. At 390px, 820px and 1024px the error appears under the guest name, with the long one cut at three lines. At 1366px the Error column is unchanged and nothing is repeated under the name.",
+    "At 390px, tapped the long-error job and read its full error in the row details. No page errors or horizontal overflow."
+  ]
+}
