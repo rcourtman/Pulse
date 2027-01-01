@@ -1287,17 +1287,33 @@ func (h *UnifiedAgentHandlers) resolveConfigAgent(r *http.Request, agentID strin
 		return models.Host{}, false
 	}
 
+	// Several hosts may share one token, so the requested ID picks among them.
+	var owned []models.Host
 	for _, candidate := range hosts {
-		if hostOwnedByToken(candidate, liveRecord) {
+		if !hostOwnedByToken(candidate, liveRecord) {
+			continue
+		}
+		if candidate.ID == agentID {
 			return candidate, true
 		}
+		owned = append(owned, candidate)
+	}
+	if host, ok := monitor.MatchHostConfigContinuity(agentID, liveRecord.ID); ok && hostOwnedByToken(host, liveRecord) {
+		return host, true
 	}
 
-	continuityHost, ok := monitor.MatchHostConfigContinuity(agentID, liveRecord.ID)
-	if !ok || !hostOwnedByToken(continuityHost, liveRecord) {
+	// An unrecognised ID resolves by token binding alone only when that names
+	// a single host. Guessing would hand one host another's settings.
+	if len(owned) > 0 {
+		if len(owned) == 1 {
+			return owned[0], true
+		}
 		return models.Host{}, false
 	}
-	return continuityHost, true
+	if host, ok := monitor.SoleHostConfigContinuity(liveRecord.ID); ok && hostOwnedByToken(host, liveRecord) {
+		return host, true
+	}
+	return models.Host{}, false
 }
 
 // hostOwnedByToken verifies that host belongs to record (matching TokenID and,
