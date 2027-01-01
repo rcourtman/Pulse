@@ -1494,7 +1494,9 @@ func recordPatrolCircuitResult(breaker *circuit.Breaker, attempted bool, errorCo
 	}
 	if errors.Is(runErr, ErrCostBudgetExceeded) {
 		// Pulse declined to spend; the provider was never called, so there
-		// is no provider failure to count (#1789).
+		// is no provider failure to count (#1789). The trial run a half-open
+		// breaker allowed is still owed, or Patrol would stay blocked.
+		breaker.ReleaseProbe()
 		return
 	}
 	breaker.RecordFailureWithCategory(runErr, circuit.CategorizeError(runErr))

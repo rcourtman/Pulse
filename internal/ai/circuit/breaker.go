@@ -290,6 +290,14 @@ func (b *Breaker) RecordFailureWithCategory(err error, category ErrorCategory) {
 	}
 }
 
+// ReleaseProbe gives back a half-open probe that never reached the provider,
+// so that the next operation can be the test instead.
+func (b *Breaker) ReleaseProbe() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.halfOpenProbeInFlight = false
+}
+
 // tripCircuit opens the circuit breaker
 func (b *Breaker) tripCircuit(err error) {
 	b.transitionTo(StateOpen)
