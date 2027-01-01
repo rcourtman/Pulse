@@ -1844,6 +1844,10 @@ type patrolGuestInventoryRow struct {
 	// read, so an empty lastBackup is not evidence that it was never backed up.
 	backupsUnseen bool
 	reachable     string
+	// fullest is how full the fullest filesystem is, and fullestWhere names it.
+	// disk is of all of them together, and can hide a full one.
+	fullest      float64
+	fullestWhere string
 }
 
 type patrolPBSDatastoreRow struct {
@@ -1991,6 +1995,16 @@ func patrolNodeInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool)
 	return scopedNodes
 }
 
+// patrolFullestGuestFilesystem names the fullest of a guest's filesystems when it
+// has several.
+func patrolFullestGuestFilesystem(disks []unifiedresources.DiskInfo) (percent float64, where string) {
+	percent, disk, ok := patrolFullestFilesystem(disks)
+	if !ok || len(disks) < 2 {
+		return 0, ""
+	}
+	return percent, strings.TrimPrefix(patrolDiskLocation(disk), " on ")
+}
+
 func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
 	rs := snap.readState
 	if rs != nil {
@@ -2002,6 +2016,7 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			gi := guestIntel[vmv.ID()]
 			observation, hasMemory := vmv.MemoryObservation()
 			_, hasProxmox := vmv.SourceStatus(unifiedresources.SourceProxmox)
+			fullest, where := patrolFullestGuestFilesystem(vmv.Disks())
 			guests = append(guests, patrolGuestInventoryRow{
 				id:            vmv.ID(),
 				metricsID:     vmv.SourceID(),
@@ -2018,6 +2033,8 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 				ip:            patrolFirstIP(vmv.IPAddresses()),
 				lastBackup:    vmv.LastBackup(),
 				backupsUnseen: !hasProxmox && vmv.VMID() == 0,
+				fullest:       fullest,
+				fullestWhere:  where,
 				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
@@ -2028,6 +2045,7 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			gi := guestIntel[ctv.ID()]
 			observation, hasMemory := ctv.MemoryObservation()
 			_, hasProxmox := ctv.SourceStatus(unifiedresources.SourceProxmox)
+			fullest, where := patrolFullestGuestFilesystem(ctv.Disks())
 			guests = append(guests, patrolGuestInventoryRow{
 				id:            ctv.ID(),
 				metricsID:     ctv.SourceID(),
@@ -2044,6 +2062,8 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 				ip:            patrolFirstIP(ctv.IPAddresses()),
 				lastBackup:    ctv.LastBackup(),
 				backupsUnseen: !hasProxmox && ctv.VMID() == 0,
+				fullest:       fullest,
+				fullestWhere:  where,
 				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
@@ -2732,11 +2752,15 @@ func patrolPrecomputeStorageSources(snap patrolRuntimeState, scopedSet map[strin
 
 // seedDiskUse says how full a guest's disk is. Proxmox can't look inside a VM
 // without its guest agent, and 0% would read as an empty disk.
-func seedDiskUse(percent float64) string {
-	if percent <= 0 {
+func seedDiskUse(guest patrolGuestInventoryRow) string {
+	if guest.disk <= 0 {
 		return "unknown"
 	}
-	return fmt.Sprintf("%.0f%%", percent)
+	use := fmt.Sprintf("%.0f%%", guest.disk)
+	if guest.fullestWhere != "" && guest.fullest-guest.disk >= 1 {
+		use += fmt.Sprintf(" (%s %.0f%%)", patrolSummaryInline(guest.fullestWhere), guest.fullest)
+	}
+	return use
 }
 
 // seedPoolUse says how full a pool is. One that isn't active has no size.
@@ -2915,7 +2939,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
 				sb.WriteString(seedf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
-					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g.disk), g.status, g.reachable, backup))
+					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g), g.status, g.reachable, backup))
 			}
 			sb.WriteString("\n")
 

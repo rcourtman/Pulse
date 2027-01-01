@@ -386,16 +386,23 @@ func triageThresholdChecksState(snap patrolRuntimeState, scopedSet map[string]bo
 				Threshold:    threshold,
 			})
 		}
-		if sev, threshold := triageCriticalWarnWatchSeverity(guest.disk, thresholds.GuestDiskCrit, thresholds.GuestDiskWarn, thresholds.GuestDiskWatch); sev != "" {
+		disk, where := guest.disk, ""
+		if guest.fullest > disk {
+			disk = guest.fullest
+			if guest.fullestWhere != "" {
+				where = " on " + patrolSummaryInline(guest.fullestWhere)
+			}
+		}
+		if sev, threshold := triageCriticalWarnWatchSeverity(disk, thresholds.GuestDiskCrit, thresholds.GuestDiskWarn, thresholds.GuestDiskWatch); sev != "" {
 			flags = append(flags, TriageFlag{
 				ResourceID:   guest.id,
 				ResourceName: guest.name,
 				ResourceType: resourceType,
 				Category:     "capacity",
 				Severity:     sev,
-				Reason:       fmt.Sprintf("Disk at %.0f%% (threshold: %.0f%%)", guest.disk, threshold),
+				Reason:       fmt.Sprintf("Disk at %.0f%%%s (threshold: %.0f%%)", disk, where, threshold),
 				Metric:       "disk",
-				Value:        guest.disk,
+				Value:        disk,
 				Threshold:    threshold,
 			})
 		}

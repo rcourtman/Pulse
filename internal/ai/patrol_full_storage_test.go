@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"strings"
@@ -56,5 +57,30 @@ func TestPatrolTriageKeepsTheForecastOfADiskThatIsAlreadyHigh(t *testing.T) {
 		if len(got) != 1 || got[0].Severity != "critical" || got[0].Reason != level.Reason+"; "+when.Reason {
 			t.Fatalf("got %+v", got)
 		}
+	}
+}
+
+func TestPatrolTriageSeesAFullFilesystemInALargerGuest(t *testing.T) {
+	t.Parallel()
+	const gib = int64(1) << 30
+	now := time.Now()
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{VMs: []models.VM{{
+		ID: "pve:pve1:100", VMID: 100, Name: "db", Node: "pve1", Instance: "pve", Status: "running", Type: "qemu", LastSeen: now, LastBackup: now,
+		Disk: models.Disk{Total: 520 * gib, Used: 70 * gib, Usage: 13},
+		Disks: []models.Disk{
+			{Mountpoint: "/", Total: 20 * gib, Used: 19 * gib, Usage: 95},
+			{Mountpoint: "/data", Total: 500 * gib, Used: 51 * gib, Usage: 10},
+		},
+	}}})
+	ps := NewPatrolService(nil, nil)
+	state := newPatrolRuntimeState(models.StateSnapshot{})
+	state.readState = registry
+	triage := ps.runDeterministicTriageState(context.Background(), state, nil, nil)
+	if len(triage.Flags) != 1 || !strings.HasPrefix(triage.Flags[0].Reason, "Disk at 95% on / ") {
+		t.Fatalf("got %+v", triage.Flags)
+	}
+	if seed, _ := ps.buildTriageSeedContextState(triage, state, nil, nil); !strings.Contains(seed, "| 13% (/ 95%) |") {
+		t.Fatalf("got:\n%s", seed)
 	}
 }
