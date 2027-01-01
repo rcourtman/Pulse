@@ -185,6 +185,11 @@ short.
 
 ### Discord embed limits and long messages
 
+For direct **Discord** webhooks, Pulse asks Discord to
+[confirm the post](https://docs.discord.com/developers/resources/webhook#execute-webhook).
+If a test succeeds but the channel stays empty, remove `wait=false` from
+the webhook URL. Pulse respects an explicit setting.
+
 Discord rejects a whole webhook message with HTTP 400 when any embed field
 name or value is empty, or when an embed exceeds Discord's character or count
 limits.

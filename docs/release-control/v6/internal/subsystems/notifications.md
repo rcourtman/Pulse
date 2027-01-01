@@ -2252,6 +2252,14 @@ acceptance obligations remain separate from constructor restoration coverage.
 
 ### Interrupted HTTP response bodies retain the delivery verdict
 
+For Discord alerts, recoveries and tests, request confirmation on native
+webhook POSTs to `discord.com` and `discordapp.com`. The default Discord
+response can hide an unsaved message. Set `wait=true` on the outgoing URL
+only when the user left it unspecified. Preserve thread parameters, the
+stored destination and explicit choices. Generic hooks, relays and other
+operations keep their original URLs. See `TestDiscordWebhookReportsUnsavedPost`
+and `TestDiscordWebhookConfirmationScope`.
+
 Webhooks and HTTP Apprise share the bounded `readWebhookResponse` verdict.
 When response headers establish a non-2xx status, a subsequent body
 read failure retains that HTTP status in the error and its authoritative
