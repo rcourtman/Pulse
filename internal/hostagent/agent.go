@@ -1435,6 +1435,8 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect RAID array data (best effort - don't fail if unavailable)
 	raidData, raidInventoryComplete := a.collectRAIDArrays(collectCtx)
 
+	zfsPools, zfsPoolInventoryComplete := a.collectZFSPoolHealth(collectCtx)
+
 	// Collect Ceph cluster data (best effort - only on Ceph nodes)
 	cephData := a.collectCephStatus(collectCtx, runtimeConfig.disableCeph)
 
@@ -1586,6 +1588,9 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 		// was actually read (#7015).
 		RAIDInventoryComplete: raidInventoryComplete,
 		UnraidUnavailable:     unraidUnavailable,
+
+		ZFSPools:                 zfsPools,
+		ZFSPoolInventoryComplete: zfsPoolInventoryComplete,
 	}
 
 	return report, nil

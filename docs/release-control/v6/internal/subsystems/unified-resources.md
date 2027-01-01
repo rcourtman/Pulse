@@ -12366,3 +12366,21 @@ Unraid numbers the further disks of a pool, as in `cache` and `cache2`. They joi
 first one, and the pool is a warning when any of them failed. The array's size is that of
 `/mnt/user0`, which leaves the pools out, before `/mnt/user`.
 Proof: `internal/unifiedresources/registry_test.go`, `adapters_test.go`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.

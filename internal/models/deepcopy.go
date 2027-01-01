@@ -416,6 +416,7 @@ func cloneHost(src Host) Host {
 	for i := range src.ZFSPools {
 		dest.ZFSPools[i] = src.ZFSPools[i]
 		dest.ZFSPools[i].Datasets = append([]ZFSDataset(nil), src.ZFSPools[i].Datasets...)
+		dest.ZFSPools[i].Health = cloneZFSPool(src.ZFSPools[i].Health)
 	}
 	dest.DiskIO = append([]DiskIO(nil), src.DiskIO...)
 	dest.NetworkInterfaces = cloneHostNetworkInterfaces(src.NetworkInterfaces)

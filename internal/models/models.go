@@ -573,6 +573,10 @@ type Host struct {
 	// retired. It describes one report, so it is not persisted or served.
 	RAIDInventoryComplete bool `json:"-"`
 
+	// ZFSPoolInventoryComplete records the same of the pools in ZFSPools that
+	// carry a Health reading.
+	ZFSPoolInventoryComplete bool `json:"-"`
+
 	// SharesMachineID marks a record Pulse keeps under an ID of its own
 	// because another machine reports the same machine ID, as machines cloned
 	// from one image do. The machine ID names the other record.
@@ -3010,6 +3014,9 @@ type ZFSDataset struct {
 type HostZFSPool struct {
 	Name     string       `json:"name"`
 	Datasets []ZFSDataset `json:"datasets"`
+	// Health is the pool's state as the agent read it from zpool. It is nil on
+	// older agents, and where the machine's own platform reports the pool.
+	Health *ZFSPool `json:"health,omitempty"`
 }
 
 func (p HostZFSPool) NormalizeCollections() HostZFSPool {

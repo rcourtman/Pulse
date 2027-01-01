@@ -35,13 +35,25 @@ func hostRAIDAlertArrayKey(alert *Alert, hostID string) string {
 	return ""
 }
 
-func (m *Manager) resetHostRAIDAbsencesNoLock(hostID string) {
-	prefix := hostResourceID(hostID) + "/raid:"
+// resetHostStorageAbsencesNoLock restarts the counts of one host's md arrays or
+// ZFS pools, whose alert spec IDs start with prefix.
+func (m *Manager) resetHostStorageAbsencesNoLock(prefix string) {
 	for key := range m.hostRAIDAbsences {
 		if strings.HasPrefix(key, prefix) {
 			delete(m.hostRAIDAbsences, key)
 		}
 	}
+}
+
+func (m *Manager) resetHostStorageAbsences(prefix string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.resetHostStorageAbsencesNoLock(prefix)
+}
+
+func (m *Manager) resetHostRAIDAbsencesNoLock(hostID string) {
+	prefix, _ := hostRAIDAlertPrefixes(hostID)
+	m.resetHostStorageAbsencesNoLock(prefix)
 }
 
 func (m *Manager) resetHostRAIDAbsences(hostID string) {
@@ -50,7 +62,7 @@ func (m *Manager) resetHostRAIDAbsences(hostID string) {
 	m.resetHostRAIDAbsencesNoLock(hostID)
 }
 
-// Caller holds m.mu. Keep counts only for arrays that still hold a RAID alert.
+// Caller holds m.mu. Keep counts only for arrays and pools with an open alert.
 func (m *Manager) pruneHostRAIDAbsencesNoLock() {
 	if len(m.hostRAIDAbsences) == 0 {
 		return
@@ -58,7 +70,7 @@ func (m *Manager) pruneHostRAIDAbsencesNoLock() {
 	active := make(map[string]struct{})
 	if m.config.Enabled {
 		for _, alert := range m.activeAlerts {
-			if alert == nil || alert.Type != "raid" {
+			if alert == nil || (alert.Type != "raid" && alert.Type != "zfs-pool-state") {
 				continue
 			}
 			if id := strings.TrimSuffix(alert.CanonicalSpecID, "-health"); id != "" {
@@ -100,7 +112,15 @@ func (m *Manager) reconcileRetiredHostRAIDAlerts(host models.Host) {
 		present[sanitizeRAIDDevice(array.Device)] = struct{}{}
 	}
 	specPrefix, _ := hostRAIDAlertPrefixes(host.ID)
+	m.releaseAbsentHostStorageAlerts(specPrefix, present, func(alert *Alert) string {
+		return hostRAIDAlertArrayKey(alert, host.ID)
+	})
+}
 
+// releaseAbsentHostStorageAlerts resolves the alerts of arrays or pools that
+// hostRAIDAbsenceConfirmations complete inventories in a row did not list.
+// keyOf names the array or pool an alert belongs to, or "" for other alerts.
+func (m *Manager) releaseAbsentHostStorageAlerts(specPrefix string, present map[string]struct{}, keyOf func(*Alert) string) {
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	defer func() {
@@ -110,7 +130,7 @@ func (m *Manager) reconcileRetiredHostRAIDAlerts(host models.Host) {
 
 	absent := make(map[string][]string)
 	for storageKey, alert := range m.activeAlerts {
-		device := hostRAIDAlertArrayKey(alert, host.ID)
+		device := keyOf(alert)
 		if device == "" {
 			continue
 		}

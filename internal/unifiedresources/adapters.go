@@ -491,6 +491,15 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 		storageAssessments = append(storageAssessments, assessment)
 	}
 
+	// Proxmox reports the pools of a linked node.
+	if strings.TrimSpace(host.LinkedNodeID) == "" {
+		for _, pool := range host.ZFSPools {
+			if pool.Health != nil {
+				storageAssessments = append(storageAssessments, storagehealth.AssessZFSPool(*pool.Health))
+			}
+		}
+	}
+
 	if len(storageAssessments) > 0 {
 		agent.StorageRisk = storageRiskFromAssessment(storagehealth.SummarizeAssessments(storageAssessments...))
 		agent.StorageRiskSummary = StorageRiskSummary(agent.StorageRisk)

@@ -44,6 +44,8 @@ const maxRetiredHostReportStreams = 8
 
 const (
 	maxHostZFSDatasetsPerPool  = 128
+	maxHostZFSPools            = 64
+	maxHostZFSPoolDevices      = 64
 	maxHostZFSDatasetNameBytes = 512
 	maxHostZFSMountpointBytes  = 1024
 	maxHostRAIDArrays          = 128
@@ -4708,6 +4710,12 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 
 	disks := make([]models.Disk, 0, min(len(report.Disks), maxReportedPhysicalDisks))
 	hostZFSPools := hostZFSPoolsFromAgentDisks(report.Disks)
+	zfsHealthComplete := report.ZFSPoolInventoryComplete && len(report.ZFSPools) <= maxHostZFSPools
+	if m.trueNASReportsHost(report.Host.Hostname) {
+		zfsHealthComplete = true // The TrueNAS connection raises these pools' alerts.
+	} else {
+		hostZFSPools = addHostZFSPoolHealth(hostZFSPools, report.ZFSPools)
+	}
 	for _, disk := range report.Disks {
 		if len(disks) == maxReportedPhysicalDisks {
 			break
@@ -4936,9 +4944,12 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			ThermalState:       convertAgentThermalStateToModels(report.Sensors.ThermalState),
 			SMART:              convertAgentSMARTToModels(report.Sensors.SMART),
 		},
-		RAID:                    raid,
-		RAIDInventoryComplete:   report.RAIDInventoryComplete && len(report.RAID) <= maxHostRAIDArrays,
-		UnraidUnavailable:       report.UnraidUnavailable,
+		RAID:                  raid,
+		RAIDInventoryComplete: report.RAIDInventoryComplete && len(report.RAID) <= maxHostRAIDArrays,
+		UnraidUnavailable:     report.UnraidUnavailable,
+
+		ZFSPoolInventoryComplete: zfsHealthComplete,
+
 		Unraid:                  unraidData,
 		Ceph:                    cephData,
 		Libvirt:                 libvirtData,
@@ -5393,6 +5404,76 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 		}
 	}
 	return pools
+}
+
+// addHostZFSPoolHealth joins what the agent read from zpool to the datasets of
+// the same pool. A faulted pool mounts nothing, so it has no datasets entry.
+func addHostZFSPoolHealth(pools []models.HostZFSPool, reported []agentshost.ZFSPool) []models.HostZFSPool {
+	for i, pool := range reported {
+		name := strings.TrimSpace(pool.Name)
+		if i == maxHostZFSPools {
+			break
+		}
+		if name == "" || len(name) > maxHostZFSDatasetNameBytes {
+			continue
+		}
+		health := &models.ZFSPool{
+			Name:           name,
+			State:          strings.ToUpper(strings.TrimSpace(pool.State)),
+			Scan:           strings.TrimSpace(pool.Scan),
+			ReadErrors:     max(0, pool.ReadErrors),
+			WriteErrors:    max(0, pool.WriteErrors),
+			ChecksumErrors: max(0, pool.ChecksumErrors),
+			DataErrors:     max(0, pool.DataErrors),
+			DataErrorsRead: pool.DataErrorsRead,
+			DetailsRead:    !pool.DetailsUnread,
+			Devices:        []models.ZFSDevice{},
+		}
+		for _, device := range pool.Devices {
+			if len(health.Devices) == maxHostZFSPoolDevices {
+				break
+			}
+			health.Devices = append(health.Devices, models.ZFSDevice{
+				Name:           strings.TrimSpace(device.Name),
+				Type:           "disk",
+				State:          strings.ToUpper(strings.TrimSpace(device.State)),
+				ReadErrors:     max(0, device.ReadErrors),
+				WriteErrors:    max(0, device.WriteErrors),
+				ChecksumErrors: max(0, device.ChecksumErrors),
+			})
+		}
+		at := slices.IndexFunc(pools, func(known models.HostZFSPool) bool { return known.Name == name })
+		if at < 0 {
+			at = len(pools)
+			pools = append(pools, models.HostZFSPool{Name: name, Datasets: []models.ZFSDataset{}})
+		}
+		pools[at].Health = health
+	}
+	return pools
+}
+
+// trueNASReportsHost reports whether a TrueNAS connection monitors the machine
+// an agent runs on. That connection raises the alerts of the machine's pools.
+func (m *Monitor) trueNASReportsHost(hostname string) bool {
+	if m == nil || strings.TrimSpace(hostname) == "" {
+		return false
+	}
+	m.mu.RLock()
+	orgID := normalizeTrueNASOrgID(m.orgID)
+	poller, _ := m.supplementalProviders[unifiedresources.SourceTrueNAS].(*TrueNASPoller)
+	m.mu.RUnlock()
+	if poller == nil {
+		return false
+	}
+	for _, configured := range poller.ConfiguredHostsForOrg(orgID) {
+		if trueNASMatchesAnyHostname(trueNASMatchHostnames("", configured), hostname) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(poller.GetCurrentRecordsForOrg(orgID), func(record unifiedresources.IngestRecord) bool {
+		system := record.Resource.TrueNAS
+		return system != nil && unifiedresources.HostnamesEquivalent(system.Hostname, hostname)
+	})
 }
 
 // Retain only the consent transition across restarts. An old server can

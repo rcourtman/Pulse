@@ -829,6 +829,8 @@ func (m *Manager) CheckHost(host models.Host) {
 
 	// Release alerts for arrays a complete inventory no longer lists.
 	m.reconcileRetiredHostRAIDAlerts(host)
+
+	m.checkHostZFSPools(host, resourceName, nodeName, instanceName, baseMetadata)
 }
 
 // HandleHostOnline clears offline tracking and alerts for a host agent.
@@ -843,6 +845,7 @@ func (m *Manager) clearHostEvaluationAlerts(hostID string) {
 	m.clearHostMetricAlerts(hostID)
 	m.clearHostDiskAlerts(hostID)
 	m.clearHostRAIDAlerts(hostID)
+	m.clearHostZFSAlerts(hostID)
 	m.clearHostUnraidAlerts(hostID)
 	m.clearHostCustomSensorAlerts(hostID)
 	m.clearHostNativeSensorAlerts(hostID)
@@ -890,15 +893,19 @@ func (m *Manager) closeHostAlerts(hostID string, resolution *AlertResolution, ma
 	}
 }
 
-// isHostStorageOperationAlert reports whether a RAID or Unraid alert rests only
-// on an operation in progress, such as a rebuild or a parity check. A RAID alert
+// isHostStorageOperationAlert reports whether a RAID, ZFS or Unraid alert rests
+// only on an operation in progress, such as a rebuild or a parity check. A RAID alert
 // is a warning only while rebuilding.
 func isHostStorageOperationAlert(alert *Alert) bool {
 	if alert.Type == "raid" {
 		return alert.Level == AlertLevelWarning
 	}
 	codes := hostSMARTRiskCodes(alert.Metadata["riskCodes"])
-	return alert.Type == "storage-topology" && len(codes) == 1 && codes[0] == "unraid_sync_active"
+	if len(codes) != 1 {
+		return false
+	}
+	return (alert.Type == "storage-topology" && codes[0] == "unraid_sync_active") ||
+		(alert.Type == "zfs-pool-state" && codes[0] == "zfs_resilver_active")
 }
 
 // HandleHostRemoved clears alerts and tracking when a host agent is deleted.
@@ -976,6 +983,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
 	m.resetHostRAIDAbsences(host.ID)
+	m.resetHostStorageAbsences(hostZFSPoolSpecPrefix(host.ID))
 	m.resetHostUnraidAbsences(host.ID)
 
 	m.mu.RLock()
