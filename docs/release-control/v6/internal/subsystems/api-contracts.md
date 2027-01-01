@@ -16950,3 +16950,9 @@ Proof: `chart_range_test.go` and `TestHandleStorageTakesTheResourceID`.
 facets. An unknown value is a 400 with `invalid_verification` or `invalid_scope`, and `verified=true` and
 `verified=false` map to `verified` and `unverified`. Page numbers are bounded before the offset is computed.
 Proof: `TestRecoveryFiltersRejectValuesTheyCannotHonor` and `TestRecoveryPagesFarPastTheEndAreEmpty`.
+
+### API reference covers refused values and /ws clients (1 January 2027)
+
+`docs/API.md` states which resource, chart and recovery query values return 400, the chart range names, the
+workload chart `node` ID, and the `Origin` header and message types a WebSocket client outside the browser
+needs. Proof: `frontend-modern/src/utils/__tests__/docsLinks.test.ts`.

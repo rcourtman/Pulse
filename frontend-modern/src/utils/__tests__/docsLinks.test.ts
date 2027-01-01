@@ -144,6 +144,14 @@ describe('docsLinks', () => {
     );
   });
 
+  it('tells API clients which query values are refused and how to open the live connection', () => {
+    const api = shippedGuide('API.md').replace(/\s+/g, ' ');
+    expect(api).toContain('`sort` or `order` value outside these lists returns HTTP `400`');
+    expect(api).toContain('`12h`, `24h`, `7d`, `30d`. Another value returns HTTP `400`');
+    expect(api).toContain('Another `scope` or `verification` value returns HTTP `400`.');
+    expect(api).toContain('must also send an `Origin` header');
+  });
+
   it('publishes the API, configuration and metrics history references exactly as written', () => {
     // The in-app docs serve these copies; the history route's accepted
     // resourceType list and the availability check types an API client may

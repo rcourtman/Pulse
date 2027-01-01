@@ -441,6 +441,15 @@ Query params:
 - `sort`: `name` (default), `status`, `type`, `lastSeen`
 - `order`: `asc` (default) or `desc`
 
+A `type`, `source`, `excludeSource`, `status`, `sort` or `order` value outside
+these lists returns HTTP `400` naming it. `status` uses the values in this
+list's own `status` field. `/api/state` names some of them differently, such as
+`running` for `online`.
+
+In `metrics`, read `percent` for a memory or disk percentage and `used` and
+`total` for bytes. `percent` is omitted when it is `0`, and `value` carries the
+reading only for CPU and rate metrics.
+
 Note: `GET /api/resources` is optimized for list views. Some large, platform-specific fields may be omitted from the list response and are only returned by `GET /api/resources/{id}`.
 
 Each list resource can include a backend-owned `health` envelope with a
@@ -558,7 +567,7 @@ Returns namespace-level rollups (pods + deployments) for a Kubernetes cluster. R
 Fetch a single resource by ID.
 
 `GET /api/resources/{id}/children`
-Returns child resources for the parent ID.
+Returns child resources for the parent ID, ordered by name, or HTTP `404` when the parent is not found.
 
 `GET /api/resources/{id}/metrics`
 Returns the resource metrics payload.
@@ -1311,9 +1320,9 @@ Broadcasts a WebSocket test event.
 ### Chart Data
 `GET /api/charts?range=1h` (`monitoring:read`)
 Returns time-series data for CPU, Memory, and Storage.
-**Ranges**: `5m`, `15m`, `30m`, `1h`, `4h`, `12h`, `24h`, `7d`
+**Ranges**: `5m`, `15m`, `30m`, `1h` (default), `4h`, `8h`, `12h`, `24h`, `7d`, `30d`. Another value returns HTTP `400`, here and on the two endpoints below.
 
-- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (node ID filter), and `maxPoints`.
+- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (the Proxmox node's `proxmox.sourceId` from `/api/resources`, such as `lab-pve1`; any other value returns every workload), and `maxPoints` (default `180`, from `30` to `500`).
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
@@ -1321,7 +1330,8 @@ Returns time-series data for CPU, Memory, and Storage.
 
 `GET` returns `pools` and `disks` keyed by metric resource ID, plus `stats`.
 Pool series include `usage`, `used` and `avail`. Disk series include `temperature`.
-The optional `range` is in minutes (default `60`).
+The optional `range` is in minutes (default `60`, maximum `525600`) or one of
+the names above, such as `24h`. Another value returns HTTP `400`.
 
 Omit `node` or leave it blank for all storage in the current tenant. Supply a
 unified resource ID or provider node ID to select a host. Pools and disks
@@ -1334,7 +1344,7 @@ cannot resolve to a node name, `GET` returns `200` with `"pools": {}`,
 
 ### Storage Stats
 `GET /api/storage/{storageId}` (`monitoring:read`)
-Returns one storage resource by its `id`, wrapped as `{"data": {...}, "timestamp": 1700000000}`. The `data` object includes `id`, `name`, `node`, `instance`, `type`, `status`, `total`, `used`, `free`, `usage`, `content`, `shared`, `enabled` and `active`. Returns HTTP 404 with code `storage_not_found` for an unknown ID, and HTTP 405 for methods other than GET. A request without an ID (`GET /api/storage/`) returns HTTP 400 with code `missing_storage_id`.
+Returns one storage resource by its storage `id` or its `/api/resources` ID, wrapped as `{"data": {...}, "timestamp": 1700000000}`. The `data` object includes `id`, `name`, `node`, `instance`, `type`, `status`, `total`, `used`, `free`, `usage`, `content`, `shared`, `enabled` and `active`. Returns HTTP 404 with code `storage_not_found` for an unknown ID, and HTTP 405 for methods other than GET. A request without an ID (`GET /api/storage/`) returns HTTP 400 with code `missing_storage_id`.
 
 ### Recovery (formerly Backups / Snapshots)
 Pulse v6 uses the recovery API to provide a platform-agnostic view of backup and snapshot artifacts.
@@ -1346,7 +1356,7 @@ points, rollups, posture, and filter semantics. API tokens need `monitoring:read
     - Core filters: `provider`, `kind`, `mode`, `outcome`, `subjectResourceId`, `rollupId`
     - Time window: `from` (RFC3339), `to` (RFC3339)
     - Paging: `page`, `limit`
-    - Normalized filters: `q`, `cluster`, `node`, `namespace`, `scope=workload`, `verification` (`verified` | `unverified` | `unknown`)
+    - Normalized filters: `q`, `cluster`, `node`, `namespace`, `scope=workload`, `verification` (`verified` | `unverified` | `unknown`). Another `scope` or `verification` value returns HTTP `400`.
 - `GET /api/recovery/rollups`
   - Query params: `provider`, `kind`, `mode`, `outcome`, `subjectResourceId`, `rollupId`, `from` (RFC3339), `to` (RFC3339), `page`, `limit`
 - `GET /api/recovery/postures`
@@ -3454,7 +3464,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 ## 🔌 WebSocket Endpoints
 
-- `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).
+- `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds). A client other than a browser must also send an `Origin` header, such as `Origin: http://pulse.example:7655`, or the upgrade returns HTTP `403`. Messages are JSON objects with `type` and `data`: a `welcome`, then `initialState` with the same content as `/api/state`, then `rawData` updates that carry only what changed (`resourceDelta` and the other `*Delta` fields). Send `{"type":"requestData"}` for a complete `rawData` state. Messages from the client are limited to 64 KiB.
 - `GET /api/agent/ws` – Agent WebSocket used for AI command execution.
 - `GET /api/agent/proxmox-proxy/ws` – Dedicated read-only outbound WebSocket for zero-VPN Proxmox VE and PBS API proxying (`GET /api2/json/...` only, without `--enable-commands` or `agent:exec`). Authenticates via agent registration using a non-expired API token with `agent:report` scope. Multi-organization tokens are rejected and existing `bound_agent_id` bindings are enforced.
 
