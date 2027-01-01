@@ -6437,6 +6437,34 @@ func (s *State) PBSInstanceByID(instanceID string) (PBSInstance, bool) {
 	return PBSInstance{}, false
 }
 
+// RemovePBSInstance removes the PBS instance with the given connection name.
+func (s *State) RemovePBSInstance(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := make([]PBSInstance, 0, len(s.PBSInstances))
+	for _, instance := range s.PBSInstances {
+		if instance.Name != name {
+			kept = append(kept, instance)
+		}
+	}
+	s.PBSInstances = kept
+	s.LastUpdate = time.Now()
+}
+
+// RemovePMGInstance removes the PMG instance with the given connection name.
+func (s *State) RemovePMGInstance(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := make([]PMGInstance, 0, len(s.PMGInstances))
+	for _, instance := range s.PMGInstances {
+		if instance.Name != name {
+			kept = append(kept, instance)
+		}
+	}
+	s.PMGInstances = kept
+	s.LastUpdate = time.Now()
+}
+
 // UpdatePMGInstances replaces the entire PMG instance list
 func (s *State) UpdatePMGInstances(instances []PMGInstance) {
 	s.mu.Lock()

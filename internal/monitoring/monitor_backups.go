@@ -1986,15 +1986,7 @@ func (m *Monitor) removeFailedPVENode(instanceName string) {
 
 // removeFailedPBSNode removes a PBS node and all its resources from state
 func (m *Monitor) removeFailedPBSNode(instanceName string) {
-	// Remove PBS instance by passing empty array
-	currentInstances := m.state.PBSInstances
-	var updatedInstances []models.PBSInstance
-	for _, inst := range currentInstances {
-		if inst.Name != instanceName {
-			updatedInstances = append(updatedInstances, inst)
-		}
-	}
-	m.state.UpdatePBSInstances(updatedInstances)
+	m.state.RemovePBSInstance(instanceName)
 
 	// Remove PBS backups
 	m.state.UpdatePBSBackups(instanceName, []models.PBSBackup{})
@@ -2005,15 +1997,7 @@ func (m *Monitor) removeFailedPBSNode(instanceName string) {
 
 // removeFailedPMGInstance removes PMG data from state when authentication fails repeatedly
 func (m *Monitor) removeFailedPMGInstance(instanceName string) {
-	currentInstances := m.state.PMGInstances
-	updated := make([]models.PMGInstance, 0, len(currentInstances))
-	for _, inst := range currentInstances {
-		if inst.Name != instanceName {
-			updated = append(updated, inst)
-		}
-	}
-
-	m.state.UpdatePMGInstances(updated)
+	m.state.RemovePMGInstance(instanceName)
 	m.state.UpdatePMGBackups(instanceName, nil)
 	m.setProviderConnectionHealth(InstanceTypePMG, instanceName, false)
 }
