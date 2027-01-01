@@ -2308,6 +2308,15 @@ func (c *ConfigPersistence) saveNodesConfigLocked(pveInstances []PVEInstance, pb
 		}
 	}
 
+	// A file that cannot be read (wrong owner, disk error) started Pulse with an
+	// empty list, so the connections in it are missing here. No backup can be made
+	// of it either. An import replaces the list on purpose.
+	if c.tx == nil {
+		if _, err := c.fs.ReadFile(c.nodesFile); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("the saved connections cannot be read, refusing to replace them: %w", err)
+		}
+	}
+
 	config := NodesConfig{
 		PVEInstances: pveInstances,
 		PBSInstances: pbsInstances,
