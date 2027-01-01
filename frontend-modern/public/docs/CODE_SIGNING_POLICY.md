@@ -57,13 +57,16 @@ The artifact configuration accepts exactly these ZIP-root files and no others:
 - `pulse-agent-windows-arm64.exe`
 - `pulse-agent-windows-386.exe`
 
+macOS agent binaries do not use SignPath. The release workflow signs them with an
+Apple Developer ID certificate and has Apple notarize them.
+
 The repository-secret PFX path is an explicitly selected break-glass fallback.
 Normal stable publication and stable dry runs select `signpath` directly.
 
 ## Build and release controls
 
 - Release artifacts are built by GitHub Actions from an exact commit on the
-  `main` branch.
+  `main` branch. A patch release is built from its own `release/vX.Y.Z` branch.
 - The credential-free cross-platform payload is compiled on a fresh
   GitHub-hosted VM. Persistent self-hosted runners are not permitted in the
   production payload compilation job.

@@ -184,6 +184,10 @@ for five minutes. It does not alert on a cordoned node, on a machine that
 already has an offline alert, or while the cluster itself has stopped reporting.
 See [a node that isn't ready](KUBERNETES.md#a-node-that-isnt-ready).
 
+From `v6.12.0`, Pulse opens a warning alert when Proxmox storage stops being
+active, such as an NFS share whose server went away. It takes two polls in a row.
+It covers enabled storage that Pulse has seen active since Pulse last started.
+
 For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
 alert when an array is degraded, has failed devices, is missing required active
 members, or enters a faulted, offline, removed, or unavailable state, and a
@@ -547,7 +551,8 @@ before deciding whether to retry.
   Apprise HTTP endpoint (such as an `http://` URL behind a reverse proxy
   redirecting to `https://`, or redirecting to another host or port) also fails
   here immediately as a configuration problem. Update the saved destination to
-  its final `https://` URL instead of relying on a redirect.
+  its final `https://` URL instead of relying on a redirect. A 301, 302 or 303
+  redirect fails even on the same address, because it would drop the message.
 - **Rejected by destination:** for **Sender refused**, use a From address
   your mail server allows. For **Recipient refused**, check the addresses
   and sending permissions. If the server disconnects after refusing an

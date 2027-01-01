@@ -133,7 +133,7 @@ Pulse is configured via the UI (`system.json`) with optional environment overrid
 | `ALLOWED_ORIGINS` | CORS allowed origin (`*` or a single origin). Empty = same-origin only. | *(unset)* |
 | `LOG_LEVEL` | Log verbosity (`debug`, `info`, `warn`, `error`) | `info` |
 | `PUID` / `PGID` | User and group ID that Pulse runs as, and that own `/data`. Set them to match the owner of a bind-mounted folder. Ignored if you start the container as a non-root user | `1000` / `1000` |
-| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Disable container image-update actions; does not disable start/stop/restart | `false` |
+| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide container update buttons. See [what it does not stop](#disabling-update-features) | `false` |
 | `PULSE_METRICS_DB_PATH` | Optional path for only `metrics.db`; keep it on persistent storage | `/data/metrics.db` |
 | `PULSE_METRICS_ROLLUP_INTERVAL` | Metrics aggregation cadence; minimum 5 minutes | `15m` |
 
@@ -272,6 +272,14 @@ own settings. Monitoring continues.
 Turn off the runtime's **Offline Alerts** too if you also want to stop its
 disconnection alerts. To resume the container rules, untick the
 runtime and save. Containers you set to **Off** individually stay off.
+
+### When a restart loop alerts
+
+Pulse raises a restart loop alert when a container restarts more than 3 times in
+5 minutes. Change both numbers under **Alerts → Thresholds → Docker**, in the
+**Restart Count** and **Restart Window (s)** columns of the **Containers** table.
+Setting either to `0` turns the alert off. The alert closes after a whole window
+without a restart.
 
 ### A finished job is not an offline container
 
@@ -552,6 +560,14 @@ In the Docker host drawer, **Check updates** requires a non-read-only organizati
   running, or cannot be safely identified beside a healthy replacement. Do not
   rely on a 15-minute recovery window or on a remaining container as a durable
   backup.
+- **Containers Pulse will not replace**: an update stops before any change if the
+  container was started with `--rm`, because stopping it would delete it. It also
+  stops if the container uses an anonymous volume, because the replacement would
+  get a new, empty one. Update these with your usual Docker tool, and back up the
+  data in an anonymous volume first.
+- **Nothing to replace**: an update also stops without changing the container if
+  the download takes longer than eight minutes, or if the registry has no newer
+  image.
 - **Best-effort rollback**: when recreation, replacement image verification
   before startup (`v6.12.0`+), network attachment or the early runtime check
   fails, Pulse attempts to restore the original name (by the original container
@@ -828,9 +844,9 @@ Pulse provides granular control over update features via environment variables o
 
 | Variable | Description |
 |----------|-------------|
-| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Disables image-update actions while still detecting updates. Start/stop/restart have separate controls. |
+| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hides container update buttons while still detecting updates. |
 
-**Example - Disable image updates** (continue detecting updates):
+**Example - Hide update buttons** (continue detecting updates):
 ```yaml
 services:
   pulse:
@@ -840,7 +856,8 @@ services:
 ```
 
 This setting is not a monitoring-only security boundary: it does not disable
-container lifecycle actions or revoke agent command permissions. For
+container lifecycle actions or revoke agent command permissions. It also does
+not stop updates requested through the API or run by Patrol. For
 monitoring-only installs, leave command execution disabled on the agent and do
 not grant command execution permission to monitoring tokens. See
 [container lifecycle requirements](#️-container-lifecycle-actions).

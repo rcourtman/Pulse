@@ -707,7 +707,9 @@ Commands must also be regular, non-symlink files owned by the service user, not
 group/other writable, and have an executable bit. The directory that holds the
 YAML file and each command's directory must be owned by the service user, not be
 a symlink, and not be group/other writable. If any check fails, the agent does
-not start. For example:
+not start. On a machine that also runs the Pulse server, `/etc/pulse` normally
+belongs to the `pulse` user, so use a root-owned directory such as
+`/etc/pulse-agent` there. For example:
 
 ```bash
 sudo chown root:root /etc/pulse/custom-sensors.yaml /usr/local/libexec/pulse-queue-depth

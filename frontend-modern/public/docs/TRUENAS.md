@@ -388,6 +388,12 @@ Distinguish these other results before choosing an action:
   the test succeeds. A successful test also does not establish live CPU, memory
   or History readings. The legacy REST diagnostic is expected for recognized
   CORE 13 systems, and it is not itself a connection error.
+- From v6.12.0, **Pulse could not read apps on nas1.**, or the same with another
+  list, means only that list failed in the last poll. The rest is current. An
+  empty list under this warning does not mean there is nothing there. If it adds
+  **The account Pulse uses is not allowed to read them.**, the TrueNAS user who
+  owns the API key lacks access to that list. The warning clears after a poll that
+  reads the list.
 - Preserve the existing error before testing or restarting. Follow the
   [polling checks](#stale-truenas-data) to distinguish a completed failure from
   missing or stale observations; a connection test is not a substitute.

@@ -150,7 +150,7 @@ does not need discovery once you have configured known platform connections.
 When enabled, discovery probes Proxmox service ports `8006` and `8007` across
 the selected address range. It does not perform a general all-port scan. The
 scan is bounded by configurable subnet allowlists and blocklists, a default
-maximum of 1,024 hosts per run, 50 concurrent probes, and one- and two-second
+maximum of 1,024 hosts in each subnet, 50 concurrent probes, and one- and two-second
 dial and HTTP timeouts. In a fixed production inventory, leave it off. If you
 do use it, set an explicit allowlist rather than relying on automatic subnet
 selection.

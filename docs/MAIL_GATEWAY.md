@@ -168,6 +168,8 @@ In the table:
 - **Poll failed** means the connection attempt failed. If the banner says **no
   reading time reported**, Pulse has no earlier reading. The failed attempt is not
   a successful reading.
+- If PMG keeps refusing the saved username or password, Pulse waits up to five
+  minutes between login attempts, because a lockout policy may count them.
 - **Offline** gateways stay under **Offline**, and open critical alerts stay visible
   beside the reading warning.
 - Expand the row for the reason, such as `PMG collection error: ...`,

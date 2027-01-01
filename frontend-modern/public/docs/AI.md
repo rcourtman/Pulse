@@ -61,6 +61,8 @@ investigation, and Patrol finding review workflows.
 
 ## Pulse Patrol
 
+New to Patrol? Start with [Patrol: a short guide](PATROL.md).
+
 Patrol is a scheduled model workflow that builds a rich, system-wide snapshot and gives your configured LLM the tools it needs to produce actionable findings.
 
 ### How Patrol Works
@@ -82,7 +84,7 @@ need no setup and send nothing to your AI provider. They use only what Pulse
 already collects, and change nothing.
 
 > **Do you need AI for this?** In stable releases Patrol shows once AI is turned
-> on. Beta versions after v6.12.0-beta.1 show it without AI too. The checks here, your
+> on. Alpha and beta versions show it without AI too. The checks here, your
 > instructions, connected apps and scheduled updates never need an AI model.
 
 | Check | It needs you when |
@@ -208,7 +210,7 @@ With Pulse Pro, Patrol can install updates by itself on the machines and
 containers you choose. It is off everywhere until you turn it on.
 
 - **For many at once:** on the **Patrol** page, open **Your instructions**. Under
-  **What Patrol keeps updated**, select **Choose what to keep updated**, tick what
+  **Automatic updates**, select **Choose what to keep updated**, tick what
   you want or choose a whole group, then set the days and hours. The same place
   shows what shares each schedule, what is waiting, how the last update went, and
   what Patrol can't update yet with the setup it needs.

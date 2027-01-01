@@ -119,7 +119,8 @@ empty or short answer.
   other MCP reads above don't return raw Proxmox task logs, system journals or
   container logs. Your agent needs separate authorised host access to read
   those directly; a Pulse token doesn't grant it.
-- **Retention.** The change history keeps 30 days. Metric history keeps 90
+- **Retention.** The change history keeps up to 30 days, and at most
+  200,000 changes. Metric history keeps 90
   days of daily averages by default, on every plan.
 - **An empty answer is not proof that nothing happened.** It means Pulse
   recorded nothing in that window.

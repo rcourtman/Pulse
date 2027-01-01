@@ -34,6 +34,9 @@ policies, or [check DNS answers](#check-that-dns-answers-correctly).
    resolve and reach that address.
 3. Review the polling interval, timeout and failure threshold. A missed check
    is evaluated under those settings, not a promise of an immediate alert.
+   An HTTP or HTTPS check asks with `HEAD` first. From v6.12.0, if the server
+   answers with status 405 or any 5xx, or drops the connection, Pulse asks again
+   with `GET`. The page counts as down only if that fails too.
 4. Save the enabled target and inspect its observations. Use **This Pulse
    server** as the observation location for a local check.
 5. Configure [alert destinations and verify delivery](ALERTING.md#choose-where-notifications-go).

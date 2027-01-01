@@ -546,6 +546,26 @@ relationship fields; the existing singular `availability` field remains as a
 compatibility summary. Ambiguous or invalid links stay visible as
 standalone/unresolved and are never guessed.
 
+### An Integration Stopped Working After v6.12.0
+
+v6.12.0 asks for more permission in a few places. Agents you have already
+installed keep reporting. Find what your script or integration does:
+
+| What you see | What to do |
+| --- | --- |
+| `403` from `POST /api/config/export` with `"requiredScope":"settings:write"` | Give the token both `settings:read` and `settings:write`. An export contains your saved passwords. |
+| `403` from `GET /api/admin/webhooks/audit` | Give the token both `settings:read` and `settings:write`. |
+| Webhook or Apprise addresses read as `***REDACTED***` | Give the token `settings:write` if the script needs the full addresses. |
+| `400` when saving a webhook or Apprise target, with `the address contains ***REDACTED***` | Send the full address, not the masked value. |
+| `400` when changing the address of a TrueNAS or vCenter connection | Send the password or API key again in the same request. |
+| A token stops working earlier than expected | A token now expires no later than the token that created it. Create it from a token without an expiry, or while signed in. |
+| `/api/security/recovery` returns no token | Read it from `.recovery_token` in the data directory. See [recovery sessions](API.md#recovery-sessions-direct-loopback). |
+| `401` in a script that reuses a browser session | A session now ends at most 90 days after sign-in. Use an API token instead. |
+
+To add a scope, open **Settings → Security → API Access** and edit the token. Its
+secret stays the same. `settings:write` lets a token change Pulse's settings, so
+give it only to scripts that need it.
+
 ### License and Entitlements
 
 Pulse v6 feature gating is driven by the entitlements endpoint:

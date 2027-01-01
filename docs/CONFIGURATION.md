@@ -27,6 +27,8 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `ai_patrol_objectives.enc` | Instructions you gave Patrol | 🔒 **Encrypted** |
 | `ai_patrol_updates.enc` | Schedules on which Patrol installs updates | 🔒 **Encrypted** |
 | `ai_patrol_containers.enc` | Names and hosts of the Docker containers Patrol instructions refer to | 🔒 **Encrypted** |
+| `ai_patrol_rounds.enc` | Results of Patrol's own checks | 🔒 **Encrypted** |
+| `ai_sessions/` | Assistant and Patrol conversations, one file each | 🔒 **Sensitive** |
 | `ai_findings.json` | AI Patrol findings, evidence and user notes | 🔒 **Sensitive** |
 | `ai_patrol_runs.json` | AI Patrol analysis and tool inputs/results | 🔒 **Sensitive** |
 | `ai_usage_history.json` | AI usage history | 📝 Standard |
@@ -45,7 +47,7 @@ Pulse uses a split-configuration model to ensure security and flexibility.
 | `recovery_tokens.json` | Recovery tokens (short-lived) | 🔒 **Sensitive** |
 | `sessions.json` | Persistent sessions (includes OIDC refresh tokens) | 🔒 **Sensitive** |
 | `update-history.jsonl` | Update history log (in-app updates) | 📝 Standard |
-| `metrics.db` | Persistent metrics history (SQLite) | 📝 Standard |
+| `metrics.db` | Persistent metrics history (SQLite). It is in `metrics/` if Pulse does not own the data directory, as on many Kubernetes volumes | 📝 Standard |
 | `alerts/events.db` | Alert event history | 🔒 **Sensitive** |
 | `notification_queue.db` | Queued, retained and recent deliveries, with the destination settings saved for each one | 🔒 **Sensitive** |
 | `recovery/recovery.db` | Backup and snapshot history | 🔒 **Sensitive** |
@@ -352,7 +354,7 @@ it opens `.env`, so they have no effect there.
 | `PORT` | **Deprecated** legacy alias for `FRONTEND_PORT`, honored only when `FRONTEND_PORT` is unset. Logs a deprecation warning at startup; switch to `FRONTEND_PORT`. | *(unset)* |
 | `PULSE_AGENT_INGEST_PORT` | Optional dedicated port for the complete agent control plane: reports/config (`/api/agents/*`), command admission (`/api/agent/ws`), version checks, and bootstrap downloads. The web UI and management API stay isolated. `0` = disabled (single port). See [Split-Port Agent Ingest](#split-port-agent-ingest-network-isolation). | `0` |
 | `BIND_ADDRESS` | Address the web, API and agent ports listen on. Set `127.0.0.1` to accept connections from this host only, for example behind a local reverse proxy | `0.0.0.0` |
-| `HTTP_REDIRECT_PORT` | Optional plain-HTTP port that redirects to HTTPS on `FRONTEND_PORT`. Requires `HTTPS_ENABLED=true` with `TLS_CERT_FILE` and `TLS_KEY_FILE`. Must differ from `FRONTEND_PORT`. `0` = disabled. | `0` |
+| `HTTP_REDIRECT_PORT` | Optional plain-HTTP port that redirects to HTTPS on `FRONTEND_PORT`. Requires `HTTPS_ENABLED=true` with `TLS_CERT_FILE` and `TLS_KEY_FILE`. Must differ from `FRONTEND_PORT`. On a systemd or Proxmox LXC install use 1024 or higher, because Pulse runs as the `pulse` user and cannot open lower ports. `0` = disabled. | `0` |
 | `LOG_LEVEL` | Log verbosity (see below) | `info` |
 | `LOG_FORMAT` | Log output format (`auto`, `json`, `console`) | `auto` |
 | `LOG_FILE` | Log file path (enables file logging) | *(unset)* |
@@ -411,7 +413,7 @@ not the whole bundle.
 | `DISCOVERY_ENVIRONMENT_OVERRIDE` | Force discovery environment (`auto`, `native`, `docker-host`, `docker-bridge`, `lxc-privileged`, `lxc-unprivileged`) | `auto` |
 | `DISCOVERY_SUBNET_ALLOWLIST` | Comma-separated CIDRs allowed for discovery | *(empty)* |
 | `DISCOVERY_SUBNET_BLOCKLIST` | Comma-separated CIDRs excluded from discovery | `169.254.0.0/16` |
-| `DISCOVERY_MAX_HOSTS_PER_SCAN` | Max hosts to scan per run | `1024` |
+| `DISCOVERY_MAX_HOSTS_PER_SCAN` | Max hosts to scan in each subnet | `1024` |
 | `DISCOVERY_MAX_CONCURRENT` | Max concurrent discovery probes | `50` |
 | `DISCOVERY_ENABLE_REVERSE_DNS` | Enable reverse DNS lookup (`true`/`false`) | `true` |
 | `DISCOVERY_SCAN_GATEWAYS` | Include gateway IPs in discovery (`true`/`false`) | `true` |
@@ -548,10 +550,11 @@ The other duration settings ignore a number without a unit and log a warning.
 | `GUEST_AGENT_VM_BUDGET` | Longest time Pulse spends reading details for one VM or container in a poll, including guest agent retries (`0` = no extra limit) | `0` |
 | `DNS_CACHE_TIMEOUT` | Cache TTL for DNS lookups | `5m` |
 | `MAX_POLL_TIMEOUT` | Maximum time per polling cycle (at least `30s`) | `3m` |
-| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide Docker update buttons (read-only mode) | `false` |
+| `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` | Hide Docker update buttons. Updates requested through the API or run by Patrol still work. See [Disabling Update Features](DOCKER.md#disabling-update-features) | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_DETECTION` | Allow Proxmox-side LXC Docker socket hinting with `pct exec` | `false` |
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` | Allow Proxmox-side minimal LXC Docker inventory collection with `pct exec`; collects Docker host/container summary, not inspect/env/mount/process data. Admins can also toggle this in Settings → System → General; setting the env var locks the toggle | `false` |
 | `PULSE_PROXMOX_GUEST_DOCKER_INVENTORY_VMIDS` | Optional comma-separated VMID allowlist for Proxmox-side LXC Docker discovery; when set, only these guests are socket-probed and inventoried. Empty means all running LXCs are eligible when detection or inventory is enabled | *(unset)* |
+| `PULSE_PPROF_DISABLED` | Set to `true` to remove the `/debug/pprof/` profiling routes. They otherwise need an administrator | `false` |
 | `PULSE_TELEMETRY` | Outbound usage telemetry ([details](PRIVACY.md)); set `false` to disable | `true` |
 | `DO_NOT_TRACK` | Set `1` to disable outbound usage telemetry. A valid `PULSE_TELEMETRY` value takes priority | *(unset)* |
 | `PULSE_DEPLOYMENT_METHOD` | Optional closed telemetry label: `docker_compose`, `docker_run`, `container_other`, `systemd`, `binary_other`, or `other`; invalid values are reported only as the safe runtime fallback | Inferred as `container_other` or `binary_other` |
@@ -869,6 +872,9 @@ powered-off alert.
 - **Wait longer while a Proxmox backup runs** applies only while Pulse has
   fresh matching evidence of an active backup. The maximum deferral is a hard
   cap, so a stale or stuck backup cannot hide a sustained outage.
+
+A guest whose Proxmox **Start at boot** option is off never raises a powered-off
+alert, whatever the tolerance.
 
 This tolerance delays activation; it does not disable powered-off monitoring.
 Use the existing guest offline-alert toggle when a guest should never produce

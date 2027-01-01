@@ -619,6 +619,10 @@ The telemetry implementation is in `internal/telemetry/telemetry.go` in the publ
 
 Release builds check for a new version shortly after every start and then about every hour. They ask GitHub for release information, and Pulse Pro builds also ask the Pulse license server. This is separate from usage telemetry, and turning off automatic updates does not stop it.
 
+## Container image checks
+
+Pulse agents that monitor Docker or Podman look for newer images about every 6 hours by default. The agent, not the Pulse server, asks each image's registry, such as Docker Hub or GHCR. The registry sees the image name, the tag and the agent host's IP address. To stop these checks, set `PULSE_DISABLE_DOCKER_UPDATE_CHECKS=true` on the agent. See [Disabling Update Features](DOCKER.md#disabling-update-features).
+
 ## Licence checks
 
 An instance with an activated licence contacts the Pulse license server (`license.pulserelay.pro`). This is separate from usage telemetry, and turning telemetry off does not stop it.

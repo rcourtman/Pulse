@@ -182,10 +182,12 @@ helm template pulse pulse/pulse \
   > pulse-server.yaml
 ```
 
-You can then apply this file:
+Most of the generated objects do not name a namespace, so create it and pass it
+to `kubectl`:
 
 ```bash
-kubectl apply -f pulse-server.yaml
+kubectl create namespace pulse
+kubectl apply -n pulse -f pulse-server.yaml
 ```
 
 ## 2. Deploying the Pulse Agent
@@ -193,7 +195,9 @@ kubectl apply -f pulse-server.yaml
 ### Helm Chart Agent Mode
 
 The Helm chart includes an optional `agent` section that deploys the unified `pulse-agent`.
-By default, this workload runs in container-monitoring mode (`--enable-docker --enable-host=false`).
+By default, this workload runs in container-monitoring mode (`--enable-docker --enable-host=false`)
+and mounts `/var/run/docker.sock` from the node, so it reads containers only on
+nodes that run Docker.
 
 The chart's probes reach the agent on the pod IP, so while a probe is enabled
 the chart makes the agent listen on `agent.healthPort` (`9191`) on all pod
@@ -328,7 +332,8 @@ helm upgrade --install pulse pulse/pulse \
 
 Using a pre-created Secret keeps the token out of Helm release values. For an
 agent reporting to an existing external Pulse server, create the token there
-and override `agent.env[0].value` with that server's reachable HTTPS `PULSE_URL`.
+and set both `agent.env[0].name=PULSE_URL` and `agent.env[0].value` to that
+server's reachable HTTPS address. Setting only the value drops the variable's name.
 Keep certificate verification enabled.
 
 The profile deliberately:
@@ -457,7 +462,7 @@ Kubernetes reporting and cluster lifecycle actions use separate scopes and enfor
 
 - **Reporting (`POST /api/agents/kubernetes/report`):** Accepts an API token with `kubernetes:report` (including organization-bound tokens targeting their own organization) or organization-admin session/proxy authority. Report payloads are capped at 2 MiB encoded and 10 MiB decoded JSON.
 - **Cluster lifecycle (`DELETE /api/agents/kubernetes/clusters/{id}`, `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`, `PUT .../unhide`, `PUT .../pending-uninstall`, `PUT .../display-name`):** Requires organization-admin authority and, for API tokens, the `kubernetes:manage` scope. A `kubernetes:report` agent token cannot remove, rename, unhide, or unblock a cluster.
-- **Removal and re-enrolment block:** Deleting a cluster removes it and blocks future reports for that cluster ID until an administrator clears the block with **Allow re-enrol** in **Settings → Infrastructure → Agent Doctor** or via `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`.
+- **Removal and re-enrolment block:** Deleting a cluster removes it and blocks future reports for that cluster ID for 24 hours, or until an administrator clears the block with **Allow re-enrol** in **Settings → Infrastructure → Agent Doctor** or via `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`. Deleting it also revokes the agent's API token, unless another agent still reports with it. To bring the cluster back, clear the block and give the agent a new token.
 
 #### Important DaemonSet Configuration
 
