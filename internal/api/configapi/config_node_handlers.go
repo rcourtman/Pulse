@@ -269,6 +269,10 @@ func (h *ConfigHandlers) handleGetNodes(w http.ResponseWriter, r *http.Request) 
 	}
 
 	nodes := h.GetAllNodesForAPI(r.Context())
+	if nodes == nil {
+		http.Error(w, "Configuration is temporarily unavailable", http.StatusServiceUnavailable)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(nodes)
@@ -825,9 +829,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if pendingPMG != nil {
+	if cfg := h.getConfig(r.Context()); cfg != nil && pendingPMG != nil {
 		config.Mu.Lock()
-		h.getConfig(r.Context()).PMGInstances = pendingPMG
+		cfg.PMGInstances = pendingPMG
 		config.Mu.Unlock()
 	}
 
@@ -2069,14 +2073,14 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
 	}
-	if pendingPVE != nil {
+	if cfg := h.getConfig(r.Context()); cfg != nil {
 		config.Mu.Lock()
-		h.getConfig(r.Context()).PVEInstances = pendingPVE
-		config.Mu.Unlock()
-	}
-	if pendingPMG != nil {
-		config.Mu.Lock()
-		h.getConfig(r.Context()).PMGInstances = pendingPMG
+		if pendingPVE != nil {
+			cfg.PVEInstances = pendingPVE
+		}
+		if pendingPMG != nil {
+			cfg.PMGInstances = pendingPMG
+		}
 		config.Mu.Unlock()
 	}
 
@@ -2213,7 +2217,8 @@ func (h *ConfigHandlers) handleDeleteNode(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	nodeType, index, err := resolveNodeID(h.getConfig(r.Context()), nodeID)
+	cfg := h.getConfig(r.Context())
+	nodeType, index, err := resolveNodeID(cfg, nodeID)
 	if err != nil {
 		if errors.Is(err, errNodeIDNotFound) {
 			http.Error(w, "Node not found", http.StatusNotFound)
@@ -2227,45 +2232,47 @@ func (h *ConfigHandlers) handleDeleteNode(w http.ResponseWriter, r *http.Request
 		Str("nodeID", nodeID).
 		Str("nodeType", nodeType).
 		Int("index", index).
-		Int("pveCount", len(h.getConfig(r.Context()).PVEInstances)).
-		Int("pbsCount", len(h.getConfig(r.Context()).PBSInstances)).
-		Int("pmgCount", len(h.getConfig(r.Context()).PMGInstances)).
+		Int("pveCount", len(cfg.PVEInstances)).
+		Int("pbsCount", len(cfg.PBSInstances)).
+		Int("pmgCount", len(cfg.PMGInstances)).
 		Msg("Attempting to delete node")
 
 	var deletedNodeHost string
 
 	// Delete the node
-	if nodeType == "pve" && index < len(h.getConfig(r.Context()).PVEInstances) {
-		deletedNodeHost = h.getConfig(r.Context()).PVEInstances[index].Host
+	if nodeType == "pve" && index < len(cfg.PVEInstances) {
+		deletedNodeHost = cfg.PVEInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PVE node")
 		config.Mu.Lock()
-		h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances[:index], h.getConfig(r.Context()).PVEInstances[index+1:]...)
+		cfg.PVEInstances = append(cfg.PVEInstances[:index], cfg.PVEInstances[index+1:]...)
 		config.Mu.Unlock()
-	} else if nodeType == "pbs" && index < len(h.getConfig(r.Context()).PBSInstances) {
-		deletedNodeHost = h.getConfig(r.Context()).PBSInstances[index].Host
+	} else if nodeType == "pbs" && index < len(cfg.PBSInstances) {
+		deletedNodeHost = cfg.PBSInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PBS node")
-		h.getConfig(r.Context()).PBSInstances = append(h.getConfig(r.Context()).PBSInstances[:index], h.getConfig(r.Context()).PBSInstances[index+1:]...)
-	} else if nodeType == "pmg" && index < len(h.getConfig(r.Context()).PMGInstances) {
-		deletedNodeHost = h.getConfig(r.Context()).PMGInstances[index].Host
+		config.Mu.Lock()
+		cfg.PBSInstances = append(cfg.PBSInstances[:index], cfg.PBSInstances[index+1:]...)
+		config.Mu.Unlock()
+	} else if nodeType == "pmg" && index < len(cfg.PMGInstances) {
+		deletedNodeHost = cfg.PMGInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PMG node")
 		config.Mu.Lock()
-		h.getConfig(r.Context()).PMGInstances = append(h.getConfig(r.Context()).PMGInstances[:index], h.getConfig(r.Context()).PMGInstances[index+1:]...)
+		cfg.PMGInstances = append(cfg.PMGInstances[:index], cfg.PMGInstances[index+1:]...)
 		config.Mu.Unlock()
 	} else {
 		log.Warn().
 			Str("nodeID", nodeID).
 			Str("nodeType", nodeType).
 			Int("index", index).
-			Int("pveCount", len(h.getConfig(r.Context()).PVEInstances)).
-			Int("pbsCount", len(h.getConfig(r.Context()).PBSInstances)).
-			Int("pmgCount", len(h.getConfig(r.Context()).PMGInstances)).
+			Int("pveCount", len(cfg.PVEInstances)).
+			Int("pbsCount", len(cfg.PBSInstances)).
+			Int("pmgCount", len(cfg.PMGInstances)).
 			Msg("Node not found for deletion")
 		http.Error(w, "Node not found", http.StatusNotFound)
 		return
 	}
 
 	// Save configuration to disk using our persistence instance
-	if err := h.getPersistence(r.Context()).SaveNodesConfigAllowEmpty(h.getConfig(r.Context()).PVEInstances, h.getConfig(r.Context()).PBSInstances, h.getConfig(r.Context()).PMGInstances); err != nil {
+	if err := h.getPersistence(r.Context()).SaveNodesConfigAllowEmpty(cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances); err != nil {
 		log.Error().Err(err).Msg("Failed to save nodes configuration")
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return

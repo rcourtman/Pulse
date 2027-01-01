@@ -13160,6 +13160,12 @@ including live agent reporting and Patrol qualification. Contract proof pins
 the single-lock boundary, and concurrency proof queues the writer before
 exercising the local credential snapshot.
 
+Connection handlers resolve the organization's configuration before they take
+`config.Mu`. Resolving it can build that organization's monitor, which takes the
+same lock, and returns nothing when the organization is stopping or being
+deleted. `GET /api/config/nodes` then answers HTTP 503, never an empty list that
+reads as no connections. Proof: `internal/api/configapi/config_lock_order_test.go`.
+
 Successful local Basic authentication must also attach the independently
 verified configured username to the request context before the protected
 handler runs. The response `X-Authenticated-User` header is presentation
