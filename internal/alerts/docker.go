@@ -374,7 +374,7 @@ func dockerRecreatedAs(alert *Alert, host models.DockerHost) (models.DockerConta
 
 // dockerRecreatedResolution tells why the alert of a container that is gone
 // closes. It is nil, an ordinary recovery, unless the container was recreated
-// and the new one still has the same problem.
+// and the new one still has the same problem, or nobody could check yet.
 func dockerRecreatedResolution(alert *Alert, host models.DockerHost) *AlertResolution {
 	container, recreated := dockerRecreatedAs(alert, host)
 	if !recreated {
@@ -383,7 +383,16 @@ func dockerRecreatedResolution(alert *Alert, host models.DockerHost) *AlertResol
 	persists := false
 	switch alert.Type {
 	case "docker-container-update":
-		persists = container.UpdateStatus == nil || container.UpdateStatus.Error != "" || container.UpdateStatus.UpdateAvailable
+		persists = container.UpdateStatus == nil || container.UpdateStatus.UpdateAvailable
+		if !persists {
+			// A pinned or locally built image has no update to wait for. Any
+			// other error is a failed check.
+			switch strings.ToLower(strings.TrimSpace(container.UpdateStatus.Error)) {
+			case "", "digest-pinned image", "local image":
+			default:
+				persists = true
+			}
+		}
 	case "docker-container-health":
 		persists = strings.EqualFold(strings.TrimSpace(container.Health), "unhealthy")
 	case "docker-container-state":

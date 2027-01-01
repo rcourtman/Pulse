@@ -2369,7 +2369,8 @@ reporting. `not_checked` means nothing had checked the alert for 24 hours.
 `kubernetes_gone` means the alert's pod or node left its cluster's reports, and
 `kubernetes_cluster_removed` that the cluster was removed from Pulse.
 `container_recreated` means the container was recreated and the new one has the
-same problem under an alert of its own, and `container_stopped` that an alert
+same problem under an alert of its own, or its image could not be checked for an
+update yet, and `container_stopped` that an alert
 about a running container closed because it stopped.
 `no_longer_monitored` means its connection, node or availability check is gone.
 Delivery is unchanged: the close

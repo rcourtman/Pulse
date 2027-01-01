@@ -3753,7 +3753,9 @@ A recreated container has a new runtime ID and so its own alerts. `CheckDockerHo
 closes what is gone before it evaluates what is there, so the last message about
 the container is the current one. When the new container still has the same
 health, state or pending update problem, the old alert closes with the
-`container_recreated` resolution instead of as a recovery.
+`container_recreated` resolution instead of as a recovery. The same goes for a
+pending update when the new container's image could not be checked yet. An image
+that is now pinned to a digest or built locally closes it as a recovery.
 
 A pending update belongs to the container's name and image
 (`dockerUpdateTrackingContainerKey`), not to its ID, so recreating it does not
