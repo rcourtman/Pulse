@@ -474,10 +474,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
           : undefined;
     const observation = (source as { observation?: { state?: string } } | undefined)?.observation;
     const current = !observation || observation.state === 'current';
-    const reporting =
-      (props.host.status === 'online' || props.host.status === 'running') &&
-      !liveReadingsWithheld();
-    return reporting && current && typeof used === 'number' && used >= 0
+    return !liveReadingsWithheld() && current && typeof used === 'number' && used >= 0
       ? `${formatBytes(used)} of ${formatBytes(total)} ${label}`
       : `${formatBytes(total)} ${label}`;
   };

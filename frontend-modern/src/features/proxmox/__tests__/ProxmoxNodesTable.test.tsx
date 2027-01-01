@@ -1513,6 +1513,9 @@ describe('ProxmoxNodesTable', () => {
 
     setState('nodes', 0, 'status', 'degraded');
     expect(screen.getByText('Degraded')).toBeVisible();
+    // Something is wrong with the node, but it still reports.
+    expect(row).toHaveTextContent('2d 4h');
+    expect(row?.className).not.toContain('opacity-60');
 
     setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'stale');
     expect(screen.getByText('Stale')).toBeVisible();
@@ -1527,6 +1530,26 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByText('Stale')).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Online' })).toBeInTheDocument();
     expect(row).toHaveTextContent('2d 4h');
+  });
+
+  it('keeps live agent readings on a warning node while Proxmox is silent', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            status: 'warning',
+            uptime: 187_200,
+            sourceStatus: { proxmox: { status: 'stale' }, agent: { status: 'online' } },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle=""
+        emptyDescription=""
+      />
+    ));
+    expect(screen.getByText('VE stale')).toBeVisible();
+    expect(screen.getByText('pve-node-1').closest('tr')).toHaveTextContent('2d 4h');
   });
 
   it('counts a guest only for its listed parent even without a connection name', () => {

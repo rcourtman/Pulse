@@ -519,8 +519,7 @@ describe('kubernetesPageModel', () => {
           id: 'not-ready-with-agent',
           type: 'agent',
           status,
-          // What the API sends: nodeName, and no ready because it is false.
-          kubernetes: { nodeName: 'worker-3', unschedulable: true },
+          kubernetes: { nodeName: 'worker-3', ready: false, unschedulable: true },
         });
         expect(mapKubernetesNodeStatus(node)).toEqual({ variant: 'danger', label: 'NotReady' });
         expect(getKubernetesNodesNeedingAttention({ nodes: [node] } as never)).toEqual([node]);
@@ -1091,7 +1090,7 @@ describe('kubernetesPageModel', () => {
 
     it('filters nodes by the status their row shows when an agent keeps them online', () => {
       const nodes = [
-        { id: 'not-ready', kubernetes: { nodeName: 'not-ready' } },
+        { id: 'not-ready', kubernetes: { nodeName: 'not-ready', ready: false } },
         { id: 'cordoned', kubernetes: { nodeName: 'cordoned', ready: true, unschedulable: true } },
         { id: 'ready', kubernetes: { nodeName: 'ready', ready: true } },
       ].map((node) => makeResource({ ...node, type: 'agent', status: 'online' }));

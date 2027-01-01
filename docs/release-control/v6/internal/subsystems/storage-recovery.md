@@ -6691,8 +6691,10 @@ alert state carries a headline from the most severe, most recent open alert
 (`describeStorageAlertHeadline` in `storageRowAlertPresentation.ts`), using the
 alert engine's `forecastDaysToFull` metadata ("Full in ~N days"), the crossed
 usage limit, or the alert message, with a compact form for the phone layouts,
-and the State cell shows it in place of the plain online label. This reads
-existing alert truth only: it adds no storage polling, forecast computation,
+and the State cell shows it in place of the plain online label. Only a
+confirmed offline host quiets its storage rows (`buildStorageNodeOnlineByLabel`):
+a host in warning, often because of that same storage, keeps the highlight and
+reason. This reads existing alert truth only: it adds no storage polling, forecast computation,
 or alert lifecycle.
 Storage physical-disk requirements copy now consumes the shared
 `frontend-modern/src/utils/infrastructureSettingsPresentation.ts` Settings

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "16bed481689699a62ae63f727b4ee0cf29ef98e9",
+  "verified_at": "2027-01-01T10:37:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "2090c784cfe00d19854af9ec069ae71a7e224de725b31446655def79b44e6365"
+  },
+  "routes": [
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Kubernetes node NotReady in the API while its Pulse agent reports: row red and NotReady, CPU and memory shown, same as before the change",
+    "Fourteen Ready nodes: green and Ready, same as before the change",
+    "NotReady node drawer: warning shown with used and total memory and disk"
+  ],
+  "interactions": [
+    "Opened the NotReady node's drawer from its row at both widths",
+    "Checked for horizontal page overflow at both widths: none"
+  ]
+}

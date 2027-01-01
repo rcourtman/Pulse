@@ -6902,8 +6902,10 @@ resource drawer, the provider "Platform details" that had their own disclosure.
 While the host drawer is open, its Hardware card follows changes to the same
 logical CPU count as the facts line. If the count becomes unavailable, the
 card shows `Unknown`.
-Facts state used amounts only while the resource is online or running and its
-memory observation, if any, is current. A row is lifted when it is warning- or
+Facts state used amounts while the resource reports, including in warning, and
+only from a reading the charts above them also treat as current. The Proxmox
+Nodes table likewise keeps a warning node's readings while its agent or Proxmox
+reports, and blanks them once it is offline or stale. A row is lifted when it is warning- or
 danger-toned or carries `lift` (an available container image update), unless
 one of the resource's own alerts already states it
 (`getAlertStatedRowLabels`, `partitionDrawerExceptionRows`): a container's

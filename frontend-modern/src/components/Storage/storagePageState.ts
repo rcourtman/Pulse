@@ -9,6 +9,7 @@ import type { Resource } from '@/types/resource';
 import { getProxmoxData } from '@/utils/resourcePlatformData';
 import { getResourceIdentityAliases } from '@/utils/resourceIdentity';
 import { normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
+import { getSimpleStatusIndicator } from '@/utils/status';
 import { storageSourceMatchesFilter } from '@/utils/storageSources';
 import { getPhysicalDiskNodeIdentity, matchesPhysicalDiskNode } from './diskResourceUtils';
 import type { StorageGroupKey, StorageSortKey } from './useStorageModel';
@@ -407,13 +408,9 @@ export const buildStorageNodeOnlineByLabel = (nodes: Resource[]): Map<string, bo
   const map = new Map<string, boolean>();
   nodes.forEach((node) => {
     const key = (node.name || '').trim().toLowerCase();
-    if (!key) return;
-    const hasNodeStatus = typeof node.status === 'string' && node.status.trim().length > 0;
-    const hasNodeUptime = typeof node.uptime === 'number';
-    if (!hasNodeStatus && !hasNodeUptime) {
-      return;
-    }
-    map.set(key, node.status === 'online' && (node.uptime || 0) > 0);
+    // Only a confirmed offline host quiets its rows: a failing array puts its
+    // own host in warning, where the alert matters most.
+    if (key) map.set(key, getSimpleStatusIndicator(node.status).variant !== 'danger');
   });
   return map;
 };
