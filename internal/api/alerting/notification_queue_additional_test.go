@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -325,5 +326,19 @@ func TestNotificationQueueHandlers_HandleNotificationQueue(t *testing.T) {
 	handler.HandleNotificationQueue(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("HandleNotificationQueue status = %d, want 404", rec.Code)
+	}
+}
+
+func TestNotificationQueueHandlers_UnknownAndSettledRows(t *testing.T) {
+	handler, queue := newNotificationQueueHandlers(t)
+	queue.SetProcessor(nil)
+	enqueueDLQNotification(t, queue, "delivered")
+	require.NoError(t, queue.UpdateStatus("delivered", notifications.QueueStatusSent, ""))
+	for id, want := range map[string]int{"missing": http.StatusNotFound, "delivered": http.StatusConflict} {
+		for name, handle := range map[string]http.HandlerFunc{"retry": handler.RetryDLQItem, "delete": handler.DeleteDLQItem} {
+			rec := httptest.NewRecorder()
+			handle(rec, httptest.NewRequest(http.MethodPost, "/api/notifications/dlq/"+name, strings.NewReader(`{"id":"`+id+`"}`)))
+			require.Equal(t, want, rec.Code, "%s %s: %s", name, id, rec.Body)
+		}
 	}
 }

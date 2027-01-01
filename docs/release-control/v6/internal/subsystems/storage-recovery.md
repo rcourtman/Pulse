@@ -11499,3 +11499,10 @@ leaves out, and refuses values that cannot work. `internal/api/alerting/alerts.g
 external watchdog save without `pingUrl`.
 Recovery stores, backup archives and restore paths are unchanged.
 Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+`internal/api/alerting/notification_queue.go` answers `404` or `409` when a dead-letter retry or
+delete names a delivery that is unknown or finished.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.

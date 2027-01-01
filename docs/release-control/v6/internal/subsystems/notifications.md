@@ -3334,3 +3334,10 @@ Apprise settings a client did not send. Callers exclude the password and API key
 own rule about the server address. `ValidateWebhookTemplate` lets a save refuse a template that
 cannot be parsed, because every alert sent with it would fail.
 Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+The queue wraps `ErrNotificationNotFound` and `ErrNotificationNotActionable`, so callers can tell a
+delivery that is gone, sent, in flight or cancelled from a storage failure. Which deliveries can be
+retried or dismissed has not changed.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.

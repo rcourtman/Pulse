@@ -931,6 +931,14 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 	}, nil
 }
 
+var (
+	// ErrNotificationNotFound means the queue holds no row with that ID.
+	ErrNotificationNotFound = errors.New("notification not found")
+	// ErrNotificationNotActionable means the row was delivered, is being
+	// delivered, or was cancelled, so it cannot be retried or dismissed.
+	ErrNotificationNotActionable = errors.New("notification can no longer be changed")
+)
+
 // UpdateStatus updates the status of a queued notification without incrementing attempts
 func (nq *NotificationQueue) UpdateStatus(id string, status NotificationQueueStatus, errorMsg string) error {
 	return nq.updateStatus(id, status, errorMsg, true)
@@ -946,16 +954,16 @@ func (nq *NotificationQueue) updateStatus(id string, status NotificationQueueSta
 		var currentStatus string
 		if scanErr := nq.db.QueryRow(`SELECT status FROM notification_queue WHERE id = ?`, id).Scan(&currentStatus); scanErr != nil {
 			if scanErr == sql.ErrNoRows {
-				err = fmt.Errorf("notification not found: %s", id)
+				err = fmt.Errorf("%w: %s", ErrNotificationNotFound, id)
 			} else {
 				err = fmt.Errorf("read notification status: %w", scanErr)
 			}
 		} else if ack, ackErr := nq.providerAcknowledgedAtLocked(id); ackErr != nil {
 			err = ackErr
 		} else if ack != nil || currentStatus == string(QueueStatusSent) {
-			err = fmt.Errorf("notification %s was already delivered", id)
+			err = fmt.Errorf("notification %s: %w: already delivered", id, ErrNotificationNotActionable)
 		} else if _, owned := nq.processingNotifications[id]; owned && currentStatus == string(QueueStatusSending) {
-			err = fmt.Errorf("notification %s is currently being delivered", id)
+			err = fmt.Errorf("notification %s: %w: currently being delivered", id, ErrNotificationNotActionable)
 		}
 	}
 	if err == nil {
@@ -1031,7 +1039,7 @@ func (nq *NotificationQueue) updateNotificationStatusNoLock(
 
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
-		return fmt.Errorf("notification not found: %s", id)
+		return fmt.Errorf("%w: %s", ErrNotificationNotFound, id)
 	}
 
 	return nil
@@ -1046,7 +1054,7 @@ func (nq *NotificationQueue) readNotificationLinksNoLock(
 		id,
 	).Scan(&raw); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("notification not found: %s", id)
+			return nil, fmt.Errorf("%w: %s", ErrNotificationNotFound, id)
 		}
 		return nil, fmt.Errorf("read notification links: %w", err)
 	}
@@ -1466,7 +1474,7 @@ func (nq *NotificationQueue) scheduleRetryForRecipients(id string, attempt int, 
 	).Scan(&currentStatus, &rowType, &rawConfig, &rawLinks); err != nil {
 		nq.mu.Unlock()
 		if err == sql.ErrNoRows {
-			return fmt.Errorf("notification not found: %s", id)
+			return fmt.Errorf("%w: %s", ErrNotificationNotFound, id)
 		}
 		return fmt.Errorf("read notification for retry: %w", err)
 	}
@@ -1480,7 +1488,7 @@ func (nq *NotificationQueue) scheduleRetryForRecipients(id string, attempt int, 
 		currentStatus == string(QueueStatusSent) ||
 		(attempt == 0 && currentStatus == string(QueueStatusSending) && nq.processingNotifications[id] != nil) {
 		nq.mu.Unlock()
-		return fmt.Errorf("notification %s is no longer eligible for retry", id)
+		return fmt.Errorf("notification %s: %w: no longer eligible for retry", id, ErrNotificationNotActionable)
 	}
 	var links []operationaltrust.NotificationLink
 	if err := json.Unmarshal([]byte(rawLinks), &links); err != nil {
@@ -1555,7 +1563,7 @@ func (nq *NotificationQueue) scheduleRetryForRecipients(id string, attempt int, 
 	}
 	nq.mu.Unlock()
 	if affected == 0 {
-		return fmt.Errorf("notification %s is no longer eligible for retry", id)
+		return fmt.Errorf("notification %s: %w: no longer eligible for retry", id, ErrNotificationNotActionable)
 	}
 	if terminalReset {
 		nq.wake()

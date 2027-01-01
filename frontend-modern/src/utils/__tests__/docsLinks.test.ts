@@ -1330,4 +1330,6 @@ describe('docsLinks', () => {
     const reference = shippedGuide('API.md');
     expect(reference).toContain('`pollIntervalSeconds` is at most 86400');
   });
+
+    expect(reference).toContain('For both endpoints an unknown `id` returns `404`, and');
 });

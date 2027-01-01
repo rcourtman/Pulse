@@ -16839,3 +16839,10 @@ work (port, rate limit, severity, tag mode, Apprise mode, HTTP method, template,
 `400`. A value a webhook already has does not block other edits. `PUT /api/alerts/deadman/config`
 needs `pingUrl`, and an empty string removes the watchdog.
 Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+`POST /api/notifications/dlq/retry` and `/dlq/delete` return `404` for an unknown `id` and `409` for
+a delivery that was sent or is being sent. Both were `500`. A failed webhook test sends its JSON
+body as `application/json`.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.

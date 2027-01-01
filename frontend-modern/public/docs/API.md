@@ -1592,7 +1592,8 @@ Common reporting error codes:
     that the row is in the dead-letter queue.
   - Returns `{ "success": true, "message": "Notification deleted from DLQ",
     "id": "<notification id>" }`. An empty or missing `id`, or an invalid JSON
-    body, returns `400`. An unknown `id` returns `500`.
+    body, returns `400`. For both endpoints an unknown `id` returns `404`, and
+    one that was already delivered or is being delivered returns `409`.
 - `POST /api/notifications/terminal-failures/retry` (admin, `settings:write`)
   - Returns every retained `failed` or `dlq` delivery to `pending` with a fresh
     retry budget. Existing per-attempt delivery history is preserved.

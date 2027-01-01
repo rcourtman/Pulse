@@ -1308,6 +1308,8 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 		"response": response,
 	}
 
+	// Set before any WriteHeader, which sends the headers.
+	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
 		summary, detail := classifyNotificationError(err)
 		failureClass := notifications.ClassifyNotificationFailureError(err)
@@ -1338,7 +1340,6 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(result)
 }
 
