@@ -2351,6 +2351,15 @@ in spec validation), so its ID is
 temperature stability delay, critical escalation and performance quiet-hours
 category, and its message names the sensor's label. Fan inputs raise nothing.
 
+A GPU the agent reads from `nvidia-smi` (`HostSensorSummary.GPU`) is one more
+such sensor, under the same rules, with the sensor ID
+`nvidia-smi/<GPU index>` and the label `<name> (GPU <index>)`.
+`hostTemperatureSensors` builds the combined list for the engine and
+`agentTemperatureSensors` (`agentSensorIdentity.ts`) the same one for the
+Machine Sensors table, so both must change together. A GPU without an ID is
+left out. The limit follows the index, not the physical card. GPU load and
+video memory have no limit.
+
 The spec resource type is also the runtime classification, so
 `agent-sensor` delay and intent rules apply on top of the agent ones.
 
@@ -2390,7 +2399,8 @@ the other host child alerts, still resolves under the child ID. Tests in
 `TestHostNativeSensorGapsHoldAndPolicyResolves`,
 `TestHostNativeSensorConfigSaveKeepsAlertItsOverrideStillHolds`,
 `TestHostNativeSensorPendingRunRestartsAfterPolicyOff`,
-`TestHostNativeSensorUsesSensorDelayPolicy`) and
+`TestHostNativeSensorUsesSensorDelayPolicy`,
+`TestHostGPUTemperatureAlertsOnlyOnItsOwnLimit`) and
 `TestResourceAlertSpecValidateAllowsAgentSensorMigrationBridgeType` pin this.
 
 Alerts → Thresholds → Machines writes these overrides in its Machine Sensors

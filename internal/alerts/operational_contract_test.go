@@ -1260,6 +1260,57 @@ func TestHostNativeSensorGapsHoldAndPolicyResolves(t *testing.T) {
 	}
 }
 
+func TestHostGPUTemperatureAlertsOnlyOnItsOwnLimit(t *testing.T) {
+	t.Parallel()
+	m := nativeSensorManager(t)
+	hot, cool := 88.0, 60.0
+	// Two identical cards: only the index tells them apart.
+	gpuHost := func(first, second *float64) models.Host {
+		return models.Host{ID: "host-gpu", Hostname: "render", Status: "online", Sensors: models.HostSensorSummary{GPU: []models.HostGPUSensor{
+			{ID: "0", Name: "NVIDIA RTX A4000", TemperatureCelsius: first},
+			{ID: "1", Name: "NVIDIA RTX A4000", TemperatureCelsius: second},
+			{Name: "No index", TemperatureCelsius: first},
+		}}}
+	}
+	// The frontend's agentSensorResourceId must build this same key.
+	const second = "agent:host-gpu/sensor:6e76696469612d736d692f31"
+	if got := HostNativeSensorResourceID("host-gpu", "nvidia-smi/1"); got != second {
+		t.Fatalf("GPU resource ID = %q, want %q", got, second)
+	}
+
+	m.CheckHost(gpuHost(&hot, &hot))
+	if alerts := nativeSensorAlerts(m); len(alerts) != 0 {
+		t.Fatalf("GPU without its own limit raised %+v", alerts)
+	}
+
+	m.mu.Lock()
+	m.config.Overrides[second] = ThresholdConfig{Temperature: &HysteresisThreshold{Trigger: 85, Clear: 80}}
+	m.mu.Unlock()
+	m.CheckHost(gpuHost(&hot, &cool))
+	if alerts := nativeSensorAlerts(m); len(alerts) != 0 {
+		t.Fatalf("the other card's reading raised %+v", alerts)
+	}
+	m.CheckHost(gpuHost(&cool, &hot))
+	alerts := nativeSensorAlerts(m)
+	if len(alerts) != 1 || alerts[0].ResourceID != second || alerts[0].Threshold != 85 ||
+		alerts[0].Message != "NVIDIA RTX A4000 (GPU 1) temperature at 88.0°C" {
+		t.Fatalf("hot GPU alerts = %+v", alerts)
+	}
+
+	// A missing reading, or nvidia-smi failing outright, is not a cool card.
+	m.CheckHost(gpuHost(&cool, nil))
+	gone := gpuHost(&cool, nil)
+	gone.Sensors.GPU = nil
+	m.CheckHost(gone)
+	if alerts := nativeSensorAlerts(m); len(alerts) != 1 {
+		t.Fatalf("a missing GPU reading resolved the alert: %+v", alerts)
+	}
+	m.CheckHost(gpuHost(&hot, &cool))
+	if alerts := nativeSensorAlerts(m); len(alerts) != 0 {
+		t.Fatalf("a cool GPU kept %+v", alerts)
+	}
+}
+
 func TestHostNativeSensorConfigSaveKeepsAlertItsOverrideStillHolds(t *testing.T) {
 	t.Parallel()
 	m := nativeSensorManager(t)

@@ -1257,7 +1257,7 @@ func ensureMockMapTelemetry(data *models.StateSnapshot) {
 		}
 		first, firstIP = host, ip
 		first.Sensors.GPU = []models.HostGPUSensor{{
-			ID:                 "gpu0",
+			ID:                 "0",
 			Name:               "NVIDIA GeForce RTX 4070",
 			TemperatureCelsius: demoFloat64Ptr(54),
 			UtilizationPercent: demoFloat64Ptr(42),

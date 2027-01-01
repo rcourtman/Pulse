@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog/log"
@@ -18,6 +19,46 @@ import (
 // quiet-hours category, while its resource ID keeps it apart from the node
 // CPU temperature alert.
 const hostNativeSensorMetric = "temperature"
+
+// hostGPUSensorChip stands in for the lm-sensors chip name in the sensor ID of
+// a GPU whose temperature the agent reads from nvidia-smi.
+const hostGPUSensorChip = "nvidia-smi"
+
+// hostTemperatureSensors lists every temperature sensor of a host that can
+// carry its own limit: the lm-sensors temperatures, then each GPU read from
+// nvidia-smi as "nvidia-smi/<GPU index>". A GPU without an ID is left out,
+// since a limit could not be tied to it. The label always names the index, so
+// two identical cards stay apart. The frontend builds the same list
+// (agentTemperatureSensors in agentSensorIdentity.ts).
+func hostTemperatureSensors(summary models.HostSensorSummary) []models.HostNativeSensor {
+	result := make([]models.HostNativeSensor, 0, len(summary.Native)+len(summary.GPU))
+	for _, sensor := range summary.Native {
+		if sensor.Kind == agentshost.NativeSensorKindTemperature && sensor.ID != "" {
+			result = append(result, sensor)
+		}
+	}
+	for _, gpu := range summary.GPU {
+		id := strings.TrimSpace(gpu.ID)
+		if id == "" {
+			continue
+		}
+		label := "GPU " + id
+		if name := strings.TrimSpace(gpu.Name); name != "" {
+			label = fmt.Sprintf("%s (GPU %s)", name, id)
+		}
+		result = append(result, models.HostNativeSensor{
+			ID:      hostGPUSensorChip + "/" + id,
+			Chip:    hostGPUSensorChip,
+			Channel: "GPU " + id,
+			Label:   label,
+			Kind:    agentshost.NativeSensorKindTemperature,
+			Unit:    agentshost.NativeSensorUnitCelsius,
+			Value:   gpu.TemperatureCelsius,
+			Status:  sensors.NativeSensorStatus(agentshost.NativeSensorKindTemperature, gpu.TemperatureCelsius),
+		})
+	}
+	return result
+}
 
 func hostNativeSensorResourcePrefix(hostID string) string {
 	return hostResourceID(hostID) + "/sensor:"
@@ -173,19 +214,17 @@ func (m *Manager) interruptHostNativeSensorRuns(hostID string) {
 	}
 }
 
-// syncHostNativeSensorAlerts judges each native temperature sensor that has
-// its own threshold override. A usable reading is evaluated on the canonical
+// syncHostNativeSensorAlerts judges each temperature sensor, including a GPU
+// read from nvidia-smi, that has its own threshold override. A usable reading is evaluated on the canonical
 // metric path. An invalid reading, a reading without a value, or a configured
 // sensor missing from the report interrupts the run and holds any firing
 // alert: the inventory carries no completeness state, so absence is not
 // evidence that the sensor left. Removing or disabling the override resolves
 // the alert. CheckHost calls this only while the host's alerting is on.
 func (m *Manager) syncHostNativeSensorAlerts(host models.Host, nodeName, instanceName string, baseMetadata map[string]interface{}) {
-	reported := make(map[string]models.HostNativeSensor, len(host.Sensors.Native))
-	for _, sensor := range host.Sensors.Native {
-		if sensor.Kind != agentshost.NativeSensorKindTemperature || sensor.ID == "" {
-			continue
-		}
+	temperatureSensors := hostTemperatureSensors(host.Sensors)
+	reported := make(map[string]models.HostNativeSensor, len(temperatureSensors))
+	for _, sensor := range temperatureSensors {
 		resourceID := HostNativeSensorResourceID(host.ID, sensor.ID)
 		if _, duplicate := reported[resourceID]; !duplicate {
 			reported[resourceID] = sensor
