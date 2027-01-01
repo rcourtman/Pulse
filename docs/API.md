@@ -271,6 +271,22 @@ owner does. Endpoints that serve only the request organization, such as nodes
 and platform connections, agents, install commands, configuration transfer and
 reports, accept tokens bound to that organization with the listed scope.
 
+### Errors
+
+An unknown path under `/api`, a method the path does not serve, a refused
+credential and a rate limit answer in JSON, as do the sign-in, security, role
+and organization endpoints:
+```json
+{ "error": "API endpoint not found", "code": "not_found", "status_code": 404, "timestamp": 1767225600, "details": {} }
+```
+
+Decide on the HTTP status, and show `message` when present, otherwise `error`.
+Some errors carry only `error` and `message`, and some older endpoints still
+answer with plain text. A token without the needed scope gets `403` with
+`error: "missing_scope"` and the scope in `requiredScope`, or `requiredScopes`
+when any one of several is enough. Wait the number of seconds in `Retry-After`
+before repeating a request that got `429`.
+
 ---
 
 ## 📡 Core Endpoints
@@ -2514,8 +2530,8 @@ OIDC and SAML configuration is managed via SSO providers.
 
 A provider decides who can sign in and which roles its groups receive, so an
 API token may create, update or delete one only if it has full-access scope
-(`*`) and is not bound to a non-default organization. Any other token gets
-`403`. Browser sessions are not limited this way. Updating or deleting a
+(`*`), has no expiry and is not bound to a non-default organization. Any other
+token gets `403`. Browser sessions are not limited this way. Updating or deleting a
 provider managed by `OIDC_*` environment variables returns `409`
 (`provider_managed_by_environment`).
 

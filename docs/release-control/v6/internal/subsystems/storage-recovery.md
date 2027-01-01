@@ -5004,6 +5004,10 @@ Backup recovery is separate from sign-in recovery. Only
 `/api/security/recovery` refuses unknown actions and unusable durations. The
 `/api/recovery/*` routes are unchanged.
 
+Recovery and storage routes keep their own handler error text. Only refusals
+made before their handlers run, such as an unserved method or a rate limit, use
+the JSON body from `internal/api/json_error_writer.go`.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner

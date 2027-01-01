@@ -1376,4 +1376,11 @@ describe('docsLinks', () => {
     );
     expect(reference).toContain('Use `POST /api/logs/level` for the log level');
   });
+
+  it('documents the error body and how to react to it', () => {
+    const errors = shippedGuide('API.md').split('### Errors\n')[1].split('\n---')[0];
+    expect(errors).toContain('"code": "not_found"');
+    expect(errors).toContain('`requiredScope`');
+    expect(errors).toContain('`Retry-After`');
+  });
 });

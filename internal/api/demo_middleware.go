@@ -22,13 +22,13 @@ func DemoModeMiddleware(cfg *config.Config, next http.Handler) http.Handler {
 
 		if exposure, ok := publicDemoCommercialPolicyForRequest(r); ok {
 			if exposure == publicDemoCommercialExposureHidden {
-				http.NotFound(w, r)
+				hideDemoRoute(w, r)
 				return
 			}
 		}
 		if exposure, ok := publicDemoAdminOperationsPolicyForRequest(r); ok {
 			if exposure == publicDemoCommercialExposureHidden {
-				http.NotFound(w, r)
+				hideDemoRoute(w, r)
 				return
 			}
 		}
@@ -79,4 +79,13 @@ func DemoModeMiddleware(cfg *config.Config, next http.Handler) http.Handler {
 			"message": "This is a read-only demo instance. Modifications are disabled.",
 		})
 	})
+}
+
+// hideDemoRoute answers as the router does for a path it does not serve.
+func hideDemoRoute(w http.ResponseWriter, r *http.Request) {
+	if isAPIPath(r.URL.Path) {
+		writeUnknownAPIRoute(w)
+		return
+	}
+	http.NotFound(w, r)
 }

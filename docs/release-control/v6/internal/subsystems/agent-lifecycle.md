@@ -5933,6 +5933,11 @@ token, install or profile route.
 Role assignment, recovery and lockout validation does not alter agent
 enrollment, reporting or credentials. It affects account administration only.
 
+Agents read a refused `/api` request by its HTTP status. The JSON error body
+added in `internal/api/json_error_writer.go` keeps every status and leaves
+install scripts, downloads, reports and agent success responses unchanged, so an
+older agent needs no update.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.

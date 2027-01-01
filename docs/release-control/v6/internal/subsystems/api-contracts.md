@@ -6723,6 +6723,15 @@ refuses an unknown action and a token `duration` outside 1 to 60 minutes, and
 still accepts 0 as the default. A lockout reset needs a nonblank identifier.
 Verified by `account_request_validation_test.go`.
 
+Refusals under `/api` are JSON. `internal/api/json_error_writer.go` covers
+unknown paths, unserved methods, CSRF, credential and rate limit refusals for
+every route, plus the handler errors of the sign-in, security, role and
+organization routes. It converts only text errors, keeps the status and message,
+and passes JSON, success and streamed responses through unchanged. Other route
+families keep their handler text until their callers stop reading it raw.
+Routes hidden in demo mode answer exactly as unknown paths do, and sign-in
+limits send `Retry-After`. Verified by `json_error_writer_test.go`.
+
 ## Current State
 
 ### Connections changed at the same time (1 January 2027)

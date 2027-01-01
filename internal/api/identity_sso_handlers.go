@@ -1052,7 +1052,7 @@ func (r *Router) handleTestSSOProvider(w http.ResponseWriter, req *http.Request)
 
 	// Rate limiting
 	clientIP := GetClientIP(req)
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		writeErrorResponse(w, http.StatusTooManyRequests, "rate_limited", "Too many requests", nil)
 		return
 	}
@@ -1443,7 +1443,7 @@ func (r *Router) handleMetadataPreview(w http.ResponseWriter, req *http.Request)
 
 	// Rate limiting
 	clientIP := GetClientIP(req)
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		writeErrorResponse(w, http.StatusTooManyRequests, "rate_limited", "Too many requests", nil)
 		return
 	}

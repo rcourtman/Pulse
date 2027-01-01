@@ -557,7 +557,7 @@ func refuseOrgBoundToken(w http.ResponseWriter, req *http.Request, record *confi
 		Str("token_id", record.ID).
 		Str("path", loggablePath(req.URL.Path)).
 		Msg("Organization-bound API token refused for instance administration")
-	http.Error(w, "Admin privileges required", http.StatusForbidden)
+	http.Error(w, "Admin privileges required. This token is bound to an organization, so it cannot manage the whole Pulse instance. Use a token from the default organization.", http.StatusForbidden)
 	return false
 }
 
@@ -622,7 +622,7 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 
 		// Apply rate limiting to prevent brute force attacks
 		clientIP := GetClientIP(req)
-		if !authLimiter.Allow(clientIP) {
+		if !authLimiter.allowResponse(w, clientIP) {
 			log.Warn().Str("ip", clientIP).Msg("Rate limit exceeded for security setup")
 			http.Error(w, "Too many attempts. Please try again later.", http.StatusTooManyRequests)
 			return
@@ -1110,7 +1110,7 @@ func (r *Router) HandleRegenerateAPIToken(w http.ResponseWriter, rq *http.Reques
 
 	// Apply rate limiting to prevent abuse
 	clientIP := GetClientIP(rq)
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		log.Warn().Str("ip", clientIP).Msg("Rate limit exceeded for API token generation")
 		http.Error(w, "Too many attempts. Please try again later.", http.StatusTooManyRequests)
 		return
@@ -1235,7 +1235,7 @@ func (r *Router) HandleValidateAPIToken(w http.ResponseWriter, rq *http.Request)
 
 	// Apply rate limiting to prevent brute force attacks
 	clientIP := GetClientIP(rq)
-	if !authLimiter.Allow(clientIP) {
+	if !authLimiter.allowResponse(w, clientIP) {
 		log.Warn().Str("ip", clientIP).Msg("Rate limit exceeded for API token validation")
 		http.Error(w, "Too many attempts. Please try again later.", http.StatusTooManyRequests)
 		return

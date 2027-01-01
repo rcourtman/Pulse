@@ -3031,6 +3031,13 @@ Sign-in recovery answers an unknown action with `400` and keeps the
 written for a duration outside 1 to 60 minutes, so its file never outlives or
 undercuts the lifetime the operator asked for.
 
+A refusal explains itself without a browser. The router answers refused
+credentials, CSRF failures and rate limits in JSON, sign-in limits state
+`Retry-After`, and a token bound to an organization is told that the binding is
+why instance administration refuses it. The cross-origin preflight for an
+allowed origin lists `PATCH` and `X-Pulse-Org-ID`, which token edits and
+organization requests use. It does not widen the allowed origins.
+
 ## Current State
 
 ### Forecasts and AI list answers (1 January 2027)
