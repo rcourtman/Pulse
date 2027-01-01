@@ -276,6 +276,8 @@ type Service struct {
 	resourceExportStoreOrgID string
 	patrolAutopilotPolicy    func() unifiedresources.PatrolAutopilotServerPolicy
 	patrolAutonomyRevision   uint64 // Counts ApplyPatrolAutonomyConfig publications; guarded by mu
+	configLoads              uint64 // Counts LoadConfig calls; guarded by mu
+	configLoadPublished      uint64 // The newest LoadConfig call whose result is in cfg; guarded by mu
 	patrolObjectiveStore     *PatrolObjectiveStore
 	patrolAppStore           *PatrolAppStore
 	patrolContainers         *patrolContainerFollower
@@ -1637,11 +1639,13 @@ func approvalNeededFromToolCall(req ExecuteRequest, tc providers.ToolCall, resul
 
 // LoadConfig loads the AI configuration and initializes the provider
 func (s *Service) LoadConfig() error {
-	s.mu.RLock()
+	s.mu.Lock()
 	persistence := s.persistence
 	orgID := s.orgID
 	autonomyRevision := s.patrolAutonomyRevision
-	s.mu.RUnlock()
+	s.configLoads++
+	load := s.configLoads
+	s.mu.Unlock()
 
 	if persistence == nil {
 		s.mu.Lock()
@@ -1665,6 +1669,13 @@ func (s *Service) LoadConfig() error {
 
 	orchestrator := s.liveInvestigationOrchestrator()
 	s.mu.Lock()
+	if load < s.configLoadPublished {
+		// A load that started later, after another save, is already in use.
+		// This one waited longer for its provider and can hold older settings.
+		s.mu.Unlock()
+		return nil
+	}
+	s.configLoadPublished = load
 	if cfg != nil && s.cfg != nil && s.patrolAutonomyRevision != autonomyRevision {
 		// An autonomy change was persisted and published while this load was
 		// building the provider, which can wait on a provider's model catalog.

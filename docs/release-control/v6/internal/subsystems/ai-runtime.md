@@ -9823,6 +9823,12 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### The newest AI settings stay in use (1 January 2027)
+
+A reload of the AI service that waited for a provider and finishes after a newer
+one is ignored, so the running service never goes back to older settings than
+the saved ones. Proof: `TestAISettingsSavedDuringAReloadStayInUse`.
+
 ### AI services start without waiting for each other (1 January 2027)
 
 The chat service asks for the licence, and with it the AI service, without
