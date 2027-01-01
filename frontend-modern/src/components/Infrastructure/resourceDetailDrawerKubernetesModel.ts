@@ -10,6 +10,7 @@ import {
   type DetailSection,
   type DetailValueTone,
 } from '@/components/shared/detailSectionModel';
+import { kubernetesNodePressureLabel } from '@/features/kubernetes/kubernetesPageModel';
 import { formatPlatformTableDurationValue } from '@/features/platformPage/sharedPlatformPage';
 import { drawerContentCardTestId } from './resourceDetailDrawerOverviewModel';
 import { makeDetailTimestampRow } from '@/features/platformPage/platformDetailTimestampRow';
@@ -152,6 +153,7 @@ export const buildKubernetesDetailSections = (
           'Allocatable',
           formatNodeBudget(k.allocatableCpuCores, k.allocatableMemoryBytes, k.allocatablePods),
         ),
+        makeRow('Condition', kubernetesNodePressureLabel(resource) || null, { tone: 'warning' }),
         makeRow('Scheduling', k.unschedulable === true ? 'Cordoned (unschedulable)' : null, {
           tone: 'warning',
         }),

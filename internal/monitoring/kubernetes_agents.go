@@ -254,6 +254,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, cpuMilli),
 			UsageMemoryPercent:      kubernetesMemoryUsagePercent(usageMemoryBytes, n.Allocatable.MemoryBytes, n.Capacity.MemoryBytes),
 			Roles:                   roles,
+			Pressure:                kubernetesNodePressure(n.Pressure),
 		}
 		nodes = append(nodes, node)
 		if node.Name != "" {
@@ -1453,4 +1454,15 @@ func (m *Monitor) cleanupRemovedKubernetesClusters(now time.Time) {
 				Msg("Cleaned up stale removed Kubernetes cluster block")
 		}
 	}
+}
+
+// kubernetesNodePressure keeps the kinds of pressure Pulse has words for.
+func kubernetesNodePressure(reported []string) []string {
+	var pressure []string
+	for _, kind := range []string{"disk", "memory", "pid"} {
+		if slices.Contains(reported, kind) {
+			pressure = append(pressure, kind)
+		}
+	}
+	return pressure
 }

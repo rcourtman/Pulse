@@ -1431,6 +1431,8 @@ interface ResourceKubernetesMeta {
   roles?: string[];
   ready?: boolean;
   unschedulable?: boolean;
+  /** What Kubernetes says a node is short of: disk, memory or pid. */
+  pressure?: string[];
   capacityCpuCores?: number;
   allocatableCpuCores?: number;
   capacityMemoryBytes?: number;

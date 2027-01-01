@@ -764,6 +764,7 @@ func cloneKubernetesNodes(src []KubernetesNode) []KubernetesNode {
 	for i, node := range src {
 		nodeCopy := node
 		nodeCopy.Roles = append([]string(nil), node.Roles...)
+		nodeCopy.Pressure = append([]string(nil), node.Pressure...)
 		dest[i] = nodeCopy.NormalizeCollections()
 	}
 	return dest

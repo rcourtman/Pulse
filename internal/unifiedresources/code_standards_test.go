@@ -218,7 +218,10 @@ func TestDockerOOMEvidenceRemainsAuthoritativeAcrossCanonicalIngest(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`OOMKilled:\s+cloneReportBoolPtr\(payload\.OOMKilled\)`).Match(monitorSource) {
+	// dockerOOMKilledFromReport keeps a missing mark missing, and drops one only
+	// when the exit code shows that the kill did not end the container.
+	if !regexp.MustCompile(`OOMKilled:\s+dockerOOMKilledFromReport\(payload\)`).Match(monitorSource) ||
+		!regexp.MustCompile(`killed := cloneReportBoolPtr\(payload\.OOMKilled\)`).Match(monitorSource) {
 		t.Fatal("Docker report ingest must preserve and clone nullable runtime OOM evidence")
 	}
 

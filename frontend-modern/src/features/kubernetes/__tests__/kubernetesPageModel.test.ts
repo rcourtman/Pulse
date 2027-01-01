@@ -610,6 +610,19 @@ describe('kubernetesPageModel', () => {
     });
   });
 
+  it('names what a ready node is short of', () => {
+    const node = (kubernetes: Resource['kubernetes']) =>
+      mapKubernetesNodeStatus({ type: 'k8s-node', status: 'degraded', kubernetes } as Resource);
+    expect(node({ ready: true, pressure: ['disk'] })).toEqual({
+      variant: 'warning',
+      label: 'Disk pressure',
+    });
+    expect(node({ ready: true, unschedulable: true, pressure: ['memory', 'pid'] }).label).toBe(
+      'Memory and process ID pressure',
+    );
+    expect(node({ ready: false, pressure: ['disk'] }).label).toBe('NotReady');
+  });
+
   describe('controller status mappers', () => {
     it('classifies Deployments by ready vs desired replicas', () => {
       const fullyReady = makeResource({

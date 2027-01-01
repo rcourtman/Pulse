@@ -1614,6 +1614,7 @@ func (a *Agent) collectNodes(ctx context.Context) ([]agentsk8s.Node, error) {
 				Capacity:                toNodeResources(node.Status.Capacity),
 				Allocatable:             toNodeResources(node.Status.Allocatable),
 				Roles:                   rolesFromNodeLabels(node.Labels),
+				Pressure:                nodePressure(node),
 			})
 		}
 
@@ -1634,6 +1635,28 @@ func isNodeReady(node corev1.Node) bool {
 		}
 	}
 	return false
+}
+
+// nodePressure lists what the kubelet says it is short of. It then stops taking
+// pods and, for disk and memory, evicts some.
+func nodePressure(node corev1.Node) []string {
+	var pressure []string
+	for _, kind := range []struct {
+		condition corev1.NodeConditionType
+		name      string
+	}{
+		{corev1.NodeDiskPressure, "disk"},
+		{corev1.NodeMemoryPressure, "memory"},
+		{corev1.NodePIDPressure, "pid"},
+	} {
+		for _, cond := range node.Status.Conditions {
+			if cond.Type == kind.condition && cond.Status == corev1.ConditionTrue {
+				pressure = append(pressure, kind.name)
+				break
+			}
+		}
+	}
+	return pressure
 }
 
 func rolesFromNodeLabels(nodeLabels map[string]string) []string {

@@ -565,6 +565,7 @@ func cloneK8sData(in *K8sData) *K8sData {
 	out := *in
 	out.Ready = cloneBoolPtr(in.Ready)
 	out.Roles = cloneStringSlice(in.Roles)
+	out.Pressure = cloneStringSlice(in.Pressure)
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
 	out.Labels = cloneStringMap(in.Labels)
 	out.ExternalIPs = cloneStringSlice(in.ExternalIPs)
@@ -1563,6 +1564,7 @@ func (a *resourceCloneArena) cloneK8sData(in *K8sData) *K8sData {
 	}
 	out := cloneArenaPtr(&a.k8s, in, a.cap(1, 128))
 	out.Roles = a.cloneStringSlice(in.Roles, false)
+	out.Pressure = a.cloneStringSlice(in.Pressure, false)
 	out.Temperature = a.cloneFloat64Ptr(in.Temperature)
 	out.Labels = cloneStringMap(in.Labels)
 	out.ExternalIPs = a.cloneStringSlice(in.ExternalIPs, false)

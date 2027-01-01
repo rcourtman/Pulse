@@ -634,6 +634,14 @@ offline alert, or while the cluster itself has stopped reporting. An alert that 
 already open closes once the node is ready again or has left the cluster. Turning
 off Kubernetes alerts turns this one off as well.
 
+### A node short of disk, memory or process IDs
+
+Kubernetes marks a node that is running out of disk space, memory or process IDs,
+stops placing pods on it and, for disk and memory, evicts some. The node then
+shows **Disk pressure**, **Memory pressure** or **Process ID pressure** in place of
+**Ready**, and Pulse raises a warning alert. The alert closes when Kubernetes takes
+the mark away. This needs an updated Kubernetes agent.
+
 ### Cluster health counts
 
 In the **Clusters** table on **Kubernetes → Overview** (`/kubernetes/overview`), the
@@ -645,7 +653,7 @@ items as healthy:
   and fresh Kubernetes readings (`Ready` nodes, `Running` pods with all containers
   ready or `Succeeded` pods, and Deployments meeting a positive desired replica count).
 - **`<n> to check`** appears in amber when any child has a warning or danger status
-  (such as `NotReady`, `Unschedulable`, `Offline`, `Pending`, `Not ready`, `Failed`,
+  (such as `NotReady`, `Disk pressure`, `Unschedulable`, `Offline`, `Pending`, `Not ready`, `Failed`,
   `CrashLoopBackOff`, under-replicated Deployments, Deployments with a stuck rollout,
   **Stale data**, **Collection error**, or **Collection degraded**).
 - **`<n> unknown`** (on **Nodes** and **Pods**) and **`<n> unknown or scaled down`**

@@ -1,3 +1,4 @@
+import { describeDegraded } from '../degradedWords';
 import { describe, expect, it } from 'vitest';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
 import { plainWords } from '../plainWords';
@@ -1488,5 +1489,14 @@ describe('withoutSubject', () => {
     );
     expect(withoutSubject('Webhook failed', 'web')).toBe('Webhook failed');
     expect(withoutSubject('a.b is down', 'a+b')).toBe('a.b is down');
+  });
+});
+
+describe('describeDegraded', () => {
+  it('says what a Kubernetes node is short of before its cordon', () => {
+    const node = (kubernetes: Resource['kubernetes']) =>
+      describeDegraded({ type: 'k8s-node', kubernetes } as Resource);
+    expect(node({ pressure: ['disk'], unschedulable: true })).toBe('Disk pressure');
+    expect(node({ unschedulable: true })).toBe('Takes no new pods');
   });
 });

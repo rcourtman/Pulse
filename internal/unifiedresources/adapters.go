@@ -3531,6 +3531,7 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 			NodeName:                node.Name,
 			Ready:                   &ready,
 			Unschedulable:           node.Unschedulable,
+			Pressure:                append([]string(nil), node.Pressure...),
 			Roles:                   append([]string(nil), node.Roles...),
 			KubeletVersion:          node.KubeletVersion,
 			ContainerRuntimeVersion: node.ContainerRuntimeVersion,
@@ -3560,6 +3561,18 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 			ConfirmationsRequired:         2,
 			RecoveryConfirmationsRequired: 2,
 		}}
+	}
+	if summary := kubernetesNodePressureSummary(node.Name, node.Pressure); summary != "" {
+		resource.Incidents = append(resource.Incidents, ResourceIncident{
+			Provider:                      string(SourceK8s),
+			NativeID:                      firstNonEmpty(node.UID, node.Name),
+			Code:                          KubernetesNodePressureIncidentCode,
+			Severity:                      storagehealth.RiskWarning,
+			Source:                        string(SourceK8s),
+			Summary:                       summary,
+			ConfirmationsRequired:         2,
+			RecoveryConfirmationsRequired: 2,
+		})
 	}
 	identity := ResourceIdentity{
 		MachineID: strings.TrimSpace(node.MachineID),

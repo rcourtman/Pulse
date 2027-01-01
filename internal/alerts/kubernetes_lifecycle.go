@@ -84,11 +84,15 @@ func (m *Manager) nodeNotReadyExplainedNoLock(node unifiedresources.Resource) bo
 	return agentQuiet
 }
 
-// nodeReadinessUndecided reports whether a machine with an open not-ready alert
-// has no word from its cluster, as after a restart when its agent reports first.
+// nodeReadinessUndecided reports whether a machine with an open not-ready or
+// pressure alert has no word from its cluster, as after a restart when its agent reports first.
 // ReconcileKubernetesAlerts closes the alert if the node really is gone.
 func nodeReadinessUndecided(alert *Alert, resource unifiedresources.Resource) bool {
-	return alertMetadataString(alert, "incidentCode") == unifiedresources.KubernetesNodeNotReadyIncidentCode && resource.Kubernetes == nil
+	switch alertMetadataString(alert, "incidentCode") {
+	case unifiedresources.KubernetesNodeNotReadyIncidentCode, unifiedresources.KubernetesNodePressureIncidentCode:
+		return resource.Kubernetes == nil
+	}
+	return false
 }
 
 func isKubernetesAlert(alert *Alert) bool {

@@ -1,4 +1,5 @@
 import {
+  kubernetesNodePressureLabel,
   mapKubernetesAutoscalerStatus,
   mapKubernetesDaemonSetStatus,
   mapKubernetesDeploymentStatus,
@@ -36,6 +37,8 @@ export const describeDegraded = (resource: Resource): string | undefined => {
       ? kubernetes.label
       : undefined;
   }
+  const pressure = resource.type === 'k8s-node' ? kubernetesNodePressureLabel(resource) : '';
+  if (pressure) return pressure;
   if (resource.type === 'k8s-node' && resource.kubernetes?.unschedulable) {
     return 'Takes no new pods';
   }

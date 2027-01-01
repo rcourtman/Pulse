@@ -173,3 +173,27 @@ func TestNodeNotReadyAlertWaitsForItsCluster(t *testing.T) {
 		})
 	}
 }
+
+func TestNodeUnderPressureAlertsUntilItEnds(t *testing.T) {
+	for name, agent := range map[string]bool{"with an agent": true, "no agent": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := newNodeReadyScenario(t, agent)
+				defer s.m.Stop()
+				s.run(time.Minute)
+				s.cluster.Nodes[0].Pressure = []string{"disk", "memory"}
+				s.run(time.Minute)
+				alerts := s.m.GetActiveAlerts()
+				if len(alerts) != 1 || alerts[0].Level != AlertLevelWarning ||
+					alerts[0].Message != "Kubernetes says node worker-3 is short of disk space and memory" {
+					t.Fatalf("alerts = %+v", alerts)
+				}
+				s.cluster.Nodes[0].Pressure = nil
+				s.run(time.Minute)
+				if alerts := s.m.GetActiveAlerts(); len(alerts) != 0 {
+					t.Fatalf("alerts after the pressure ended = %+v", alerts)
+				}
+			})
+		})
+	}
+}

@@ -237,7 +237,7 @@ func statusFromKubernetesNode(node models.KubernetesNode) ResourceStatus {
 	if !node.Ready {
 		return StatusOffline
 	}
-	if node.Unschedulable {
+	if node.Unschedulable || len(node.Pressure) > 0 {
 		return StatusWarning
 	}
 	return StatusOnline
@@ -246,15 +246,42 @@ func statusFromKubernetesNode(node models.KubernetesNode) ResourceStatus {
 // KubernetesNodeNotReadyIncidentCode marks a node that Kubernetes calls not ready.
 const KubernetesNodeNotReadyIncidentCode = "kubernetes_node_not_ready"
 
+// KubernetesNodePressureIncidentCode marks a node that Kubernetes says is short
+// of disk space, memory or process IDs.
+const KubernetesNodePressureIncidentCode = "kubernetes_node_pressure"
+
+// kubernetesNodePressureSummary says what a node is short of, or "".
+func kubernetesNodePressureSummary(name string, pressure []string) string {
+	words := make([]string, 0, len(pressure))
+	for _, kind := range pressure {
+		switch kind {
+		case "disk":
+			words = append(words, "disk space")
+		case "memory":
+			words = append(words, "memory")
+		case "pid":
+			words = append(words, "process IDs")
+		}
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	list := words[len(words)-1]
+	if len(words) > 1 {
+		list = strings.Join(words[:len(words)-1], ", ") + " and " + list
+	}
+	return "Kubernetes says node " + name + " is short of " + list
+}
+
 // NodeNotReady reports whether this is a node that Kubernetes calls not ready.
 func (d *K8sData) NodeNotReady() bool {
 	return d != nil && d.Ready != nil && !*d.Ready
 }
 
 // statusWithNodeReadiness keeps a machine whose agent answers from reading
-// online while its cluster currently calls the node not ready.
+// online while its cluster currently calls the node not ready or under pressure.
 func statusWithNodeReadiness(resource *Resource, status ResourceStatus) ResourceStatus {
-	if status == StatusOnline && resource.Kubernetes.NodeNotReady() && resource.SourceStatus[SourceK8s].Status == "online" {
+	if status == StatusOnline && (resource.Kubernetes.NodeNotReady() || resource.Kubernetes != nil && len(resource.Kubernetes.Pressure) > 0) && resource.SourceStatus[SourceK8s].Status == "online" {
 		return StatusWarning
 	}
 	return status

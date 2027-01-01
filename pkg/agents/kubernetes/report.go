@@ -82,6 +82,9 @@ type Node struct {
 	Allocatable             NodeResources `json:"allocatable,omitempty"`
 	Usage                   *NodeUsage    `json:"usage,omitempty"`
 	Roles                   []string      `json:"roles,omitempty"`
+	// Pressure lists what Kubernetes says the node is short of: "disk",
+	// "memory" or "pid". Absent from agents that predate it.
+	Pressure []string `json:"pressure,omitempty"`
 }
 
 type NodeResources struct {

@@ -2029,6 +2029,8 @@ type KubernetesNode struct {
 	UsageCPUPercent         float64  `json:"usageCpuPercent,omitempty"`
 	UsageMemoryPercent      float64  `json:"usageMemoryPercent,omitempty"`
 	Roles                   []string `json:"roles,omitempty"`
+	// Pressure lists what the node is short of: "disk", "memory" or "pid".
+	Pressure []string `json:"pressure,omitempty"`
 }
 
 func (n KubernetesNode) NormalizeCollections() KubernetesNode {

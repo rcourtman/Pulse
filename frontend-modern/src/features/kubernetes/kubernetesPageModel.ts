@@ -255,6 +255,21 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
   });
 }
 
+const NODE_PRESSURE_WORDS: Record<string, string> = {
+  disk: 'disk',
+  memory: 'memory',
+  pid: 'process ID',
+};
+
+/** Names what a node is short of, such as "Disk pressure", or '' when nothing. */
+export const kubernetesNodePressureLabel = (resource: Resource): string => {
+  const words = (resource.kubernetes?.pressure ?? [])
+    .map((kind) => NODE_PRESSURE_WORDS[kind])
+    .filter(Boolean)
+    .join(' and ');
+  return words && `${words.charAt(0).toUpperCase()}${words.slice(1)} pressure`;
+};
+
 export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   // Kubernetes' own verdict comes first. When the machine also runs a Pulse
   // agent that still answers, its status is only a warning. Outranks a cordon.
@@ -264,6 +279,8 @@ export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   if (status === 'offline' || status === 'stopped' || status === 'failed') {
     return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
   }
+  const pressure = kubernetesNodePressureLabel(resource);
+  if (pressure) return { variant: 'warning', label: pressure };
   // A cordoned node still reports ready=true; check unschedulable before
   // declaring the row healthy or the cordon is invisible on the page.
   if (resource.kubernetes?.unschedulable === true) {
@@ -540,9 +557,9 @@ const buildKubernetesRollupIncidentRow = (resource: Resource): KubernetesInciden
   };
 };
 
-// A node that is not ready carries this from its first report, before it has an
-// alert and also while it is cordoned. "Nodes needing attention" lists it.
-const NODE_NOT_READY_INCIDENT_CODE = 'kubernetes_node_not_ready';
+// A node carries these from its first report, before it has an alert and also
+// while it is cordoned. "Nodes needing attention" lists it.
+const NODE_INCIDENT_CODES = ['kubernetes_node_not_ready', 'kubernetes_node_pressure'];
 
 // Walks resource.incidents[] for each row; when a resource carries only
 // rollup-level incident fields but no per-incident list, emits a single
@@ -553,7 +570,7 @@ export function buildKubernetesIncidentRows(resources: Resource[]): KubernetesIn
     const incidents = (resource.incidents ?? []).filter(hasKubernetesIncidentSignal);
     if (incidents.length > 0) {
       incidents.forEach((incident, index) => {
-        if (incident.code === NODE_NOT_READY_INCIDENT_CODE) return;
+        if (NODE_INCIDENT_CODES.includes(incident.code)) return;
         rows.push(buildKubernetesIncidentRow(resource, incident, index));
       });
       continue;
