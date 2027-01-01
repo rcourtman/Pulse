@@ -920,6 +920,34 @@ func (m *Monitor) markPVEInstanceNodesUnreachable(instanceName string) {
 	preserved := m.preserveOrExpireNodes(prevInstanceNodes)
 	m.expireUnreadableHAStates(instanceName, preserved)
 	m.state.UpdateNodesForInstance(instanceName, preserved)
+	m.interruptUnreachablePVEMetricRuns(instanceName, preserved)
+}
+
+// interruptUnreachablePVEMetricRuns keeps the time in which an instance did not
+// answer out of the sustained-for delays of its offline nodes and their guests.
+// Nothing evaluates them meanwhile, so the first reading after the outage would
+// otherwise complete a delay that began before it.
+func (m *Monitor) interruptUnreachablePVEMetricRuns(instanceName string, nodes []models.Node) {
+	if m.alertManager == nil {
+		return
+	}
+	offline := make(map[string]struct{})
+	for _, node := range nodes {
+		if node.Status == "offline" {
+			offline[node.Name] = struct{}{}
+			m.alertManager.InterruptNodeMetricRuns(node.ID)
+		}
+	}
+	if len(offline) == 0 {
+		return
+	}
+	vms, containers := m.state.GuestObservationsForNodes(instanceName, offline)
+	for i := range vms {
+		m.alertManager.InterruptUnreachableGuestMetricRuns(vms[i].ID)
+	}
+	for i := range containers {
+		m.alertManager.InterruptUnreachableGuestMetricRuns(containers[i].ID)
+	}
 }
 
 // expireUnreadableHAStates drops last-known HA state from nodes carried through
