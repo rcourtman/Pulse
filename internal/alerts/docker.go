@@ -1675,7 +1675,9 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 
 	// An open memory alert is about the same reading. A second alert only adds
 	// something when it is the more severe one.
-	if !m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-memory-limit")) {
+	stateID := buildCanonicalStateID(resourceID, resourceID+"-memory-limit")
+	open := m.alertOpen(stateID)
+	if !open {
 		m.mu.RLock()
 		memory, open := m.getActiveAlertNoLock(canonicalMetricStateID(resourceID, "memory"))
 		covered := open && (memory.Level == AlertLevelCritical || criticalThreshold <= 0 || limitPercent < criticalThreshold)
@@ -1690,6 +1692,12 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 		activation = criticalThreshold
 	}
 	recovery := max(activation-5, 0.0)
+	if open && limitPercent > recovery && limitPercent < activation {
+		// Not yet down to the recovery point, so the alert neither closes nor
+		// counts as unchecked.
+		m.holdAlert(stateID)
+		return
+	}
 	spec, err := buildCanonicalSeverityThresholdSpecWithRecovery(resourceID+"-memory-limit", resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "memory-limit-percent", warnThreshold, criticalThreshold, &recovery, false)
 	if err != nil {
 		log.Warn().
