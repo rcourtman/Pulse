@@ -6750,6 +6750,19 @@ acceleration is currently active. Runtime policy blocks, including the local
 development background-automation guard, must be represented as an explicit
 event-trigger block on the Patrol trigger status rather than by rewriting the
 operator's alert/anomaly trigger preferences to disabled.
+An anomaly-triggered run starts only once a high or critical reading has lasted:
+five minutes for CPU and one minute for memory and disk. One unbroken or
+returning anomaly is one episode, which ends after an hour of normal readings
+and wakes Patrol again only when it lasts at a worse severity
+(`TestBaselineAnomalyEpisode`,
+`TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear`).
+Baselines are learned under the metrics-history source ID. Every lookup in the
+baseline store also accepts the unified ID, so a finding, an Assistant question
+and the API reach the same baseline (`TestBaselineLookupsAcceptUnifiedIDs`,
+`TestIsActionable_AnomalyBypassByUnifiedID`).
+A waiting container image update starts no alert-triggered run when it fires,
+stays active or clears, unless the operator lists that alert type
+(`TestAlertBridgeWiring_WaitingImageUpdateRequestsNoRun`).
 That same runtime boundary also owns which Patrol work counts toward
 full-patrol cadence gates. Community-tier or other full-run limits must key
 off completed full sweeps only; recent scoped or verification activity may

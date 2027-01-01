@@ -175,10 +175,22 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 	})
 
 	router := &Router{}
-	active := make(map[string]baseline.AnomalySeverity)
+	episodes := make(map[string]*baselineAnomalyEpisode)
+	now := time.Now()
+	check := func(after time.Duration) {
+		now = now.Add(after)
+		router.checkBaselineAnomalies(store, monitor, tm, episodes, now)
+	}
 
-	// Pass 1: container is at 68% memory vs 13.8% baseline -> triggers one scoped anomaly patrol.
-	router.checkBaselineAnomalies(store, monitor, tm, active)
+	// A single reading of 68% memory vs the 13.8% baseline is not enough.
+	check(0)
+	check(30 * time.Second)
+	if status := tm.GetStatus(); status.RecentEvents != 0 {
+		t.Fatalf("a reading that has not lasted woke Patrol: %+v", status)
+	}
+
+	// Pass 1: it has lasted a minute -> triggers one scoped anomaly patrol.
+	check(30 * time.Second)
 
 	var firstScope ai.PatrolScope
 	select {
@@ -215,7 +227,8 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 	}
 
 	// Pass 2: memory stays at 68% -> latched, must NOT re-trigger an anomaly storm.
-	router.checkBaselineAnomalies(store, monitor, tm, active)
+	check(30 * time.Second)
+	check(2 * time.Hour)
 	select {
 	case dup := <-triggeredCh:
 		t.Fatalf("expected steady anomaly not to re-trigger, got %+v", dup)
@@ -225,19 +238,30 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 		t.Fatalf("expected steady anomaly to stay quiet, got pending=%d recent_events=%d", status.PendingTriggers, status.RecentEvents)
 	}
 
-	// Pass 3: memory returns to normal 14% -> clears latch.
-	state.Containers[0].Memory.Usage = 14
-	syncTestResourceStore(t, monitor, state)
-	router.checkBaselineAnomalies(store, monitor, tm, active)
-	if len(active) != 0 {
-		t.Fatalf("expected active anomaly latch to clear when memory returned to normal, got %+v", active)
+	// Pass 3: it dips to normal and comes back. That is the same episode.
+	setMemory := func(usage float64) {
+		state.Containers[0].Memory.Usage = usage
+		syncTestResourceStore(t, monitor, state)
+	}
+	setMemory(14)
+	check(30 * time.Second)
+	setMemory(68)
+	check(30 * time.Second)
+	check(5 * time.Minute)
+	if status := tm.GetStatus(); status.RecentEvents != 1 {
+		t.Fatalf("an anomaly that came straight back woke Patrol again: %+v", status)
 	}
 
-	// Pass 4: memory spikes to 68% again -> queues a fresh anomaly patrol trigger
-	// (TriggerManager's adaptive global interval has a 10s execution floor, so check the queue directly).
-	state.Containers[0].Memory.Usage = 68
-	syncTestResourceStore(t, monitor, state)
-	router.checkBaselineAnomalies(store, monitor, tm, active)
+	// Pass 4: after an hour of normal readings a lasting spike is a new episode.
+	setMemory(14)
+	check(30 * time.Second)
+	check(time.Hour)
+	if len(episodes) != 0 {
+		t.Fatalf("expected the episode to end after an hour of normal readings, got %+v", episodes)
+	}
+	setMemory(68)
+	check(30 * time.Second)
+	check(time.Minute)
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		status := tm.GetStatus()
@@ -282,16 +306,22 @@ func TestCheckBaselineAnomalies_RespectsEnabledAndBlockedGates(t *testing.T) {
 
 	tm := ai.NewTriggerManager(ai.DefaultTriggerManagerConfig())
 	router := &Router{}
-	active := make(map[string]baseline.AnomalySeverity)
+	episodes := make(map[string]*baselineAnomalyEpisode)
+	now := time.Now()
+	check := func(after time.Duration) {
+		now = now.Add(after)
+		router.checkBaselineAnomalies(store, monitor, tm, episodes, now)
+	}
 
 	// Disabled anomaly triggers must not fire or latch active anomalies.
 	tm.SetEventTriggerConfig(ai.PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   true,
 		AnomalyTriggersEnabled: false,
 	})
-	router.checkBaselineAnomalies(store, monitor, tm, active)
-	if len(active) != 0 {
-		t.Fatalf("expected active latch empty while anomaly triggers disabled, got %+v", active)
+	check(0)
+	check(time.Minute)
+	if len(episodes) != 0 {
+		t.Fatalf("expected episodes empty while anomaly triggers disabled, got %+v", episodes)
 	}
 
 	// Blocked event triggers must not fire or latch either.
@@ -300,9 +330,10 @@ func TestCheckBaselineAnomalies_RespectsEnabledAndBlockedGates(t *testing.T) {
 		AnomalyTriggersEnabled: true,
 	})
 	tm.SetEventTriggerBlock(ai.BackgroundAutomationEventTriggerBlock())
-	router.checkBaselineAnomalies(store, monitor, tm, active)
-	if len(active) != 0 {
-		t.Fatalf("expected active latch empty while event triggers blocked, got %+v", active)
+	check(0)
+	check(time.Minute)
+	if len(episodes) != 0 {
+		t.Fatalf("expected episodes empty while event triggers blocked, got %+v", episodes)
 	}
 	select {
 	case <-fired:
@@ -310,12 +341,114 @@ func TestCheckBaselineAnomalies_RespectsEnabledAndBlockedGates(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Clearing the block allows the existing anomaly to fire immediately on the next pass.
+	// Clearing the block lets the existing anomaly fire once it has lasted.
 	tm.SetEventTriggerBlock(ai.PatrolEventTriggerBlock{})
-	router.checkBaselineAnomalies(store, monitor, tm, active)
+	check(0)
+	check(time.Minute)
 	select {
 	case <-fired:
 	case <-time.After(2 * time.Second):
 		t.Fatal("expected callback to fire once block cleared")
+	}
+}
+
+func TestBaselineAnomalyEpisode(t *testing.T) {
+	start := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+
+	t.Run("a short CPU burst stays quiet and a lasting one does not", func(t *testing.T) {
+		episode := &baselineAnomalyEpisode{}
+		for s := 0; s < 300; s += 30 {
+			if episode.observe("cpu", baseline.AnomalyCritical, at(s)) {
+				t.Fatalf("woke Patrol after %ds", s)
+			}
+		}
+		if !episode.observe("cpu", baseline.AnomalyCritical, at(300)) {
+			t.Fatal("five minutes of unusual CPU did not wake Patrol")
+		}
+	})
+
+	t.Run("a normal reading restarts the wait", func(t *testing.T) {
+		episode := &baselineAnomalyEpisode{}
+		episode.observe("memory", baseline.AnomalyHigh, at(0))
+		if !episode.settle(at(30)) {
+			t.Fatal("an episode Patrol never saw should end with the first normal reading")
+		}
+		if episode.observe("memory", baseline.AnomalyHigh, at(60)) {
+			t.Fatal("counted time from before the normal reading")
+		}
+	})
+
+	t.Run("only lasting worse readings wake Patrol again", func(t *testing.T) {
+		episode := &baselineAnomalyEpisode{}
+		episode.observe("memory", baseline.AnomalyHigh, at(0))
+		if !episode.observe("memory", baseline.AnomalyHigh, at(60)) {
+			t.Fatal("first run missing")
+		}
+		if episode.observe("memory", baseline.AnomalyCritical, at(90)) ||
+			episode.observe("memory", baseline.AnomalyHigh, at(120)) ||
+			episode.observe("memory", baseline.AnomalyCritical, at(150)) {
+			t.Fatal("one worse reading woke Patrol")
+		}
+		if !episode.observe("memory", baseline.AnomalyCritical, at(210)) {
+			t.Fatal("lasting worse readings did not wake Patrol")
+		}
+		if episode.observe("memory", baseline.AnomalyHigh, at(240)) || episode.observe("memory", baseline.AnomalyCritical, at(900)) {
+			t.Fatal("a severity Patrol already saw woke it again")
+		}
+	})
+}
+
+func TestBaselineLookupsAcceptUnifiedIDs(t *testing.T) {
+	state := models.StateSnapshot{
+		Containers: []models.Container{{
+			ID: "pve-lab:pve1:102", Instance: "pve-lab", Node: "pve1", VMID: 102,
+			Name: "media-lxc", Type: "lxc", Status: "running",
+			Memory: models.Memory{Usage: 68, Total: 1024, Used: 696},
+		}},
+	}
+	rs := newTestReadState(state)
+	ct := rs.Containers()[0]
+	if got := readStateIDAliases(rs, ct.ID()); len(got) != 1 || got[0] != ct.SourceID() {
+		t.Fatalf("aliases of the unified ID = %v, want [%s]", got, ct.SourceID())
+	}
+	if got := readStateIDAliases(rs, ct.SourceID()); len(got) != 1 || got[0] != ct.ID() {
+		t.Fatalf("aliases of the source ID = %v, want [%s]", got, ct.ID())
+	}
+	if got := readStateIDAliases(rs, "unknown"); len(got) != 0 {
+		t.Fatalf("aliases of an unknown ID = %v", got)
+	}
+
+	store := ai.NewBaselineStore(ai.BaselineConfig{MinSamples: 50})
+	store.SetIDAliases(func(id string) []string { return readStateIDAliases(rs, id) })
+	if err := store.Learn(ct.SourceID(), "container", "memory", learnedPoints(13.8, 100)); err != nil {
+		t.Fatal(err)
+	}
+
+	source := &baselineSourceWrapper{store: store}
+	if _, _, _, ok := source.GetBaseline(ct.ID(), "memory"); !ok {
+		t.Fatal("the Assistant's baseline lookup missed the unified ID")
+	}
+	// The source ID contains colons, which must not cut it short.
+	if _, ok := source.GetAllBaselines()[ct.SourceID()]["memory"]; !ok {
+		t.Fatalf("baseline list lost the resource ID: %v", source.GetAllBaselines())
+	}
+
+	svc := newEnabledAIService(t)
+	svc.SetStateProvider(snapshotStateProvider{state: state})
+	svc.SetBaselineStore(store)
+	handler := &AISettingsHandler{defaultAIService: svc}
+	for id, want := range map[string]int{"": 1, ct.ID(): 1, ct.SourceID(): 1, "unknown": 0} {
+		rec := httptest.NewRecorder()
+		handler.HandleGetBaselines(rec, httptest.NewRequest(http.MethodGet, "/api/ai/intelligence/baselines?resource_id="+id, nil))
+		var payload struct {
+			Count int `json:"count"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Count != want {
+			t.Errorf("baselines for %q = %d, want %d: %s", id, payload.Count, want, rec.Body.String())
+		}
 	}
 }

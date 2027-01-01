@@ -1951,3 +1951,47 @@ func TestPatrolFindingAdapterTreatsStoppedContainerStateAsAlertOwned(t *testing.
 		t.Fatalf("distinct downstream degradation = (%t, %v), want accepted finding", created, createErr)
 	}
 }
+
+// Baselines are learned under the source ID and findings name the unified ID.
+func TestIsActionable_AnomalyBypassByUnifiedID(t *testing.T) {
+	t.Parallel()
+	reg := unifiedresources.NewRegistry(nil)
+	reg.IngestSnapshot(models.StateSnapshot{
+		Containers: []models.Container{{
+			ID: "pve-lab:node1:102", Instance: "pve-lab", Node: "node1", VMID: 102,
+			Name: "app-ct", Type: "lxc", Status: "running",
+			CPU: 0.45, Memory: models.Memory{Usage: 20, Total: 1024, Used: 204},
+		}},
+	})
+	ct := reg.Containers()[0]
+
+	store := NewBaselineStore(BaselineConfig{MinSamples: 10})
+	points := make([]BaselineMetricPoint, 50)
+	for i := range points {
+		points[i] = BaselineMetricPoint{Value: 10 + float64(i%3), Timestamp: time.Now().Add(-time.Duration(i) * time.Minute)}
+	}
+	if err := store.Learn(ct.SourceID(), "container", "cpu", points); err != nil {
+		t.Fatal(err)
+	}
+
+	ps := NewPatrolService(nil, nil)
+	ps.SetBaselineStore(store)
+	adapter := newPatrolFindingCreatorAdapterState(ps, patrolRuntimeState{readState: reg})
+	finding := &Finding{
+		Key: "high-cpu", Severity: FindingSeverityWarning, Category: FindingCategoryPerformance,
+		ResourceID: ct.ID(), ResourceName: "app-ct", ResourceType: "system-container", Title: "High CPU usage",
+	}
+	if adapter.isActionable(finding) {
+		t.Fatal("45% CPU is under the limit, so this test needs the baseline to decide")
+	}
+
+	store.SetIDAliases(func(id string) []string {
+		if id == ct.ID() {
+			return []string{ct.SourceID()}
+		}
+		return nil
+	})
+	if !adapter.isActionable(finding) {
+		t.Fatal("an unusual reading was rejected because its baseline is kept under the source ID")
+	}
+}

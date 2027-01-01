@@ -298,3 +298,54 @@ func TestAlertBridgeWiring_SustainedAlertRequestsAMarkedLowerPriorityRun(t *test
 		t.Fatalf("a sustained alert must queue behind a freshly fired one: %d vs %d", stayed.Priority, fresh.Priority)
 	}
 }
+
+func TestAlertBridgeWiring_WaitingImageUpdateRequestsNoRun(t *testing.T) {
+	t.Parallel()
+	const updateType = "docker-container-update"
+
+	aiCfg := config.NewDefaultAIConfig()
+	aiCfg.PatrolAlertTriggerMinSeverity = config.AlertTriggerSeverityWarning
+	queued := 0
+	wiring := alertBridgePatrolWiring{
+		aiConfig:       func() *config.AIConfig { return aiCfg },
+		triggerManager: func() *ai.TriggerManager { return nil },
+		runScoped:      func(ai.PatrolScope) { queued++ },
+		investigates:   func() bool { return true },
+	}
+	event := unified.PatrolTriggerEvent{
+		AlertIdentifier: "docker-container-update-web",
+		ResourceID:      "web",
+		ResourceType:    "app-container",
+		AlertType:       updateType,
+		AlertLevel:      "warning",
+	}
+	cleared := event
+	cleared.Reason = "alert_cleared"
+
+	if wiring.acceptsFiringAlert(updateType, "warning") {
+		t.Error("a waiting image update woke Patrol as it fired")
+	}
+	if got := wiring.acceptsSustainedAlert(event, time.Now()); got != unified.SustainedTriggerWait {
+		t.Errorf("sustained decision = %v, want wait", got)
+	}
+	wiring.trigger(cleared)
+	if queued != 0 {
+		t.Error("a finished image update woke Patrol")
+	}
+	if !wiring.acceptsFiringAlert("docker-container-health", "warning") {
+		t.Error("other warnings must still wake Patrol")
+	}
+
+	// Listing the type is an explicit request for these runs.
+	aiCfg.PatrolAlertTriggerTypes = []string{updateType}
+	if !wiring.acceptsFiringAlert(updateType, "warning") {
+		t.Error("a listed alert type did not wake Patrol")
+	}
+	if got := wiring.acceptsSustainedAlert(event, time.Now()); got != unified.SustainedTriggerRun {
+		t.Errorf("sustained decision for a listed type = %v, want run", got)
+	}
+	wiring.trigger(cleared)
+	if queued != 1 {
+		t.Errorf("runs after a listed type cleared = %d, want 1", queued)
+	}
+}

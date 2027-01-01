@@ -73,6 +73,11 @@ type Store struct {
 
 	// Event-driven callbacks
 	onAnomaly AnomalyCallback // Called when an anomaly is detected
+
+	// idAliases lists the other IDs a resource is known by. Baselines are
+	// learned under the metrics-history source ID, while findings, the
+	// Assistant and the API name resources by their unified ID.
+	idAliases func(resourceID string) []string
 }
 
 // Persistence interface for saving/loading baselines
@@ -139,6 +144,33 @@ func (s *Store) SetAnomalyCallback(callback AnomalyCallback) {
 	if callback != nil {
 		log.Info().Msg("baseline store: Anomaly callback configured")
 	}
+}
+
+// SetIDAliases sets how the store finds the other IDs of a resource. A lookup
+// by an ID with no baseline of its own then uses the baseline learned under one
+// of them. The function is called without the store's lock held.
+func (s *Store) SetIDAliases(aliases func(resourceID string) []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.idAliases = aliases
+}
+
+// LearnedID returns the ID the resource's baselines are stored under, or an
+// empty string when it has none.
+func (s *Store) LearnedID(resourceID string) string {
+	if resourceID == "" {
+		return ""
+	}
+	if id := s.ResolveResourceID(resourceID); id != "" {
+		return id
+	}
+	s.mu.RLock()
+	aliases := s.idAliases
+	s.mu.RUnlock()
+	if aliases == nil {
+		return ""
+	}
+	return s.ResolveResourceID(aliases(resourceID)...)
 }
 
 // MetricPoint represents a single metric value at a point in time
@@ -247,6 +279,7 @@ func (s *Store) ResolveResourceID(candidates ...string) string {
 
 // GetBaseline returns the baseline for a resource/metric
 func (s *Store) GetBaseline(resourceID, metric string) (*MetricBaseline, bool) {
+	resourceID = s.LearnedID(resourceID)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -261,6 +294,7 @@ func (s *Store) GetBaseline(resourceID, metric string) (*MetricBaseline, bool) {
 
 // GetResourceBaseline returns all baselines for a resource
 func (s *Store) GetResourceBaseline(resourceID string) (*ResourceBaseline, bool) {
+	resourceID = s.LearnedID(resourceID)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 

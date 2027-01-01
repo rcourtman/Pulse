@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,7 +54,28 @@ func (w alertBridgePatrolWiring) acceptsFiringAlert(alertType, alertLevel string
 		return true
 	}
 	aiCfg := w.aiConfig()
-	return aiCfg == nil || aiCfg.AlertTriggersInvestigation(alertType, alertLevel)
+	if aiCfg == nil {
+		return !ai.IsRoutineImageUpdateAlert(alertType)
+	}
+	return aiCfg.AlertTriggersInvestigation(alertType, alertLevel) && !isUnrequestedImageUpdateAlert(aiCfg, alertType)
+}
+
+// isUnrequestedImageUpdateAlert reports whether an alert only says that a
+// container image update is waiting and the operator has not listed that type
+// as one Patrol should investigate. Such an alert stays active until somebody
+// updates the container, so each one would otherwise start a Patrol run.
+func isUnrequestedImageUpdateAlert(aiCfg *config.AIConfig, alertType string) bool {
+	if !ai.IsRoutineImageUpdateAlert(alertType) {
+		return false
+	}
+	if aiCfg != nil {
+		for _, listed := range aiCfg.PatrolAlertTriggerTypes {
+			if strings.EqualFold(strings.TrimSpace(listed), strings.TrimSpace(alertType)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // acceptsSustainedAlert decides whether an alert that has stayed active
@@ -71,6 +93,9 @@ func (w alertBridgePatrolWiring) acceptsSustainedAlert(event unified.PatrolTrigg
 	// Asking at the critical level leaves the master switch and the
 	// allowlist as the only things the trigger policy can refuse.
 	if aiCfg == nil || !aiCfg.AlertTriggersInvestigation(event.AlertType, config.AlertTriggerSeverityCritical) {
+		return unified.SustainedTriggerWait
+	}
+	if isUnrequestedImageUpdateAlert(aiCfg, event.AlertType) {
 		return unified.SustainedTriggerWait
 	}
 	if !w.investigates() {
@@ -115,6 +140,13 @@ func (w alertBridgePatrolWiring) trigger(event unified.PatrolTriggerEvent) {
 					Int("findings_closed", closed).
 					Msg("Alert bridge: closed findings tied to the cleared alert")
 			}
+		}
+		var aiCfg *config.AIConfig
+		if w.aiConfig != nil {
+			aiCfg = w.aiConfig()
+		}
+		if isUnrequestedImageUpdateAlert(aiCfg, event.AlertType) {
+			return
 		}
 		scope = ai.AlertClearedPatrolScope(event.AlertIdentifier, event.ResourceID, event.ResourceType)
 		if event.AlertType != "" {

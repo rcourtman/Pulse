@@ -488,11 +488,15 @@ func (h *AISettingsHandler) HandleGetBaselines(w http.ResponseWriter, r *http.Re
 	// Get resource filter if provided
 	resourceID := r.URL.Query().Get("resource_id")
 
+	// Baselines are stored under the source ID, and callers usually hold the
+	// unified one.
+	learnedID := store.LearnedID(resourceID)
+
 	baselines := store.GetAllBaselines()
 	var result []map[string]interface{}
 
 	for key, baseline := range baselines {
-		if resourceID != "" && baseline.ResourceID != resourceID {
+		if resourceID != "" && baseline.ResourceID != learnedID {
 			continue
 		}
 		result = append(result, map[string]interface{}{

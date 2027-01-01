@@ -602,6 +602,12 @@ func triageAlertChecksState(snap patrolRuntimeState, scopedSet map[string]bool) 
 	return flags
 }
 
+// IsRoutineImageUpdateAlert reports whether an alert type only says that a
+// container image update is waiting.
+func IsRoutineImageUpdateAlert(alertType string) bool {
+	return isRoutineImageUpdateAlert(alertType)
+}
+
 // isRoutineImageUpdateAlert identifies pending container image-update
 // advisories. These are routine maintenance notifications rather than
 // operational health faults and must not be promoted into Patrol's
