@@ -1539,6 +1539,9 @@ if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands) {
 $KeptOptOuts = @('disable-auto-update', 'disable-docker-update-checks', 'disable-registry-credentials' |
     Where-Object { $ExistingServicePath -match ('(?i)(?:^|\s)--?' + $_ + '(?:=true)?(?:\s|$)') } |
     ForEach-Object { "--$_" })
+# Registries the owner allowed over plain HTTP are kept in the same way.
+$KeptHttpRegistries = @([regex]::Matches($ExistingServicePath, '(?i)(?:^|\s)--?docker-http-registry(?:=|\s+)(?:"([a-z0-9._:\[\]-]+)"|([a-z0-9._:\[\]-]+))(?=\s|$)') |
+    ForEach-Object { "--docker-http-registry `"$($_.Groups[1].Value)$($_.Groups[2].Value)`"" })
 
 # --- Prepare Verified Binary ---
 try {
@@ -1618,6 +1621,7 @@ if (-not [string]::IsNullOrWhiteSpace($NormalizedProxmoxType)) { $ServiceArgs +=
 if ($EnableCommands) { $ServiceArgs += "--enable-commands" }
 if ($EnableFailureLogs) { $ServiceArgs += "--enable-failure-logs" }
 $ServiceArgs += $KeptOptOuts
+$ServiceArgs += $KeptHttpRegistries
 $ServiceArgs += @("--command-authority", "`"$CommandAuthority`"")
 if ($Insecure) { $ServiceArgs += "--insecure" }
 if (-not [string]::IsNullOrWhiteSpace($CACertPath)) { $ServiceArgs += @("--cacert", "`"$CACertPath`"") }

@@ -7319,6 +7319,24 @@ Host-local `--disable-*` options saved in the service arguments, including
 agent update. The installers read them from the installed service and write them
 back, so an update cannot turn credential reads or automatic updates on again.
 
+### Plain HTTP registry checks are a host-local, per-registry opt-in
+
+Registry update checks use HTTPS. `--docker-http-registry` /
+`PULSE_DOCKER_HTTP_REGISTRIES` names the exact registries, as `host` or
+`host:port`, that a local operator allows over plain HTTP
+(`internal/dockeragent/registry_plain_http.go`). A failed HTTPS check must
+never be retried over HTTP. Entries with a scheme, path, login, wildcard or
+range, and Docker Hub, `ghcr.io` and the Pulse Pro registry, are ignored with a
+warning that does not repeat the entry, so the registry stays on HTTPS and
+monitoring continues. A plain HTTP token endpoint is used only when both the
+registry being checked and the endpoint's host are listed. A redirect to HTTP
+is refused if any earlier hop used HTTPS or the target is not listed. The
+foreground agent and the Windows service forward the same list. Remote profiles
+have no key for it. `scripts/install.sh --update` and `scripts/install.ps1` read
+the flag from the installed service and write it back, and never add a registry
+the service did not already name. A failed check against a registry that answers
+in plain HTTP names the option in its error, and the agent does not act on it.
+
 ### Docker Hub image aliases use the manifest API
 
 Docker / Podman image metadata lookup treats bare, `docker.io`,

@@ -3470,6 +3470,8 @@ artifact-selection behaviour.
    has an option for them: `--disable-auto-update`,
    `--disable-docker-update-checks` and `--disable-registry-credentials`, plus
    `--disable-ceph` and `--disable-cluster-peer-sensors` in `install.sh`.
+   The same applies to each `--docker-http-registry` value, written back once.
+   The installers never add a registry the service did not already name.
    For command-enabled PVE agents, the generated systemd unit must keep the
    normal service hardening except for the two flags that block host-side
    `pct exec` / `lxc-attach`: `NoNewPrivileges=false` and

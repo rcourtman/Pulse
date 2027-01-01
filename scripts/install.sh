@@ -148,6 +148,7 @@ ENROLL="false"
 KUBECONFIG_PATH=""  # Path to kubeconfig file for Kubernetes monitoring
 KUBE_INCLUDE_ALL_PODS="false"
 KUBE_INCLUDE_ALL_DEPLOYMENTS="false"
+HTTP_REGISTRIES=()  # --docker-http-registry values found on the installed service
 DISK_EXCLUDES=()  # Array for multiple --disk-exclude values
 DISK_INCLUDES=()  # Array for multiple --disk-include values
 AGENT_LOG_FILE="" # When set, pass --log-file so the agent's rotating log writer engages (set per platform)
@@ -5836,6 +5837,9 @@ build_exec_arg_items() {
     if [[ "$ENABLE_COMMANDS" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-commands); fi
     if [[ "${ENABLE_FAILURE_LOGS:-false}" == "true" ]]; then EXEC_ARG_ITEMS+=(--enable-failure-logs); fi
     for opt_out in ${KEPT_OPT_OUTS:-}; do EXEC_ARG_ITEMS+=("$opt_out"); done
+    for registry in ${HTTP_REGISTRIES[@]+"${HTTP_REGISTRIES[@]}"}; do
+        EXEC_ARG_ITEMS+=(--docker-http-registry "$registry")
+    done
     EXEC_ARG_ITEMS+=(--command-authority "${COMMAND_AUTHORITY:-legacy}")
     if [[ "$HEALTH_ADDR_SET" == "true" ]]; then EXEC_ARG_ITEMS+=(--health-addr "$HEALTH_ADDR"); fi
     if [[ "$ENROLL" == "true" ]]; then EXEC_ARG_ITEMS+=(--enroll); fi
@@ -6193,6 +6197,12 @@ apply_recovered_agent_arg_value() {
             fi
             RECOVERED_AGENT_ARG_STATE="true"
             ;;
+        docker-http-registry)
+            # The owner adds these to the service by hand. The process and the
+            # service file can both be read.
+            [[ " ${HTTP_REGISTRIES[*]-} " == *" $value "* ]] || HTTP_REGISTRIES+=("$value")
+            RECOVERED_AGENT_ARG_STATE="true"
+            ;;
         disk-exclude)
             DISK_EXCLUDES+=("$value")
             RECOVERED_AGENT_ARG_STATE="true"
@@ -6273,11 +6283,11 @@ recover_connection_state_from_arg_stream() {
             pending_key=""
         else
             case "$arg" in
-                --log-file|-log-file|--url|--pulse-url|--token|--token-file|--interval|--agent-id|--hostname|--report-ip|--cacert|--server-fingerprint|--observers-file|--command-authority|--health-addr|--state-dir|--kubeconfig|--proxmox-type|--disk-exclude|--disk-include|-url|-pulse-url|-token|-token-file|-interval|-agent-id|-hostname|-report-ip|-cacert|-server-fingerprint|-observers-file|-command-authority|-health-addr|-state-dir|-kubeconfig|-proxmox-type|-disk-exclude|-disk-include)
+                --log-file|-log-file|--url|--pulse-url|--token|--token-file|--interval|--agent-id|--hostname|--report-ip|--cacert|--server-fingerprint|--observers-file|--command-authority|--health-addr|--state-dir|--kubeconfig|--proxmox-type|--docker-http-registry|--disk-exclude|--disk-include|-url|-pulse-url|-token|-token-file|-interval|-agent-id|-hostname|-report-ip|-cacert|-server-fingerprint|-observers-file|-command-authority|-health-addr|-state-dir|-kubeconfig|-proxmox-type|-docker-http-registry|-disk-exclude|-disk-include)
                     pending_key=$(normalize_recovered_agent_arg_key "$arg")
                     continue
                     ;;
-                --log-file=*|-log-file=*|--url=*|--pulse-url=*|--token=*|--token-file=*|--interval=*|--agent-id=*|--hostname=*|--report-ip=*|--cacert=*|--server-fingerprint=*|--observers-file=*|--command-authority=*|--health-addr=*|--state-dir=*|--kubeconfig=*|--proxmox-type=*|--disk-exclude=*|--disk-include=*|-url=*|-pulse-url=*|-token=*|-token-file=*|-interval=*|-agent-id=*|-hostname=*|-report-ip=*|-cacert=*|-server-fingerprint=*|-observers-file=*|-command-authority=*|-health-addr=*|-state-dir=*|-kubeconfig=*|-proxmox-type=*|-disk-exclude=*|-disk-include=*)
+                --log-file=*|-log-file=*|--url=*|--pulse-url=*|--token=*|--token-file=*|--interval=*|--agent-id=*|--hostname=*|--report-ip=*|--cacert=*|--server-fingerprint=*|--observers-file=*|--command-authority=*|--health-addr=*|--state-dir=*|--kubeconfig=*|--proxmox-type=*|--docker-http-registry=*|--disk-exclude=*|--disk-include=*|-url=*|-pulse-url=*|-token=*|-token-file=*|-interval=*|-agent-id=*|-hostname=*|-report-ip=*|-cacert=*|-server-fingerprint=*|-observers-file=*|-command-authority=*|-health-addr=*|-state-dir=*|-kubeconfig=*|-proxmox-type=*|-docker-http-registry=*|-disk-exclude=*|-disk-include=*)
                     key="${arg%%=*}"
                     value="${arg#*=}"
                     ;;

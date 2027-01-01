@@ -36,22 +36,27 @@ class DockerRegistryDocsTest(unittest.TestCase):
         self.assertNotIn("the installer's systemd service runs the agent as root", text)
         self.assertIn("only for an agent that actually runs as root", text)
 
-    def test_http_only_registry_is_not_a_credential_setup_problem(self):
+    def test_plain_http_is_a_per_registry_choice_not_a_credential_setup_problem(self):
         text = prose()
-        for fact in ("HTTPS is required for registry checks",
+        for fact in ("Registry checks use HTTPS by default",
                      "Docker's `insecure-registries` setting does not apply",
-                     "no plain-HTTP registry option",
+                     "Pulse never retries a failed HTTPS check over HTTP",
                      "http: server gave HTTP response to HTTPS client",
                      "not evidence of a missing login",
                      "will not repair that protocol mismatch",
                      "TLS reverse proxy", "certificate trusted by the agent",
-                     "send registry passwords over HTTP to test this"):
+                     "--docker-http-registry", "PULSE_DOCKER_HTTP_REGISTRIES",
+                     "Every other registry stays on HTTPS",
+                     "A saved login for a listed registry is sent in clear text",
+                     "not from the Pulse server or a profile"):
             self.assertIn(fact, text)
         # Explain transport before asking operators to log in. This is a
         # source-bound documentation assertion, not installed-registry proof.
-        self.assertLess(text.index("HTTPS is required"), text.index("**Native agent:**"))
+        self.assertLess(text.index("Registry checks use HTTPS"), text.index("**Native agent:**"))
         source = (ROOT / "internal/dockeragent/registry.go").read_text()
-        self.assertIn('fmt.Sprintf("https://%s/v2/%s/manifests/%s"', source)
+        self.assertNotIn("http://", source)
+        plain = (ROOT / "internal/dockeragent/registry_plain_http.go").read_text()
+        self.assertIn('scheme := "https"\n\tif r.plainHTTP.allows(registry) {', plain)
         self.assertIn("MinVersion: tls.VersionTLS12", source)
 
     def test_paths_and_cache_match_the_existing_producer(self):
