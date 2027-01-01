@@ -236,7 +236,9 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		log.Debug().Err(err).Msg("hostmetrics: failed to collect cpu usage")
 	}
 
-	if loadAvg, err := loadAvg(collectCtx); err == nil && loadAvg != nil {
+	// On Windows the first call starts the sampler behind every later one, and
+	// the sampler ends with the context it was given.
+	if loadAvg, err := loadAvg(context.WithoutCancel(ctx)); err == nil && loadAvg != nil {
 		snapshot.LoadAverage = []float64{loadAvg.Load1, loadAvg.Load5, loadAvg.Load15}
 	} else if err != nil {
 		log.Debug().Err(err).Msg("hostmetrics: failed to collect load average")

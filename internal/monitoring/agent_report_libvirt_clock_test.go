@@ -326,3 +326,22 @@ func TestApplyHostReportLegacyLibvirtRatesStayOnReceiptTime(t *testing.T) {
 			domain.NetworkInRate, delta/wall, delta/agent.interval.Seconds())
 	}
 }
+
+// When the agent can't read libvirt, for example because it is stopped, the
+// last inventory stays but is not charted again as if it were a new reading.
+func TestApplyHostReportUnreadLibvirtWritesNoHistory(t *testing.T) {
+	m := newCounterClockHostMonitor(t)
+	agent := newCounterClockAgent(time.Now().Add(-time.Hour))
+	var hostID string
+	for slot := 1; slot <= 3; slot++ {
+		at := agent.collectedAt(slot)
+		hostID = applyCounterClockHost(t, m, agent.libvirtHostReport("stream-a", uint64(slot), slot, at, agent.libvirtCollectedAt(slot), agent.libvirtDomain(slot, 0))).ID
+	}
+	before := libvirtClockHistory(m, hostID)
+	for slot := 4; slot <= 6; slot++ {
+		applyCounterClockHost(t, m, agent.hostReport("stream-a", uint64(slot), slot, agent.collectedAt(slot)))
+	}
+	if after := libvirtClockHistory(m, hostID); !reflect.DeepEqual(after, before) {
+		t.Fatalf("reports without a libvirt reading were charted:\nbefore %v\nafter  %v", before, after)
+	}
+}

@@ -12349,3 +12349,9 @@ container that was only listed has no usage metrics, instead of zeros. `oomKille
 frontend container type and its details say when memory ran out.
 Proof: `TestApplyDockerReportWithoutInventoryLeavesContainersStale`,
 `TestApplyDockerReportSummaryHasNoContainerUsage`, `dockerContainerStatePresentation.test.ts`.
+
+### A failed md0 or md1 marks its machine (1 January 2027)
+
+`resourceFromHost` leaves an array out of a machine's storage risk only when
+`storagehealth.IsVendorManagedSystemRAIDArray` says its vendor manages it, not for every array named
+md0 or md1. Proof: `TestDegradedMD0ReachesGenericHostStatus`.

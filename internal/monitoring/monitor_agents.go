@@ -5101,12 +5101,20 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	now := receivedAt
 	counterSampled := agentIOCounterSampleTime(report)
 
+	// The agent does not count an interface while it has no address, so a port
+	// that gets one back adds everything it moved since boot. Totals over
+	// different interfaces are not comparable, so each set has its own series.
 	var totalRXBytes, totalTXBytes uint64
+	countedNICs := make([]string, 0, len(host.NetworkInterfaces))
 	for _, nic := range host.NetworkInterfaces {
 		totalRXBytes += nic.RXBytes
 		totalTXBytes += nic.TXBytes
+		if len(nic.Addresses) > 0 && !isUncountedContainerLink(nic) {
+			countedNICs = append(countedNICs, nic.Name)
+		}
 	}
-	hostRateKey := fmt.Sprintf("agent:%s", host.ID)
+	slices.Sort(countedNICs)
+	hostRateKey := fmt.Sprintf("agent:%s:%s", host.ID, strings.Join(countedNICs, ","))
 	_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, IOMetrics{
 		NetworkIn:  int64(totalRXBytes),
 		NetworkOut: int64(totalTXBytes),
@@ -5290,7 +5298,11 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				m.metricsStore.Write("agent", host.ID, "diskwrite", diskWriteRate, now)
 			}
 		}
-		m.writeLibvirtDomainMetrics(host, now)
+		// A report that could not read libvirt keeps the last inventory, which
+		// is not a new reading to chart.
+		if report.Libvirt != nil {
+			m.writeLibvirtDomainMetrics(host, now)
+		}
 	}
 
 	// Store cluster peer sensor data if present and evict stale entries
@@ -7060,6 +7072,15 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
+}
+
+// isUncountedContainerLink reports an interface that comes and goes with
+// containers and adds nothing that matters to the host's total, so that starting
+// one does not interrupt the host's network rate. Current agents send no
+// counters for these. Older ones do, and a new veth starts from zero.
+func isUncountedContainerLink(nic models.HostNetworkInterface) bool {
+	return strings.HasPrefix(nic.Name, "veth") ||
+		strings.HasPrefix(nic.Name, "br-") && nic.RXBytes == 0 && nic.TXBytes == 0
 }
 
 func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {

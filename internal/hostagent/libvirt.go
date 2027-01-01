@@ -140,10 +140,12 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 		return inventory
 	}
 
-	args := make([]string, 0, len(connectArgs)+len(libvirtStatsArgs)+len(names))
+	// Without names virsh reads every domain. A name would not do: virsh takes
+	// one that is a number for the ID of a running domain, and one domain
+	// removed since the list was read would fail the whole command.
+	args := make([]string, 0, len(connectArgs)+len(libvirtStatsArgs))
 	args = append(args, connectArgs...)
 	args = append(args, libvirtStatsArgs...)
-	args = append(args, names...)
 	statsOutput, err := collectCommandOutputLimited(
 		queryCtx,
 		a.collector,

@@ -2433,6 +2433,7 @@ func parseSMARTTextFallback(text string) smartTextFallback {
 			fallback.Serial = strings.TrimSpace(line[len("Serial Number:"):])
 		case strings.Contains(lower, "device is in standby"),
 			strings.Contains(lower, "device is in sleep"),
+			strings.Contains(lower, "device is in low power"),
 			strings.Contains(lower, "standby (os)"):
 			// "device is in standby" deliberately drops the " mode" suffix:
 			// smartctl names EPC states STANDBY_Y / STANDBY (OS), and the
@@ -2544,6 +2545,9 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 		var kingstonA400LifeLeft *int
 		for _, attr := range data.ATASmartAttributes.Table {
 			hasData = true
+			if isSMARTVolumeCounter(attr.Name) {
+				continue
+			}
 			raw := parseRawValue(attr.Raw.String, attr.Raw.Value)
 			switch attr.ID {
 			case 5:
@@ -2557,6 +2561,9 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				attrs.PowerCycles = &v
 			case 197:
 				v := raw
+				if v == 1 && isUnreliablePendingCounter(attr.Name) {
+					v = 0
+				}
 				attrs.PendingSectors = &v
 			case 198:
 				v := raw
@@ -2588,6 +2595,31 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 		return nil
 	}
 	return attrs
+}
+
+// smartVolumeCounterRE matches smartctl's names for attributes that count data
+// moved, or nothing at all.
+var smartVolumeCounterRE = regexp.MustCompile(`(?i)_(GiB|LBAs|\d+MiB)$|_Sectors_Tot_Ct$|^Not_(In_Use|Supported)$`)
+
+// isSMARTVolumeCounter reports an attribute whose ID usually counts bad sectors
+// or link errors but which this drive uses for something else. OCZ Vertex 4,
+// Vector and Intrepid SSDs keep Host_Reads_GiB at ID 198 and Host_Writes_GiB at
+// ID 199, so going by ID alone reads every gigabyte as a bad sector.
+func isSMARTVolumeCounter(name string) bool {
+	return smartVolumeCounterRE.MatchString(strings.TrimSpace(name))
+}
+
+// isUnreliablePendingCounter reports the pending-sector counter of Crucial and
+// Micron SSDs, which flips between 0 and 1 on healthy drives (smartmontools
+// ticket 1227). smartctl renames it on the drives it knows to do so. Counts
+// above 1 are not part of that fault.
+func isUnreliablePendingCounter(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "current_pending_ecc_cnt", "bogus_current_pend_sect":
+		return true
+	default:
+		return false
+	}
 }
 
 // parseRawValue extracts the primary integer from a SMART attribute's raw string.

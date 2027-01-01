@@ -12632,3 +12632,16 @@ Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
 
 Proof: `registry_etag_test.go`, `registry_same_image_test.go`, `daemon_compat_test.go`,
 `podman_compat_test.go`, and `docker_report_states_test.go`.
+
+### Host network rates compare like with like (1 January 2027)
+
+`applyHostReportWithStatus` in `internal/monitoring/monitor_agents.go` keeps one rate series for each
+set of addressed interfaces, as it does for disks. Container links do not start a new one. An
+interface that gets its address back is counted from its last reading in that set, not from boot.
+Proof: `TestApplyHostReportNetworkRateIgnoresAReturningInterface`,
+`TestApplyHostReportNetworkRateSurvivesContainerLinks`.
+
+### An unread libvirt inventory is not charted again (1 January 2027)
+
+A report without a libvirt inventory keeps the last one, which goes stale by its own time, and
+writes no VM history. Proof: `TestApplyHostReportUnreadLibvirtWritesNoHistory`.

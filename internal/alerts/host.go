@@ -1822,7 +1822,10 @@ func hostSMARTRiskReasonObserved(code string, disk models.HostDiskSMART) bool {
 	case "pending_sectors":
 		return attrs != nil && attrs.PendingSectors != nil
 	case "offline_uncorrectable":
-		return attrs != nil && attrs.OfflineUncorrectable != nil
+		// The agent leaves the count out when the drive uses that attribute for
+		// something else. It comes from the same table as power-on hours, so
+		// that was still read.
+		return attrs != nil && (attrs.OfflineUncorrectable != nil || attrs.PowerOnHours != nil)
 	case "media_errors":
 		return attrs != nil && attrs.MediaErrors != nil
 	case "crc_errors_increased":

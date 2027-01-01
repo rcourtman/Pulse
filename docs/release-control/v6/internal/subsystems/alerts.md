@@ -7554,3 +7554,10 @@ alerts as stopped. A Docker report without containers holds their open alerts as
 does. No alert type or threshold is added.
 Proof: `TestDockerContainerStateLeavesInstantPodmanJobsAlone`,
 `TestApplyDockerReportWithoutInventoryHoldsContainerAlerts`.
+
+### A false bad-sector alert closes once the agent is updated (1 January 2027)
+
+An updated agent leaves out the uncorrectable count of a drive that uses that attribute for
+something else. `hostSMARTRiskReasonObserved` in `internal/alerts/host.go` takes power-on hours from
+the same table as proof that the drive was read, so the alert raised for it closes. No alert type or
+threshold changes. Proof: `TestCheckHostClosesFalseUncorrectableAlertAfterAgentUpdate`.

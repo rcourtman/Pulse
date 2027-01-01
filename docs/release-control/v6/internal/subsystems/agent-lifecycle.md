@@ -14019,3 +14019,16 @@ reports until the agent restarts. When one of the image, volume or network lists
 repeats the last complete one for a limited time. Enrolment, commands and updates are unchanged.
 Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedListKeepsLastInventory`,
 `TestLastInventoryExpiresAndClears`.
+
+### Agent readings of disks, virtual machines and load (1 January 2027)
+
+- Solid state drive counters follow the names the drive gives them, so a vendor counter is not
+  read as uncorrectable errors, and a SAS drive in low power counts as asleep.
+- A libvirt domain named like a number is read by its UUID.
+- ZFS datasets below the pool's own are listed.
+- On Windows the load sampler ends with the context of the first call, so
+  `internal/hostmetrics/collector.go` gives it one that outlives the report.
+
+Enrolment, commands and updates are unchanged.
+Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADomainNamedLikeAnID`,
+`TestFetchZFSDatasetsListsChildren`, `TestCollectKeepsTheWindowsLoadSamplerRunning`.
