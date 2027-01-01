@@ -319,7 +319,7 @@ func (tx *networkTransaction) checkStoppedClients(ctx context.Context) error {
 		if len(item.Names) == 0 {
 			return errors.New("incomplete membership")
 		}
-		deps.Add(item.ID, item.Names[0], item.HostConfig.NetworkMode)
+		deps.Add(item.ID, listedContainerName(item.Names), item.HostConfig.NetworkMode)
 	}
 	if len(deps.For(root.ID, root.Name)) != len(tx.slots)-1 {
 		return errors.New("client membership changed")

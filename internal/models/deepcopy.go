@@ -416,6 +416,7 @@ func cloneHost(src Host) Host {
 	for i := range src.ZFSPools {
 		dest.ZFSPools[i] = src.ZFSPools[i]
 		dest.ZFSPools[i].Datasets = append([]ZFSDataset(nil), src.ZFSPools[i].Datasets...)
+		dest.ZFSPools[i].Health = cloneZFSPool(src.ZFSPools[i].Health)
 	}
 	dest.DiskIO = append([]DiskIO(nil), src.DiskIO...)
 	dest.NetworkInterfaces = cloneHostNetworkInterfaces(src.NetworkInterfaces)
@@ -763,6 +764,7 @@ func cloneKubernetesNodes(src []KubernetesNode) []KubernetesNode {
 	for i, node := range src {
 		nodeCopy := node
 		nodeCopy.Roles = append([]string(nil), node.Roles...)
+		nodeCopy.Pressure = append([]string(nil), node.Pressure...)
 		dest[i] = nodeCopy.NormalizeCollections()
 	}
 	return dest

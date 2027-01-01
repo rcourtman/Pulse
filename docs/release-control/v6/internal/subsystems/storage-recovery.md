@@ -11468,3 +11468,42 @@ Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 (`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
 migration is needed. Backup archives and restore paths are unchanged. Verified by
 `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.
+
+### Kubernetes backups keep one record from start to finish (1 January 2027)
+
+`internal/recovery/mapper/kubernetes/mapper.go` names a VolumeSnapshot or Velero backup by its UID
+and no longer by its times, which change while it runs, so the finished record replaces the running
+one. Velero's waiting, finalizing and failed-validation phases map to running, warning and failed.
+Agents before this release never sent these records, so none needs a new name.
+Proof: `TestStore_VeleroBackupFinishesItsRunningRecord`, `TestMapVeleroPhaseCoversEveryPhase`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.

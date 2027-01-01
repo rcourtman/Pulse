@@ -168,3 +168,50 @@ func TestApplyHostReportIOCounterReadTimeTransitions(t *testing.T) {
 	next.DiskIO[0].ReadBytes, next.DiskIO[0].WriteBytes, next.DiskIO[0].IOTime = counterClockReadPerSecond*slots, counterClockWritePerSecond*slots, counterClockBusyMsPerSecond*slots
 	wantHostTrueRates(t, "first interval after the reset", applyCounterClockHost(t, m, ioCounterWireReport(t, next, stamp(back(20)))))
 }
+
+// A port that loses its address, for example while its cable is out, is not
+// counted. When it returns, its bytes since boot are not one interval's traffic.
+func TestApplyHostReportNetworkRateIgnoresAReturningInterface(t *testing.T) {
+	m := newCounterClockHostMonitor(t)
+	agent := newCounterClockAgent(time.Now().Add(-time.Hour))
+	report := func(slot int, connected bool) agentshost.Report {
+		r := agent.hostReport("stream-a", uint64(slot), slot, agent.collectedAt(slot))
+		r.Network[0].Addresses = []string{"192.0.2.10/24"}
+		if !connected {
+			down := false
+			r.Network[0] = agentshost.NetworkInterface{Name: "eth0", LinkUp: &down}
+		}
+		r.Network = append(r.Network, agentshost.NetworkInterface{Name: "wlan0", Addresses: []string{"198.51.100.10/24"}, RXBytes: 500, TXBytes: 500})
+		return r
+	}
+	applyCounterClockHost(t, m, report(1, true))
+	wantHostTrueRates(t, "connected", applyCounterClockHost(t, m, report(2, true)))
+	for slot := 3; slot <= 4; slot++ {
+		if host := applyCounterClockHost(t, m, report(slot, false)); host.NetInRate != 0 {
+			t.Fatalf("slot %d without the port: NetInRate = %.1f, want 0", slot, host.NetInRate)
+		}
+	}
+	// The port's own counters say what it moved while Pulse did not count it.
+	host := applyCounterClockHost(t, m, report(5, true))
+	wantTrueRate(t, "port returned", host.NetInRate, counterClockNetInPerSecond)
+	wantTrueRate(t, "next interval", applyCounterClockHost(t, m, report(6, true)).NetInRate, counterClockNetInPerSecond)
+}
+
+// Starting a container adds a veth pair, and often a bridge, to the list.
+// Neither may interrupt the host's own network rate.
+func TestApplyHostReportNetworkRateSurvivesContainerLinks(t *testing.T) {
+	m := newCounterClockHostMonitor(t)
+	agent := newCounterClockAgent(time.Now().Add(-time.Hour))
+	report := func(slot int, links ...string) agentshost.Report {
+		r := agent.hostReport("stream-a", uint64(slot), slot, agent.collectedAt(slot))
+		r.Network[0].Addresses = []string{"192.0.2.10/24"}
+		for _, name := range links {
+			r.Network = append(r.Network, agentshost.NetworkInterface{Name: name, Addresses: []string{"fe80::1/64"}})
+		}
+		return r
+	}
+	applyCounterClockHost(t, m, report(1))
+	wantHostTrueRates(t, "no containers", applyCounterClockHost(t, m, report(2)))
+	wantHostTrueRates(t, "container started", applyCounterClockHost(t, m, report(3, "br-1a2b3c", "veth0a1b2c")))
+	wantHostTrueRates(t, "another container", applyCounterClockHost(t, m, report(4, "br-1a2b3c", "veth9f8e7d")))
+}

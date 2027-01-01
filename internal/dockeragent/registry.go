@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -37,9 +38,15 @@ type RegistryChecker struct {
 // RepoDigests and the platform used to resolve a manifest list.
 type localImageDigests struct {
 	digests []string
-	arch    string
-	os      string
-	variant string
+	// platformDigest is the manifest a container runs, which Docker's
+	// containerd image store reports. configDigest is the image ID in the
+	// older store. Either one identifies the image itself, so it still matches
+	// after a registry republishes the same image under a new index digest.
+	platformDigest string
+	configDigest   string
+	arch           string
+	os             string
+	variant        string
 }
 
 // localImageMemo keeps the last successful local digest lookup per image ID,
@@ -48,6 +55,27 @@ type localImageDigests struct {
 type localImageMemo struct {
 	entries map[string]localImageDigests
 	mu      sync.Mutex
+}
+
+// identity lists every digest that names the local image, the RepoDigests first.
+func (l localImageDigests) identity() string {
+	known := append([]string(nil), l.digests...)
+	for _, digest := range []string{l.platformDigest, l.configDigest} {
+		if digest != "" {
+			known = append(known, digest)
+		}
+	}
+	return strings.Join(known, ",")
+}
+
+func (l localImageDigests) matches(digest string) bool {
+	want := normalizeComparisonDigest(digest)
+	for _, known := range strings.Split(l.identity(), ",") {
+		if want != "" && normalizeComparisonDigest(known) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *RegistryChecker) rememberLocalImage(imageID string, local localImageDigests) {
@@ -131,6 +159,10 @@ const (
 	// DefaultCheckInterval is how often to check for updates.
 	defaultCheckInterval = 6 * time.Hour
 )
+
+// errRegistryRateLimited is a 429 from a registry or its token endpoint.
+// cacheErrorEntry backs off for longer on its text.
+var errRegistryRateLimited = errors.New("rate limited")
 
 const imageChangeRefreshPending = "local image changed; registry refresh pending"
 
@@ -263,6 +295,13 @@ const localImageUpdateStatus = "local image"
 
 // CheckImageUpdate checks if a newer version of the image is available.
 func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDigest, arch, goos, variant string) *ImageUpdateResult {
+	return r.checkLocalImageUpdate(ctx, image, localImageDigests{digests: []string{currentDigest}, arch: arch, os: goos, variant: variant})
+}
+
+// checkLocalImageUpdate is CheckImageUpdate with everything known about the
+// local image's identity.
+func (r *RegistryChecker) checkLocalImageUpdate(ctx context.Context, image string, local localImageDigests) *ImageUpdateResult {
+	currentDigest, arch, goos, variant := local.identity(), local.arch, local.os, local.variant
 	if !r.Enabled() {
 		return nil
 	}
@@ -324,7 +363,7 @@ func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDi
 	}
 
 	// Fetch latest digest from registry
-	latestDigest, headDigest, err := r.fetchDigest(ctx, registry, repository, tag, arch, goos, variant)
+	latestDigest, headDigest, configDigest, err := r.fetchDigestForLocal(ctx, registry, repository, tag, local)
 	if err != nil {
 		// Cache the error to avoid hammering the registry
 		if !r.cacheErrorInGeneration(generation, cacheKey, err.Error()) {
@@ -352,6 +391,9 @@ func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDi
 	comparisonDigests := latestDigest
 	if headDigest != latestDigest && headDigest != "" {
 		comparisonDigests = latestDigest + "," + headDigest
+	}
+	if configDigest != "" {
+		comparisonDigests += "," + configDigest
 	}
 	publicLatestDigest := latestDigest
 	if headDigest != "" {
@@ -453,12 +495,49 @@ func normalizeComparisonDigest(digest string) string {
 // fetchDigest retrieves the digest for an image from the registry.
 // Returns the resolved platform-specific digest AND the raw HEAD digest (which might be a manifest list).
 func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository, tag, arch, goos, variant string) (string, string, error) {
+	latest, head, _, err := r.fetchDigestForLocal(ctx, registry, repository, tag, localImageDigests{arch: arch, os: goos, variant: variant})
+	return latest, head, err
+}
+
+// fetchDigestForLocal is fetchDigest for a host that already has an image.
+// When the tag still points at it there is no platform to resolve, so the
+// lookup ends at the HEAD: Docker Hub counts every manifest GET as one of the
+// host's pulls, but not a HEAD. When neither digest matches and only the local
+// config digest can tell a republished image from a new one, it also returns
+// the config digest of the registry's image.
+func (r *RegistryChecker) fetchDigestForLocal(ctx context.Context, registry, repository, tag string, local localImageDigests) (latest, head, config string, err error) {
+	latest, head, authorization, err := r.fetchManifestDigests(ctx, registry, repository, tag, local)
+	if err != nil || local.configDigest == "" || local.matches(latest) || local.matches(head) {
+		return latest, head, "", err
+	}
+	manifestURL := fmt.Sprintf("https://%s/v2/%s/manifests/%s", registry, repository, latest)
+	_, _, body, configErr := r.fetchManifest(ctx, manifestURL, authorization)
+	if configErr == nil {
+		var manifest struct {
+			Config struct {
+				Digest string `json:"digest"`
+			} `json:"config"`
+		}
+		configErr = json.Unmarshal(body, &manifest)
+		config = manifest.Config.Digest
+	}
+	if configErr != nil {
+		// The digests still differ, which is what the check goes by.
+		r.logger.Debug().Err(configErr).Str("registry", registry).Str("repository", repository).Msg("Failed to read the registry image's config digest")
+	}
+	return latest, head, config, nil
+}
+
+// fetchManifestDigests resolves the tag's digest and this platform's manifest
+// digest. It also returns the Authorization value the registry accepted.
+func (r *RegistryChecker) fetchManifestDigests(ctx context.Context, registry, repository, tag string, local localImageDigests) (string, string, string, error) {
+	arch, goos, variant := local.arch, local.os, local.variant
 	creds := r.lookupCredentials(ctx, registry)
 
 	// Get auth token if needed
 	token, tokenUsedCreds, err := r.getScopedAuthToken(ctx, registry, repository, creds)
 	if err != nil {
-		return "", "", fmt.Errorf("auth: %w", err)
+		return "", "", "", fmt.Errorf("auth: %w", err)
 	}
 	authorization := ""
 	if token != "" {
@@ -470,7 +549,7 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 
 	resp, err := r.headManifest(ctx, manifestURL, authorization)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -484,34 +563,30 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 			authorization = retryAuthorization
 			resp, err = r.headManifest(ctx, manifestURL, authorization)
 			if err != nil {
-				return "", "", err
+				return "", "", "", err
 			}
 		}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
-		return "", "", fmt.Errorf("authentication required")
+		return "", "", "", fmt.Errorf("authentication required")
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return "", "", fmt.Errorf("image not found")
+		return "", "", "", fmt.Errorf("image not found")
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return "", "", fmt.Errorf("rate limited")
+		return "", "", "", errRegistryRateLimited
 	}
 	if resp.StatusCode >= 400 {
-		return "", "", fmt.Errorf("registry error: %d", resp.StatusCode)
+		return "", "", "", fmt.Errorf("registry error: %d", resp.StatusCode)
 	}
 
 	// Get digest from Docker-Content-Digest header
 	digest := resp.Header.Get("Docker-Content-Digest")
 	if digest == "" {
 		// Some registries don't return digest on HEAD, try etag
-		digest = resp.Header.Get("Etag")
-		if digest != "" {
-			// Clean up etag format
-			digest = strings.Trim(digest, "\"")
-		}
+		digest = digestFromETag(resp.Header.Get("Etag"))
 	}
 
 	contentType := resp.Header.Get("Content-Type")
@@ -523,10 +598,10 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 		}
 		manifestDigest, manifestContentType, manifestBody, err := r.fetchManifest(ctx, manifestURL, authorization)
 		if err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		if len(manifestBody) == 0 {
-			return "", "", fmt.Errorf("no digest in response")
+			return "", "", "", fmt.Errorf("no digest in response")
 		}
 
 		digest = manifestDigest
@@ -539,8 +614,12 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 			strings.Contains(manifestContentType, "image.index")
 		if isManifestList && arch != "" && goos != "" {
 			resolved, resolveErr := resolveManifestListBody(manifestBody, arch, goos, variant)
-			return resolved, digest, resolveErr
+			return resolved, digest, authorization, resolveErr
 		}
+	}
+
+	if local.matches(digest) {
+		return digest, digest, authorization, nil
 	}
 
 	// If it's a manifest list and we have arch info, resolve the platform
@@ -549,10 +628,21 @@ func (r *RegistryChecker) fetchDigest(ctx context.Context, registry, repository,
 	// to preserve both values.
 	if isManifestList && arch != "" && goos != "" {
 		resolved, err := r.resolveManifestList(ctx, registry, repository, tag, arch, goos, variant, authorization)
-		return resolved, digest, err
+		return resolved, digest, authorization, err
 	}
 
-	return digest, digest, nil
+	return digest, digest, authorization, nil
+}
+
+// digestFromETag returns the manifest digest a registry sent as its ETag. An
+// ETag is otherwise an opaque value a web server or proxy chose, and comparing
+// one to the local digest would report an update that never goes away.
+func digestFromETag(etag string) string {
+	value := strings.Trim(strings.TrimPrefix(strings.TrimSpace(etag), "W/"), `"`)
+	if strings.HasPrefix(value, "sha256:") || strings.HasPrefix(value, "sha512:") {
+		return value
+	}
+	return ""
 }
 
 // fetchManifest retrieves a manifest body when a registry accepts HEAD but
@@ -578,7 +668,7 @@ func (r *RegistryChecker) fetchManifest(ctx context.Context, manifestURL, author
 		return "", "", nil, fmt.Errorf("image not found")
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return "", "", nil, fmt.Errorf("rate limited")
+		return "", "", nil, errRegistryRateLimited
 	}
 	if resp.StatusCode >= 400 {
 		return "", "", nil, fmt.Errorf("registry error: %d", resp.StatusCode)
@@ -608,7 +698,7 @@ func (r *RegistryChecker) fetchManifest(ctx context.Context, manifestURL, author
 	}
 	digest := strings.Trim(resp.Header.Get("Docker-Content-Digest"), `"`)
 	if digest == "" {
-		digest = strings.Trim(resp.Header.Get("Etag"), `"`)
+		digest = digestFromETag(resp.Header.Get("Etag"))
 	}
 	return digest, resp.Header.Get("Content-Type"), body, nil
 }
@@ -725,6 +815,9 @@ func (r *RegistryChecker) resolveManifestList(ctx context.Context, registry, rep
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", errRegistryRateLimited
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("fetch manifest list failed: %d", resp.StatusCode)
 	}
@@ -888,6 +981,9 @@ func (r *RegistryChecker) doTokenRequest(req *http.Request) (string, error) {
 		}
 	}()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", errRegistryRateLimited
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("token request failed: %d", resp.StatusCode)
 	}

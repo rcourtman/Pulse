@@ -3,6 +3,7 @@ package hostagent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -130,6 +131,49 @@ mdResyncPos=500
 			}
 			if storage.SyncProgress != tt.wantProgress {
 				t.Errorf("SyncProgress = %v, want %v", storage.SyncProgress, tt.wantProgress)
+			}
+		})
+	}
+}
+
+// The key=value lines are what "mdcmd status" printed on a real server during
+// a parity check that had found no errors; mdResyncAction and mdResyncSize are
+// as Unraid 7 names them.
+func TestParseUnraidStatusOutputRunningAndPausedCheck(t *testing.T) {
+	t.Parallel()
+	const status = `
+sbSynced=1451620723
+sbSyncErrs=%s
+mdState=STARTED
+mdResync=%s
+mdResyncCorr=1
+mdResyncPos=673948296
+mdResyncDt=%s
+mdResyncDb=4844972
+mdResyncAction=check P
+mdResyncSize=7814026532
+`
+	for _, tc := range []struct {
+		name, errs, resync, dt, wantAction string
+		wantErrors                         int64
+	}{
+		{"running", "0", "7814026532", "32", "check p", 0},
+		{"running with errors", "128", "7814026532", "32", "check p", 128},
+		{"paused", "0", "0", "0", "check p paused", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			storage, err := parseUnraidStatusOutput(fmt.Sprintf(status, tc.errs, tc.resync, tc.dt))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if storage.SyncAction != tc.wantAction {
+				t.Errorf("SyncAction = %q, want %q", storage.SyncAction, tc.wantAction)
+			}
+			if storage.SyncErrors != tc.wantErrors {
+				t.Errorf("SyncErrors = %d, want %d", storage.SyncErrors, tc.wantErrors)
+			}
+			if storage.SyncProgress < 8 || storage.SyncProgress > 9 {
+				t.Errorf("SyncProgress = %v, want about 8.6", storage.SyncProgress)
 			}
 		})
 	}

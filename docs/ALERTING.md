@@ -181,12 +181,20 @@ apply. Pulse does not alert on a job that is late but not failing. See
 
 For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
 alert when an array is degraded, has failed devices, is missing required active
-members, or enters a faulted, offline, removed, or unavailable state, and a
-warning alert while an array is rebuilding or reshaping. Routine checks and
-resyncs do not raise an alert, and vendor-managed internal system arrays
+members, or enters a failed, inactive, faulted, offline, removed, or
+unavailable state, and a warning alert while an array is rebuilding or
+reshaping. Routine checks and resyncs do not raise an alert, and
+vendor-managed internal system arrays
 (Synology `md0`/`md1` and QNAP `md9`/`md13`) are excluded. See
 [RAID array is degraded with a spare](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)
 when verifying required versus total device counts.
+
+For ZFS pools on a Linux or FreeBSD machine with just a host agent, Pulse raises
+one alert per pool when the pool or one of its disks is degraded, faulted or
+missing, when it counts read, write, checksum or data errors, and, as a warning,
+while it resilvers. A scrub raises nothing. Error counts stay until you run
+`zpool clear`, and so does their alert. Pools of a machine that Pulse also
+monitors through Proxmox or TrueNAS are reported by that connection instead.
 
 When you retire a Linux `md` array from a still-reporting host, Pulse clears
 its active RAID alert (whether acknowledged or not) once the host agent sends

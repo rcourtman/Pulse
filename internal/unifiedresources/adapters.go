@@ -433,7 +433,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 				Operation:       r.Operation,
 				Risk:            storageRiskFromAssessment(assessment),
 			}
-			if !isInternalHostRAIDDevice(r.Device) {
+			if !storagehealth.IsVendorManagedSystemRAIDArray(host, r) {
 				storageAssessments = append(storageAssessments, assessment)
 			}
 		}
@@ -489,6 +489,15 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			RebuildSummary:    rebuildSummary,
 		}
 		storageAssessments = append(storageAssessments, assessment)
+	}
+
+	// Proxmox reports the pools of a linked node.
+	if strings.TrimSpace(host.LinkedNodeID) == "" {
+		for _, pool := range host.ZFSPools {
+			if pool.Health != nil {
+				storageAssessments = append(storageAssessments, storagehealth.AssessZFSPool(*pool.Health))
+			}
+		}
 	}
 
 	if len(storageAssessments) > 0 {
@@ -879,9 +888,13 @@ func resourceFromHostUnraidStorage(host models.Host) (Resource, ResourceIdentity
 }
 
 func resourceFromHostUnraidCacheStorage(host models.Host, disk models.HostUnraidDisk) (Resource, ResourceIdentity) {
-	name := unraidCachePoolName(disk)
+	name := unraidCachePoolName(host.Unraid, disk)
 	if name == "" {
 		name = "cache"
+	}
+	status := statusFromString(firstNonEmpty(disk.Status, host.Status))
+	if status == StatusOnline && unraidPoolHasFaultyMember(host.Unraid, name) {
+		status = StatusWarning
 	}
 	total, used, _, percent := unraidDiskCapacityForHost(host, disk)
 	resource := Resource{
@@ -889,7 +902,7 @@ func resourceFromHostUnraidCacheStorage(host models.Host, disk models.HostUnraid
 		Type:         ResourceTypeStorage,
 		Technology:   "unraid",
 		Name:         name,
-		Status:       statusFromString(firstNonEmpty(disk.Status, host.Status)),
+		Status:       status,
 		LastSeen:     host.LastSeen,
 		UpdatedAt:    time.Now().UTC(),
 		Metrics:      metricsFromUnraidDiskCapacity(total, used, percent),
@@ -947,9 +960,9 @@ func resourceFromHostUnraidPhysicalDisk(host models.Host, disk models.HostUnraid
 			Health:       health,
 			Wearout:      -1,
 			Temperature:  temperature,
-			Used:         unraidDiskMountPath(disk),
+			Used:         unraidDiskMountPath(host.Unraid, disk),
 			StorageRole:  unraidDiskRole(&disk),
-			StorageGroup: unraidDiskGroup(&disk),
+			StorageGroup: unraidDiskGroup(host.Unraid, &disk),
 			StorageState: strings.TrimSpace(disk.Status),
 			SpunDown:     disk.SpunDown,
 			ReadCount:    disk.ReadCount,
@@ -1091,7 +1104,7 @@ func resourceFromHostSMARTDisk(host models.Host, disk models.HostDiskSMART) (Res
 	}
 	wearout := physicalDiskWearoutFromSMARTAttributes(disk.Attributes)
 
-	storageGroup := unraidDiskGroup(unraidDisk)
+	storageGroup := unraidDiskGroup(host.Unraid, unraidDisk)
 	if storageGroup == "" {
 		storageGroup = strings.TrimSpace(disk.Pool)
 	}
@@ -1168,7 +1181,7 @@ func hostUnraidStorageSourceID(host models.Host) string {
 }
 
 func hostUnraidCacheStorageIdentity(host models.Host, disk models.HostUnraidDisk) string {
-	pool := unraidCachePoolName(disk)
+	pool := unraidCachePoolName(host.Unraid, disk)
 	if pool == "" {
 		return ""
 	}
@@ -1183,15 +1196,48 @@ func hostUnraidCacheStorageIdentity(host models.Host, disk models.HostUnraidDisk
 
 func hostUnraidCacheStorageSourceID(host models.Host, disk models.HostUnraidDisk) string {
 	hostID := strings.TrimSpace(host.ID)
-	pool := unraidCachePoolName(disk)
+	pool := unraidCachePoolName(host.Unraid, disk)
 	if hostID == "" || pool == "" {
 		return ""
 	}
 	return hostID + "/storage:unraid-cache:" + pool
 }
 
-func unraidCachePoolName(disk models.HostUnraidDisk) string {
-	return strings.TrimSpace(firstNonEmpty(disk.Name, strings.TrimPrefix(disk.Device, "/dev/")))
+// unraidCachePoolName returns the pool a pool disk belongs to. Unraid names the
+// first disk after the pool and numbers the others, as in cache, cache2 and
+// cache3, and does not let a pool's own name end in a digit.
+func unraidCachePoolName(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) string {
+	name := strings.TrimSpace(firstNonEmpty(disk.Name, strings.TrimPrefix(disk.Device, "/dev/")))
+	pool := strings.TrimRight(name, "0123456789")
+	if unraid == nil || pool == "" || pool == name {
+		return name
+	}
+	for i := range unraid.Disks {
+		if unraidDiskRole(&unraid.Disks[i]) == "cache" && strings.TrimSpace(unraid.Disks[i].Name) == pool {
+			return pool
+		}
+	}
+	return name
+}
+
+// isUnraidPoolMember reports whether a pool disk is one of its pool's further
+// disks, which carry no filesystem reading of their own.
+func isUnraidPoolMember(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) bool {
+	name := strings.TrimSpace(disk.Name)
+	return name != "" && unraidCachePoolName(unraid, disk) != name
+}
+
+func unraidPoolHasFaultyMember(unraid *models.HostUnraidStorage, pool string) bool {
+	if unraid == nil {
+		return false
+	}
+	for _, disk := range unraid.Disks {
+		if unraidDiskRole(&disk) == "cache" && unraidCachePoolName(unraid, disk) == pool &&
+			unraidPhysicalDiskHealth(disk) == "FAILED" {
+			return true
+		}
+	}
+	return false
 }
 
 func unraidStoragePath(host models.Host) string {
@@ -1205,7 +1251,7 @@ func unraidStoragePath(host models.Host) string {
 	return "/mnt/user"
 }
 
-func unraidDiskMountPath(disk models.HostUnraidDisk) string {
+func unraidDiskMountPath(unraid *models.HostUnraidStorage, disk models.HostUnraidDisk) string {
 	name := strings.TrimSpace(disk.Name)
 	switch unraidDiskRole(&disk) {
 	case "data":
@@ -1214,17 +1260,21 @@ func unraidDiskMountPath(disk models.HostUnraidDisk) string {
 		}
 	case "cache":
 		if name != "" {
-			return "/mnt/" + name
+			return "/mnt/" + unraidCachePoolName(unraid, disk)
 		}
 	}
 	return ""
 }
 
 func unraidStorageCapacity(host models.Host) (int64, int64, int64, float64) {
-	for _, disk := range host.Disks {
-		mount := strings.TrimSpace(disk.Mountpoint)
-		if mount == "/mnt/user" || mount == "/mnt/user0" {
-			return disk.Total, disk.Used, disk.Free, percentFromReportedPercent(disk.Usage)
+	// /mnt/user0 covers the array disks alone. /mnt/user can add the pools,
+	// which are storage of their own; the agent drops /mnt/user0 when both
+	// have the same size.
+	for _, shareMount := range []string{"/mnt/user0", "/mnt/user"} {
+		for _, disk := range host.Disks {
+			if strings.TrimSpace(disk.Mountpoint) == shareMount {
+				return disk.Total, disk.Used, disk.Free, percentFromReportedPercent(disk.Usage)
+			}
 		}
 	}
 
@@ -1355,7 +1405,7 @@ func unraidArrayMountTotal(host models.Host) int64 {
 }
 
 func unraidDiskMountTotal(host models.Host, disk models.HostUnraidDisk) int64 {
-	mountPath := unraidDiskMountPath(disk)
+	mountPath := unraidDiskMountPath(host.Unraid, disk)
 	if mountPath == "" {
 		return 0
 	}
@@ -1421,7 +1471,7 @@ func unraidDiskRole(disk *models.HostUnraidDisk) string {
 	}
 }
 
-func unraidDiskGroup(disk *models.HostUnraidDisk) string {
+func unraidDiskGroup(unraid *models.HostUnraidStorage, disk *models.HostUnraidDisk) string {
 	if disk == nil {
 		return ""
 	}
@@ -1430,7 +1480,7 @@ func unraidDiskGroup(disk *models.HostUnraidDisk) string {
 	case "parity", "data":
 		return "unraid-array"
 	case "cache":
-		return unraidCachePoolName(*disk)
+		return unraidCachePoolName(unraid, *disk)
 	default:
 		return ""
 	}
@@ -2713,6 +2763,9 @@ func isZFSStorageType(storageType string) bool {
 
 func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHost) (Resource, ResourceIdentity) {
 	metrics := metricsFromDockerContainer(ct, host.CPUs)
+	if !DockerContainerUsageReported(host) {
+		metrics = &ResourceMetrics{}
+	}
 	stampResourceMetricRates(metrics, dockerInventoryObservedAt(host))
 	now := time.Now().UTC()
 	runtime := strings.TrimSpace(host.Runtime)
@@ -2846,7 +2899,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		Technology:   runtime,
 		Name:         ct.Name,
 		Status:       statusFromDockerState(ct.State),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    now,
 		Metrics:      metrics,
 		Capabilities: dockerContainerLifecycleCapabilities(ct, host, runtime, now),
@@ -3075,7 +3128,7 @@ func resourceFromDockerService(service models.DockerService, host models.DockerH
 		Technology:   "docker",
 		Name:         strings.TrimSpace(service.Name),
 		Status:       statusFromDockerService(service),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    now,
 		Docker:       docker,
 		Tags:         labelsToTags(docker.Labels),
@@ -3118,7 +3171,7 @@ func resourceFromDockerImage(image models.DockerImage, host models.DockerHost) (
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3152,7 +3205,7 @@ func resourceFromDockerVolume(volume models.DockerVolume, host models.DockerHost
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3196,7 +3249,7 @@ func resourceFromDockerNetwork(network models.DockerNetwork, host models.DockerH
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3237,7 +3290,7 @@ func resourceFromDockerTask(task models.DockerTask, host models.DockerHost) (Res
 		Technology:   "docker",
 		Name:         name,
 		Status:       statusFromDockerTask(task),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 	}
@@ -3282,7 +3335,7 @@ func resourceFromDockerSwarmNode(node models.DockerNode, host models.DockerHost)
 		Technology:   "docker",
 		Name:         name,
 		Status:       statusFromDockerSwarmNode(node),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3320,7 +3373,7 @@ func resourceFromDockerSecret(secret models.DockerSecret, host models.DockerHost
 		Technology:   "docker",
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3357,7 +3410,7 @@ func resourceFromDockerConfig(config models.DockerConfig, host models.DockerHost
 		Technology:   "docker",
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3454,7 +3507,7 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 	uptimeSeconds := int64(0)
 	ready := node.Ready
 	var temperature *float64
-	if linkedHost != nil {
+	if linkedHost != nil && !hostReportsStopped(*linkedHost) {
 		uptimeSeconds = linkedHost.UptimeSeconds
 		temperature = models.HostSensorPrimaryCPUTemperatureCelsius(linkedHost.Sensors)
 	}
@@ -3478,6 +3531,7 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 			NodeName:                node.Name,
 			Ready:                   &ready,
 			Unschedulable:           node.Unschedulable,
+			Pressure:                append([]string(nil), node.Pressure...),
 			Roles:                   append([]string(nil), node.Roles...),
 			KubeletVersion:          node.KubeletVersion,
 			ContainerRuntimeVersion: node.ContainerRuntimeVersion,
@@ -3507,6 +3561,18 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 			ConfirmationsRequired:         2,
 			RecoveryConfirmationsRequired: 2,
 		}}
+	}
+	if summary := kubernetesNodePressureSummary(node.Name, node.Pressure); summary != "" {
+		resource.Incidents = append(resource.Incidents, ResourceIncident{
+			Provider:                      string(SourceK8s),
+			NativeID:                      firstNonEmpty(node.UID, node.Name),
+			Code:                          KubernetesNodePressureIncidentCode,
+			Severity:                      storagehealth.RiskWarning,
+			Source:                        string(SourceK8s),
+			Summary:                       summary,
+			ConfirmationsRequired:         2,
+			RecoveryConfirmationsRequired: 2,
+		})
 	}
 	identity := ResourceIdentity{
 		MachineID: strings.TrimSpace(node.MachineID),
@@ -3615,6 +3681,8 @@ func resourceFromKubernetesDeployment(cluster models.KubernetesCluster, deployme
 			ReadyReplicas:      deployment.ReadyReplicas,
 			AvailableReplicas:  deployment.AvailableReplicas,
 			ObservedGeneration: deployment.ObservedGeneration,
+			Reason:             deployment.Reason,
+			Message:            deployment.Message,
 			Labels:             labels,
 			CreatedAt:          zeroTimeToPtr(deployment.CreatedAt),
 			MetricCapabilities: cloneKubernetesMetricCapabilities(capabilities),
@@ -3767,6 +3835,7 @@ func resourceFromKubernetesJob(cluster models.KubernetesCluster, job models.Kube
 	data.JobUID = job.UID
 	data.ResourceUID = job.UID
 	data.Namespace = job.Namespace
+	data.Phase = job.Phase
 	data.DesiredReplicas = job.DesiredCompletions
 	data.Succeeded = job.Succeeded
 	data.Failed = job.Failed
@@ -3873,7 +3942,7 @@ func resourceFromKubernetesPersistentVolume(cluster models.KubernetesCluster, vo
 		Type:         ResourceTypeK8sPV,
 		Technology:   "kubernetes",
 		Name:         volume.Name,
-		Status:       statusFromKubernetesPhase(volume.Phase),
+		Status:       statusFromKubernetesVolumePhase(volume.Phase),
 		LastSeen:     cluster.LastSeen,
 		UpdatedAt:    time.Now().UTC(),
 		Kubernetes:   &data,
@@ -3894,6 +3963,7 @@ func resourceFromKubernetesPersistentVolumeClaim(cluster models.KubernetesCluste
 	data.ResourceUID = claim.UID
 	data.Namespace = claim.Namespace
 	data.Phase = claim.Phase
+	data.Reason = claim.Reason
 	data.StorageClass = claim.StorageClass
 	data.RequestedBytes = claim.RequestedBytes
 	data.CapacityBytes = claim.CapacityBytes
@@ -3901,7 +3971,7 @@ func resourceFromKubernetesPersistentVolumeClaim(cluster models.KubernetesCluste
 	data.VolumeName = claim.VolumeName
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(claim.CreatedAt)
-	return namespacedKubernetesResource(cluster, clusterName, claim.Namespace, claim.Name, ResourceTypeK8sPVC, statusFromKubernetesPhase(claim.Phase), data, labels)
+	return namespacedKubernetesResource(cluster, clusterName, claim.Namespace, claim.Name, ResourceTypeK8sPVC, statusFromKubernetesPersistentVolumeClaim(claim), data, labels)
 }
 
 func resourceFromKubernetesStorageClass(cluster models.KubernetesCluster, class models.KubernetesStorageClass, capabilities *K8sMetricCapabilities) (Resource, ResourceIdentity) {
@@ -4129,6 +4199,8 @@ func resourceFromKubernetesHorizontalPodAutoscaler(cluster models.KubernetesClus
 	data.CurrentReplicas = autoscaler.CurrentReplicas
 	data.DesiredReplicas = autoscaler.DesiredReplicas
 	data.MetricTypes = append([]string(nil), autoscaler.MetricTypes...)
+	data.Reason = autoscaler.Reason
+	data.Message = autoscaler.Message
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(autoscaler.CreatedAt)
 	return namespacedKubernetesResource(cluster, clusterName, autoscaler.Namespace, autoscaler.Name, ResourceTypeK8sHPA, statusFromKubernetesHorizontalPodAutoscaler(autoscaler), data, labels)

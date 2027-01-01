@@ -2253,7 +2253,11 @@ workflow tab; legacy object routes such as `/kubernetes/pods`,
 render through `frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx`
 with Pod phase, container readiness, restart, owner, node, image, and age fields
 from the Kubernetes API projection. A running Pod whose agent reports it stuck
-in deletion is a warning, not online. Each Kubernetes row's status words read in
+in deletion is a warning, not online. A Pending claim that waits for its first
+pod is unknown, not a warning, and a volume or claim being deleted is a warning.
+A Deployment or autoscaler with a stopped condition is a warning even when its
+counts look right, and a Job's own state decides over its pod counts.
+Each Kubernetes row's status words read in
 its dot's colour through `getPlatformStatusTextToneClass`: a Pod's Status
 ("CrashLoopBackOff" red, "Pending" amber, Running plain), a Deployment's Ready
 count while replicas are short, a controller's Exceptions. The Pods Status
@@ -9573,6 +9577,10 @@ Swarm dot's verdict reads in its tone: a service's Running count (with
 "/desired" on phones, where Desired is hidden) and its Update words, a task's
 Current state (the dot's own word, Docker's token and error on hover and the
 error in the expansion), a node's Reachability or Availability.
+A job is judged by the tasks that run or have finished, so a finished job reads
+Completed, and a node whose state Docker reports as unknown never reads Ready.
+The registry gives a Swarm worker the cluster of the manager that lists its node
+ID, and for a service prefers the leader's cluster-wide counts.
 The containers table's State cell says what `docker ps` would flag, through
 `dockerContainerStatePresentation.ts` over `mapDockerContainerStatus`, so the
 row dot and the words agree: Unhealthy and Starting for a running container's
@@ -12335,3 +12343,57 @@ only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
 Proxmox guests join pools by the volumes behind their disks. A container names them in `ProxmoxData.Disks`;
 a VM names them in `ProxmoxData.DiskVolumes`, because its `Disks` are the filesystems its guest agent reports.
 `DiskVolumes` is internal (`json:"-"`) and each native VM observation replaces it. Proof: `storage_consumers_test.go`.
+
+### Docker inventory carries its own time and usage (1 January 2027)
+
+Containers, images, volumes, networks and Swarm objects take their last-seen time from the
+inventory, not from the host, which can keep reporting while its runtime does not answer.
+`DockerContainerUsageReported` is the one test of whether a host's reports carry container usage. A
+container that was only listed has no usage metrics, instead of zeros. `oomKilled` is part of the
+frontend container type and its details say when memory ran out.
+Proof: `TestApplyDockerReportWithoutInventoryLeavesContainersStale`,
+`TestApplyDockerReportSummaryHasNoContainerUsage`, `dockerContainerStatePresentation.test.ts`.
+
+### A failed md0 or md1 marks its machine (1 January 2027)
+
+`resourceFromHost` leaves an array out of a machine's storage risk only when
+`storagehealth.IsVendorManagedSystemRAIDArray` says its vendor manages it, not for every array named
+md0 or md1. Proof: `TestDegradedMD0ReachesGenericHostStatus`.
+
+### An Unraid pool is one resource (1 January 2027)
+
+Unraid numbers the further disks of a pool, as in `cache` and `cache2`. They join the pool of the
+first one, and the pool is a warning when any of them failed. The array's size is that of
+`/mnt/user0`, which leaves the pools out, before `/mnt/user`.
+Proof: `internal/unifiedresources/registry_test.go`, `adapters_test.go`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/mockmode"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 func metricsFromProxmoxNode(node models.Node) *ResourceMetrics {
@@ -60,6 +61,15 @@ func metricsFromHost(host models.Host) *ResourceMetrics {
 	return metrics
 }
 
+// DockerContainerUsageReported reports whether the host's reports carry the
+// CPU, memory and I/O of its containers. A typed helper only lists them, so
+// their zeros are missing readings.
+func DockerContainerUsageReported(host models.DockerHost) bool {
+	return host.CollectionMode != agentsdocker.CollectionModeTypedHelperSummary
+}
+
+// dockerInventoryObservedAt is when the host's containers and other inventory
+// were last seen. A host can keep reporting while its runtime does not answer.
 func dockerInventoryObservedAt(host models.DockerHost) time.Time {
 	if !host.InventoryObservedAt.IsZero() {
 		return host.InventoryObservedAt
@@ -485,7 +495,7 @@ func metricsFromKubernetesCluster(cluster models.KubernetesCluster, linkedHosts 
 
 	linkedNodeNames := make(map[string]struct{}, len(linkedHosts)*2)
 	for _, host := range linkedHosts {
-		if host == nil {
+		if host == nil || hostReportsStopped(*host) {
 			continue
 		}
 
@@ -605,11 +615,18 @@ func metricsFromKubernetesCluster(cluster models.KubernetesCluster, linkedHosts 
 	return metrics
 }
 
+// hostReportsStopped reports a machine whose agent went quiet, so its readings
+// are only the last ones it sent.
+func hostReportsStopped(host models.Host) bool {
+	return statusFromString(host.Status) == StatusOffline
+}
+
 func metricsFromKubernetesNode(_ models.KubernetesCluster, node models.KubernetesNode, linkedHost *models.Host) *ResourceMetrics {
 	// Kubernetes node usage comes from the pulse-agent host module when running on the
 	// same infrastructure node (unified agent). If no linked host exists, use
-	// Kubernetes metrics API usage fields when available.
-	if linkedHost != nil {
+	// Kubernetes metrics API usage fields when available. A stopped agent's last
+	// readings must not stand in for what the cluster still reports.
+	if linkedHost != nil && !hostReportsStopped(*linkedHost) {
 		return metricsFromHost(*linkedHost)
 	}
 

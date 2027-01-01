@@ -1,3 +1,4 @@
+import { describeDegraded } from '../degradedWords';
 import { describe, expect, it } from 'vitest';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
 import { plainWords } from '../plainWords';
@@ -1309,11 +1310,21 @@ describe('buildSummaryModel', () => {
         podPhase: 'Running',
         podContainers: [{ name: 'worker', ready: false, state: 'running' }],
       }),
+      resource({
+        id: 'hpa',
+        type: 'k8s-horizontal-pod-autoscaler',
+        name: 'web',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: degraded,
+        kubernetes: { reason: 'FailedGetResourceMetric' },
+      }),
     ];
     const model = build(resources);
     const text = (id: string) => model.needs.find((need) => need.id === id)?.text;
     expect(text('paused')).toBe('Paused');
     expect(text('check')).toBe('Answers from 1 of 2 places');
+    expect(text('hpa')).toBe('Not scaling');
     expect(text('cluster')).toBe('Needs attention: nightly (Unschedulable) and worker (Not ready)');
     // The cluster's line already names them. Their own rows say the same words.
     expect(text('pod-1')).toBeUndefined();
@@ -1478,5 +1489,14 @@ describe('withoutSubject', () => {
     );
     expect(withoutSubject('Webhook failed', 'web')).toBe('Webhook failed');
     expect(withoutSubject('a.b is down', 'a+b')).toBe('a.b is down');
+  });
+});
+
+describe('describeDegraded', () => {
+  it('says what a Kubernetes node is short of before its cordon', () => {
+    const node = (kubernetes: Resource['kubernetes']) =>
+      describeDegraded({ type: 'k8s-node', kubernetes } as Resource);
+    expect(node({ pressure: ['disk'], unschedulable: true })).toBe('Disk pressure');
+    expect(node({ unschedulable: true })).toBe('Takes no new pods');
   });
 });

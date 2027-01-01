@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	agentsk8s "github.com/rcourtman/pulse-go-rewrite/pkg/agents/kubernetes"
 )
@@ -46,6 +47,21 @@ func TestParsePodSummaryMetricsPayload(t *testing.T) {
 	}
 	if workerUsage.EphemeralStorageUsedBytes != 1024 || workerUsage.EphemeralStorageCapacityBytes != 8192 {
 		t.Fatalf("expected volume fallback for ephemeral storage fields, got %+v", workerUsage)
+	}
+}
+
+func TestPodNetworkUsageKeepsTheKubeletSampleTime(t *testing.T) {
+	summary, err := parsePodSummaryMetricsPayload([]byte(`{"pods":[
+		{"podRef":{"name":"api","namespace":"default"},
+		 "network":{"time":"2026-12-25T23:17:31Z","name":"eth0","rxBytes":156270,"txBytes":900}}]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	podUsage := map[string]agentsk8s.PodUsage{}
+	mergePodSummaryUsage(podUsage, summary)
+	want := time.Date(2026, 12, 25, 23, 17, 31, 0, time.UTC)
+	if got := podUsage["default/api"].NetworkSampledAt; got == nil || !got.Equal(want) {
+		t.Fatalf("network sample time = %v, want %v", got, want)
 	}
 }
 

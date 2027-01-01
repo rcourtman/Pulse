@@ -8779,6 +8779,10 @@ sends what an operator most needs to see, not the first items the API lists.
 For pods, live problems come first, then a share for failed pods, then healthy
 ones, so that leftover evicted pods cannot crowd out the rest. The agent also
 reports why a pod is stuck, such as a failing init container or no node to run on.
+Optional recovery lists are read page by page and sent newest first.
+Service addresses are read from the load balancer status as well as the spec.
+Claims say when they wait for a pod or are being deleted.
+Deployments, autoscalers and Jobs carry the condition that stopped them.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one
@@ -14010,3 +14014,111 @@ inside its reporting lease as `online` when only its machine is in warning, for 
 risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
 enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
 Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.
+
+### A Docker upgrade between two reports reconnects (1 January 2027)
+
+The Docker client settles its API version once. `runtime_reconnect.go` now also reconnects when the
+daemon refuses that version as too old or too new, so an engine upgrade or rollback no longer stops
+reports until the agent restarts. When one of the image, volume or network lists fails, the agent
+repeats the last complete one for a limited time. Enrolment, commands and updates are unchanged.
+Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedListKeepsLastInventory`,
+`TestLastInventoryExpiresAndClears`.
+
+### Agent readings of disks, virtual machines and load (1 January 2027)
+
+- Solid state drive counters follow the names the drive gives them, so a vendor counter is not
+  read as uncorrectable errors, and a SAS drive in low power counts as asleep.
+- A libvirt domain named like a number is read by its UUID.
+- ZFS datasets below the pool's own are listed.
+- On Windows the load sampler ends with the context of the first call, so
+  `internal/hostmetrics/collector.go` gives it one that outlives the report.
+
+Enrolment, commands and updates are unchanged.
+Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADomainNamedLikeAnID`,
+`TestFetchZFSDatasetsListsChildren`, `TestCollectKeepsTheWindowsLoadSamplerRunning`.
+
+### Linux and Synology arrays report how they failed (1 January 2027)
+
+`internal/hostagent/mdadm.go` reads Synology's E mark for a member with drive errors as a failed
+member, and gives a firmware RAID container the level `container`, because it is always inactive by
+design. Enrolment, commands and updates are unchanged. Proof: `mdadm_spare_test.go`.
+
+### Unraid parity checks carry their real error count (1 January 2027)
+
+`internal/hostagent/unraid.go` reads `sbSyncErrs` for the errors of a parity check, because
+`mdResyncCorr` only says whether it corrects them, and adds "paused" to the action while the check
+is paused. Enrolment, commands and updates are unchanged. Proof: `unraid_test.go`.
+
+### The agent on the Swarm leader reports every service (1 January 2027)
+
+`internal/dockeragent/swarm.go` sends all services with cluster-wide counts from the leader, and a
+worker counts a container that never started only until the next task of its slot exists. The agent's
+settings, enrolment and commands are unchanged. Proof: `swarm_services_test.go`.
+
+### Podman states are recorded in Docker's words (1 January 2027)
+
+`applyDockerReport` records Podman's `stopped` as `exited`. Reports, enrolment and commands are
+unchanged. Proof: `internal/monitoring/docker_report_states_test.go`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Out-of-memory kills that did not end the container (1 January 2027)
+
+The runtime marks a container once any process in it is killed for memory and
+keeps the mark until the next start. Pulse blames memory for a stopped or
+restarting container only when its exit code allows it. A clean exit (0) and a
+requested stop (130 or 143) drop the mark as the report arrives, so alerts,
+Patrol and the page agree, also for older agents.
+
+Proof: `TestDockerOOMMarkIsDroppedWhenTheContainerEndedForAnotherReason`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.
+
+### Podman's own API (1 January 2027)
+
+On Podman the agent makes two read-only calls to Podman's own API on the same
+socket. Containers in a pod carry its name, ID and whether they are the infra
+container, which Docker-compatible labels never say. When the compatible usage
+reply is the error Podman 4 and 5 send for a container with only a memory
+reservation, usage comes from Podman's own reply, with the same CPU and memory
+rules as before. If the socket refuses these calls, the container stays in the
+inventory as it did before.
+
+Proof: `TestPodmanUsageIsReadWhereTheDockerAPIFails`,
+`TestPodmanPodsNameTheirContainers`,
+`TestPodmanWithoutItsOwnAPIKeepsTheContainer`.
+
+### Host networking on Windows agents (1 January 2027)
+
+An update decides whether a container is on the host's network from its network
+mode alone. Docker's library says no whenever it is compiled for Windows, so an
+agent there kept a hostname the daemon refuses or that belongs to the host.
+
+Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.

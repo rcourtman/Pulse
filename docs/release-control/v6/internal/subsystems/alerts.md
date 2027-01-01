@@ -7545,3 +7545,68 @@ Proof: `internal/ai/patrol_rounds_test.go`.
 Proof: `internal/alerts/silent_recovery_test.go`, `TestBackupAlertFromOverrideAlone`,
 `TestLoadAlertConfigWithoutActivationStateStaysActive`,
 `TestLoadAlertConfigKeepsChosenGuestIOThresholds`.
+
+### A Podman job that ends at once counts as finished (1 January 2027)
+
+Podman notes a start only after its start command returns, so an instant job can finish, on paper,
+before it started. `internal/alerts/docker.go` allows five seconds of that, and such a job no longer
+alerts as stopped. A Docker report without containers holds their open alerts as an awaited host
+does. No alert type or threshold is added.
+Proof: `TestDockerContainerStateLeavesInstantPodmanJobsAlone`,
+`TestApplyDockerReportWithoutInventoryHoldsContainerAlerts`.
+
+### A false bad-sector alert closes once the agent is updated (1 January 2027)
+
+An updated agent leaves out the uncorrectable count of a drive that uses that attribute for
+something else. `hostSMARTRiskReasonObserved` in `internal/alerts/host.go` takes power-on hours from
+the same table as proof that the drive was read, so the alert raised for it closes. No alert type or
+threshold changes. Proof: `TestCheckHostClosesFalseUncorrectableAlertAfterAgentUpdate`.
+
+### Podman's stopped and stopping containers alert like Docker's (1 January 2027)
+
+Podman says `stopped` for a container that ended but was not cleaned up, which
+`internal/monitoring/monitor_agents.go` records as `exited`. `stopping` joins the states that
+`checkDockerContainerState` alerts on, because a container can hang there. The exit code and health
+of a container that was only listed come from its status line.
+Proof: `internal/monitoring/docker_report_states_test.go`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Out-of-memory kills that did not end the container (1 January 2027)
+
+The runtime marks a container once any process in it is killed for memory and
+keeps the mark until the next start. Pulse blames memory for a stopped or
+restarting container only when its exit code allows it. A clean exit (0) and a
+requested stop (130 or 143) drop the mark as the report arrives, so alerts,
+Patrol and the page agree, also for older agents.
+
+Proof: `TestDockerOOMMarkIsDroppedWhenTheContainerEndedForAnotherReason`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.

@@ -86,6 +86,12 @@ func TestRAIDCollectorReportHealthAndAlert(t *testing.T) {
 		{"resync with spare", healthyMDStatWithSpare + "      resync = 25.0% (...) speed=50000K/sec\n", "", 4, 4, 4, storagehealth.RiskHealthy},
 		{"recovery with spare remains warning", healthyMDStatWithSpare + "      recovery = 25.0% (...) speed=50000K/sec\n", mdadmSpareDetail("4", 5, 4, 5, 0, 1, "active"), 4, 5, 4, storagehealth.RiskWarning},
 		{"degraded scrub remains critical", degradedMDStat + "      check = 25.0% (...) speed=50000K/sec\n", "", 4, 4, 3, storagehealth.RiskCritical},
+		{"mdadm inactive array", "md1 : inactive sdb1[1](S) sdc1[2](S)\n      2048 blocks super 1.2\n", "Raid Level : raid5\nTotal Devices : 2\nState : inactive\nWorking Devices : 2\nNumber   Major   Minor   RaidDevice\n-       8       17        -        /dev/sdb1\n-       8       33        -        /dev/sdc1\n", 0, 2, 0, storagehealth.RiskCritical},
+		{"mdstat-only inactive array", "md1 : inactive sdb1[1](S) sdc1[2](S)\n      2048 blocks super 1.2\n", "", 0, 0, 0, storagehealth.RiskCritical},
+		{"firmware RAID container is normally inactive", "md1 : inactive sdb[1](S) sda[0](S)\n      6306 blocks super external:imsm\n", "", 0, 0, 0, storagehealth.RiskHealthy},
+		{"mdadm firmware RAID container", "md1 : inactive sdb[1](S) sda[0](S)\n      6306 blocks super external:imsm\n", "Raid Level : container\nTotal Devices : 2\nWorking Devices : 2\n", 0, 2, 0, storagehealth.RiskHealthy},
+		{"Synology crashed volume", "md1 : active raid1 sdg3[0](E)\n      532048896 blocks super 1.2 [1/1] [E]\n", "Raid Level : raid1\nRaid Devices : 1\nTotal Devices : 1\nState : clean, FAILED\nActive Devices : 1\nWorking Devices : 1\nFailed Devices : 0\nSpare Devices : 0\n", 1, 1, 1, storagehealth.RiskCritical},
+		{"mdstat-only Synology drive error", "md1 : active raid5 sda5[5](S) sde5[4](E) sdd5[3] sdc5[2] sdb5[1]\n      7793 blocks super 1.2 [5/4] [_UUUE]\n", "", 5, 5, 4, storagehealth.RiskCritical},
 		{"QNAP sparse role normalization", "md13 : active raid1 sdb4[25] sda4[24]\n      458880 blocks super 1.0 [24/2] [UU______________________]\n", "", 2, 2, 2, storagehealth.RiskHealthy},
 	}
 	for _, tc := range tests {
@@ -148,7 +154,12 @@ func TestRAIDCollectorReportHealthAndAlert(t *testing.T) {
 					t.Fatalf("healthy collector report activated RAID alert: %+v", raidAlerts)
 				}
 			} else {
-				if len(raidAlerts) != 1 || string(raidAlerts[0].Level) != string(tc.want) || raidAlerts[0].Metadata["raidRequiredDevices"] != tc.required {
+				// An inactive array has no known requirement, so none is stated.
+				var required any
+				if tc.required > 0 {
+					required = tc.required
+				}
+				if len(raidAlerts) != 1 || string(raidAlerts[0].Level) != string(tc.want) || raidAlerts[0].Metadata["raidRequiredDevices"] != required {
 					t.Fatalf("RAID alert=%+v, want exactly one %s alert with required count", raidAlerts, tc.want)
 				}
 			}

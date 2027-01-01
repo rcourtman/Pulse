@@ -1,4 +1,6 @@
 import {
+  kubernetesNodePressureLabel,
+  mapKubernetesAutoscalerStatus,
   mapKubernetesDaemonSetStatus,
   mapKubernetesDeploymentStatus,
   mapKubernetesJobStatus,
@@ -15,6 +17,7 @@ const KUBERNETES_STATUS: Partial<
   'k8s-statefulset': mapKubernetesDeploymentStatus,
   'k8s-daemonset': mapKubernetesDaemonSetStatus,
   'k8s-job': mapKubernetesJobStatus,
+  'k8s-horizontal-pod-autoscaler': mapKubernetesAutoscalerStatus,
 };
 
 /** True when the server marks a resource without a word on why. */
@@ -34,6 +37,8 @@ export const describeDegraded = (resource: Resource): string | undefined => {
       ? kubernetes.label
       : undefined;
   }
+  const pressure = resource.type === 'k8s-node' ? kubernetesNodePressureLabel(resource) : '';
+  if (pressure) return pressure;
   if (resource.type === 'k8s-node' && resource.kubernetes?.unschedulable) {
     return 'Takes no new pods';
   }

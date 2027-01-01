@@ -573,6 +573,10 @@ type Host struct {
 	// retired. It describes one report, so it is not persisted or served.
 	RAIDInventoryComplete bool `json:"-"`
 
+	// ZFSPoolInventoryComplete records the same of the pools in ZFSPools that
+	// carry a Health reading.
+	ZFSPoolInventoryComplete bool `json:"-"`
+
 	// SharesMachineID marks a record Pulse keeps under an ID of its own
 	// because another machine reports the same machine ID, as machines cloned
 	// from one image do. The machine ID names the other record.
@@ -2025,6 +2029,8 @@ type KubernetesNode struct {
 	UsageCPUPercent         float64  `json:"usageCpuPercent,omitempty"`
 	UsageMemoryPercent      float64  `json:"usageMemoryPercent,omitempty"`
 	Roles                   []string `json:"roles,omitempty"`
+	// Pressure lists what the node is short of: "disk", "memory" or "pid".
+	Pressure []string `json:"pressure,omitempty"`
 }
 
 func (n KubernetesNode) NormalizeCollections() KubernetesNode {
@@ -2066,6 +2072,8 @@ type KubernetesPod struct {
 	// a known node denominator. These flags belong to this report only.
 	UsageCPUPercentValid    bool `json:"-"`
 	UsageMemoryPercentValid bool `json:"-"`
+	// NetworkSampledAt is when the kubelet read the network counters, or zero.
+	NetworkSampledAt time.Time `json:"-"`
 }
 
 func (p KubernetesPod) NormalizeCollections() KubernetesPod {
@@ -2098,6 +2106,8 @@ type KubernetesDeployment struct {
 	ReadyReplicas      int32             `json:"readyReplicas,omitempty"`
 	AvailableReplicas  int32             `json:"availableReplicas,omitempty"`
 	ObservedGeneration int64             `json:"observedGeneration,omitempty"`
+	Reason             string            `json:"reason,omitempty"`
+	Message            string            `json:"message,omitempty"`
 	Labels             map[string]string `json:"labels,omitempty"`
 }
 
@@ -2226,6 +2236,7 @@ type KubernetesJob struct {
 	UID                string            `json:"uid"`
 	Name               string            `json:"name"`
 	Namespace          string            `json:"namespace"`
+	Phase              string            `json:"phase,omitempty"`
 	DesiredCompletions int32             `json:"desiredCompletions,omitempty"`
 	Succeeded          int32             `json:"succeeded,omitempty"`
 	Failed             int32             `json:"failed,omitempty"`
@@ -2369,6 +2380,7 @@ type KubernetesPersistentVolumeClaim struct {
 	Name           string            `json:"name"`
 	Namespace      string            `json:"namespace"`
 	Phase          string            `json:"phase,omitempty"`
+	Reason         string            `json:"reason,omitempty"`
 	StorageClass   string            `json:"storageClass,omitempty"`
 	RequestedBytes int64             `json:"requestedBytes,omitempty"`
 	CapacityBytes  int64             `json:"capacityBytes,omitempty"`
@@ -2641,6 +2653,8 @@ type KubernetesHorizontalPodAutoscaler struct {
 	CurrentReplicas int32             `json:"currentReplicas,omitempty"`
 	DesiredReplicas int32             `json:"desiredReplicas,omitempty"`
 	MetricTypes     []string          `json:"metricTypes,omitempty"`
+	Reason          string            `json:"reason,omitempty"`
+	Message         string            `json:"message,omitempty"`
 	CreatedAt       time.Time         `json:"createdAt,omitempty"`
 	Labels          map[string]string `json:"labels,omitempty"`
 }
@@ -3002,6 +3016,9 @@ type ZFSDataset struct {
 type HostZFSPool struct {
 	Name     string       `json:"name"`
 	Datasets []ZFSDataset `json:"datasets"`
+	// Health is the pool's state as the agent read it from zpool. It is nil on
+	// older agents, and where the machine's own platform reports the pool.
+	Health *ZFSPool `json:"health,omitempty"`
 }
 
 func (p HostZFSPool) NormalizeCollections() HostZFSPool {

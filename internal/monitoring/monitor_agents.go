@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +44,8 @@ const maxRetiredHostReportStreams = 8
 
 const (
 	maxHostZFSDatasetsPerPool  = 128
+	maxHostZFSPools            = 64
+	maxHostZFSPoolDevices      = 64
 	maxHostZFSDatasetNameBytes = 512
 	maxHostZFSMountpointBytes  = 1024
 	maxHostRAIDArrays          = 128
@@ -3479,7 +3483,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Name:               truncateReportedUTF8(payload.Name, maxReportedDockerTextBytes),
 			Image:              truncateReportedUTF8(payload.Image, maxReportedDockerTextBytes),
 			ImageDigest:        truncateReportedUTF8(payload.ImageDigest, maxReportedDockerTextBytes),
-			State:              truncateReportedUTF8(payload.State, maxReportedDockerTextBytes),
+			State:              dockerContainerStateFromReport(payload.State),
 			Status:             truncateReportedUTF8(payload.Status, maxReportedDockerTextBytes),
 			Health:             truncateReportedUTF8(payload.Health, maxReportedDockerTextBytes),
 			HealthcheckTargets: append([]string(nil), payload.HealthcheckTargets...),
@@ -3495,12 +3499,13 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			RestartPolicy:      strings.ToLower(strings.TrimSpace(payload.RestartPolicy)),
 			NetworkMode:        dockerNetworkModeFromReport(payload.NetworkMode),
 			Accelerators:       dockerAcceleratorsFromReport(payload.Accelerators),
-			OOMKilled:          cloneReportBoolPtr(payload.OOMKilled),
+			OOMKilled:          dockerOOMKilledFromReport(payload),
 			CreatedAt:          payload.CreatedAt,
 			StartedAt:          payload.StartedAt,
 			FinishedAt:         payload.FinishedAt,
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
+			Podman:             dockerPodmanFromReport(payload.Podman),
 		}
 		if featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
 			switch payload.NetworkUpdateBlock {
@@ -3522,6 +3527,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 		if payload.ComposeUpdate.Valid() && payload.ComposeUpdate.Project == payload.Labels["com.docker.compose.project"] && payload.ComposeUpdate.Service == payload.Labels["com.docker.compose.service"] {
 			container.ComposeUpdate = payload.ComposeUpdate.Clone()
+		}
+		if payload.StartedAt == nil {
+			applyDockerListStatus(&container)
 		}
 		container.CPUCapacityPercent = models.DockerContainerCPUCapacityPercent(container, report.Host.TotalCPU)
 
@@ -3880,6 +3888,10 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Str("dockerHost", host.Hostname).
 			Str("sequenceId", report.SequenceID).
 			Msg("Docker helper status processed without refreshing inventory-derived alerts or metrics")
+		if m.alertManager != nil {
+			// Nobody can see the containers, so nothing about them may close.
+			m.alertManager.HandleDockerHostAwaited(host)
+		}
 		m.refreshUnifiedResourceStoreAfterAgentReport()
 		return host, nil
 	}
@@ -3922,7 +3934,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// the host's own report, so a series keyed by it alone would also
 		// take the points of any other host that reports the same ID.
 		for i, container := range containers {
-			if container.ID == "" || !containerFollowed[i] {
+			if container.ID == "" || !containerFollowed[i] || !unifiedresources.DockerContainerUsageReported(host) {
 				continue
 			}
 			metricID := unifiedresources.DockerContainerMetricID(host.ID, container.ID)
@@ -4698,6 +4710,12 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 
 	disks := make([]models.Disk, 0, min(len(report.Disks), maxReportedPhysicalDisks))
 	hostZFSPools := hostZFSPoolsFromAgentDisks(report.Disks)
+	zfsHealthComplete := report.ZFSPoolInventoryComplete && len(report.ZFSPools) <= maxHostZFSPools
+	if m.trueNASReportsHost(report.Host.Hostname) {
+		zfsHealthComplete = true // The TrueNAS connection raises these pools' alerts.
+	} else {
+		hostZFSPools = addHostZFSPoolHealth(hostZFSPools, report.ZFSPools)
+	}
 	for _, disk := range report.Disks {
 		if len(disks) == maxReportedPhysicalDisks {
 			break
@@ -4926,9 +4944,12 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			ThermalState:       convertAgentThermalStateToModels(report.Sensors.ThermalState),
 			SMART:              convertAgentSMARTToModels(report.Sensors.SMART),
 		},
-		RAID:                    raid,
-		RAIDInventoryComplete:   report.RAIDInventoryComplete && len(report.RAID) <= maxHostRAIDArrays,
-		UnraidUnavailable:       report.UnraidUnavailable,
+		RAID:                  raid,
+		RAIDInventoryComplete: report.RAIDInventoryComplete && len(report.RAID) <= maxHostRAIDArrays,
+		UnraidUnavailable:     report.UnraidUnavailable,
+
+		ZFSPoolInventoryComplete: zfsHealthComplete,
+
 		Unraid:                  unraidData,
 		Ceph:                    cephData,
 		Libvirt:                 libvirtData,
@@ -5096,17 +5117,27 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	now := receivedAt
 	counterSampled := agentIOCounterSampleTime(report)
 
-	var totalRXBytes, totalTXBytes uint64
+	// Each interface has its own rate series. A cable, Wi-Fi or DHCP loss takes
+	// an interface or its counters out of some reports, and its whole count
+	// since boot must not enter as one interval's traffic when it returns.
+	netInRate, netOutRate := -1.0, -1.0
 	for _, nic := range host.NetworkInterfaces {
-		totalRXBytes += nic.RXBytes
-		totalTXBytes += nic.TXBytes
+		// A port without an address is listed as hardware, without its counters.
+		if nic.LinkUp != nil && len(nic.Addresses) == 0 && nic.RXBytes == 0 && nic.TXBytes == 0 {
+			continue
+		}
+		_, _, _, in, out := m.rateTracker.calculateSampledRates(fmt.Sprintf("agent-nic:%s:%s", host.ID, nic.Name), IOMetrics{
+			NetworkIn:  int64(nic.RXBytes),
+			NetworkOut: int64(nic.TXBytes),
+			Timestamp:  now,
+		}, counterSampled)
+		if in >= 0 {
+			netInRate = max(netInRate, 0) + in
+		}
+		if out >= 0 {
+			netOutRate = max(netOutRate, 0) + out
+		}
 	}
-	hostRateKey := fmt.Sprintf("agent:%s", host.ID)
-	_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, IOMetrics{
-		NetworkIn:  int64(totalRXBytes),
-		NetworkOut: int64(totalTXBytes),
-		Timestamp:  now,
-	}, counterSampled)
 
 	// An md array's I/O is already counted on its members, so the total leaves
 	// out arrays built on reported disks. raid, unlike host.RAID, still holds
@@ -5121,12 +5152,16 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		totalDiskReadBytes += d.ReadBytes
 		totalDiskWriteBytes += d.WriteBytes
 	}
-	diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
-	diskReadRate, diskWriteRate, _, _, _ := m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
-		DiskRead:  int64(totalDiskReadBytes),
-		DiskWrite: int64(totalDiskWriteBytes),
-		Timestamp: now,
-	}, counterSampled)
+	diskReadRate, diskWriteRate := -1.0, -1.0
+	// A report whose disk counters could not be read says nothing about them.
+	if len(host.DiskIO) > 0 {
+		diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
+		diskReadRate, diskWriteRate, _, _, _ = m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
+			DiskRead:  int64(totalDiskReadBytes),
+			DiskWrite: int64(totalDiskWriteBytes),
+			Timestamp: now,
+		}, counterSampled)
+	}
 
 	// Store computed rates on the host model so they flow through to unified resources
 	if netInRate >= 0 {
@@ -5285,7 +5320,11 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				m.metricsStore.Write("agent", host.ID, "diskwrite", diskWriteRate, now)
 			}
 		}
-		m.writeLibvirtDomainMetrics(host, now)
+		// A report that could not read libvirt keeps the last inventory, which
+		// is not a new reading to chart.
+		if report.Libvirt != nil {
+			m.writeLibvirtDomainMetrics(host, now)
+		}
 	}
 
 	// Store cluster peer sensor data if present and evict stale entries
@@ -5365,6 +5404,89 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 		}
 	}
 	return pools
+}
+
+// dockerOOMKilledFromReport drops the out-of-memory mark of a container that
+// ended for another reason, so alerts, Patrol and the page do not blame memory.
+func dockerOOMKilledFromReport(payload agentsdocker.Container) *bool {
+	killed := cloneReportBoolPtr(payload.OOMKilled)
+	switch strings.ToLower(strings.TrimSpace(payload.State)) {
+	case "exited", "dead", "restarting":
+		if killed != nil {
+			*killed = agentsdocker.EndedByOOM(*killed, payload.ExitCode)
+		}
+	}
+	return killed
+}
+
+// addHostZFSPoolHealth joins what the agent read from zpool to the datasets of
+// the same pool. A faulted pool mounts nothing, so it has no datasets entry.
+func addHostZFSPoolHealth(pools []models.HostZFSPool, reported []agentshost.ZFSPool) []models.HostZFSPool {
+	for i, pool := range reported {
+		name := strings.TrimSpace(pool.Name)
+		if i == maxHostZFSPools {
+			break
+		}
+		if name == "" || len(name) > maxHostZFSDatasetNameBytes {
+			continue
+		}
+		health := &models.ZFSPool{
+			Name:           name,
+			State:          strings.ToUpper(strings.TrimSpace(pool.State)),
+			Scan:           strings.TrimSpace(pool.Scan),
+			ReadErrors:     max(0, pool.ReadErrors),
+			WriteErrors:    max(0, pool.WriteErrors),
+			ChecksumErrors: max(0, pool.ChecksumErrors),
+			DataErrors:     max(0, pool.DataErrors),
+			DataErrorsRead: pool.DataErrorsRead,
+			DetailsRead:    !pool.DetailsUnread,
+			Devices:        []models.ZFSDevice{},
+		}
+		for _, device := range pool.Devices {
+			if len(health.Devices) == maxHostZFSPoolDevices {
+				break
+			}
+			health.Devices = append(health.Devices, models.ZFSDevice{
+				Name:           strings.TrimSpace(device.Name),
+				Type:           "disk",
+				State:          strings.ToUpper(strings.TrimSpace(device.State)),
+				ReadErrors:     max(0, device.ReadErrors),
+				WriteErrors:    max(0, device.WriteErrors),
+				ChecksumErrors: max(0, device.ChecksumErrors),
+			})
+		}
+		at := slices.IndexFunc(pools, func(known models.HostZFSPool) bool { return known.Name == name })
+		if at < 0 {
+			at = len(pools)
+			pools = append(pools, models.HostZFSPool{Name: name, Datasets: []models.ZFSDataset{}})
+		}
+		pools[at].Health = health
+	}
+	return pools
+}
+
+// trueNASReportsHost reports whether a TrueNAS connection monitors the machine
+// an agent runs on. That connection raises the alerts of the machine's pools.
+func (m *Monitor) trueNASReportsHost(hostname string) bool {
+	if m == nil || strings.TrimSpace(hostname) == "" {
+		return false
+	}
+	m.mu.RLock()
+	orgID := normalizeTrueNASOrgID(m.orgID)
+	poller, _ := m.supplementalProviders[unifiedresources.SourceTrueNAS].(*TrueNASPoller)
+	m.mu.RUnlock()
+	if poller == nil {
+		return false
+	}
+	for _, configured := range poller.ConfiguredHostsForOrg(orgID) {
+		if trueNASMatchesAnyHostname(trueNASMatchHostnames("", configured), hostname) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(poller.GetCurrentRecordsForOrg(orgID), func(record unifiedresources.IngestRecord) bool {
+		system := record.Resource.TrueNAS
+		return system != nil && unifiedresources.HostnamesEquivalent(system.Hostname, hostname)
+	})
 }
 
 // Retain only the consent transition across restarts. An old server can
@@ -7055,6 +7177,63 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
+}
+
+// dockerContainerStateFromReport returns the container's state in Docker's
+// words. Podman's Docker API says "stopped" for a container that has ended but
+// was not cleaned up, and gives it an "Exited (code)" status and an exit code
+// like any other.
+func dockerContainerStateFromReport(state string) string {
+	if strings.EqualFold(strings.TrimSpace(state), "stopped") {
+		return "exited"
+	}
+	return truncateReportedUTF8(state, maxReportedDockerTextBytes)
+}
+
+var dockerExitedStatus = regexp.MustCompile(`^Exited \((\d+)\)`)
+
+// applyDockerListStatus fills in the exit code and health of a container that
+// was listed but not inspected. There, Docker gives them only in the status
+// line: "Exited (137) 4 minutes ago", "Up 2 hours (unhealthy)".
+func applyDockerListStatus(container *models.DockerContainer) {
+	status := strings.TrimSpace(container.Status)
+	switch strings.ToLower(strings.TrimSpace(container.State)) {
+	case "exited":
+		if match := dockerExitedStatus.FindStringSubmatch(status); match != nil && container.ExitCode == 0 {
+			container.ExitCode, _ = strconv.Atoi(match[1])
+		}
+	case "running":
+		if strings.TrimSpace(container.Health) != "" {
+			return
+		}
+		switch {
+		case strings.HasSuffix(status, "(unhealthy)"):
+			container.Health = "unhealthy"
+		case strings.HasSuffix(status, "(healthy)"):
+			container.Health = "healthy"
+		case strings.HasSuffix(status, "(health: starting)"):
+			container.Health = "starting"
+		}
+	}
+}
+
+func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {
+	if podman == nil {
+		return nil
+	}
+	text := func(value string) string { return truncateReportedUTF8(value, maxReportedDockerTextBytes) }
+	return &models.DockerPodmanContainer{
+		PodName:           text(podman.PodName),
+		PodID:             text(podman.PodID),
+		Infra:             podman.Infra,
+		ComposeProject:    text(podman.ComposeProject),
+		ComposeService:    text(podman.ComposeService),
+		ComposeWorkdir:    text(podman.ComposeWorkdir),
+		ComposeConfigHash: text(podman.ComposeConfig),
+		AutoUpdatePolicy:  text(podman.AutoUpdatePolicy),
+		AutoUpdateRestart: text(podman.AutoUpdateRestart),
+		UserNamespace:     text(podman.UserNS),
+	}
 }
 
 // dockerFailureLogFromReport keeps a reported failure log only in the shape

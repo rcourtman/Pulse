@@ -13134,3 +13134,30 @@ Collection scope on PVE connections (`Pulse#2439`). It remains available when VM
 what is lost. The guest drawer shows guest agent readings as **Turned off** and names
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
+
+### Kubernetes tables write out a zero that matters (1 January 2027)
+
+The autoscaling and policy tables and the resource drawer show zero current replicas, zero allowed
+disruptions and a policy that blocks a direction, which the API leaves out. They use the existing
+status dots and detail rows. No shared primitive changed.
+Proof: `KubernetesAutoscalingTable.test.tsx`, `KubernetesPolicyTable.test.tsx`,
+`resourceDetailDrawerKubernetesModel.test.ts`.
+
+### Swarm jobs read as completed (1 January 2027)
+
+The Swarm services table judges a job by the tasks that run or have finished, and the status filter
+agrees with the row's dot. It uses the existing status dots and filter. No shared primitive changed.
+Proof: `frontend-modern/src/features/docker/__tests__/dockerPageModel.test.ts`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.

@@ -185,3 +185,95 @@ func TestPreferDockerSwarmHost(t *testing.T) {
 		t.Error("stale host should not beat a host fresher by more than the stale threshold")
 	}
 }
+
+// The leader's agent counts a service across the cluster, other agents only on
+// their own node, so the leader's count is the one to show.
+func TestSwarmServiceUsesLeaderCounts(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name       string
+		leaderSeen time.Time
+		want       ResourceStatus
+	}{
+		{name: "leader reporting", leaderSeen: now, want: StatusWarning},
+		{name: "leader gone quiet", leaderSeen: now.Add(-time.Hour), want: StatusOnline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot := swarmTwoManagerSnapshot(now, tc.leaderSeen, false)
+			for i := range snapshot.DockerHosts {
+				nodes := append([]models.DockerNode(nil), snapshot.DockerHosts[i].Nodes...)
+				nodes[1].Leader = true
+				snapshot.DockerHosts[i].Nodes = nodes
+			}
+			rr := NewRegistry(nil)
+			rr.IngestSnapshot(snapshot)
+			for _, resource := range rr.List() {
+				if resource.Type == ResourceTypeDockerService && resource.Status != tc.want {
+					t.Errorf("service status = %q (%d of %d), want %q", resource.Status, resource.Docker.RunningTasks, resource.Docker.DesiredTasks, tc.want)
+				}
+			}
+		})
+	}
+}
+
+// Docker does not tell a worker which cluster it is in. Its node and services
+// are still the ones the manager lists.
+func TestSwarmWorkerSharesItsManagersCluster(t *testing.T) {
+	now := time.Now().UTC()
+	snapshot := swarmTwoManagerSnapshot(now, now, false)
+	worker := models.DockerNode{ID: "node-w1", Hostname: "worker-1", Role: "worker", State: "ready", Availability: "drain", EngineVersion: "27.0.1"}
+	for i := range snapshot.DockerHosts {
+		snapshot.DockerHosts[i].Nodes = append(append([]models.DockerNode(nil), snapshot.DockerHosts[i].Nodes...), worker)
+	}
+	ownView := worker
+	ownView.State, ownView.Availability = "active", ""
+	snapshot.DockerHosts = append(snapshot.DockerHosts, models.DockerHost{
+		ID: "dockerhost-a-w1", AgentID: "agent-w1", Hostname: "worker-1", Status: "online", LastSeen: now,
+		Swarm:    &models.DockerSwarmInfo{NodeID: "node-w1", NodeRole: "worker", LocalState: "active"},
+		Nodes:    []models.DockerNode{ownView},
+		Services: []models.DockerService{{ID: "svc-1", Name: "web", Image: "nginx:1.27", DesiredTasks: 1, RunningTasks: 1}},
+	})
+
+	rr := NewRegistry(nil)
+	rr.IngestSnapshot(snapshot)
+	var nodes, services int
+	for _, resource := range rr.List() {
+		switch resource.Type {
+		case ResourceTypeDockerSwarmNode:
+			nodes++
+			if resource.Docker.NodeID == "node-w1" && resource.Docker.Availability != "drain" {
+				t.Errorf("worker availability = %q, want the manager's drain", resource.Docker.Availability)
+			}
+		case ResourceTypeDockerService:
+			services++
+			if resource.Docker.DesiredTasks != 3 {
+				t.Errorf("service desired = %d, want the manager's 3", resource.Docker.DesiredTasks)
+			}
+		}
+	}
+	if nodes != 3 || services != 1 {
+		t.Errorf("got %d nodes and %d services, want 3 and 1", nodes, services)
+	}
+	if snapshot.DockerHosts[2].Swarm.ClusterID != "" {
+		t.Error("ingest changed the caller's snapshot")
+	}
+}
+
+func TestStatusFromDockerServiceFinishedTasks(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		service models.DockerService
+		want    ResourceStatus
+	}{
+		{"job finished", models.DockerService{Mode: "replicated-job", DesiredTasks: 3, CompletedTasks: 3}, StatusOnline},
+		{"global job finished", models.DockerService{Mode: "global-job", CompletedTasks: 1}, StatusOnline},
+		{"job part failed", models.DockerService{Mode: "replicated-job", DesiredTasks: 4, CompletedTasks: 3}, StatusWarning},
+		{"job failed", models.DockerService{Mode: "replicated-job", DesiredTasks: 2}, StatusOffline},
+		{"one-shot finished", models.DockerService{Mode: "replicated", CompletedTasks: 1}, StatusOnline},
+		{"scaled to 0", models.DockerService{Mode: "replicated"}, StatusUnknown},
+	} {
+		if got := statusFromDockerService(tc.service); got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

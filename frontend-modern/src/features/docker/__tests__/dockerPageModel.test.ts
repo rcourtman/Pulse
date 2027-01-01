@@ -664,6 +664,35 @@ describe('dockerPageModel', () => {
       ).toBe('muted');
     });
 
+    it.each([
+      ['a finished job', 'replicated-job', 0, 3, 3, 'success', 'Completed'],
+      ['a finished global job from an older agent', 'global-job', 0, 0, 1, 'success', 'Completed'],
+      ['a job under way', 'replicated-job', 1, 2, 1, 'success', 'Running'],
+      [
+        'a job with a failing task',
+        'replicated-job',
+        0,
+        4,
+        3,
+        'warning',
+        '3 / 4 running or finished',
+      ],
+      ['a failing job', 'global-job', 0, 2, 0, 'danger', '0 / 2 running or finished'],
+      ['a finished one-shot service', 'replicated', 0, 0, 1, 'success', 'Completed'],
+      ['a global service no node takes', 'global', 0, 0, 0, 'muted', 'No tasks'],
+      ['a service scaled to 0', 'replicated', 0, 0, 0, 'muted', 'Scaled to 0'],
+    ])('reads %s', (_, mode, runningTasks, desiredTasks, completedTasks, variant, label) => {
+      expect(
+        mapDockerServiceStatus(
+          makeResource({
+            id: 'svc',
+            type: 'docker-service',
+            docker: { mode, runningTasks, desiredTasks, completedTasks },
+          }),
+        ),
+      ).toEqual({ variant, label });
+    });
+
     it('flags paused rollbacks as warning even when replicas match', () => {
       expect(
         mapDockerServiceStatus(
@@ -696,6 +725,61 @@ describe('dockerPageModel', () => {
       expect(service('rollback_completed')).toEqual({ variant: 'success', label: 'Healthy' });
       // No replicas running is down, whatever the rollout says.
       expect(service('rollback_started', 0)).toEqual({ variant: 'danger', label: '0 / 3 running' });
+    });
+  });
+
+  describe('Swarm job services', () => {
+    const job = (docker: Resource['docker'], status: Resource['status'] = 'offline') =>
+      makeResource({ id: 'job', type: 'docker-service', status, docker });
+    const chips = (service: Resource) =>
+      (['online', 'degraded', 'offline'] as const).filter(
+        (chip) => filterDockerResources([service], '', chip).length > 0,
+      );
+
+    // The counts are what Docker 29 answers to GET /services?status=true.
+    it('reads a finished job as completed, not down', () => {
+      // docker service ls: 0/1 (1/1 completed)
+      const replicated = job({ mode: 'replicated-job', desiredTasks: 1, completedTasks: 1 });
+      expect(mapDockerServiceStatus(replicated)).toEqual({
+        variant: 'success',
+        label: 'Completed',
+      });
+      expect(chips(replicated)).toEqual(['online']);
+      // docker service ls: 0/0 (1/1 completed)
+      const global = job({ mode: 'global-job', completedTasks: 1 }, 'unknown');
+      expect(mapDockerServiceStatus(global)).toEqual({ variant: 'success', label: 'Completed' });
+    });
+
+    it('still flags a job whose tasks failed', () => {
+      // docker service ls: 0/1 (0/1 completed)
+      const failed = job({ mode: 'replicated-job', desiredTasks: 1 });
+      expect(mapDockerServiceStatus(failed)).toEqual({
+        variant: 'danger',
+        label: '0 / 1 running or finished',
+      });
+      expect(chips(failed)).toEqual(['offline']);
+      expect(
+        mapDockerServiceStatus(job({ mode: 'replicated-job', desiredTasks: 3, completedTasks: 2 })),
+      ).toEqual({ variant: 'warning', label: '2 / 3 running or finished' });
+    });
+
+    it('does not count completed tasks towards a service that should stay up', () => {
+      expect(
+        mapDockerServiceStatus(job({ mode: 'replicated', desiredTasks: 1, completedTasks: 1 })),
+      ).toEqual({ variant: 'danger', label: '0 / 1 running' });
+    });
+
+    it('lists a service whose update is paused under Attention, as its dot says', () => {
+      const paused = job(
+        {
+          mode: 'replicated',
+          desiredTasks: 3,
+          runningTasks: 3,
+          serviceUpdate: { state: 'paused' },
+        },
+        'online',
+      );
+      expect(chips(paused)).toEqual(['degraded']);
     });
   });
 
@@ -764,6 +848,19 @@ describe('dockerPageModel', () => {
           }),
         ).variant,
       ).toBe('muted');
+    });
+
+    it('does not call an active node ready while its state is unknown', () => {
+      expect(
+        mapDockerSwarmNodeStatus(
+          makeResource({
+            id: 'n-unknown',
+            type: 'docker-swarm-node',
+            status: 'unknown',
+            docker: { availability: 'active', currentState: 'unknown' },
+          }),
+        ),
+      ).toEqual({ variant: 'muted', label: 'Unknown' });
     });
 
     it('marks leader nodes with a Leader label', () => {

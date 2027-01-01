@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,9 +29,41 @@ type libreHardwareMonitorNode struct {
 	Text       string                     `json:"Text"`
 	SensorID   string                     `json:"SensorId"`
 	Type       string                     `json:"Type"`
-	RawValue   *float64                   `json:"RawValue"`
+	Value      libreHardwareMonitorNumber `json:"Value"`
+	RawValue   libreHardwareMonitorNumber `json:"RawValue"`
 	HardwareID string                     `json:"HardwareId"`
 	Children   []libreHardwareMonitorNode `json:"Children"`
+}
+
+// libreHardwareMonitorNumber is a temperature in Celsius. Builds after 0.9.6
+// send a JSON number. Versions 0.9.5 and 0.9.6 send text formatted for the
+// user's region, such as "62,8 °C", and older ones only the displayed text,
+// which can be in Fahrenheit. Other sensors' text is left unset, never an error.
+type libreHardwareMonitorNumber struct {
+	celsius float64
+	known   bool
+}
+
+func (n *libreHardwareMonitorNumber) UnmarshalJSON(data []byte) error {
+	*n = libreHardwareMonitorNumber{}
+	text := string(data)
+	if strings.HasPrefix(text, `"`) {
+		if err := json.Unmarshal(data, &text); err != nil {
+			return err
+		}
+	}
+	text = strings.TrimSpace(text)
+	fahrenheit := strings.HasSuffix(text, "°F")
+	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(text, "°F"), "°C"))
+	value, err := strconv.ParseFloat(strings.Replace(text, ",", ".", 1), 64)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+		return nil
+	}
+	if fahrenheit {
+		value = (value - 32) / 1.8
+	}
+	n.celsius, n.known = value, true
+	return nil
 }
 
 type libreHardwareMonitorTraversal struct {
@@ -148,19 +181,25 @@ func parseLibreHardwareMonitorTemperatures(body []byte) (map[string]float64, err
 			hardwareID = candidate
 		}
 
+		reading := current.node.RawValue
+		if !reading.known {
+			reading = current.node.Value
+		}
 		if strings.EqualFold(strings.TrimSpace(current.node.Type), "Temperature") &&
-			current.node.RawValue != nil &&
-			!math.IsNaN(*current.node.RawValue) &&
-			!math.IsInf(*current.node.RawValue, 0) &&
-			*current.node.RawValue > 0 &&
-			*current.node.RawValue <= 150 {
-			if category := classifyLibreHardwareMonitorTemperature(hardwareID); category != "" {
+			reading.known && reading.celsius > 0 && reading.celsius <= 150 {
+			// Versions before 0.9.5 do not name the hardware. A sensor's own ID
+			// starts with the ID of its hardware.
+			owner := hardwareID
+			if owner == "" {
+				owner = current.node.SensorID
+			}
+			if category := classifyLibreHardwareMonitorTemperature(owner); category != "" {
 				key := normalizeLibreHardwareMonitorTemperatureKey(
 					category,
 					current.node.SensorID,
 				)
 				if key != "" {
-					result[key] = *current.node.RawValue
+					result[key] = reading.celsius
 					if len(result) > libreHardwareMonitorMaxSensors {
 						return nil, fmt.Errorf(
 							"LibreHardwareMonitor response exceeds %d supported temperature sensors",

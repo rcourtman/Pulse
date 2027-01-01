@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "825814e67a698117aada2ae140b8b0ab9c869da9",
+  "verified_at": "2027-01-01T20:55:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "c996a49a03cb8df8a2b51002fd23c5593ed741cab34541210502bcc716acb542",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "987eb34a632b33805ee8fb602019a9b94e6904cc6d8030ee21d967325aaa7b3d"
+  },
+  "routes": [
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with the real agent of this branch on a real one-node Docker 29.10.2 Swarm, 2027-01-01, Chromium.",
+    "Seven services: a missing image, a crash loop, no node that fits, scaled to 0, a finished replicated job, a finished one-shot service and one with 2 of 2 running."
+  ],
+  "interactions": [
+    "All seven are listed. The missing image, the crash loop and the unplaceable service are red with 0 running, and each raised one alert.",
+    "The finished job and the one-shot service are green, the one scaled to 0 is grey, and the filter counts 3 healthy and 3 offline.",
+    "Loaded the page at both widths: no horizontal overflow and no page errors."
+  ]
+}

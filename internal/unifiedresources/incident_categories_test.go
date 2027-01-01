@@ -22,7 +22,7 @@ func TestIncidentCategoryForResource_ProtectionCodes(t *testing.T) {
 	protectionCodes := []string{
 		"raid_degraded", "raid_unavailable",
 		"unraid_invalid_disks", "unraid_disabled_disks",
-		"unraid_missing_disks", "unraid_parity_unavailable",
+		"unraid_missing_disks", "unraid_wrong_disks", "unraid_parity_unavailable",
 		"unraid_no_parity", "zfs_pool_state",
 	}
 	resource := &Resource{ID: "r-1", Type: ResourceTypeStorage}

@@ -1959,6 +1959,7 @@ type K8sData struct {
 	NodeName                     string                 `json:"nodeName,omitempty"`
 	Ready                        *bool                  `json:"ready,omitempty"` // nodes only, so false is explicit
 	Unschedulable                bool                   `json:"unschedulable,omitempty"`
+	Pressure                     []string               `json:"pressure,omitempty"` // nodes: short of "disk", "memory" or "pid"
 	Roles                        []string               `json:"roles,omitempty"`
 	KubeletVersion               string                 `json:"kubeletVersion,omitempty"`
 	ContainerRuntimeVersion      string                 `json:"containerRuntimeVersion,omitempty"`

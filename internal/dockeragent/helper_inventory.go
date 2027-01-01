@@ -129,14 +129,7 @@ func (a *Agent) buildHelperInventoryReport(ctx context.Context) (agentsdocker.Re
 		if isBackupContainer(summary.Names) {
 			continue
 		}
-		name := ""
-		for _, candidate := range summary.Names {
-			candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "/")
-			if candidate != "" {
-				name = candidate
-				break
-			}
-		}
+		name := listedContainerName(summary.Names)
 		if name == "" {
 			name = shortContainerID(summary.ID)
 		}

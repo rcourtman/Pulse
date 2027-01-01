@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "8b6b01bdd93d2efd4e373fd969c2527f1d4450dd",
+  "verified_at": "2027-01-01T21:17:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/summary/degradedWords.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts": "158818ceb4f478b908b3effb7b69ac909074369151921ee6b340093dcac8bae6",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "3bd927dcac8b384bbd2063bfa0361bd0eeca61a8543c2336b82f669024cd37d8",
+    "frontend-modern/src/features/summary/degradedWords.ts": "6ce98307a2ccf4fd218e08f48f6b1c781dd2ac253493112ce13c80c8677abd9e",
+    "frontend-modern/src/types/resource.ts": "deff042ee4fa19b56462599adc068563010d6bf31f0b2cfbc9511c4614d7def6"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with a simulated cluster report, 2027-01-01, Chromium.",
+    "Two ready nodes: worker-1 with no pressure and worker-2 with disk and memory pressure."
+  ],
+  "interactions": [
+    "worker-2 reads Disk and memory pressure in amber, is listed under Nodes needing attention with its alert, and worker-1 stays Ready.",
+    "Opened the worker-2 row: the drawer shows the condition and the one open warning alert.",
+    "Loaded both pages at both widths: no horizontal overflow and no page errors."
+  ]
+}

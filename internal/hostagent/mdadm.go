@@ -21,7 +21,7 @@ import (
 var (
 	mdDeviceRe    = regexp.MustCompile(`^\s*(md\d+)\s*:`)
 	mdArrayPathRe = regexp.MustCompile(`^/dev/md\d+$`)
-	mdCountRe     = regexp.MustCompile(`\[(\d+)/(\d+)\]\s+\[([U_]+)\]`)
+	mdCountRe     = regexp.MustCompile(`\[(\d+)/(\d+)\]\s+\[([UE_]+)\]`) // Synology marks a member with drive errors E, not U.
 	mdTokenRe     = regexp.MustCompile(`^([A-Za-z0-9_.!/-]+)\[(\d+)\](.*)$`)
 	progressRe    = regexp.MustCompile(`=\s*([0-9]+(?:\.[0-9]+)?)%`)
 	slotRe        = regexp.MustCompile(`^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s+(/dev/.+)$`)
@@ -200,6 +200,9 @@ func parseMDStatArraySection(deviceName string, section []string) agentshost.RAI
 	}
 
 	for _, line := range section[1:] {
+		if isMDStatContainerLine(line) {
+			array.Level = "container"
+		}
 		if matches := mdCountRe.FindStringSubmatch(line); len(matches) > 3 {
 			total, _ := strconv.Atoi(matches[1])
 			active, _ := strconv.Atoi(matches[2])
@@ -303,7 +306,9 @@ func parseMDStatDeviceToken(token string, arrayState string) (agentshost.RAIDDev
 	state := "active sync"
 	flags := strings.ToUpper(matches[3])
 	switch {
-	case strings.Contains(flags, "F"):
+	case strings.Contains(flags, "F"), strings.Contains(flags, "E"):
+		// (E) is Synology's drive error flag: the member stays in the array but
+		// DSM treats it as failed.
 		state = "faulty"
 	case strings.Contains(flags, "S"):
 		state = "spare"
@@ -321,6 +326,14 @@ func parseMDStatDeviceToken(token string, arrayState string) (agentshost.RAIDDev
 		State:  state,
 		Slot:   slot,
 	}, true
+}
+
+// isMDStatContainerLine reports whether an md section describes a firmware RAID
+// (IMSM or DDF) container, "super external:imsm". Its member arrays name the
+// container instead: "super external:/md127/0", or "-md127/0" when read-only.
+func isMDStatContainerLine(line string) bool {
+	_, metadata, ok := strings.Cut(line, "super external:")
+	return ok && metadata != "" && metadata[0] != '/' && metadata[0] != '-'
 }
 
 func isMDStatLevelToken(token string) bool {

@@ -2,6 +2,7 @@ package storagehealth
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -54,9 +55,8 @@ func AssessHostRAIDArray(array models.HostRAIDArray) Assessment {
 		addReason("raid_degraded", RiskCritical, summary)
 	}
 
-	switch stateLower {
-	case "faulted", "offline", "removed", "unavail", "failed":
-		addReason("raid_unavailable", RiskCritical, fmt.Sprintf("RAID array %s is %s", array.Device, strings.ToUpper(stateLower)))
+	if state := unavailableRAIDState(stateLower, array.Level); state != "" {
+		addReason("raid_unavailable", RiskCritical, fmt.Sprintf("RAID array %s is %s", array.Device, strings.ToUpper(state)))
 	}
 
 	if isRebuilding {
@@ -69,6 +69,27 @@ func AssessHostRAIDArray(array models.HostRAIDArray) Assessment {
 
 	sortReasons(&assessment)
 	return assessment
+}
+
+// unavailableRAIDState returns the part of an md state that says the array
+// cannot serve its data, or "". mdadm joins several parts with commas, as in
+// "clean, FAILED", which Synology also reports for a crashed volume whose
+// member counts still look complete.
+func unavailableRAIDState(state, level string) string {
+	for _, part := range strings.Split(state, ",") {
+		part = strings.TrimSpace(part)
+		switch part {
+		case "faulted", "offline", "removed", "unavail", "failed", "broken":
+			return part
+		case "inactive":
+			// A firmware RAID container only holds member arrays and is
+			// always inactive itself.
+			if !strings.EqualFold(strings.TrimSpace(level), "container") {
+				return part
+			}
+		}
+	}
+	return ""
 }
 
 // VendorManagedSystemRAIDDevices returns internal md arrays that should stay
@@ -120,21 +141,26 @@ func FilterVendorManagedSystemRAIDArrays(host models.Host, arrays []models.HostR
 }
 
 func hostMatchesVendorHint(host models.Host, hints ...string) bool {
-	fields := []string{
-		host.Platform,
-		host.OSName,
-		host.OSVersion,
-		host.DisplayName,
-		host.Hostname,
-	}
-
-	for _, field := range fields {
+	for _, field := range []string{host.Platform, host.OSName, host.OSVersion} {
 		value := strings.ToLower(strings.TrimSpace(field))
 		if value == "" {
 			continue
 		}
 		for _, hint := range hints {
 			if strings.Contains(value, hint) {
+				return true
+			}
+		}
+	}
+
+	// A name can still identify an agent that runs in a container on the NAS,
+	// but a three-letter hint must be a word of its own: "woodsman" is not a
+	// DSM host.
+	for _, field := range []string{host.DisplayName, host.Hostname} {
+		value := strings.ToLower(field)
+		words := strings.FieldsFunc(value, func(r rune) bool { return r < 'a' || r > 'z' })
+		for _, hint := range hints {
+			if slices.Contains(words, hint) || (len(hint) > 3 && strings.Contains(value, hint)) {
 				return true
 			}
 		}
@@ -298,6 +324,18 @@ func AssessUnraidStorage(storage models.HostUnraidStorage) Assessment {
 		addReason("unraid_missing_disks", RiskCritical, fmt.Sprintf("Unraid array reports %d missing disk(s)", missingCount))
 	}
 
+	// Unraid marks a slot wrong when it holds another disk than the one the
+	// array recorded, and leaves the array stopped.
+	wrongCount := 0
+	for _, disk := range storage.Disks {
+		if strings.EqualFold(strings.TrimSpace(disk.Status), "wrong") {
+			wrongCount++
+		}
+	}
+	if wrongCount > 0 {
+		addReason("unraid_wrong_disks", RiskCritical, fmt.Sprintf("Unraid array reports %d wrong disk(s)", wrongCount))
+	}
+
 	parityConfigured := false
 	parityHealthy := false
 	for _, disk := range storage.Disks {
@@ -330,8 +368,11 @@ func AssessUnraidStorage(storage models.HostUnraidStorage) Assessment {
 
 	if action := strings.TrimSpace(storage.SyncAction); action != "" {
 		summary := fmt.Sprintf("array %s in progress", action)
+		if strings.HasSuffix(action, unraidstatus.PausedSyncActionSuffix) {
+			summary = fmt.Sprintf("array %s", action)
+		}
 		if storage.SyncProgress > 0 {
-			summary = fmt.Sprintf("array %s in progress (%.0f%%)", action, storage.SyncProgress)
+			summary = fmt.Sprintf("%s (%.0f%%)", summary, storage.SyncProgress)
 		}
 		addReason("unraid_sync_active", RiskWarning, summary)
 	}

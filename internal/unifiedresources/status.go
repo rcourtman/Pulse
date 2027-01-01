@@ -95,9 +95,13 @@ func statusFromDockerState(state string) ResourceStatus {
 func statusFromDockerService(service models.DockerService) ResourceStatus {
 	desired := service.DesiredTasks
 	running := service.RunningTasks
+	// Tasks of a job stop once they have done their work.
+	if strings.HasSuffix(service.Mode, "-job") {
+		running += service.CompletedTasks
+	}
 
 	if desired <= 0 {
-		if running > 0 {
+		if running > 0 || service.CompletedTasks > 0 {
 			return StatusOnline
 		}
 		return StatusUnknown
@@ -233,7 +237,7 @@ func statusFromKubernetesNode(node models.KubernetesNode) ResourceStatus {
 	if !node.Ready {
 		return StatusOffline
 	}
-	if node.Unschedulable {
+	if node.Unschedulable || len(node.Pressure) > 0 {
 		return StatusWarning
 	}
 	return StatusOnline
@@ -242,15 +246,42 @@ func statusFromKubernetesNode(node models.KubernetesNode) ResourceStatus {
 // KubernetesNodeNotReadyIncidentCode marks a node that Kubernetes calls not ready.
 const KubernetesNodeNotReadyIncidentCode = "kubernetes_node_not_ready"
 
+// KubernetesNodePressureIncidentCode marks a node that Kubernetes says is short
+// of disk space, memory or process IDs.
+const KubernetesNodePressureIncidentCode = "kubernetes_node_pressure"
+
+// kubernetesNodePressureSummary says what a node is short of, or "".
+func kubernetesNodePressureSummary(name string, pressure []string) string {
+	words := make([]string, 0, len(pressure))
+	for _, kind := range pressure {
+		switch kind {
+		case "disk":
+			words = append(words, "disk space")
+		case "memory":
+			words = append(words, "memory")
+		case "pid":
+			words = append(words, "process IDs")
+		}
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	list := words[len(words)-1]
+	if len(words) > 1 {
+		list = strings.Join(words[:len(words)-1], ", ") + " and " + list
+	}
+	return "Kubernetes says node " + name + " is short of " + list
+}
+
 // NodeNotReady reports whether this is a node that Kubernetes calls not ready.
 func (d *K8sData) NodeNotReady() bool {
 	return d != nil && d.Ready != nil && !*d.Ready
 }
 
 // statusWithNodeReadiness keeps a machine whose agent answers from reading
-// online while its cluster currently calls the node not ready.
+// online while its cluster currently calls the node not ready or under pressure.
 func statusWithNodeReadiness(resource *Resource, status ResourceStatus) ResourceStatus {
-	if status == StatusOnline && resource.Kubernetes.NodeNotReady() && resource.SourceStatus[SourceK8s].Status == "online" {
+	if status == StatusOnline && (resource.Kubernetes.NodeNotReady() || resource.Kubernetes != nil && len(resource.Kubernetes.Pressure) > 0) && resource.SourceStatus[SourceK8s].Status == "online" {
 		return StatusWarning
 	}
 	return status
@@ -262,7 +293,9 @@ func statusFromKubernetesPod(pod models.KubernetesPod) ResourceStatus {
 	case "failed", "succeeded":
 		return StatusOffline
 	case "running":
-		if strings.EqualFold(strings.TrimSpace(pod.Reason), "terminating") {
+		// A healthy running pod has no reason. Terminating and
+		// ReadinessGatesNotReady are two that a troubled one has.
+		if strings.TrimSpace(pod.Reason) != "" {
 			return StatusWarning
 		}
 		if len(pod.Containers) == 0 {
@@ -295,6 +328,10 @@ func statusFromKubernetesDeployment(deployment models.KubernetesDeployment) Reso
 		return StatusUnknown
 	}
 	if available >= desired {
+		// The old pods still serve, but the new version never came up.
+		if deployment.Reason != "" {
+			return StatusWarning
+		}
 		return StatusOnline
 	}
 	if available == 0 {
@@ -328,6 +365,19 @@ func statusFromKubernetesJob(job models.KubernetesJob) ResourceStatus {
 	// decides before failures do. While pods are active the Job is working, and
 	// a failure means it is on a retry, not that it gave up.
 	if job.CompletionTime != nil {
+		return StatusOnline
+	}
+	switch strings.ToLower(job.Phase) {
+	case "failed":
+		return StatusOffline
+	case "suspended":
+		// Suspending a Job is a choice, like suspending a CronJob.
+		return StatusUnknown
+	case "running":
+		// No pod is active while Kubernetes waits between two attempts.
+		if job.Failed > 0 {
+			return StatusWarning
+		}
 		return StatusOnline
 	}
 	if job.Active > 0 {
@@ -376,6 +426,24 @@ func statusFromKubernetesPhase(phase string) ResourceStatus {
 	}
 }
 
+// statusFromKubernetesVolumePhase covers volumes and claims. Deleting one that
+// is in use leaves it working until its last pod is gone, so it is not down.
+func statusFromKubernetesVolumePhase(phase string) ResourceStatus {
+	if strings.EqualFold(strings.TrimSpace(phase), "terminating") {
+		return StatusWarning
+	}
+	return statusFromKubernetesPhase(phase)
+}
+
+func statusFromKubernetesPersistentVolumeClaim(claim models.KubernetesPersistentVolumeClaim) ResourceStatus {
+	// The storage class creates the volume once a pod uses the claim, so an
+	// unused claim is Pending by design.
+	if strings.EqualFold(claim.Phase, "pending") && claim.Reason == "WaitForFirstConsumer" {
+		return StatusUnknown
+	}
+	return statusFromKubernetesVolumePhase(claim.Phase)
+}
+
 func statusFromKubernetesEvent(event models.KubernetesEvent) ResourceStatus {
 	if strings.EqualFold(strings.TrimSpace(event.EventType), "warning") {
 		return StatusWarning
@@ -397,6 +465,9 @@ func statusFromKubernetesPodDisruptionBudget(budget models.KubernetesPodDisrupti
 }
 
 func statusFromKubernetesHorizontalPodAutoscaler(autoscaler models.KubernetesHorizontalPodAutoscaler) ResourceStatus {
+	if autoscaler.Reason != "" {
+		return StatusWarning
+	}
 	if autoscaler.MaxReplicas > 0 && autoscaler.DesiredReplicas > autoscaler.MaxReplicas {
 		return StatusWarning
 	}

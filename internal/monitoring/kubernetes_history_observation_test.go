@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentsk8s "github.com/rcourtman/pulse-go-rewrite/pkg/agents/kubernetes"
 )
 
@@ -57,5 +58,67 @@ func TestKubernetesPodHistoryKeepsIdleAndMissingApart(t *testing.T) {
 	}
 	if got := values("netout"); len(got) != 2 || got[0] != 0 || got[1] != 0 {
 		t.Errorf("netout history = %v, want two idle samples", got)
+	}
+}
+
+// Pod network counters are read by the kubelet about every 10 seconds, whoever
+// asks and however often. The rate has to follow those readings and not the
+// moments at which reports reach Pulse.
+func TestKubernetesPodNetworkRateFollowsTheReadingNotItsArrival(t *testing.T) {
+	const perSecond = 1000
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+
+	type arrival struct{ sampled, reported int } // seconds after start; sampled < 0 means an older agent
+	for _, tc := range []struct {
+		name       string
+		arrivals   []arrival
+		wantPoints int
+	}{
+		{"three agents of a DaemonSet pass on the same readings", []arrival{{0, 1}, {0, 1}, {0, 2}, {30, 31}, {30, 31}, {30, 32}, {60, 61}, {60, 61}, {60, 62}}, 2},
+		{"agents that straddle a new reading", []arrival{{0, 9}, {10, 11}, {0, 9}, {10, 12}, {40, 41}, {30, 39}}, 2},
+		{"held back reports arrive together", []arrival{{0, 1}, {30, 31}, {60, 61}, {90, 91}}, 3},
+		{"held back reports of an older agent", []arrival{{-1, 0}, {-1, 30}, {-1, 60}}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newKubernetesTestMonitor()
+			m.metricsHistory = NewMetricsHistory(64, time.Hour)
+			m.rateTracker = NewRateTracker()
+			var cluster models.KubernetesCluster
+			for _, arrived := range tc.arrivals {
+				usage := &agentsk8s.PodUsage{MemoryBytes: 1 << 30}
+				counterAt := arrived.reported
+				if arrived.sampled >= 0 {
+					counterAt = arrived.sampled
+					at := start.Add(time.Duration(arrived.sampled) * time.Second)
+					usage.NetworkSampledAt = &at
+				}
+				usage.NetworkRxBytes = 1_000_000 + int64(counterAt)*perSecond
+				usage.NetworkTxBytes = usage.NetworkRxBytes
+				var err error
+				cluster, err = m.ApplyKubernetesReport(agentsk8s.Report{
+					Agent:     agentsk8s.AgentInfo{ID: "agent-1", IntervalSeconds: 30},
+					Cluster:   agentsk8s.ClusterInfo{ID: "cluster-1", Name: "cluster"},
+					Pods:      []agentsk8s.Pod{{UID: "pod-1", Name: "api", Namespace: "default", Phase: "Running", Usage: usage}},
+					Timestamp: start.Add(time.Duration(arrived.reported) * time.Second),
+				}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(2 * time.Millisecond)
+			}
+			if got := cluster.Pods[0]; got.NetInRate != perSecond || got.NetOutRate != perSecond {
+				t.Errorf("shown rate = %v in, %v out, want %d", got.NetInRate, got.NetOutRate, perSecond)
+			}
+			points := m.metricsHistory.GetGuestMetrics(kubernetesPodMetricID(cluster, cluster.Pods[0]), "netin", time.Hour)
+			if len(points) != tc.wantPoints {
+				t.Errorf("history has %d points, want %d: %v", len(points), tc.wantPoints, points)
+			}
+			for _, point := range points {
+				if point.Value != perSecond {
+					t.Errorf("history = %v, want every point at %d", points, perSecond)
+					break
+				}
+			}
+		})
 	}
 }

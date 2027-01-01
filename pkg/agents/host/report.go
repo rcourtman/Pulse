@@ -88,6 +88,38 @@ type Report struct {
 	// UnraidUnavailable is true when this report has no Unraid section because
 	// reading it failed, not because the host has none. Absent on older agents.
 	UnraidUnavailable bool `json:"unraidUnavailable,omitempty"`
+	// ZFSPools holds the state of each imported ZFS pool, from zpool itself. A
+	// faulted pool mounts nothing, so Disks cannot show it. Absent on older
+	// agents and on machines without ZFS.
+	ZFSPools []ZFSPool `json:"zfsPools,omitempty"`
+	// ZFSPoolInventoryComplete is true when ZFSPools lists every imported pool,
+	// so a missing pool was exported or destroyed.
+	ZFSPoolInventoryComplete bool `json:"zfsPoolInventoryComplete,omitempty"`
+}
+
+// ZFSPool is one pool's health. Devices lists only the disks that are not well.
+type ZFSPool struct {
+	Name           string `json:"name"`
+	State          string `json:"state"`          // ONLINE, DEGRADED, FAULTED, SUSPENDED, UNAVAIL
+	Scan           string `json:"scan,omitempty"` // zpool's own scrub or resilver line
+	ReadErrors     int64  `json:"readErrors,omitempty"`
+	WriteErrors    int64  `json:"writeErrors,omitempty"`
+	ChecksumErrors int64  `json:"checksumErrors,omitempty"`
+	DataErrors     int64  `json:"dataErrors,omitempty"`
+	// DataErrorsRead is true when zpool said how many data errors there are.
+	DataErrorsRead bool `json:"dataErrorsRead,omitempty"`
+	// DetailsUnread is true when only State could be read.
+	DetailsUnread bool            `json:"detailsUnread,omitempty"`
+	Devices       []ZFSPoolDevice `json:"devices,omitempty"`
+}
+
+// ZFSPoolDevice is a disk in a pool that is not online or has errors.
+type ZFSPoolDevice struct {
+	Name           string `json:"name"`
+	State          string `json:"state"`
+	ReadErrors     int64  `json:"readErrors,omitempty"`
+	WriteErrors    int64  `json:"writeErrors,omitempty"`
+	ChecksumErrors int64  `json:"checksumErrors,omitempty"`
 }
 
 // LibvirtInventory is the bounded, read-only domain inventory collected from

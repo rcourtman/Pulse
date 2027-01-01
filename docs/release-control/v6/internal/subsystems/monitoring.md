@@ -6822,6 +6822,15 @@ service-history reads plus denial/recovery without fabricated samples.
     for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
     also covers what its phase and app containers do not say: Terminating,
     Unschedulable, and a stuck init container as `Init:<reason>`.
+    VolumeSnapshot and Velero lists are read page by page for the same reason,
+    and only the newest are sent. Snapshots follow the namespace filters.
+    A Service's external addresses are the ones kubectl shows, including the
+    load balancer address from its status.
+    A claim that waits for its first pod says so, and a volume or claim being
+    deleted has the phase Terminating.
+    A Deployment or autoscaler carries the condition that stopped it, and a Job
+    carries the state kubectl shows, since replica and pod counts can look right
+    or wrong without it.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
@@ -9162,6 +9171,13 @@ That same monitoring boundary now also owns Docker Swarm runtime truth at the
 collection seam. `internal/dockeragent/swarm.go` is the canonical manager-side
 filter for live Swarm services and tasks, so monitoring consumers do not ingest
 historical shutdown tasks as if they were still part of the active runtime.
+In node scope each agent reports the tasks on its own node, and the agent on the
+Swarm leader also reports every service with its cluster-wide counts, because a
+service with no running task belongs to no node's own view. Only the leader
+does, so several managers do not each raise the same alert. Finished job tasks
+count towards a job's desired tasks, and finished tasks that the restart policy
+leaves stopped are completed, not missing. A worker derives its services from
+containers that are up, never from the stopped containers of earlier tasks.
 Standalone Docker daemons report `Swarm.LocalNodeState=inactive`; that is not
 Swarm capability evidence and must be normalized away before agent reports,
 monitoring ingest, or unified-resource consumers can surface Swarm roles,
@@ -12610,3 +12626,115 @@ Proof: `TestClusterPollHonoursEachGuestSwitch`.
 Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
 the exact figure and fall back to whole cores for older agents.
 Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
+
+### Docker and Podman readings say what was read (1 January 2027)
+
+- Image checks compare the image itself. A registry's ETag that is not a digest, or an index
+  republished with the same image, is not an update, and an image that is already current spends no
+  pull from the host's allowance.
+- A volume count that Docker did not give is unknown, sent as -1, not zero.
+- Pod, Compose and auto-update details of a Podman container are kept from the report.
+- Containers that were only listed write no usage history.
+- Containers and ports keep one order, and a container keeps its own name beside its links.
+- A container's CPU is on the one-core scale with or without Docker's system counter. Windows
+  has none.
+- A list that could not be read repeats the last one until that is too old to trust.
+
+Proof: `registry_etag_test.go`, `registry_same_image_test.go`, `daemon_compat_test.go`,
+`podman_compat_test.go`, and `docker_report_states_test.go`.
+
+### Host network rates compare like with like (1 January 2027)
+
+`applyHostReportWithStatus` in `internal/monitoring/monitor_agents.go` keeps one rate series for each
+interface and adds the rates up. A container link that appears does not interrupt the host's rate,
+and an interface that gets its address back is counted from its last reading, not from boot.
+Proof: `TestHostRatesDoNotSpikeWhenCountersReturn`,
+`TestApplyHostReportNetworkRateIgnoresAReturningInterface`,
+`TestApplyHostReportNetworkRateSurvivesContainerLinks`.
+
+### An unread libvirt inventory is not charted again (1 January 2027)
+
+A report without a libvirt inventory keeps the last one, which goes stale by its own time, and
+writes no VM history. Proof: `TestApplyHostReportUnreadLibvirtWritesNoHistory`.
+
+### A RAID array that can't serve its data is unavailable (1 January 2027)
+
+`AssessHostRAIDArray` in `internal/storagehealth/topology.go` reads every comma-separated part of an
+md state, so "clean, FAILED" and "inactive" are critical. A firmware RAID container stays quiet. A
+short vendor name in a host name counts only as a word of its own, so md0 and md1 are watched on a
+host named woodsman. Proof: `internal/storagehealth/topology_test.go`.
+
+### A wrong Unraid disk is critical (1 January 2027)
+
+`AssessUnraidStorage` in `internal/storagehealth/topology.go` adds `unraid_wrong_disks` for a slot
+that holds another disk than the array recorded, which keeps the array stopped.
+Proof: `internal/storagehealth/topology_test.go`.
+
+### A listed container keeps its exit code and health (1 January 2027)
+
+The privilege helper lists containers without inspecting them. `applyDockerListStatus` reads the exit
+code and health from a status line such as "Exited (137) 4 minutes ago" or "Up 2 hours (unhealthy)".
+Proof: `internal/monitoring/docker_report_states_test.go`.
+
+### ZFS pool health on machines with an agent (1 January 2027)
+
+The agent reads every imported pool's state from `zpool list` and its error
+counts and failing disks from `zpool status`. The report carries them in
+`zfsPools`, and `zfsPoolInventoryComplete` says whether the list is whole. An
+unhealthy pool raises one `zfs-pool-state` alert on the machine, judged by the
+same `AssessZFSPool` rules as a Proxmox pool. A running scrub raises nothing. A
+pool whose details could not be read keeps its open alert, and a pool missing
+from several complete lists in a row releases it. Machines linked to a Proxmox
+node and machines that a TrueNAS connection monitors are left to that source,
+so one fault raises one alert.
+
+Proof: `TestParseZpoolStatusHealthReportsOnlyDisksThatAreNotWell`,
+`TestHostZFSPoolRaisesOneAlertAndClears`,
+`TestHostZFSPoolAlertClosesAfterThePoolIsGone`,
+`TestHostZFSPoolOfALinkedProxmoxNodeIsLeftToTheNode`,
+`TestAddHostZFSPoolHealthJoinsDatasetsAndKeepsFaultedPools`.
+
+### Out-of-memory kills that did not end the container (1 January 2027)
+
+The runtime marks a container once any process in it is killed for memory and
+keeps the mark until the next start. Pulse blames memory for a stopped or
+restarting container only when its exit code allows it. A clean exit (0) and a
+requested stop (130 or 143) drop the mark as the report arrives, so alerts,
+Patrol and the page agree, also for older agents.
+
+Proof: `TestDockerOOMMarkIsDroppedWhenTheContainerEndedForAnotherReason`.
+
+### Kubernetes node pressure (1 January 2027)
+
+The agent reports each node's true DiskPressure, MemoryPressure and PIDPressure
+conditions as `pressure`. An unknown condition is not reported. A node under
+pressure is a warning, its page names the pressure in place of Ready, and one
+`kubernetes_node_pressure` warning incident opens after two observations and
+closes after two without it. NotReady still outranks it. Nodes needing attention
+lists the node, so the incident is not repeated as an inventory row.
+
+Proof: `TestNodePressureListsOnlyConditionsThatHold`,
+`TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
+of" in `kubernetesPageModel.test.ts`.
+
+### Podman's own API (1 January 2027)
+
+On Podman the agent makes two read-only calls to Podman's own API on the same
+socket. Containers in a pod carry its name, ID and whether they are the infra
+container, which Docker-compatible labels never say. When the compatible usage
+reply is the error Podman 4 and 5 send for a container with only a memory
+reservation, usage comes from Podman's own reply, with the same CPU and memory
+rules as before. If the socket refuses these calls, the container stays in the
+inventory as it did before.
+
+Proof: `TestPodmanUsageIsReadWhereTheDockerAPIFails`,
+`TestPodmanPodsNameTheirContainers`,
+`TestPodmanWithoutItsOwnAPIKeepsTheContainer`.
+
+### Host networking on Windows agents (1 January 2027)
+
+An update decides whether a container is on the host's network from its network
+mode alone. Docker's library says no whenever it is compiled for Windows, so an
+agent there kept a hostname the daemon refuses or that belongs to the host.
+
+Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.

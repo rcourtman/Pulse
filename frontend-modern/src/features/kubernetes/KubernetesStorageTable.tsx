@@ -22,7 +22,7 @@ import type { Resource } from '@/types/resource';
 import {
   filterKubernetesStorageResources,
   kubernetesScopeLabel,
-  mapKubernetesInventoryStatus,
+  mapKubernetesStorageStatus,
   type KubernetesStorageKindFilter,
   isSingleKubernetesCluster,
 } from './kubernetesPageModel';
@@ -331,7 +331,7 @@ export const KubernetesStorageTable: Component<{
           <>
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
-                const indicator = () => mapKubernetesInventoryStatus(resource);
+                const indicator = () => mapKubernetesStorageStatus(resource);
                 const name = () => storageName(resource);
                 const kind = () => storageKind(resource);
                 const policy = () => policyLabel(resource);

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	gopsutilcommon "github.com/shirou/gopsutil/v4/common"
@@ -807,5 +808,111 @@ func TestReadPhysicalLinkInfoFromSysfs(t *testing.T) {
 		if got := readPhysicalLinkInfoFrom(root, tc.name); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s = %+v, want %+v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// The report promises milliseconds. gopsutil gives Windows disk times in
+// seconds unless the caller asks for milliseconds through the context.
+func TestCollectDiskIOAsksForMilliseconds(t *testing.T) {
+	orig := diskIOCounters
+	t.Cleanup(func() { diskIOCounters = orig })
+	diskIOCounters = func(ctx context.Context, _ ...string) (map[string]godisk.IOCountersStat, error) {
+		readTime := uint64(90)
+		if ms, _ := ctx.Value(godisk.WillBeDeletedOptInWindowsIOTimeMs).(bool); ms {
+			readTime *= 1000
+		}
+		return map[string]godisk.IOCountersStat{"C:": {Name: "C:", ReadTime: readTime}}, nil
+	}
+	if got := collectDiskIO(context.Background(), nil); len(got) != 1 || got[0].ReadTime != 90000 {
+		t.Fatalf("disk I/O = %+v, want 90 seconds of reads as 90000 ms", got)
+	}
+}
+
+// Each volume in an APFS container reports the whole container's size and free
+// space, so a second volume there is not a second disk.
+func TestCollectDisksCountsAnAPFSContainerOnce(t *testing.T) {
+	origPartitions, origUsage := diskPartitions, diskUsage
+	t.Cleanup(func() { diskPartitions, diskUsage = origPartitions, origUsage })
+	diskPartitions = func(context.Context, bool) ([]godisk.PartitionStat, error) {
+		return []godisk.PartitionStat{
+			{Device: "/dev/disk3s1s1", Mountpoint: "/", Fstype: "apfs", Opts: []string{"ro"}},
+			{Device: "/dev/disk3s7", Mountpoint: "/Volumes/Projects", Fstype: "apfs", Opts: []string{"rw"}},
+			{Device: "/dev/disk30s1", Mountpoint: "/Volumes/External", Fstype: "apfs", Opts: []string{"rw"}},
+		}, nil
+	}
+	diskUsage = func(_ context.Context, path string) (*godisk.UsageStat, error) {
+		return &godisk.UsageStat{Path: path, Fstype: "apfs", Total: 1000, Used: 400, Free: 600, UsedPercent: 40}, nil
+	}
+	mounts := func(include ...string) string {
+		var names []string
+		for _, disk := range collectDisksWithIncludes(context.Background(), nil, include) {
+			names = append(names, disk.Mountpoint)
+		}
+		return strings.Join(names, " ")
+	}
+	if got, want := mounts(), "/ /Volumes/External"; got != want {
+		t.Errorf("disks = %q, want %q", got, want)
+	}
+	if got, want := mounts("/Volumes/Projects"), "/ /Volumes/External /Volumes/Projects"; got != want {
+		t.Errorf("disks with an included volume = %q, want %q", got, want)
+	}
+}
+
+// Docker leaves an IPv6 link-local address on the host end of each container's
+// veth pair. Its traffic passes the bridge it is plugged into as well.
+func TestCollectNetworkCountsBridgePortTrafficOnce(t *testing.T) {
+	origInterfaces, origCounters, origLinkInfo := netInterfaces, netIOCounters, readLinkInfo
+	t.Cleanup(func() {
+		netInterfaces, netIOCounters, readLinkInfo = origInterfaces, origCounters, origLinkInfo
+	})
+	addr := func(value string) gonet.InterfaceAddrList { return gonet.InterfaceAddrList{{Addr: value}} }
+	netInterfaces = func(context.Context) (gonet.InterfaceStatList, error) {
+		return gonet.InterfaceStatList{
+			{Name: "docker0", Addrs: addr("172.17.0.1/16")},
+			{Name: "veth1a2b3c4", Addrs: addr("fe80::1c2d:3eff:fe4f:5a6b/64")},
+			{Name: "eth1", Addrs: addr("192.0.2.30/24")},
+		}, nil
+	}
+	netIOCounters = func(context.Context, bool) ([]gonet.IOCountersStat, error) {
+		return []gonet.IOCountersStat{
+			{Name: "docker0", BytesRecv: 500, BytesSent: 400},
+			{Name: "veth1a2b3c4", BytesRecv: 520, BytesSent: 410},
+			{Name: "eth1", BytesRecv: 70, BytesSent: 60},
+		}, nil
+	}
+	readLinkInfo = func(name string) linkInfo {
+		switch name {
+		case "veth1a2b3c4":
+			return linkInfo{master: "docker0"}
+		case "eth1":
+			// A VRF has no address and no counters in the report, so its
+			// member is the only record of the traffic.
+			return linkInfo{physical: true, master: "vrf-blue"}
+		}
+		return linkInfo{}
+	}
+
+	got := map[string][2]uint64{}
+	for _, iface := range collectNetwork(context.Background()) {
+		got[iface.Name] = [2]uint64{iface.RXBytes, iface.TXBytes}
+	}
+	want := map[string][2]uint64{"docker0": {500, 400}, "veth1a2b3c4": {}, "eth1": {70, 60}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("counters = %v, want %v", got, want)
+	}
+}
+
+func TestReadPhysicalLinkInfoReadsMaster(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"docker0", "veth1a2b3c4"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../docker0", filepath.Join(root, "veth1a2b3c4", "master")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readPhysicalLinkInfoFrom(root, "veth1a2b3c4"); got != (linkInfo{master: "docker0"}) {
+		t.Fatalf("link = %+v, want docker0 as master", got)
 	}
 }

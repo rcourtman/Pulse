@@ -195,6 +195,19 @@ const (
 	FailureLogMaxBytes     = 4096
 )
 
+// EndedByOOM reports whether running out of memory can be why a container
+// ended. The runtime marks a container once any process in it is killed for
+// memory and keeps the mark until the next start. A container that later ends
+// cleanly, or because someone stopped it (130 for SIGINT, 143 for SIGTERM), was
+// not ended by that kill.
+func EndedByOOM(oomKilled bool, exitCode int) bool {
+	switch exitCode {
+	case 0, 130, 143:
+		return false
+	}
+	return oomKilled
+}
+
 // ValidFailureLogReason reports whether reason is in the closed vocabulary.
 func ValidFailureLogReason(reason string) bool {
 	switch reason {

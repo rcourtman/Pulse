@@ -121,8 +121,13 @@ func TestRegistryChecker_MultiArchDigestLayersStayConsistentAcrossCache(t *testi
 		}
 	}
 
-	if requestCount != 2 {
-		t.Fatalf("expected one HEAD and one GET before the cache hit, got %d requests", requestCount)
+	// The index match needs only a HEAD. The platform digest was not compared
+	// then, so it costs one HEAD and one GET, and nothing after that.
+	for _, currentDigest := range currentDigests {
+		checker.CheckImageUpdate(context.Background(), "example.test/repo:tag", currentDigest, "amd64", "linux", "")
+	}
+	if requestCount != 3 {
+		t.Fatalf("expected two HEADs and one GET before the cache hits, got %d requests", requestCount)
 	}
 }
 

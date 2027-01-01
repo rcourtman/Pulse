@@ -94,13 +94,14 @@ func failureLogReason(inspect containertypes.InspectResponse, now time.Time) (re
 	status := strings.ToLower(strings.TrimSpace(string(state.Status)))
 	finished := strings.TrimSpace(state.FinishedAt)
 	started := strings.TrimSpace(state.StartedAt)
+	oomKilled := agentsdocker.EndedByOOM(state.OOMKilled, state.ExitCode)
 	slot := now.Truncate(failureLogRefresh).Format(time.RFC3339)
 	switch {
-	case (status == "exited" || status == "dead") && state.OOMKilled:
+	case (status == "exited" || status == "dead") && oomKilled:
 		return agentsdocker.FailureLogReasonOOMKilled, "oom|" + finished
 	case (status == "exited" || status == "dead") && state.ExitCode != 0:
 		return agentsdocker.FailureLogReasonExited, "exit|" + finished
-	case status == "restarting" && (state.ExitCode != 0 || state.OOMKilled):
+	case status == "restarting" && state.ExitCode != 0:
 		return agentsdocker.FailureLogReasonRestarting, "restart|" + slot
 	case status == "running" && state.Health != nil && state.Health.Status == containertypes.Unhealthy:
 		return agentsdocker.FailureLogReasonUnhealthy, "unhealthy|" + started + "|" + slot
