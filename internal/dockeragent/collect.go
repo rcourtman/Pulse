@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/netip"
 	"net/url"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -866,14 +867,20 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 			reported[mount.Destination] = true
 		}
 		destinations := make([]string, 0, len(inspect.HostConfig.Tmpfs))
-		for destination := range inspect.HostConfig.Tmpfs {
+		optionsByDestination := make(map[string]string, len(inspect.HostConfig.Tmpfs))
+		for configured, options := range inspect.HostConfig.Tmpfs {
+			// Docker keeps this path as written. A trailing slash made the
+			// filesystem reader refuse every mount of the container.
+			destination := path.Clean(configured)
 			if !reported[destination] {
+				reported[destination] = true
 				destinations = append(destinations, destination)
+				optionsByDestination[destination] = options
 			}
 		}
 		sort.Strings(destinations)
 		for _, destination := range destinations {
-			options := inspect.HostConfig.Tmpfs[destination]
+			options := optionsByDestination[destination]
 			writable := true
 			for _, option := range strings.Split(options, ",") {
 				switch strings.TrimSpace(option) {
