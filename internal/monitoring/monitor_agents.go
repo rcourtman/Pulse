@@ -3501,6 +3501,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			FinishedAt:         payload.FinishedAt,
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
+			Podman:             dockerPodmanFromReport(payload.Podman),
 		}
 		if featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
 			switch payload.NetworkUpdateBlock {
@@ -3880,6 +3881,10 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Str("dockerHost", host.Hostname).
 			Str("sequenceId", report.SequenceID).
 			Msg("Docker helper status processed without refreshing inventory-derived alerts or metrics")
+		if m.alertManager != nil {
+			// Nobody can see the containers, so nothing about them may close.
+			m.alertManager.HandleDockerHostAwaited(host)
+		}
 		m.refreshUnifiedResourceStoreAfterAgentReport()
 		return host, nil
 	}
@@ -3922,7 +3927,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// the host's own report, so a series keyed by it alone would also
 		// take the points of any other host that reports the same ID.
 		for i, container := range containers {
-			if container.ID == "" || !containerFollowed[i] {
+			if container.ID == "" || !containerFollowed[i] || !unifiedresources.DockerContainerUsageReported(host) {
 				continue
 			}
 			metricID := unifiedresources.DockerContainerMetricID(host.ID, container.ID)
@@ -5096,37 +5101,54 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	now := receivedAt
 	counterSampled := agentIOCounterSampleTime(report)
 
-	var totalRXBytes, totalTXBytes uint64
+	// Each interface has its own rate series. A cable, Wi-Fi or DHCP loss takes
+	// an interface or its counters out of some reports, and its whole count
+	// since boot must not enter as one interval's traffic when it returns.
+	netInRate, netOutRate := -1.0, -1.0
 	for _, nic := range host.NetworkInterfaces {
-		totalRXBytes += nic.RXBytes
-		totalTXBytes += nic.TXBytes
+		// A port whose traffic the agent counts on its bridge or bond, such as a
+		// container's veth, is listed without counters. Zero is no reading: when
+		// the port leaves the bridge its count since boot is reported again.
+		if nic.RXBytes == 0 && nic.TXBytes == 0 && (nic.LinkUp != nil || len(nic.Addresses) > 0) {
+			continue
+		}
+		_, _, _, in, out := m.rateTracker.calculateSampledRates(fmt.Sprintf("agent-nic:%s:%s", host.ID, nic.Name), IOMetrics{
+			NetworkIn:  int64(nic.RXBytes),
+			NetworkOut: int64(nic.TXBytes),
+			Timestamp:  now,
+		}, counterSampled)
+		if in >= 0 {
+			netInRate = max(netInRate, 0) + in
+		}
+		if out >= 0 {
+			netOutRate = max(netOutRate, 0) + out
+		}
 	}
-	hostRateKey := fmt.Sprintf("agent:%s", host.ID)
-	_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(hostRateKey, IOMetrics{
-		NetworkIn:  int64(totalRXBytes),
-		NetworkOut: int64(totalTXBytes),
-		Timestamp:  now,
-	}, counterSampled)
 
 	// An md array's I/O is already counted on its members, so the total leaves
 	// out arrays built on reported disks. raid, unlike host.RAID, still holds
 	// the vendor system arrays. Totals over different disks are not comparable,
-	// so each set of left-out arrays has its own rate series.
+	// so each set of left-out arrays has its own rate series. So does each disk:
+	// one that joins the report later brings its whole count since boot.
 	arraysOnDisks := mdArraysOnReportedDisks(raid, host.DiskIO)
-	var totalDiskReadBytes, totalDiskWriteBytes uint64
+	diskReadRate, diskWriteRate := -1.0, -1.0
 	for _, d := range host.DiskIO {
 		if slices.Contains(arraysOnDisks, normalizeHostDiskDevice(d.Device)) {
 			continue
 		}
-		totalDiskReadBytes += d.ReadBytes
-		totalDiskWriteBytes += d.WriteBytes
+		diskRateKey := fmt.Sprintf("agent-disk:%s:%s:%s", host.ID, strings.Join(arraysOnDisks, ","), d.Device)
+		read, write, _, _, _ := m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
+			DiskRead:  int64(d.ReadBytes),
+			DiskWrite: int64(d.WriteBytes),
+			Timestamp: now,
+		}, counterSampled)
+		if read >= 0 {
+			diskReadRate = max(diskReadRate, 0) + read
+		}
+		if write >= 0 {
+			diskWriteRate = max(diskWriteRate, 0) + write
+		}
 	}
-	diskRateKey := fmt.Sprintf("agent-disks:%s:%s", host.ID, strings.Join(arraysOnDisks, ","))
-	diskReadRate, diskWriteRate, _, _, _ := m.rateTracker.calculateSampledRates(diskRateKey, IOMetrics{
-		DiskRead:  int64(totalDiskReadBytes),
-		DiskWrite: int64(totalDiskWriteBytes),
-		Timestamp: now,
-	}, counterSampled)
 
 	// Store computed rates on the host model so they flow through to unified resources
 	if netInRate >= 0 {
@@ -5285,7 +5307,11 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				m.metricsStore.Write("agent", host.ID, "diskwrite", diskWriteRate, now)
 			}
 		}
-		m.writeLibvirtDomainMetrics(host, now)
+		// A report that could not read libvirt keeps the last inventory, which
+		// is not a new reading to chart.
+		if report.Libvirt != nil {
+			m.writeLibvirtDomainMetrics(host, now)
+		}
 	}
 
 	// Store cluster peer sensor data if present and evict stale entries
@@ -7055,6 +7081,25 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
+}
+
+func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {
+	if podman == nil {
+		return nil
+	}
+	text := func(value string) string { return truncateReportedUTF8(value, maxReportedDockerTextBytes) }
+	return &models.DockerPodmanContainer{
+		PodName:           text(podman.PodName),
+		PodID:             text(podman.PodID),
+		Infra:             podman.Infra,
+		ComposeProject:    text(podman.ComposeProject),
+		ComposeService:    text(podman.ComposeService),
+		ComposeWorkdir:    text(podman.ComposeWorkdir),
+		ComposeConfigHash: text(podman.ComposeConfig),
+		AutoUpdatePolicy:  text(podman.AutoUpdatePolicy),
+		AutoUpdateRestart: text(podman.AutoUpdateRestart),
+		UserNamespace:     text(podman.UserNS),
+	}
 }
 
 // dockerFailureLogFromReport keeps a reported failure log only in the shape

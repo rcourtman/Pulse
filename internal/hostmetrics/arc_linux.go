@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const arcstatsPath = "/proc/spl/kstat/zfs/arcstats"
+var arcstatsPath = "/proc/spl/kstat/zfs/arcstats"
 
 // readARCSize reads the current ZFS ARC size from /proc/spl/kstat/zfs/arcstats.
 // On Linux, ZFS ARC is NOT included in MemAvailable (openzfs/zfs#10255),
@@ -19,7 +19,30 @@ const arcstatsPath = "/proc/spl/kstat/zfs/arcstats"
 //
 // Returns 0, nil if the file doesn't exist (no ZFS installed).
 func readARCSize() (uint64, error) {
-	return readARCStats(arcstatsPath)
+	size, err := readARCStats(arcstatsPath)
+	if size > 0 && memoryIsFromLXCFS() {
+		return 0, nil
+	}
+	return size, err
+}
+
+// memoryIsFromLXCFS reports whether /proc/meminfo describes an LXC container.
+// The ARC belongs to the node and is no part of the container's memory, but its
+// counters are visible in the container too. Taking it off would leave the
+// container with nothing in use.
+func memoryIsFromLXCFS() bool {
+	raw, err := readMountInfo("/proc/self/mountinfo")
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(raw)) {
+		mount, filesystem, ok := strings.Cut(line, " - ")
+		fields := strings.Fields(mount)
+		if ok && len(fields) > 4 && fields[4] == "/proc/meminfo" && strings.HasPrefix(filesystem, "fuse.lxcfs ") {
+			return true
+		}
+	}
+	return false
 }
 
 func readARCStats(path string) (uint64, error) {

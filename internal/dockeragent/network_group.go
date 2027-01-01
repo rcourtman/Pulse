@@ -253,7 +253,12 @@ func (tx *networkTransaction) replace(ctx context.Context) error {
 		tx.mutated = true
 		if s.member.Running {
 			timeout := 30
-			if d.ContainerStop(ctx, s.member.ID, dockerContainerStopOptions{Timeout: &timeout}) != nil {
+			// Docker finishes a stop whose caller went away. Wait for it, or
+			// recovery would find the container running and leave it to stop.
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerUpdateCallTimeout)
+			err := d.ContainerStop(stopCtx, s.member.ID, dockerContainerStopOptions{Timeout: &timeout})
+			cancel()
+			if err != nil {
 				return fmt.Errorf("could not stop %s", s.member.Name)
 			}
 		}
@@ -319,7 +324,7 @@ func (tx *networkTransaction) checkStoppedClients(ctx context.Context) error {
 		if len(item.Names) == 0 {
 			return errors.New("incomplete membership")
 		}
-		deps.Add(item.ID, item.Names[0], item.HostConfig.NetworkMode)
+		deps.Add(item.ID, listedContainerName(item.Names), item.HostConfig.NetworkMode)
 	}
 	if len(deps.For(root.ID, root.Name)) != len(tx.slots)-1 {
 		return errors.New("client membership changed")

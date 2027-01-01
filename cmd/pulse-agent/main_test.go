@@ -24,11 +24,14 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenthelper"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
+	pulseconfig "github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/dockeragent"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
 	"github.com/rcourtman/pulse-go-rewrite/internal/kubernetesagent"
 	internalSecurityutil "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog"
 )
@@ -3189,20 +3192,138 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 		}
 	}
 
-	// The Windows service builds its own module configs. Restrictions the
-	// operator set locally must reach the modules as they do in the foreground
-	// runtime: a dropped command authority profile is read as legacy, which
-	// lets server configuration enable commands on a monitoring-only service.
-	normalized := strings.Join(strings.Fields(text), " ")
-	localRestrictions := []string{
-		`CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,`,
-		`DisableUpdateChecks: ws.cfg.DisableDockerUpdateChecks,`,
-		`DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,`,
-	}
-	for _, want := range localRestrictions {
-		if !strings.Contains(normalized, want) {
+	// The modules must get their config from the builders the foreground
+	// runtime uses. A config built here would drop settings, and a dropped
+	// command authority profile is read as legacy, which lets server
+	// configuration enable commands on a monitoring-only service.
+	for _, want := range []string{
+		`hostModuleConfig(ws.cfg, moduleDeps)`,
+		`dockerModuleConfig(ws.cfg, moduleDeps)`,
+		`kubernetesModuleConfig(ws.cfg, moduleDeps)`,
+		`bindDockerActionBridge(dockerActions, agent)`,
+		`bindDockerActionBridge(dockerActions, retried)`,
+	} {
+		if !strings.Contains(text, want) {
 			t.Fatalf("expected Windows service runtime to include %q", want)
 		}
+	}
+	for _, forbidden := range []string{`hostagent.Config{`, `dockeragent.Config{`, `kubernetesagent.Config{`} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("Windows service runtime must not build its own %q", forbidden)
+		}
+	}
+}
+
+// fillConfigField gives one Config field a value that differs from its zero value.
+func fillConfigField(t *testing.T, field reflect.Value, name string) {
+	t.Helper()
+	switch value := field.Addr().Interface().(type) {
+	case *hostagent.CommandAuthorityProfile:
+		*value = hostagent.CommandAuthorityMonitoringOnly
+	case *[]string:
+		*value = []string{name}
+	case *[]agenttarget.Observer:
+		*value = []agenttarget.Observer{{Name: name}}
+	case *[]pulseconfig.AvailabilityTarget:
+		*value = []pulseconfig.AvailabilityTarget{{ID: name}}
+	case **zerolog.Logger:
+		logger := zerolog.Nop()
+		*value = &logger
+	case **agentshost.ConfigFingerprint:
+		*value = &agentshost.ConfigFingerprint{Hash: name}
+	default:
+		switch field.Kind() {
+		case reflect.Bool:
+			field.SetBool(true)
+		case reflect.String:
+			field.SetString(name)
+		case reflect.Int, reflect.Int8, reflect.Int64:
+			field.SetInt(3)
+		default:
+			t.Fatalf("give Config.%s a test value", name)
+		}
+	}
+}
+
+func TestWindowsServiceModulesGetEveryAgentSetting(t *testing.T) {
+	build := func(cfg Config, windowsService bool) []any {
+		deps := moduleConfigDeps{windowsService: windowsService}
+		return []any{hostModuleConfig(cfg, deps), dockerModuleConfig(cfg, deps), kubernetesModuleConfig(cfg, deps)}
+	}
+
+	// These settings are used by the runtime itself, not by a module. A new
+	// Config field must reach a module or be listed here with the reason.
+	notModuleSettings := map[string]string{
+		"AgentIDFile":              "read and written before the modules start",
+		"ObserversFile":            "already loaded into Observers",
+		"LogFile":                  "opened by the shared logger",
+		"Logger":                   "passed to the modules separately",
+		"EnableHost":               "decides if the module starts",
+		"EnableDocker":             "decides if the module starts",
+		"EnableKubernetes":         "decides if the module starts",
+		"DockerConfigured":         "decides if Docker is detected",
+		"DockerExplicitlyDisabled": "decides if remote settings may start Docker",
+		"HealthAddr":               "used by the health server",
+		"SelfTest":                 "exits before the modules start",
+		"ValidateURLOnly":          "exits before the modules start",
+		"EnableProxmox":            "left out on Windows",
+		"Enroll":                   "left out of the Windows service",
+	}
+	var full Config
+	configType := reflect.TypeOf(full)
+	for i := range configType.NumField() {
+		name := configType.Field(i).Name
+		var cfg Config
+		fillConfigField(t, reflect.ValueOf(&cfg).Elem().Field(i), name)
+		fillConfigField(t, reflect.ValueOf(&full).Elem().Field(i), name)
+		reached := !reflect.DeepEqual(build(cfg, true), build(Config{}, true))
+		if _, listed := notModuleSettings[name]; reached == listed {
+			t.Errorf("Config.%s reaches a Windows service module = %t, want %t", name, reached, !listed)
+		}
+	}
+
+	// Apart from these, the service must match the foreground runtime.
+	wantDifferent := map[string]bool{
+		"hostagent.Config.EnableProxmox":        true,
+		"hostagent.Config.Enroll":               true,
+		"dockeragent.Config.CollectDiskMetrics": true,
+	}
+	service, foreground := build(full, true), build(full, false)
+	for i := range service {
+		got, want := reflect.ValueOf(service[i]), reflect.ValueOf(foreground[i])
+		for f := range got.NumField() {
+			if !got.Type().Field(f).IsExported() {
+				continue
+			}
+			name := got.Type().String() + "." + got.Type().Field(f).Name
+			different := !reflect.DeepEqual(got.Field(f).Interface(), want.Field(f).Interface())
+			if different != wantDifferent[name] {
+				t.Errorf("%s differs from the foreground runtime = %t, want %t", name, different, wantDifferent[name])
+			}
+		}
+	}
+}
+
+func TestWindowsServiceKeepsLocalCommandChoice(t *testing.T) {
+	deps := moduleConfigDeps{windowsService: true}
+	if hostModuleConfig(Config{}, deps).EnableCommands {
+		t.Fatal("commands must stay off unless they were enabled")
+	}
+	allowed := Config{EnableCommands: true, CommandAuthorityProfile: hostagent.CommandAuthorityCommandCapable}
+	if !hostModuleConfig(allowed, deps).EnableCommands {
+		t.Fatal("commands enabled locally must reach the host module")
+	}
+	monitoringOnly := Config{CommandAuthorityProfile: hostagent.CommandAuthorityMonitoringOnly}
+	enable := true
+	if applyInitialRemoteCommandAuthority(&monitoringOnly, &enable) {
+		t.Fatal("a monitoring-only agent must refuse commands from the server")
+	}
+	hostCfg := hostModuleConfig(monitoringOnly, deps)
+	if hostCfg.EnableCommands || hostCfg.CommandAuthorityProfile != hostagent.CommandAuthorityMonitoringOnly {
+		t.Fatalf("monitoring-only host config = %t, %q", hostCfg.EnableCommands, hostCfg.CommandAuthorityProfile)
+	}
+	if !dockerModuleConfig(monitoringOnly, deps).MonitoringOnly {
+		t.Fatal("a monitoring-only agent must keep its Docker module monitoring-only")
 	}
 }
 

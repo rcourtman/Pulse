@@ -1,10 +1,19 @@
 package dockeragent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
@@ -15,6 +24,7 @@ import (
 	systemtypes "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+	"github.com/moby/moby/client/pkg/versions"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe"
 )
@@ -77,6 +87,8 @@ type dockerStatsResponseReader struct {
 
 type dockerImagePullOptions struct {
 	RegistryAuth string
+	// Platform is the platform to pull; nil leaves the choice to the daemon.
+	Platform *v1.Platform
 }
 
 type dockerContainerStopOptions struct {
@@ -194,6 +206,10 @@ func newMobyDockerClient(opts ...client.Opt) (dockerClient, error) {
 	return &mobyDockerClient{Client: cli}, nil
 }
 
+// gatewayWithPrefix matches an IPAM gateway written as an address and prefix
+// length, such as "fd00::1/64".
+var gatewayWithPrefix = regexp.MustCompile(`("Gateway"\s*:\s*"[0-9A-Fa-f:.]+)/[0-9]{1,3}"`)
+
 // Daemon PIDs are only meaningful for the enrolled local engine.
 func (m *mobyDockerClient) CheckGluetunPath(ctx context.Context, pid int, clients ...int) bool {
 	switch m.DaemonHost() {
@@ -255,7 +271,30 @@ func (m *mobyDockerClient) ContainerInspect(ctx context.Context, containerID str
 	if err != nil {
 		return containertypes.InspectResponse{}, err
 	}
+	restoreConfiguredMAC(&result.Container, result.Raw)
 	return result.Container, nil
+}
+
+// restoreConfiguredMAC puts the MAC address a container was created with on its
+// main network. Up to API 1.51 the daemon reports it in the configuration, which
+// the client no longer decodes, and a stopped container has it nowhere else.
+func restoreConfiguredMAC(inspect *containertypes.InspectResponse, raw []byte) {
+	var configured struct{ Config struct{ MacAddress string } }
+	if json.Unmarshal(raw, &configured) != nil || configured.Config.MacAddress == "" ||
+		inspect.HostConfig == nil || inspect.NetworkSettings == nil {
+		return
+	}
+	mac, err := net.ParseMAC(configured.Config.MacAddress)
+	if err != nil {
+		return
+	}
+	mode := string(inspect.HostConfig.NetworkMode)
+	if mode == "" || mode == "default" {
+		mode = "bridge"
+	}
+	if endpoint := inspect.NetworkSettings.Networks[mode]; endpoint != nil && len(endpoint.MacAddress) == 0 {
+		endpoint.MacAddress = network.HardwareAddr(mac)
+	}
 }
 
 func (m *mobyDockerClient) ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error) {
@@ -283,9 +322,11 @@ func (m *mobyDockerClient) ContainerEvents(ctx context.Context, since time.Time)
 }
 
 func (m *mobyDockerClient) ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error) {
-	return m.Client.ImagePull(ctx, ref, client.ImagePullOptions{
-		RegistryAuth: options.RegistryAuth,
-	})
+	pull := client.ImagePullOptions{RegistryAuth: options.RegistryAuth}
+	if options.Platform != nil {
+		pull.Platforms = []v1.Platform{*options.Platform}
+	}
+	return m.Client.ImagePull(ctx, ref, pull)
 }
 
 func (m *mobyDockerClient) ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error {
@@ -315,6 +356,13 @@ func (m *mobyDockerClient) ContainerRename(ctx context.Context, containerID, new
 }
 
 func (m *mobyDockerClient) ContainerCreate(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName string) (containertypes.CreateResponse, error) {
+	if versions.LessThan(m.Client.ClientVersion(), "1.44") && networkingConfig != nil && !strings.HasPrefix(m.DaemonHost(), "http") {
+		for _, endpoint := range networkingConfig.EndpointsConfig {
+			if endpoint != nil && len(endpoint.MacAddress) != 0 {
+				return m.createWithConfigMAC(ctx, config, hostConfig, networkingConfig, platform, containerName, endpoint.MacAddress.String())
+			}
+		}
+	}
 	result, err := m.Client.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config:           config,
 		HostConfig:       hostConfig,
@@ -326,6 +374,58 @@ func (m *mobyDockerClient) ContainerCreate(ctx context.Context, config *containe
 		return containertypes.CreateResponse{}, err
 	}
 	return containertypes.CreateResponse{ID: result.ID, Warnings: result.Warnings}, nil
+}
+
+// createWithConfigMAC creates a container with a MAC address of its own on
+// Docker 24 and older. Those read it from the container configuration only,
+// where the client can no longer put it, and ignore it on the network.
+func (m *mobyDockerClient) createWithConfigMAC(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName, mac string) (containertypes.CreateResponse, error) {
+	var created containertypes.CreateResponse
+	encoded, err := json.Marshal(containertypes.CreateRequest{Config: config, HostConfig: hostConfig, NetworkingConfig: networkingConfig})
+	if err != nil {
+		return created, err
+	}
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	if err := decoder.Decode(&fields); err != nil {
+		return created, err
+	}
+	fields["MacAddress"] = mac
+	if encoded, err = json.Marshal(fields); err != nil {
+		return created, err
+	}
+	query := url.Values{"name": {containerName}}
+	if platform != nil {
+		query.Set("platform", path.Join(platform.OS, platform.Architecture, platform.Variant))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://docker/v"+m.Client.ClientVersion()+"/containers/create?"+query.Encode(), bytes.NewReader(encoded))
+	if err != nil {
+		return created, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	dial := m.Client.Dialer()
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+	}
+	resp, err := (&http.Client{Transport: transport}).Do(req)
+	if err != nil {
+		return created, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return created, err
+	}
+	if resp.StatusCode != http.StatusCreated {
+		var failure struct{ Message string }
+		if json.Unmarshal(body, &failure) != nil || failure.Message == "" {
+			failure.Message = resp.Status
+		}
+		return created, fmt.Errorf("Error response from daemon: %s", failure.Message)
+	}
+	return created, json.Unmarshal(body, &created)
 }
 
 func (m *mobyDockerClient) NetworkConnect(ctx context.Context, networkID, containerID string, config *network.EndpointSettings) error {
@@ -375,10 +475,54 @@ func (m *mobyDockerClient) VolumeList(ctx context.Context, options dockerVolumeL
 
 func (m *mobyDockerClient) NetworkList(ctx context.Context, options dockerNetworkListOptions) ([]network.Summary, error) {
 	result, err := m.Client.NetworkList(ctx, client.NetworkListOptions{Filters: options.Filters.toClientFilters()})
+	if err != nil && len(options.Filters) == 0 && strings.Contains(err.Error(), "ParseAddr(") {
+		return m.networkListWithGatewayPrefixes(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return result.Items, nil
+}
+
+// networkListWithGatewayPrefixes reads GET /networks from Docker 27 and
+// earlier. Those daemons write the gateway of an automatically chosen IPv6
+// subnet with its prefix length. The client library reads a plain address
+// there and rejects the reply for every network on the host, so this asks
+// again over the client's own connection and drops the prefix length.
+func (m *mobyDockerClient) networkListWithGatewayPrefixes(ctx context.Context) ([]network.Summary, error) {
+	host, err := client.ParseHostURL(m.DaemonHost())
+	if err != nil {
+		return nil, err
+	}
+	basePath := ""
+	if host.Scheme == "tcp" {
+		basePath = strings.TrimSuffix(host.Path, "/")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+basePath+"/v"+m.ClientVersion()+"/networks", nil)
+	if err != nil {
+		return nil, err
+	}
+	dial := m.Dialer()
+	resp, err := (&http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+	}).RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("list networks: daemon answered %s", resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var networks []network.Summary
+	if err := json.Unmarshal(gatewayWithPrefix.ReplaceAll(data, []byte(`$1"`)), &networks); err != nil {
+		return nil, err
+	}
+	return networks, nil
 }
 
 func (m *mobyDockerClient) DiskUsage(ctx context.Context, options dockerDiskUsageOptions) (client.DiskUsageResult, error) {

@@ -658,3 +658,25 @@ func TestCollectTemperaturesContinuesWhenNVIDIASMIIsStuck(t *testing.T) {
 		t.Fatalf("calls = %d, want 3", calls)
 	}
 }
+
+// nvidia-smi documents exit status 14 for a damaged infoROM. Readings printed
+// with that warning must be kept; other failures must still be errors.
+func TestQueryNVIDIASMIStatsKeepsReadingsWithCorruptInfoROM(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("needs sh")
+	}
+	for code, want := range map[string]int{"14": 1, "9": 0} {
+		a := &Agent{logger: zerolog.Nop(), collector: &mockCollector{
+			goos:       "linux",
+			lookPathFn: func(string) (string, error) { return "/usr/bin/nvidia-smi", nil },
+			commandCombinedOutputFn: func(context.Context, string, ...string) (string, error) {
+				return "0, NVIDIA RTX A5000, 61, 7, 4096, 24564\nWARNING: infoROM is corrupted at gpu 0000:3E:00.0\n",
+					exec.Command("sh", "-c", "exit "+code).Run()
+			},
+		}}
+		gpus, err := a.queryNVIDIASMIStats(context.Background())
+		if len(gpus) != want || (err == nil) != (want == 1) {
+			t.Errorf("exit %s: GPUs = %+v, %v, want %d", code, gpus, err, want)
+		}
+	}
+}

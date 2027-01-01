@@ -192,8 +192,7 @@ describe('buildKubernetesControllerSection', () => {
         kubernetes: {
           clusterName: 'prod',
           namespace: 'batch',
-          desiredReplicas: 10,
-          active: 1,
+          desiredReplicas: 8,
           succeeded: 8,
           failed: 2,
           startTime: '2026-05-24T12:55:00Z',
@@ -218,8 +217,7 @@ describe('buildKubernetesControllerSection', () => {
         wrap: true,
       },
       { label: 'Duration', value: '5m' },
-      { label: 'Target', value: '10 completions' },
-      { label: 'Active', value: '1' },
+      { label: 'Target', value: '8 completions' },
       { label: 'Succeeded', value: '8' },
       { label: 'Failed', value: '2', tone: 'danger' },
       { label: 'Namespace', value: 'batch', wrap: true },
@@ -259,6 +257,21 @@ describe('buildKubernetesControllerSection', () => {
       wrap: true,
     });
     expect(section?.rows[3]).toEqual({ label: 'Failed', value: '0', tone: 'default' });
+  });
+
+  it('says 0 ready when no pod of a ReplicaSet or DaemonSet is ready', () => {
+    // The API leaves zero counts out.
+    const readyRow = (type: Resource['type'], kubernetes: Resource['kubernetes']) =>
+      buildKubernetesControllerSection(makeResource({ id: 'down', type, kubernetes }))?.rows.find(
+        (row) => row.label === 'Ready',
+      );
+    expect(readyRow('k8s-replicaset', { desiredReplicas: 3 })).toMatchObject({
+      value: '0 of 3',
+      tone: 'warning',
+    });
+    expect(
+      readyRow('k8s-daemonset', { desiredNumberScheduled: 3, numberUnavailable: 3 }),
+    ).toMatchObject({ value: '0' });
   });
 
   it('leads a CronJob with its schedule and the last run and last success times', () => {
@@ -376,7 +389,7 @@ describe('buildKubernetesControllerSection', () => {
     expect(section?.label).toBe('ReplicaSet');
     expect(section?.rows).toEqual([
       { label: 'Target', value: '4 pods' },
-      { label: 'Ready', value: '3' },
+      { label: 'Ready', value: '3 of 4', tone: 'warning' },
       { label: 'Fully labeled', value: '4' },
       { label: 'Observed generation', value: '7' },
     ]);

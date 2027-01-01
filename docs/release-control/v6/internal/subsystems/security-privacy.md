@@ -4728,8 +4728,10 @@ boundary, but the option must fail closed at validation: the agent
 ingest port stays disabled at `0`, must be a valid `1`-`65535` port, and must
 differ from both the frontend port and any HTTP redirect port. When that
 listener is active the runtime must serve only `/api/agents/*` plus the exact
-agent-owned `/api/agent/ws`, `/api/agent/version`, `/api/server/info`,
-`/install.sh`, `/install.ps1`, and `/download/pulse-agent` routes. It must never
+agent-owned `/api/agent/ws`, `/api/agent/proxmox-proxy/ws`,
+`/api/auto-register`, `/api/agent/version`, `/api/server/info`, `/install.sh`,
+`/install.ps1`, `/download/pulse-agent`, `/download/pulse-agent-helper`, and
+`/download/pulse-agent-runner` routes. It must never
 expose the web UI or management REST API through that port, so a port reachable
 from an untrusted agent network cannot widen into the operator console.
 Enabling the dedicated port is additive: the main listener keeps serving the
@@ -6664,3 +6666,24 @@ Proof: `internal/telemetry/availability_push_test.go`,
 update when the host module is off. Only the authenticated primary destination counts.
 Privileges, helper checks and the data sent for updates are unchanged.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
+
+### The agent's interval variable accepts seconds (1 January 2027)
+
+`cmd/pulse-agent/main.go` reads `PULSE_INTERVAL=60` as 60 seconds. What the agent collects, where it
+sends it and how it authenticates are unchanged.
+Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.
+
+### Windows services follow the local log and command choices (1 January 2027)
+
+The Windows service builds its modules with the same functions as the foreground agent, so failure
+logs, live logs and Compose sources follow the operator's own settings there. Each stays off unless
+it was turned on for that agent. The command authority profile reaches the host and Docker modules,
+and a monitoring-only service refuses commands that the server asks for.
+Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.
+
+### Docker detection on Windows services (1 January 2027)
+
+A Windows service now reports containers when it finds Docker or Podman, as agents elsewhere do. An
+explicit `--enable-docker=false` still wins over detection and over settings from the server. Its
+command authority does not change.
+Proof: `TestWindowsServiceGetsTheDetectedDocker`.

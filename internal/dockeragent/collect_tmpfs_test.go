@@ -42,6 +42,17 @@ func TestCollectContainerPreservesTmpfsMounts(t *testing.T) {
 			mounts: []containertypes.MountPoint{{Type: "tmpfs", Destination: "/cache", Mode: "ro", RW: false}},
 			want:   []agentsdocker.ContainerMount{{Type: "tmpfs", Destination: "/cache", Mode: "ro", RW: false}},
 		},
+		{
+			// Docker cleans mount paths but keeps --tmpfs paths as written. An
+			// unclean one makes the filesystem reader refuse the container.
+			name:   "trailing slash",
+			host:   &containertypes.HostConfig{Tmpfs: map[string]string{"/scratch/": "", "/cache/": ""}},
+			mounts: []containertypes.MountPoint{{Type: "bind", Source: "/host", Destination: "/cache", RW: true}},
+			want: []agentsdocker.ContainerMount{
+				{Type: "bind", Source: "/host", Destination: "/cache", RW: true},
+				{Type: "tmpfs", Destination: "/scratch", RW: true},
+			},
+		},
 		{name: "absent host config"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

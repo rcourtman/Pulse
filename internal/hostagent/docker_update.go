@@ -257,9 +257,12 @@ func (c *CommandClient) actionStepReporter(ctx context.Context, conn *websocket.
 }
 
 func boundDockerUpdateError(message string) string {
-	message = strings.TrimSpace(message)
+	// JSON writes each byte that is not text as three, and a result whose error
+	// is then over the limit is refused. Replace those before the cut, and never
+	// cut inside a character.
+	message = strings.ToValidUTF8(strings.TrimSpace(message), "\uFFFD")
 	if len(message) > 1024 {
-		message = message[:1024]
+		message = strings.ToValidUTF8(message[:1024], "")
 	}
 	return message
 }

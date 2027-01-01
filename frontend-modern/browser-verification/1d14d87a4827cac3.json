@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "934b2292d772b2f8155ea293efab561e91f06957",
+  "verified_at": "2027-01-01T20:24:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/summary/degradedWords.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerKubernetesModel.ts": "9474035fab755e36d69a68a948d631c808bd27a80226e342e391d38922fb36ad",
+    "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx": "cc987b28e08120612c5cc3c0a60ee7b2a82d0df8caa19f8216c9310c75ef3bda",
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx": "c6dd7a6de17fba8f399a260dd5d0bb40a0faf244ecaa6fe9eb0c17587da4f8dc",
+    "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx": "8b96a63918b1c24dfa8298bcfb4477a05fd7471b36dc36224bcc4b586348523f",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "67190fc63e042a77bc255a3adc937a87a0fad26dcc0a45814055e7e568079b7a",
+    "frontend-modern/src/features/summary/degradedWords.ts": "e35716e8b94eb77fed72acc674bcfaadc756179bb93ba4d5af074434bf506a77"
+  },
+  "routes": [
+    "/kubernetes",
+    "/kubernetes/workloads",
+    "/kubernetes/storage",
+    "/kubernetes/services",
+    "/kubernetes/configuration",
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source together with the machine changes of the same branch, with a simulated Kubernetes cluster, 2027-01-01, Chromium.",
+    "A stuck rollout, a pod with a crashing sidecar, a pod that is not ready, a ReplicaSet with pods not ready, retrying, failed and suspended Jobs, an autoscaler that stopped, a policy that blocks everything, a disruption budget that allows none, an unused claim and a claim in deletion."
+  ],
+  "interactions": [
+    "Workloads: the stuck rollout is amber, the sidecar pod reads CrashLoopBackOff 1/2, the gated pod reads Not ready, the ReplicaSet reads 2 not ready, the retrying Job is amber, the failed one red and the suspended one grey.",
+    "Configuration: the stopped autoscaler is amber and reads Not scaling with its reason, zero counts show 0, the policy reads blocks all ingress, blocks all egress, and the budget reads 0 disruptions.",
+    "Opened details: the disruption budget says Disruptions allowed 0.",
+    "Storage: the unused claim is grey and the claim in deletion amber. Services shows the load balancer address.",
+    "Loaded every page at both widths: no horizontal overflow and no page errors."
+  ]
+}

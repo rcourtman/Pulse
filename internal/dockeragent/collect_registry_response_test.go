@@ -97,8 +97,15 @@ func TestCollectRegistryResponseIsolation(t *testing.T) {
 			}
 		}
 		for key, n := range calls {
-			if n != 2 {
-				t.Errorf("%s requests=%d, expected one HEAD/GET with cache reuse", key, n)
+			// A tag that still names the local index is settled by the HEAD.
+			// Only the local platform digest (searxng) needs the index too.
+			// paperless answers properly in both phases.
+			want := 2
+			if strings.Contains(key, "paperless") || (phase == "valid" && !strings.Contains(key, "searxng")) {
+				want = 1
+			}
+			if n != want {
+				t.Errorf("%s %s requests=%d, expected %d with cache reuse", phase, key, n, want)
 			}
 		}
 		reports = append(reports, report)

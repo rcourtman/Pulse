@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -132,15 +133,29 @@ const (
 // created during container updates.
 const backupContainerMarker = "_pulse_backup_"
 
-// isBackupContainer reports whether any of the given container names contains
-// the Pulse backup marker (e.g. "myapp_pulse_backup_20240101_120000").
+// isBackupContainer reports whether the container's name contains the Pulse
+// backup marker (e.g. "myapp_pulse_backup_20240101_120000").
 func isBackupContainer(names []string) bool {
+	return strings.Contains(listedContainerName(names), backupContainerMarker)
+}
+
+// listedContainerName picks a container's own name from a list row. Docker also
+// lists the names other containers link to it by ("/web/db" when "web" has
+// --link to it), in alphabetical order, so the first entry can belong to one of
+// those.
+func listedContainerName(names []string) string {
 	for _, name := range names {
-		if strings.Contains(name, backupContainerMarker) {
-			return true
+		name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+		if name != "" && !strings.Contains(name, "/") {
+			return name
 		}
 	}
-	return false
+	for _, name := range names {
+		if name = strings.TrimPrefix(strings.TrimSpace(name), "/"); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // setAgentHeaders sets the standard authentication and metadata headers for
@@ -171,6 +186,8 @@ type Agent struct {
 	runtime             RuntimeKind
 	runtimePref         RuntimeKind // user-requested runtime preference, kept for reconnects
 	runtimeGoneStreak   int         // consecutive daemon-unavailable collects; guarded by collectMu
+	lostDaemonHost      string      // endpoint a reconnect moved away from, until it is back; guarded by collectMu
+	lostDaemonCycles    int         // collects since it was last looked for; guarded by collectMu
 	runtimeVer          string
 	agentVersion        string
 	supportsSwarm       bool
@@ -189,6 +206,9 @@ type Agent struct {
 	cpuMu               sync.Mutex // protects prevContainerCPU
 	storageUsageMu      sync.Mutex
 	storageUsageCache   dockerStorageUsageCache
+	lastImages          lastInventory[agentsdocker.Image]   // last complete lists; guarded by collectMu
+	lastVolumes         lastInventory[agentsdocker.Volume]  // guarded by collectMu
+	lastNetworks        lastInventory[agentsdocker.Network] // guarded by collectMu
 	inactiveInspectMu   sync.Mutex
 	inactiveInspects    map[string]inactiveContainerInspectCacheEntry
 	reportBuffer        *utils.Queue[agentsdocker.Report]
@@ -205,6 +225,7 @@ type Agent struct {
 	registryLookupCap   time.Duration                                      // test seam; per-cycle registry lookup budget (zero = dockerRegistryCheckCycleBudget)
 	registryLookupMax   time.Duration                                      // test seam; per-lookup cap (zero = dockerRegistryCheckTimeout)
 	unreadContainers    []string                                           // listed containers the latest cycle could not read
+	hungContainerReads  int                                                // container reads that ran out of time in the latest cycle
 	registryDeferred    atomic.Int64                                       // registry lookups the latest cycle deferred to the next
 	backgroundMu        sync.Mutex                                         // protects updateCheckRunning, cleanupTaskRunning
 	updateCheckRunning  bool
@@ -1147,6 +1168,8 @@ func (a *Agent) collectOnceWithReport(ctx context.Context) (agentsdocker.Report,
 
 	if a.helperInventory != nil {
 		a.maybePromoteCollectorRootlessRuntime()
+	} else {
+		a.maybeReturnToLostRuntime()
 	}
 
 	var report agentsdocker.Report
@@ -1230,7 +1253,7 @@ func (a *Agent) scheduleDirectUpdateCheck() {
 func (a *Agent) flushBuffer(ctx context.Context) {
 	a.ensureReportBuffers()
 	for _, target := range a.targets {
-		a.flushTargetBuffer(ctx, target)
+		_ = a.flushTargetBuffer(ctx, target)
 	}
 }
 
@@ -1242,10 +1265,30 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 	}
 	a.logReportSize(len(report.Containers), int64(len(compressed)), int64(len(payload)))
 	for _, target := range a.targets {
+		// Send queued reports first. Pulse takes a host's reports in order and
+		// discards any that arrive behind a newer one, so sending this report
+		// first would throw away everything queued during an outage.
+		if err := a.flushTargetBuffer(ctx, target); err != nil {
+			agenttarget.MarkDelivery("docker", target.Name, targetRole(target), false)
+			if errors.Is(err, ErrStopRequested) && target.Authoritative {
+				continue
+			}
+			queue := a.reportBuffers[target.Name]
+			if report.InventoryComplete == nil || *report.InventoryComplete {
+				queue.Push(report)
+			}
+			a.logger.Warn().Err(err).Str("destination", target.Name).
+				Bool("authoritative", target.Authoritative).
+				Int("buffered_reports", queue.Len()).
+				Msg("Could not deliver buffered docker reports, keeping the new report queued behind them")
+			continue
+		}
 		if err := a.sendReportToTarget(ctx, target, compressed, len(report.Containers)); err != nil {
 			agenttarget.MarkDelivery("docker", target.Name, targetRole(target), false)
 			if errors.Is(err, ErrStopRequested) && target.Authoritative {
-				return nil
+				// Only this destination removed the host. The others still
+				// expect the report.
+				continue
 			}
 			if errors.Is(err, errReportTooLarge) {
 				// Buffering it would replay a report that is refused every
@@ -1268,7 +1311,6 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 		if target.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
 			a.cfg.OnPrimaryReportAccepted()
 		}
-		a.flushTargetBuffer(ctx, target)
 	}
 	return nil
 }
@@ -1438,16 +1480,18 @@ func targetRole(target TargetConfig) string {
 	return "observer"
 }
 
-func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) {
+// flushTargetBuffer sends queued reports, oldest first. It returns the error that
+// stopped it, and nil once the queue is empty.
+func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) error {
 	a.ensureReportBuffers()
 	queue := a.reportBuffers[target.Name]
 	if queue == nil {
-		return
+		return nil
 	}
 	for {
 		report, ok := queue.Peek()
 		if !ok {
-			return
+			return nil
 		}
 		payload, err := json.Marshal(report)
 		if err != nil {
@@ -1456,12 +1500,12 @@ func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) {
 		}
 		compressed, err := utils.CompressJSON(payload)
 		if err != nil {
-			return
+			return fmt.Errorf("compress buffered report: %w", err)
 		}
 		// A buffered report refused as too large is dropped like a delivered
 		// one: it can never be replayed and blocks the reports behind it.
 		if err := a.sendReportToTarget(ctx, target, compressed, len(report.Containers)); err != nil && !errors.Is(err, errReportTooLarge) {
-			return
+			return err
 		}
 		queue.Pop()
 	}
@@ -1864,7 +1908,9 @@ func (a *Agent) executeManualUpdateCheck(asyncCtx context.Context, target Target
 	checkCtx, cancel := context.WithTimeout(asyncCtx, manualUpdateCheckTimeout)
 	report, err := a.collectManualUpdateCheck(checkCtx)
 	checkCtxErr := checkCtx.Err()
-	cancel()
+	// The check can have started the storage scan, which runs on after the
+	// report. Ending the context now would drop its sizes for 15 minutes.
+	time.AfterFunc(dockerInventoryCallTimeout, cancel)
 
 	status := agentsdocker.CommandStatusCompleted
 	message := summarizeManualUpdateCheckWithDeferred(report, int(a.registryDeferred.Load()))
@@ -2203,6 +2249,19 @@ func newHTTPClient(insecure bool) *http.Client {
 	return client
 }
 
+// proxyFromEnvironment is a variable for tests: Go reads the environment once.
+var proxyFromEnvironment = http.ProxyFromEnvironment
+
+// controlPlaneProxy reaches Pulse the way the agent's host reports do: through
+// the operator's proxy for HTTPS, and directly for plain HTTP so that no proxy
+// sees the token.
+func controlPlaneProxy(request *http.Request) (*url.URL, error) {
+	if request == nil || request.URL == nil || strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return proxyFromEnvironment(request)
+}
+
 func newHTTPClientWithTrust(caCertPath string, insecure bool, serverFingerprint string) (*http.Client, error) {
 	tlsConfig, err := agenttls.NewClientTLSConfig(caCertPath, insecure, serverFingerprint)
 	if err != nil {
@@ -2212,6 +2271,7 @@ func newHTTPClientWithTrust(caCertPath string, insecure bool, serverFingerprint 
 	return &http.Client{
 		Timeout: 15 * time.Second,
 		Transport: &http.Transport{
+			Proxy:           controlPlaneProxy,
 			TLSClientConfig: tlsConfig,
 		},
 		// Disallow redirects for agent API calls. If a reverse proxy redirects

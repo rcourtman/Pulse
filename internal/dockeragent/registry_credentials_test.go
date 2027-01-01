@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +131,26 @@ func TestDockerConfigCredentials_DockerHubAlias(t *testing.T) {
 	cred := store.Lookup(context.Background(), "registry-1.docker.io")
 	if cred == nil || cred.Username != "hubuser" || cred.Secret != "hubpass" {
 		t.Fatalf("Expected hub credential via legacy index key, got %+v", cred)
+	}
+}
+
+// A browser "docker login" also stores its account tokens in config.json, under
+// paths below the index URL. Those are not registry passwords.
+func TestDockerConfigCredentials_DockerHubBrowserLogin(t *testing.T) {
+	t.Parallel()
+	entry := func(secret string) string {
+		return base64.StdEncoding.EncodeToString([]byte("hubuser:" + secret))
+	}
+	config := fmt.Sprintf(`{"auths":{
+		"https://index.docker.io/v1/access-token":{"auth":%q},
+		"https://index.docker.io/v1/refresh-token":{"auth":%q},
+		"https://index.docker.io/v1/":{"auth":%q}}}`, entry("access"), entry("refresh"), entry("pat"))
+	for range 50 { // Map order varies between lookups.
+		store := newTestCredentialStore(map[string]string{"/home/agent/.docker/config.json": config}, map[string]string{"HOME": "/home/agent"})
+		cred := store.Lookup(context.Background(), "registry-1.docker.io")
+		if cred == nil || cred.Secret != "pat" {
+			t.Fatalf("got %+v, want the registry login", cred)
+		}
 	}
 }
 
@@ -605,5 +628,45 @@ func TestRegistryChecker_FetchDigest_BasicAuthCarriesIntoManifestList(t *testing
 	}
 	if listAuth != basicAuthValue("user", "pass") {
 		t.Fatalf("Expected Basic auth on manifest list fetch, got %q", listAuth)
+	}
+}
+
+// A systemd service that runs as root without User= has no HOME. Its
+// "docker login" was never found, so private images read "authentication required".
+func TestDockerConfigCredentials_FindsHomeWithoutEnvironment(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd services only")
+	}
+	current, err := user.Current()
+	if err != nil || current.HomeDir == "" {
+		t.Skip("the test user has no home directory")
+	}
+	t.Setenv("HOME", "")
+	want := filepath.Join(current.HomeDir, ".docker", "config.json")
+	if paths := newDockerConfigCredentials(zerolog.Nop()).configFilePaths(); !slices.Contains(paths, want) {
+		t.Fatalf("credential files = %v, want %s among them", paths, want)
+	}
+}
+
+func TestExecCredentialHelperReturnsWhenWrapperChildKeepsRunning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture is POSIX-only")
+	}
+	// docker-credential-gcloud is a shell script that runs gcloud as a child.
+	directory := t.TempDir()
+	script := "#!/bin/sh\nsleep 8\necho '{}'\n"
+	if err := os.WriteFile(filepath.Join(directory, "docker-credential-slowwrap"), []byte(script), 0o700); err != nil {
+		t.Fatalf("write helper: %v", err)
+	}
+	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if _, err := newDockerConfigCredentials(zerolog.Nop()).execCredentialHelper(ctx, "slowwrap", "https://gcr.io"); err == nil {
+		t.Fatal("expected a timed-out helper to fail")
+	}
+	if elapsed := time.Since(started); elapsed > 6*time.Second {
+		t.Fatalf("helper held the collection cycle for %s after its timeout", elapsed)
 	}
 }

@@ -251,6 +251,9 @@ type Agent struct {
 	// rejected token does not spam the log every report interval. Only touched
 	// from the single-threaded report loop (process/flushBuffer).
 	lastAuthFailureLog time.Time
+
+	// lastCeph is the last cluster this agent could read.
+	lastCeph atomic.Pointer[agentshost.CephCluster]
 }
 
 const defaultInterval = 30 * time.Second
@@ -1164,6 +1167,14 @@ func (a *Agent) deliverObserverReport(ctx context.Context, observer *observerRep
 	a.flushObserverBuffer(ctx, observer)
 }
 
+// reportRefusedAsTooLarge reports a 413 answer. Sending the same report again
+// gets the same answer, so a flush drops it instead of holding back every
+// report queued behind it.
+func reportRefusedAsTooLarge(err error) bool {
+	var statusErr *reportHTTPStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusRequestEntityTooLarge
+}
+
 func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerReporter) {
 	for !observer.reportBuffer.IsEmpty() {
 		report, ok := observer.reportBuffer.Peek()
@@ -1171,6 +1182,13 @@ func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerRepor
 			return
 		}
 		if err := a.sendReportToDestination(ctx, report, observer); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).
+					Str("destination", observer.target.Name).
+					Msg("Dropped a buffered report that this destination refuses as too large")
+				observer.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
 				for {
@@ -1229,6 +1247,11 @@ func (a *Agent) flushBuffer(ctx context.Context) {
 		}
 
 		if err := a.sendReport(ctx, report); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).Msg("Dropped a buffered report that Pulse refuses as too large")
+				a.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) &&
 				(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
@@ -1436,7 +1459,11 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	raidData, raidInventoryComplete := a.collectRAIDArrays(collectCtx)
 
 	// Collect Ceph cluster data (best effort - only on Ceph nodes)
-	cephData := a.collectCephStatus(collectCtx, runtimeConfig.disableCeph)
+	// It has its own deadline, because only a cluster that did not answer in
+	// that time counts as not answering.
+	cephCtx, cancelCeph := context.WithTimeout(ctx, cephCommandTimeout)
+	cephData := a.collectCephStatus(cephCtx, runtimeConfig.disableCeph)
+	cancelCeph()
 
 	// Collect local libvirt domain inventory on KVM-capable Linux hosts.
 	// The collector uses a read-only connection and its own bounded deadline so
@@ -2496,11 +2523,16 @@ func (a *Agent) collectCephStatus(ctx context.Context, disableCeph bool) *agents
 	}
 
 	status, err := a.collector.CephStatus(ctx)
+	if errors.Is(err, errCephUnanswered) {
+		// A cluster without a monitor quorum must not vanish just then.
+		return unansweredCephCluster(a.lastCeph.Load())
+	}
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to collect Ceph status")
 		return nil
 	}
 	if status == nil {
+		a.lastCeph.Store(nil)
 		return nil
 	}
 
@@ -2603,7 +2635,27 @@ func (a *Agent) collectCephStatus(ctx context.Context, disableCeph bool) *agents
 		Int("pools", len(result.Pools)).
 		Msg("Collected Ceph cluster status")
 
+	a.lastCeph.Store(result)
 	return result
+}
+
+// unansweredCephCluster is the last known cluster with a warning in place of
+// its health and no traffic. It is nil when this agent never read the cluster.
+func unansweredCephCluster(last *agentshost.CephCluster) *agentshost.CephCluster {
+	if last == nil {
+		return nil
+	}
+	cluster := *last
+	cluster.Health = agentshost.CephHealth{
+		Status: "HEALTH_WARN",
+		Checks: map[string]agentshost.CephCheck{"PULSE_CEPH_NO_ANSWER": {
+			Severity: "HEALTH_WARN",
+			Message:  "Ceph did not answer on this host. Its monitors may have lost quorum. Other values are from the last answer.",
+		}},
+	}
+	cluster.PGMap.ReadBytesPerSec, cluster.PGMap.WriteBytesPerSec = 0, 0
+	cluster.PGMap.ReadOpsPerSec, cluster.PGMap.WriteOpsPerSec = 0, 0
+	return &cluster
 }
 
 // collectSMARTData collects S.M.A.R.T. data from local disks.

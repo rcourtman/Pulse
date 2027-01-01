@@ -101,6 +101,25 @@ describe('getDockerContainerStatePresentation', () => {
     });
   });
 
+  it('says when an exited container had run out of memory', () => {
+    // docker inspect of a container killed at its memory limit.
+    const killed = container({ containerState: 'exited', exitCode: 137, oomKilled: true });
+    expect(getDockerContainerStatePresentation(killed)).toEqual({
+      label: 'Exited (137)',
+      title: 'Exited with code 137 after running out of memory',
+      tone: 'danger',
+    });
+    expect(getDockerContainerRunStatePresentation(killed).label).toBe(
+      'Exited (137), out of memory',
+    );
+    // A forced stop exits 137 too.
+    expect(
+      getDockerContainerRunStatePresentation(
+        container({ containerState: 'exited', exitCode: 137, oomKilled: false }),
+      ).label,
+    ).toBe('Exited (137)');
+  });
+
   it('says what a dead container means on hover', () => {
     expect(getDockerContainerStatePresentation(container({ containerState: 'dead' }))).toEqual({
       label: 'Dead',

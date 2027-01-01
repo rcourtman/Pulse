@@ -52,7 +52,7 @@ func CollectLocal(ctx context.Context) (string, error) {
 		}
 		outputStr := strings.TrimSpace(string(output))
 		if outputStr != "" && outputStr != "{}" {
-			return addMissingSysfsCPU(ctx, outputStr), nil
+			return addMissingSysfsCPU(ctx, repairSensorsJSON(outputStr)), nil
 		}
 		if cmdCtx.Err() != nil {
 			return "", fmt.Errorf("failed to execute sensors: %w", cmdCtx.Err())

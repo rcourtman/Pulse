@@ -403,7 +403,8 @@ func fetchZFSDatasets(
 		return nil, err
 	}
 	args := []string{
-		"list", "-Hp", "-t", "filesystem,volume",
+		// Without -r, zfs lists only the named pool root and none of its children.
+		"list", "-Hpr", "-t", "filesystem,volume",
 		"-o", "name,type,used,available,referenced,mountpoint",
 	}
 	args = append(args, pools...)

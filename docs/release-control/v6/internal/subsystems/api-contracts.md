@@ -10892,8 +10892,10 @@ request/response surface is the Pulse Unified Agent route family, while
 handler naming, router-owned state, or proof labels as if it were a second
 product-facing API surface.
 The optional split listener must carry that report family and the exact agent
-lifecycle routes `/api/agent/ws`, `/api/agent/version`, `/api/server/info`,
-`/install.sh`, `/install.ps1`, and `/download/pulse-agent`; allowing reports
+lifecycle routes `/api/agent/ws`, `/api/agent/proxmox-proxy/ws`,
+`/api/auto-register`, `/api/agent/version`, `/api/server/info`, `/install.sh`,
+`/install.ps1`, `/download/pulse-agent`, `/download/pulse-agent-helper`, and
+`/download/pulse-agent-runner`; allowing reports
 while returning `404` for the command WebSocket is an invalid partial control
 plane. The connections response must not infer `fleet.remoteControl="enabled"`
 from the report flag alone. It projects `disconnected` when command policy is

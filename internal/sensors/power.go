@@ -103,8 +103,30 @@ func collectRAPL(ctx context.Context) (*PowerData, error) {
 		return nil, fmt.Errorf("no RAPL packages found")
 	}
 
+	// Every socket calls its subdomains "core" and "dram", so the counters are
+	// kept apart by package.
+	sample := func() ([]map[string]uint64, error) {
+		samples := make([]map[string]uint64, len(packages))
+		var sampleErr error
+		available := false
+		for i, pkgPath := range packages {
+			energy, err := readRAPLEnergy([]string{pkgPath})
+			if err != nil {
+				sampleErr = err
+				continue
+			}
+			samples[i] = energy
+			available = true
+		}
+		if !available {
+			return nil, sampleErr
+		}
+		return samples, nil
+	}
+
 	// Sample energy counters
-	sample1, err := readRAPLEnergy(packages)
+	firstAt := time.Now()
+	sample1, err := sample()
 	if err != nil {
 		return nil, fmt.Errorf("first RAPL sample failed: %w", err)
 	}
@@ -116,40 +138,55 @@ func collectRAPL(ctx context.Context) (*PowerData, error) {
 	case <-time.After(sampleInterval):
 	}
 
-	// Second sample
-	sample2, err := readRAPLEnergy(packages)
+	// Second sample. A busy host can wait longer than asked, so the power is
+	// worked out over the time that really passed.
+	duration := time.Since(firstAt).Seconds()
+	sample2, err := sample()
 	if err != nil {
 		return nil, fmt.Errorf("second RAPL sample failed: %w", err)
 	}
 
 	// Calculate power from energy delta
 	// Power (W) = Energy delta (J) / Time delta (s)
-	duration := sampleInterval.Seconds()
+	for i, pkgPath := range packages {
+		for domain, energy1 := range sample1[i] {
+			energy2, ok := sample2[i][domain]
+			if !ok {
+				continue
+			}
 
-	for domain, energy1 := range sample1 {
-		energy2, ok := sample2[domain]
-		if !ok {
-			continue
+			var deltaUJ uint64
+			if energy2 >= energy1 {
+				deltaUJ = energy2 - energy1
+			} else {
+				// The counter starts again at a range the hardware states, far
+				// below the limit of a 64-bit number.
+				ranges, err := readRAPLCounters([]string{pkgPath}, "max_energy_range_uj")
+				if err != nil || ranges[domain] < energy1 {
+					continue
+				}
+				deltaUJ = ranges[domain] - energy1 + energy2
+			}
+
+			// Convert microjoules to watts
+			watts := float64(deltaUJ) / 1e6 / duration
+
+			// Categorize by domain name
+			domainLower := strings.ToLower(domain)
+			switch {
+			case strings.Contains(domainLower, "package") || strings.HasSuffix(domain, ":0"):
+				// Package-level (total CPU socket power)
+				data.PackageWatts += watts
+			case strings.Contains(domainLower, "uncore"):
+				// Integrated graphics, already part of the package total.
+			case strings.Contains(domainLower, "core"):
+				data.CoreWatts += watts
+			case strings.Contains(domainLower, "dram"):
+				data.DRAMWatts += watts
+			}
+
+			data.Available = true
 		}
-
-		deltaUJ := energyDelta(energy1, energy2)
-
-		// Convert microjoules to watts
-		watts := float64(deltaUJ) / 1e6 / duration
-
-		// Categorize by domain name
-		domainLower := strings.ToLower(domain)
-		switch {
-		case strings.Contains(domainLower, "package") || strings.HasSuffix(domain, ":0"):
-			// Package-level (total CPU socket power)
-			data.PackageWatts += watts
-		case strings.Contains(domainLower, "core"):
-			data.CoreWatts += watts
-		case strings.Contains(domainLower, "dram"):
-			data.DRAMWatts += watts
-		}
-
-		data.Available = true
 	}
 
 	if data.Available {
@@ -166,11 +203,16 @@ func collectRAPL(ctx context.Context) (*PowerData, error) {
 // readRAPLEnergy reads energy counters from all RAPL domains.
 // Returns a map of domain name -> energy in microjoules.
 func readRAPLEnergy(packages []string) (map[string]uint64, error) {
+	return readRAPLCounters(packages, "energy_uj")
+}
+
+// readRAPLCounters reads one counter file from all RAPL domains.
+func readRAPLCounters(packages []string, file string) (map[string]uint64, error) {
 	result := make(map[string]uint64)
 
 	for _, pkgPath := range packages {
 		// Read the package energy
-		energyPath := filepath.Join(pkgPath, "energy_uj")
+		energyPath := filepath.Join(pkgPath, file)
 		energy, err := readUint64File(energyPath)
 		if err != nil {
 			log.Debug().
@@ -199,7 +241,7 @@ func readRAPLEnergy(packages []string) (map[string]uint64, error) {
 			return nil, fmt.Errorf("find RAPL subdomains for %s: %w", pkgPath, err)
 		}
 		for _, subPath := range subdomains {
-			energyPath := filepath.Join(subPath, "energy_uj")
+			energyPath := filepath.Join(subPath, file)
 			energy, err := readUint64File(energyPath)
 			if err != nil {
 				log.Debug().
@@ -347,10 +389,6 @@ func findAMDEnergyHwmon() (string, error) {
 	}
 
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
 		hwmonDir := filepath.Join(hwmonBasePath, entry.Name())
 		namePath := filepath.Join(hwmonDir, "name")
 

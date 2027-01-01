@@ -355,8 +355,9 @@ func TestCalculateContainerCPUPercentPairedSamples(t *testing.T) {
 			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, missingTime: true, want: 0,
 		},
 		{
-			name:  "zero system delta with timestamps",
-			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 2.5,
+			name: "zero system delta with timestamps",
+			// 100 ms in one second is a tenth of one core, on the same scale as the system counter gives.
+			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 10,
 		},
 		{
 			name:  "zero total delta",
@@ -599,9 +600,9 @@ func TestTrimLeadingSlash(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := trimLeadingSlash(tt.names)
+			got := listedContainerName(tt.names)
 			if got != tt.want {
-				t.Errorf("trimLeadingSlash(%v) = %q, want %q", tt.names, got, tt.want)
+				t.Errorf("listedContainerName(%v) = %q, want %q", tt.names, got, tt.want)
 			}
 		})
 	}
@@ -1749,6 +1750,66 @@ func TestIssue1647ReconnectAfterPersistentDaemonGone(t *testing.T) {
 	}
 	if reconnects != 1 {
 		t.Fatalf("healthy collects must not trigger further reconnects, got %d", reconnects)
+	}
+}
+
+// On a host with Docker and Podman, Docker being away for a few collects moves
+// the agent to Podman. It must come back, with Swarm, once Docker does.
+func TestReconnectReturnsToDockerAfterPodmanFallback(t *testing.T) {
+	dockerUp := false
+	runtimeClient := func(host string, up *bool) *fakeDockerClient {
+		return &fakeDockerClient{
+			daemonHost: host,
+			infoFunc: func(context.Context) (systemtypes.Info, error) {
+				if up != nil && !*up {
+					return systemtypes.Info{}, errors.New("Cannot connect to the Docker daemon")
+				}
+				return systemtypes.Info{ServerVersion: "29.0.0"}, nil
+			},
+			containerListFunc: func(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) { return nil, nil },
+			closeFn:           func() error { return nil },
+		}
+	}
+	docker := runtimeClient("unix:///var/run/docker.sock", &dockerUp)
+	podman := runtimeClient("unix:///run/podman/podman.sock", nil)
+	swap(t, &connectRuntimeFn, func(RuntimeKind, *zerolog.Logger) (dockerClient, systemtypes.Info, RuntimeKind, error) {
+		if dockerUp {
+			return docker, systemtypes.Info{}, RuntimeDocker, nil
+		}
+		return podman, systemtypes.Info{}, RuntimePodman, nil
+	})
+	swap(t, &hostmetricsCollect, func(context.Context, []string) (hostmetrics.Snapshot, error) {
+		return hostmetrics.Snapshot{}, nil
+	})
+	agent := &Agent{
+		cfg:            Config{IncludeContainers: true, IncludeServices: true, IncludeTasks: true, Maintenance: &sync.RWMutex{}},
+		directServices: true, directTasks: true, supportsSwarm: true,
+		logger: zerolog.Nop(), docker: newSwappableDockerClient(docker), daemonHost: docker.daemonHost,
+		runtime: RuntimeDocker, runtimePref: RuntimeAuto,
+	}
+	collect := func() {
+		for range runtimeReconnectFailureThreshold {
+			_ = agent.collectOnce(t.Context())
+		}
+	}
+
+	collect()
+	if agent.runtime != RuntimePodman {
+		t.Fatalf("runtime with Docker away = %v, want podman", agent.runtime)
+	}
+	dockerUp = true
+	agent.cfg.Maintenance.RLock() // a container update is running on Podman
+	collect()
+	if agent.runtime != RuntimePodman {
+		t.Fatal("runtime switched under a running container update")
+	}
+	agent.cfg.Maintenance.RUnlock()
+	collect()
+	if agent.runtime != RuntimeDocker || agent.daemonHost != docker.daemonHost {
+		t.Fatalf("runtime after Docker returned = %v at %s, want docker", agent.runtime, agent.daemonHost)
+	}
+	if !agent.cfg.IncludeServices || !agent.cfg.IncludeTasks || !agent.supportsSwarm {
+		t.Fatal("Swarm services and tasks stayed off after returning to Docker")
 	}
 }
 

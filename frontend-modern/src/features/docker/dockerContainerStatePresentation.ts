@@ -98,7 +98,9 @@ const runStateTitle = (resource: Resource): string | undefined => {
   const state = dockerContainerRunState(resource);
   const exitCode = resource.docker?.exitCode;
   if (state === 'exited' && typeof exitCode === 'number') {
-    return `Exited with code ${exitCode}`;
+    return resource.docker?.oomKilled === true
+      ? `Exited with code ${exitCode} after running out of memory`
+      : `Exited with code ${exitCode}`;
   }
   if (state === 'restarting') return 'Docker is restarting it';
   if (state === 'oomkilled') return 'Killed after running out of memory';
@@ -157,8 +159,12 @@ export const getDockerContainerRunStatePresentation = (
     availabilityChecks: undefined,
     docker: { ...resource.docker, health: undefined, restartCount: undefined },
   });
+  // Docker's exit code for an out-of-memory kill (137) is also that of a
+  // forced stop, so the drawer, which has the room, says which it was.
+  const outOfMemory =
+    resource.docker?.oomKilled === true && dockerContainerRunState(resource) === 'exited';
   return {
-    label: status.label,
+    label: outOfMemory ? `${status.label}, out of memory` : status.label,
     title: runStateTitle(resource) ?? status.label,
     tone: presentationTone(status.variant),
   };

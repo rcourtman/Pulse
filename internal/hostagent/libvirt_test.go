@@ -34,10 +34,7 @@ func TestCollectLibvirtInventoryUsesReadOnlyBoundedBulkStats(t *testing.T) {
 			if slices.Equal(args, []string{"--readonly", "list", "--all", "--name"}) {
 				return "web vm\r\nalpha\nweb vm\n", nil
 			}
-			wantPrefix := libvirtStatsArgs
-			if len(args) != len(wantPrefix)+2 ||
-				!slices.Equal(args[:len(wantPrefix)], wantPrefix) ||
-				!slices.Equal(args[len(wantPrefix):], []string{"alpha", "web vm"}) {
+			if !slices.Equal(args, libvirtStatsArgs) {
 				t.Fatalf("unexpected domstats args: %#v", args)
 			}
 			return `Domain: 'alpha'
@@ -162,7 +159,6 @@ func TestCollectLibvirtInventoryFallsBackToQemuSystemURI(t *testing.T) {
 				return "home-assistant\n", nil
 			}
 			wantStats := append([]string{"-c", "qemu:///system"}, libvirtStatsArgs...)
-			wantStats = append(wantStats, "home-assistant")
 			if !slices.Equal(args, wantStats) {
 				t.Fatalf("unexpected domstats args: %#v, want %#v", args, wantStats)
 			}
@@ -221,5 +217,39 @@ func TestParseLibvirtDomainStatsDropsStaleBalloonStats(t *testing.T) {
 				t.Fatalf("the VM's size must stay: %+v", vm)
 			}
 		})
+	}
+}
+
+// virsh 10.0 output for a stopped domain named "2" beside a running "web"
+// whose ID is 2. `virsh domstats 2 web` answers with "web" twice.
+func TestCollectLibvirtInventoryReadsADomainNamedLikeAnID(t *testing.T) {
+	t.Parallel()
+	const (
+		web = "Domain: 'web'\n  state.state=1\n  state.reason=1\n  vcpu.current=1\n  net.0.rx.bytes=700\n\n"
+		two = "Domain: '2'\n  state.state=5\n  state.reason=0\n  vcpu.current=1\n\n"
+	)
+	agent := &Agent{logger: zerolog.Nop(), collector: &mockCollector{
+		goos:       "linux",
+		lookPathFn: func(string) (string, error) { return "/usr/bin/virsh", nil },
+		commandCombinedOutputFn: func(_ context.Context, _ string, args ...string) (string, error) {
+			switch {
+			case slices.Contains(args, "list"):
+				return "web\n2\n\n", nil
+			case slices.Contains(args, "2"):
+				return web + web, nil
+			default:
+				return two + web, nil
+			}
+		},
+	}}
+	got := agent.collectLibvirtInventory(context.Background())
+	if got == nil || len(got.Domains) != 2 {
+		t.Fatalf("inventory = %+v, want two domains", got)
+	}
+	if two := got.Domains[0]; two.Name != "2" || two.State != "shutoff" {
+		t.Errorf("domain 2 = %+v, want it shut off", two)
+	}
+	if web := got.Domains[1]; web.State != "running" || web.NetworkRXBytes != 700 {
+		t.Errorf("domain web = %+v, want it running with 700 bytes received", web)
 	}
 }

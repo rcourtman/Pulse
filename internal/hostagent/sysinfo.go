@@ -248,6 +248,36 @@ func (c *defaultCollector) CommandCombinedOutput(ctx context.Context, name strin
 	return output.String(), err
 }
 
+// CommandStdout returns only what a successful command printed as its answer.
+// A failed command also returns its stderr, which says why.
+func (c *defaultCollector) CommandStdout(ctx context.Context, name string, arg ...string) (string, error) {
+	stdout, combined := &lockedCombinedBuffer{}, &lockedCombinedBuffer{}
+	cmd := exec.CommandContext(ctx, name, arg...)
+	cmd.Stdout = io.MultiWriter(stdout, combined)
+	cmd.Stderr = combined
+	err := c.commands.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
+		return "", err
+	}
+	if err != nil {
+		return combined.String(), err
+	}
+	return stdout.String(), nil
+}
+
+// commandStdout keeps warnings out of output that is parsed. Perl tools such as
+// pvesh print them to stderr on a working host, for one when the configured
+// locale is not installed. Custom collectors without the separate read keep
+// their combined one.
+func commandStdout(ctx context.Context, collector SystemCollector, name string, arg ...string) (string, error) {
+	if separate, ok := collector.(interface {
+		CommandStdout(context.Context, string, ...string) (string, error)
+	}); ok {
+		return separate.CommandStdout(ctx, name, arg...)
+	}
+	return collector.CommandCombinedOutput(ctx, name, arg...)
+}
+
 func (c *defaultCollector) CommandCombinedOutputLimited(
 	ctx context.Context,
 	maxBytes int,

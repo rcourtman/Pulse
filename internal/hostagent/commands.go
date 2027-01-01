@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus"
@@ -45,7 +47,15 @@ var reconnectDelay = 10 * time.Second
 const (
 	maxCommandOutputSize = 1024 * 1024
 	outputTruncatedMsg   = "\n... (output truncated)"
+
+	// Pulse closes the connection on a message over 1 MiB. This leaves room for
+	// the rest of the message around the output.
+	maxEncodedCommandOutput = 1024*1024 - 32*1024
 )
+
+// qm stops waiting for a guest command after this long and returns only its PID
+// unless it is given a longer timeout.
+const qmGuestExecDefaultTimeoutSeconds = 30
 
 // How long Wait may block on inherited stdout/stderr pipes after the command
 // exits or is killed. Package var so tests can shorten it.
@@ -151,6 +161,8 @@ type CommandClient struct {
 	// Set before Run; nonpositive values keep the production default. Keep
 	// test cadences on the client, not in a global read by old session loops.
 	pingInterval time.Duration
+	// readTimeout replaces defaultCommandReadTimeout when positive.
+	readTimeout time.Duration
 
 	// In-flight command and durable typed-operation requests by request ID, so
 	// a server-issued cancel_command can abort the local execution context
@@ -568,6 +580,10 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 		TLSClientConfig:  tlsConfig,
 		HandshakeTimeout: 45 * time.Second,
 	}
+	if !c.actionRunnerOnly {
+		// Reach Pulse the way reports do. The dialer presents wss as https.
+		dialer.Proxy = agentControlPlaneProxy
+	}
 	headers := http.Header{}
 	headers.Set("Origin", origin)
 
@@ -583,12 +599,14 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 	defer c.clearCancellableRequests(conn)
 
 	defer func() {
-		c.connMu.Lock()
-		c.conn = nil
-		c.connMu.Unlock()
+		// Close first: a writer stuck on a dead connection holds connMu until
+		// the close fails its write.
 		if closeErr := conn.Close(); closeErr != nil && !errors.Is(closeErr, net.ErrClosed) {
 			c.logger.Debug().Err(closeErr).Msg("Failed to close websocket connection")
 		}
+		c.connMu.Lock()
+		c.conn = nil
+		c.connMu.Unlock()
 	}()
 
 	cancelCloseDone := make(chan struct{})
@@ -919,6 +937,19 @@ func (c *CommandClient) retireIfNeverAdmitted() bool {
 
 const defaultCommandPingInterval = 30 * time.Second
 
+// defaultCommandReadTimeout is how long a session may stay silent. Pulse answers
+// every keepalive ping, so three missed answers mean the connection is dead even
+// when no error arrives, as after a firewall or NAT drops it.
+const defaultCommandReadTimeout = 3 * defaultCommandPingInterval
+
+func (c *CommandClient) extendReadDeadline(conn *websocket.Conn) error {
+	timeout := c.readTimeout
+	if timeout <= 0 {
+		timeout = defaultCommandReadTimeout
+	}
+	return conn.SetReadDeadline(time.Now().Add(timeout))
+}
+
 func (c *CommandClient) pingLoop(ctx context.Context, conn *websocket.Conn, done chan struct{}) {
 	interval := c.pingInterval
 	if interval <= 0 {
@@ -1000,6 +1031,13 @@ func (c *CommandClient) inflightCancellableRequest(conn *websocket.Conn, request
 }
 
 func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn) error {
+	answerPing := conn.PingHandler()
+	conn.SetPingHandler(func(data string) error {
+		if err := c.extendReadDeadline(conn); err != nil {
+			return err
+		}
+		return answerPing(data)
+	})
 	for {
 		select {
 		case <-ctx.Done():
@@ -1007,6 +1045,9 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 		default:
 		}
 
+		if err := c.extendReadDeadline(conn); err != nil {
+			return fmt.Errorf("set read deadline: %w", err)
+		}
 		var msg wsMessage
 		if err := conn.ReadJSON(&msg); err != nil {
 			return fmt.Errorf("read message: %w", err)
@@ -1679,6 +1720,7 @@ func (c *CommandClient) handleExecuteCommand(ctx context.Context, conn *websocke
 
 	result := c.executeCommand(cmdCtx, payload)
 	result.Duration = time.Since(startTime).Milliseconds()
+	limitCommandResultOutput(&result, maxEncodedCommandOutput)
 
 	// Send result back
 	resultPayload, err := json.Marshal(result)
@@ -1707,6 +1749,44 @@ func (c *CommandClient) handleExecuteCommand(ctx context.Context, conn *websocke
 			Int64("duration_ms", result.Duration).
 			Msg("Command completed")
 	}
+}
+
+// limitCommandResultOutput cuts stdout and stderr so that together they take at
+// most limit bytes once JSON-encoded. The cap on the output itself is not
+// enough: there are two streams, and quotes, line breaks, markup and bytes that
+// are not text take two to six bytes each in JSON.
+func limitCommandResultOutput(result *commandResultPayload, limit int) {
+	// Errors are usually short, so stderr keeps a quarter and stdout the rest.
+	stderrSize, _ := jsonTextPrefix(result.Stderr, limit)
+	stdoutSize, stdoutEnd := jsonTextPrefix(result.Stdout, limit-min(stderrSize, limit/4))
+	_, stderrEnd := jsonTextPrefix(result.Stderr, limit-stdoutSize)
+	if stdoutEnd < len(result.Stdout) {
+		result.Stdout = result.Stdout[:stdoutEnd] + outputTruncatedMsg
+	}
+	if stderrEnd < len(result.Stderr) {
+		result.Stderr = result.Stderr[:stderrEnd] + outputTruncatedMsg
+	}
+}
+
+// jsonTextPrefix returns how much of text fits in limit bytes of JSON: the size
+// it takes there and where it ends in text. It never splits a character.
+func jsonTextPrefix(text string, limit int) (size, end int) {
+	for end < len(text) {
+		r, width := utf8.DecodeRuneInString(text[end:])
+		cost := width
+		switch {
+		case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
+			cost = 2
+		case r < ' ' || r == '<' || r == '>' || r == '&' || r == '\u2028' || r == '\u2029' || (r == utf8.RuneError && width == 1):
+			cost = 6
+		}
+		if size+cost > limit {
+			break
+		}
+		size += cost
+		end += width
+	}
+	return size, end
 }
 
 func (c *CommandClient) noteCancellableRequest(conn *websocket.Conn, requestID string) *cancellableRequestState {
@@ -2032,7 +2112,12 @@ func (c *CommandClient) executeCommand(ctx context.Context, payload executeComma
 	if guard != nil {
 		// No host-shell or PATH interpretation of the owning VM/CLI. The
 		// guest shell still receives the original, policy-approved command.
-		cmd = execCommandContext(cmdCtx, localGuestExecQM, "guest", "exec", vmid, "--", "sh", "-c", payload.Command)
+		args := []string{"guest", "exec", vmid}
+		if payload.Timeout > qmGuestExecDefaultTimeoutSeconds {
+			args = append(args, "--timeout", strconv.Itoa(payload.Timeout))
+		}
+		args = append(args, "--", "sh", "-c", payload.Command)
+		cmd = execCommandContext(cmdCtx, localGuestExecQM, args...)
 	} else if runtime.GOOS == "windows" {
 		cmd = execCommandContext(cmdCtx, "cmd", "/C", command)
 	} else {

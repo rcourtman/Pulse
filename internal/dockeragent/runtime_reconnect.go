@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -180,11 +181,23 @@ func (s *swappableDockerClient) Close() error {
 	return s.get().Close()
 }
 
+// isDockerAPIVersionRefused reports whether the daemon turned the request down
+// for its API version. The client negotiates that version once, so after an
+// engine upgrade or rollback only a new connection can agree on another one.
+func isDockerAPIVersionRefused(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := err.Error()
+	return strings.Contains(message, "client version") &&
+		(strings.Contains(message, "is too old") || strings.Contains(message, "is too new"))
+}
+
 // maybeReconnectRuntime is called under collectMu after a failed buildReport.
 // It returns true when a fresh runtime connection was established and the
 // collect should be retried immediately.
 func (a *Agent) maybeReconnectRuntime(err error) bool {
-	if !isDockerDaemonUnavailable(err) {
+	if !isDockerDaemonUnavailable(err) && !isDockerAPIVersionRefused(err) {
 		a.runtimeGoneStreak = 0
 		return false
 	}
@@ -219,7 +232,14 @@ func (a *Agent) maybeReconnectRuntime(err error) bool {
 		}
 	}
 
+	lost := a.daemonHost
 	previous := a.adoptRuntimeConnection(cli, info, runtimeKind)
+	if a.daemonHost == a.lostDaemonHost {
+		a.lostDaemonHost = ""
+	} else if a.cfg.HelperInventory == nil && a.lostDaemonHost == "" && lost != a.daemonHost {
+		a.lostDaemonHost = lost
+		a.lostDaemonCycles = 0
+	}
 	if previous != nil {
 		if closeErr := previous.Close(); closeErr != nil {
 			a.logger.Debug().Err(closeErr).Msg("Failed to close stale runtime client after reconnect")
@@ -231,6 +251,46 @@ func (a *Agent) maybeReconnectRuntime(err error) bool {
 		Str("daemon_host", cli.DaemonHost()).
 		Msg("Reconnected to container runtime")
 	return true
+}
+
+// maybeReturnToLostRuntime is called under collectMu before a collect. On a
+// host with two runtimes, a long Docker restart moves the agent to the other
+// one. Without a way back, every container of the first stays gone from Pulse
+// until the agent restarts.
+func (a *Agent) maybeReturnToLostRuntime() {
+	if a.lostDaemonHost == "" {
+		return
+	}
+	a.lostDaemonCycles++
+	if a.lostDaemonCycles < runtimeReconnectFailureThreshold {
+		return
+	}
+	a.lostDaemonCycles = 0
+
+	// No logger: this runs for as long as the first runtime is away.
+	cli, info, runtimeKind, err := connectRuntimeFn(a.runtimePref, nil)
+	if err != nil {
+		return
+	}
+	stale := cli
+	// A container update works through the same client. Switching under it would
+	// send the rest of its steps to the other daemon.
+	if cli.DaemonHost() == a.lostDaemonHost && (a.cfg.Maintenance == nil || a.cfg.Maintenance.TryLock()) {
+		stale = a.adoptRuntimeConnection(cli, info, runtimeKind)
+		if a.cfg.Maintenance != nil {
+			a.cfg.Maintenance.Unlock()
+		}
+		a.lostDaemonHost = ""
+		a.logger.Info().
+			Str("runtime", string(runtimeKind)).
+			Str("daemon_host", a.daemonHost).
+			Msg("Container runtime is back; returned to it")
+	}
+	if stale != nil {
+		if closeErr := stale.Close(); closeErr != nil {
+			a.logger.Debug().Err(closeErr).Msg("Failed to close unused runtime client")
+		}
+	}
 }
 
 // maybePromoteCollectorRootlessRuntime is called under collectMu while the
@@ -350,6 +410,11 @@ func (a *Agent) adoptRuntimeConnection(cli dockerClient, info systemtypes.Info, 
 			Str("runtime_previous", string(a.runtime)).
 			Str("runtime_current", string(runtimeKind)).
 			Msg("Detected container runtime change during reconnect")
+	}
+	if a.runtime == RuntimePodman && runtimeKind == RuntimeDocker {
+		// Podman turned these off. Docker gets back what the operator chose.
+		a.cfg.IncludeServices = a.directServices
+		a.cfg.IncludeTasks = a.directTasks
 	}
 	a.runtime = runtimeKind
 	a.supportsSwarm = runtimeKind == RuntimeDocker

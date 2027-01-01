@@ -55,6 +55,11 @@ var (
 	readFileTimeout       = 30 * time.Second
 	operationQueryTimeout = 10 * time.Second
 
+	// A live agent answers the server's pings and sends its own every 30 seconds.
+	// Three missed ones mean it is gone even though no error arrived, as after a
+	// power cut. TCP alone takes about 15 minutes to notice that.
+	defaultSessionReadTimeout = 90 * time.Second
+
 	errServerShuttingDown = errors.New("agent execution server is shutting down")
 )
 
@@ -117,6 +122,7 @@ type Server struct {
 	shutdown                           chan struct{}
 	shutdownOnce                       sync.Once
 	pingInterval                       time.Duration
+	sessionReadTimeout                 time.Duration // how long a registered session may stay silent
 	commandAuthorizationVerifier       func(CommandAuthorizationRequest) error
 	newCommandApprovalGrant            func([]byte, string, ExecuteCommandPayload, time.Time, time.Duration) (*CommandApprovalGrant, error)
 	now                                func() time.Time
@@ -281,6 +287,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		registrationTimeout:                defaultWebSocketRegistrationTimeout,
 		shutdown:                           make(chan struct{}),
 		pingInterval:                       defaultPingInterval,
+		sessionReadTimeout:                 defaultSessionReadTimeout,
 		newCommandApprovalGrant:            NewCommandApprovalGrant,
 		now:                                time.Now,
 	}
@@ -1592,8 +1599,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	// Set up ping/pong handlers to keep connection alive
 	conn.SetPongHandler(func(appData string) error {
-		// Reset read deadline on pong received
-		if err := conn.SetReadDeadline(time.Time{}); err != nil {
+		if err := s.extendSessionReadDeadline(conn); err != nil {
 			return fmt.Errorf("set read deadline on pong: %w", err)
 		}
 		return nil
@@ -1721,6 +1727,16 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	s.readLoop(ac)
 }
 
+// extendSessionReadDeadline gives a registered session another full period to
+// be heard from.
+func (s *Server) extendSessionReadDeadline(conn *websocket.Conn) error {
+	timeout := s.sessionReadTimeout
+	if timeout <= 0 {
+		timeout = defaultSessionReadTimeout
+	}
+	return conn.SetReadDeadline(time.Now().Add(timeout))
+}
+
 func (s *Server) readLoop(ac *agentConn) {
 	defer func() {
 		agentID := ac.agent.AgentID
@@ -1773,6 +1789,10 @@ func (s *Server) readLoop(ac *agentConn) {
 		default:
 		}
 
+		if err := s.extendSessionReadDeadline(ac.conn); err != nil {
+			log.Debug().Err(err).Str("agent_id", ac.agent.AgentID).Msg("Read loop exiting: could not set read deadline")
+			return
+		}
 		_, msgBytes, err := ac.conn.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {

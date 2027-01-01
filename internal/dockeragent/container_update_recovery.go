@@ -45,6 +45,9 @@ type updateRecord struct {
 	// StopDeadline is when the original has stopped if the daemon was asked to
 	// stop it. The daemon goes on with that after the agent is gone.
 	StopDeadline time.Time `json:"stopDeadline,omitzero"`
+	// RollbackIncomplete is set when the update failed and putting the original
+	// back did not fully work. It can then run under its backup name.
+	RollbackIncomplete bool `json:"rollbackIncomplete,omitempty"`
 }
 
 // beginContainerUpdate reserves a container, so that recovery and a second
@@ -231,7 +234,8 @@ func (a *Agent) restoreInterruptedOriginal(ctx context.Context, record updateRec
 	}
 	name := strings.TrimPrefix(original.Name, "/")
 	renamed := strings.HasPrefix(name, record.Name+backupContainerMarker)
-	if original.State.Running || original.State.StartedAt != record.StartedAt || (name != record.Name && !renamed) {
+	onlyNameLeft := record.RollbackIncomplete && renamed && original.State.Running
+	if !onlyNameLeft && (original.State.Running || original.State.StartedAt != record.StartedAt || (name != record.Name && !renamed)) {
 		// The update can also be cut off just after it started the original
 		// again, before it gave the restart policy back.
 		if name == record.Name && original.HostConfig.RestartPolicy.Name == containertypes.RestartPolicyUnlessStopped {
@@ -253,7 +257,7 @@ func (a *Agent) restoreInterruptedOriginal(ctx context.Context, record updateRec
 			if !ours {
 				return "original kept aside, another container has its name", nil
 			}
-			if replacementRunsWell(holder) && holder.RestartCount > 0 {
+			if !onlyNameLeft && replacementRunsWell(holder) && holder.RestartCount > 0 {
 				// A restart policy brings a crashed container straight back, so
 				// one look can land between two crashes and see it running.
 				restarts := holder.RestartCount
@@ -268,10 +272,10 @@ func (a *Agent) restoreInterruptedOriginal(ctx context.Context, record updateRec
 					holder.State.Restarting = true
 				}
 			}
-			if replacementRunsWell(holder) {
+			if !onlyNameLeft && replacementRunsWell(holder) {
 				return "replacement is running", nil
 			}
-			if replacementUsedSince(record, original, holder) {
+			if !onlyNameLeft && replacementUsedSince(record, original, holder) {
 				return "original kept aside, its replacement was in use after the update", nil
 			}
 			if err := a.docker.ContainerRemove(ctx, holder.ID, dockerContainerRemoveOptions{Force: true}); err != nil {

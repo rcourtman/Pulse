@@ -84,12 +84,8 @@ func parseMountProtections(raw string) map[string]mountProtection {
 		if len(mount) < 6 || len(filesystem) < 3 {
 			continue
 		}
-		point := unescapeMountPoint(mount[4])
-		if _, seen := found[point]; seen {
-			// The collector also keeps the first mount at a path.
-			continue
-		}
-		found[point] = mountProtection{
+		// As in the collector, the last mount at a path is the visible one.
+		found[unescapeMountPoint(mount[4])] = mountProtection{
 			mount:      slices.Contains(strings.Split(mount[5], ","), "ro"),
 			filesystem: slices.Contains(strings.Split(filesystem[2], ","), "ro"),
 		}

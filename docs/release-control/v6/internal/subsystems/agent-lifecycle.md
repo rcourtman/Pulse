@@ -8786,6 +8786,10 @@ sends what an operator most needs to see, not the first items the API lists.
 For pods, live problems come first, then a share for failed pods, then healthy
 ones, so that leftover evicted pods cannot crowd out the rest. The agent also
 reports why a pod is stuck, such as a failing init container or no node to run on.
+Optional recovery lists are read page by page and sent newest first.
+Service addresses are read from the load balancer status as well as the spec.
+Claims say when they wait for a pod or are being deleted.
+Deployments, autoscalers and Jobs carry the condition that stopped them.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one
@@ -14017,3 +14021,55 @@ inside its reporting lease as `online` when only its machine is in warning, for 
 risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
 enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
 Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.
+
+### A Docker upgrade between two reports reconnects (1 January 2027)
+
+The Docker client settles its API version once. `runtime_reconnect.go` now also reconnects when the
+daemon refuses that version as too old or too new, so an engine upgrade or rollback no longer stops
+reports until the agent restarts. When one of the image, volume or network lists fails, the agent
+repeats the last complete one for a limited time. Enrolment, commands and updates are unchanged.
+Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedListKeepsLastInventory`,
+`TestLastInventoryExpiresAndClears`.
+
+### Agent readings of disks, virtual machines and load (1 January 2027)
+
+- Solid state drive counters follow the names the drive gives them, so a vendor counter is not
+  read as uncorrectable errors, and a SAS drive in low power counts as asleep.
+- A libvirt domain named like a number is read by its UUID.
+- ZFS datasets below the pool's own are listed.
+- On Windows the load sampler ends with the context of the first call, so
+  `internal/hostmetrics/collector.go` gives it one that outlives the report.
+
+Enrolment, commands and updates are unchanged.
+Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADomainNamedLikeAnID`,
+`TestFetchZFSDatasetsListsChildren`, `TestCollectKeepsTheWindowsLoadSamplerRunning`.
+
+### Host networking on Windows agents (1 January 2027)
+
+An update decides whether a container is on the host's network from its network
+mode alone. Docker's library says no whenever it is compiled for Windows, so an
+agent there kept a hostname the daemon refuses or that belongs to the host.
+
+Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.
+
+### An agent interval without a unit is in seconds (1 January 2027)
+
+`PULSE_INTERVAL=60` means 60 seconds, as the interval in settings from Pulse does. It used to be
+ignored, which left the 30 second default. The `--interval` flag still needs a unit.
+Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.
+
+### The Windows service builds its modules as the foreground agent does (1 January 2027)
+
+`hostModuleConfig`, `dockerModuleConfig` and `kubernetesModuleConfig` in `cmd/pulse-agent/main.go`
+build the module settings for both. The service used to build its own and left out failure logs, live
+logs, Compose sources and the Docker action bridge, so those features did nothing there. It still
+skips enrollment and Proxmox setup, and reports image layer sizes. A monitoring-only service still
+refuses commands.
+Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.
+
+### Windows services detect Docker too (1 January 2027)
+
+`cmd/pulse-agent/main.go` looks for a container runtime before it hands the settings to the Windows
+service, which used to start without the check. `scripts/install.ps1` writes `--enable-docker=false`
+when Docker was turned off by parameter or variable, and keeps it from the installed service.
+Proof: `TestWindowsServiceGetsTheDetectedDocker`, `TestInstallPS1KeepsServiceOptOuts`.

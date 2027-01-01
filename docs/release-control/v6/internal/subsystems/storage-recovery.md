@@ -11473,3 +11473,11 @@ Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 (`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
 migration is needed. Backup archives and restore paths are unchanged. Verified by
 `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.
+
+### Kubernetes backups keep one record from start to finish (1 January 2027)
+
+`internal/recovery/mapper/kubernetes/mapper.go` names a VolumeSnapshot or Velero backup by its UID
+and no longer by its times, which change while it runs, so the finished record replaces the running
+one. Velero's waiting, finalizing and failed-validation phases map to running, warning and failed.
+Agents before this release never sent these records, so none needs a new name.
+Proof: `TestStore_VeleroBackupFinishesItsRunningRecord`, `TestMapVeleroPhaseCoversEveryPhase`.

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "c3a524d0af6bbe547a0d7698e8116821aefca9ed",
+  "verified_at": "2027-01-01T20:41:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "2640faf2f7a233b98109bffd6347c420f2d265925276de0485b1828d5fccdb0d"
+  },
+  "routes": [
+    "/kubernetes",
+    "/kubernetes/workloads",
+    "/kubernetes/configuration",
+    "/kubernetes/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source after joining main's change to Kubernetes node problems, with a simulated cluster, 2027-01-01, Chromium.",
+    "A stuck rollout, a pod with a crashing sidecar, a pod that is not ready, a retrying and a failed Job, a stopped autoscaler and a claim in deletion."
+  ],
+  "interactions": [
+    "Workloads: the stuck rollout, the sidecar pod (CrashLoopBackOff 1/2), the pod that reads Not ready and the ReplicaSet with 2 not ready are all marked.",
+    "Overview lists the same problems once, and storage shows the claim as Terminating.",
+    "Loaded every page at both widths: no horizontal overflow and no page errors."
+  ]
+}

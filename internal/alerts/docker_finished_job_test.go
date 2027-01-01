@@ -57,6 +57,30 @@ func TestDockerContainerStateLeavesFinishedJobsAlone(t *testing.T) {
 	}
 }
 
+// Podman 4.9.3 reported these times for "podman run alpine true".
+func TestDockerContainerStateLeavesInstantPodmanJobsAlone(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 12, 25, 23, 16, 40, 378423730, time.UTC)
+	finished := time.Date(2026, 12, 25, 23, 16, 40, 367775249, time.UTC)
+	m := newTestManager(t)
+	host := finishedJobHost("host-podman", models.DockerContainer{
+		ID:            "job-podman",
+		Name:          "fix-permissions",
+		State:         "exited",
+		Status:        "Exited (0) 2 minutes ago",
+		RestartPolicy: "no",
+		StartedAt:     &started,
+		FinishedAt:    &finished,
+	})
+
+	m.CheckDockerHost(host)
+	m.CheckDockerHost(host)
+
+	if testHasActiveAlert(t, m, dockerStateAlertID(host)) {
+		t.Fatal("a job that finished at once raised a state alert")
+	}
+}
+
 // Every other exited container still alerts: a failure, an OOM kill, a
 // container Docker would have restarted, and one whose policy is unknown.
 func TestDockerContainerStateStillAlertsOnStoppedServices(t *testing.T) {

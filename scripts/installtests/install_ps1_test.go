@@ -661,6 +661,14 @@ func TestInstallPS1KeepsServiceOptOuts(t *testing.T) {
 	}
 	// Git can check PowerShell out with CRLF on Windows.
 	script := strings.ReplaceAll(string(content), "\r\n", "\n")
+	// The agent looks for Docker by itself unless the service says not to.
+	docker := regexp.MustCompile(`elseif \(\$PSBoundParameters\.ContainsKey\('EnableDocker'\) -or -not \[string\]::IsNullOrWhiteSpace\(\$env:PULSE_ENABLE_DOCKER\) -or\s+\$ExistingServicePath -match '(.*)'\) \{ \$ServiceArgs \+= "--enable-docker=false" \}`).FindStringSubmatch(script)
+	if docker == nil {
+		t.Fatal("install.ps1 does not pass on that Docker monitoring was turned off")
+	}
+	if kept := regexp.MustCompile(docker[1]); !kept.MatchString(`"C:\Pulse\pulse-agent.exe" --enable-docker=false --insecure`) || kept.MatchString(`"C:\Pulse\pulse-agent.exe" --enable-docker --insecure`) {
+		t.Error("install.ps1 misreads the Docker choice of the installed service")
+	}
 	if !strings.Contains(script, "\n$ServiceArgs += $KeptOptOuts\n") {
 		t.Fatal("install.ps1 does not write the kept opt-outs")
 	}

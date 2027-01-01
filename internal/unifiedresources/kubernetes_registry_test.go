@@ -614,3 +614,45 @@ func TestIngestSnapshotSkipsHiddenKubernetesClusters(t *testing.T) {
 		t.Fatalf("expected hidden kubernetes cluster to be skipped, got %d resources", got)
 	}
 }
+
+// A node with its own Pulse agent is one row. When only that agent stops, the
+// cluster still measures the node, and its last host readings are old.
+func TestKubernetesUsageReplacesReadingsOfAStoppedHostAgent(t *testing.T) {
+	now := time.Now().UTC()
+	registry := NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Hosts: []models.Host{{
+			ID: "host-1", Hostname: "worker-1", MachineID: "machine-1", Status: "offline",
+			LastSeen: now.Add(-24 * time.Hour), IntervalSeconds: 30, UptimeSeconds: 99, CPUUsage: 95,
+			Memory: models.Memory{Total: 8 << 30, Used: 7 << 30, Usage: 87.5},
+		}},
+		KubernetesClusters: []models.KubernetesCluster{{
+			ID: "cluster-1", Name: "prod", Status: "online", LastSeen: now, IntervalSeconds: 30,
+			Nodes: []models.KubernetesNode{{
+				UID: "node-1", Name: "worker-1", MachineID: "machine-1", Ready: true,
+				AllocCPU: 4, AllocMemoryBytes: 8 << 30,
+				UsageCPUMilliCores: 400, UsageCPUPercent: 10, UsageMemoryBytes: 4 << 30, UsageMemoryPercent: 50,
+			}},
+		}},
+	})
+
+	checked := 0
+	for _, resource := range registry.List() {
+		if resource.Kubernetes == nil {
+			continue
+		}
+		checked++
+		if resource.Metrics == nil || resource.Metrics.CPU == nil || resource.Metrics.CPU.Percent != 10 {
+			t.Errorf("%s CPU = %+v, want the cluster's 10%%", resource.Type, resource.Metrics.CPU)
+		}
+		if resource.Metrics == nil || resource.Metrics.Memory == nil || resource.Metrics.Memory.Percent != 50 {
+			t.Errorf("%s memory = %+v, want the cluster's 50%%", resource.Type, resource.Metrics.Memory)
+		}
+		if resource.Kubernetes.UptimeSeconds != 0 {
+			t.Errorf("%s uptime = %d, want none from the stopped agent", resource.Type, resource.Kubernetes.UptimeSeconds)
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("checked %d resources, want the cluster and its node", checked)
+	}
+}

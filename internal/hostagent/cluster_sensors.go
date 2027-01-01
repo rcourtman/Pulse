@@ -217,7 +217,7 @@ func (a *Agent) collectClusterSensors(ctx context.Context) []agentshost.ClusterN
 
 // discoverClusterPeers runs pvesh to get the cluster node list.
 func (a *Agent) discoverClusterPeers(ctx context.Context) ([]clusterPeer, error) {
-	output, err := a.collector.CommandCombinedOutput(ctx, "pvesh", "get", "/cluster/status", "--output-format", "json")
+	output, err := commandStdout(ctx, a.collector, "pvesh", "get", "/cluster/status", "--output-format", "json")
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +323,7 @@ func (a *Agent) collectPeerSensors(ctx context.Context, peer clusterPeer, sshKey
 		"root@"+peer.IP,
 		"sensors -j 2>/dev/null || true",
 	)
-	output, err := a.collector.CommandCombinedOutput(ctx, "ssh", args...)
+	output, err := commandStdout(ctx, a.collector, "ssh", args...)
 	if err != nil {
 		return agentshost.Sensors{}, &clusterPeerReadError{err: err, output: output}
 	}
