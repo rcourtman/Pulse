@@ -21,7 +21,7 @@ Pulse ships with built-in roles: `admin` (full access), `operator` (manage nodes
 
 ### Role Assignment
 
-Users can hold multiple roles. Their effective permissions are combined across all assigned roles. Explicit `deny` rules take precedence over `allow` grants. A `deny` with the action `*` covers every action on its resource.
+Users can hold multiple roles. Their effective permissions are combined across all assigned roles. Explicit `deny` rules take precedence over `allow` grants. The action `*` covers every action on its resource, the same as `admin`. Granting either on the resource `*` makes a user a full administrator.
 
 ### OIDC Group Mapping
 

@@ -6305,9 +6305,10 @@ the transition back to live delivery.
 
 ### Tighter token and role checks (24 December 2026)
 
-- A role rule that denies the action `*` covers every action on its resource, in
-  `PolicyEvaluator.filterMatching` (`pkg/auth/policy_evaluator.go`), as a deny of `admin`
-  does. `TestDenyOfAnyActionCoversEveryAction` pins it.
+- A role rule with the action `*` covers every action on its resource, as `admin` does,
+  whether it allows or denies (`MatchesAction` in `pkg/auth/rbac.go`). Allowing it on the
+  resource `*` is therefore an instance administrator grant. `TestMatchesAction` and
+  `TestDenyOfAnyActionCoversEveryAction` pin it.
 - `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
   hold a proxy user without the admin role to the session rule: refused, unless an RBAC
   administrator grant applies or, on organization routes, the user manages that

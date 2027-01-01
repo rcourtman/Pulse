@@ -303,9 +303,9 @@ func MatchesResource(pattern, resource string) bool {
 }
 
 // MatchesAction checks if a permission's action matches a requested action.
-// "admin" action matches any action.
+// "admin" and "*" match any action.
 func MatchesAction(permAction, requestedAction string) bool {
-	if permAction == "admin" {
+	if permAction == "admin" || permAction == "*" {
 		return true
 	}
 	return permAction == requestedAction
