@@ -77,6 +77,8 @@ type dockerStatsResponseReader struct {
 
 type dockerImagePullOptions struct {
 	RegistryAuth string
+	// Platform is the platform to pull; nil leaves the choice to the daemon.
+	Platform *v1.Platform
 }
 
 type dockerContainerStopOptions struct {
@@ -283,9 +285,11 @@ func (m *mobyDockerClient) ContainerEvents(ctx context.Context, since time.Time)
 }
 
 func (m *mobyDockerClient) ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error) {
-	return m.Client.ImagePull(ctx, ref, client.ImagePullOptions{
-		RegistryAuth: options.RegistryAuth,
-	})
+	pull := client.ImagePullOptions{RegistryAuth: options.RegistryAuth}
+	if options.Platform != nil {
+		pull.Platforms = []v1.Platform{*options.Platform}
+	}
+	return m.Client.ImagePull(ctx, ref, pull)
 }
 
 func (m *mobyDockerClient) ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error {

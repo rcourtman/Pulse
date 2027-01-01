@@ -10,6 +10,7 @@ import (
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	systemtypes "github.com/moby/moby/api/types/system"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
@@ -95,6 +96,52 @@ func TestUpdateFixesOnlyChosenMACAddresses(t *testing.T) {
 			}
 			if got := desiredEndpointSettings(endpoint).MacAddress; !slices.Equal(got, tc.want) {
 				t.Errorf("MAC address = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// On an amd64 host an update replaced a linux/arm64 container with an amd64 one,
+// or failed to pull an image that only exists for arm64.
+func TestUpdateKeepsAnEmulatedPlatform(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, image, manifest, host, want string
+	}{
+		{name: "emulated", image: "arm64", host: "x86_64", want: "arm64"},
+		{name: "emulated, several platforms in the image", image: "amd64", manifest: "arm64", host: "x86_64", want: "arm64"},
+		{name: "native", image: "amd64", host: "x86_64"},
+		{name: "32-bit on a 64-bit host", image: "arm", host: "aarch64"},
+		{name: "unknown host", image: "arm64"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := baseInspect()
+			if tc.manifest != "" {
+				before.ImageManifestDescriptor = &v1.Descriptor{Platform: &v1.Platform{OS: "linux", Architecture: tc.manifest}}
+			}
+			var created containertypes.CreateRequest
+			agent, docker := preserveTestAgent(before, systemtypes.Info{Architecture: tc.host}, &created)
+			docker.imageInspectWithRawFn = func(ctx context.Context, ref string) (image.InspectResponse, []byte, error) {
+				inspect, raw, err := updateTestImage(ctx, ref)
+				inspect.Os, inspect.Architecture = "linux", tc.image
+				return inspect, raw, err
+			}
+			var pulled, used *v1.Platform
+			docker.imagePullFn = func(_ context.Context, _ string, options dockerImagePullOptions) (io.ReadCloser, error) {
+				pulled = options.Platform
+				return io.NopCloser(strings.NewReader("{}")), nil
+			}
+			docker.containerCreateFn = func(_ context.Context, _ *containertypes.Config, _ *containertypes.HostConfig, _ *network.NetworkingConfig, platform *v1.Platform, _ string) (containertypes.CreateResponse, error) {
+				used = platform
+				return containertypes.CreateResponse{ID: "new123"}, nil
+			}
+			if result := agent.updateContainerWithProgress(context.Background(), "container1", nil); !result.Success {
+				t.Fatal(result.Error)
+			}
+			for step, got := range map[string]*v1.Platform{"pull": pulled, "create": used} {
+				if tc.want == "" && got != nil || tc.want != "" && (got == nil || got.OS != "linux" || got.Architecture != tc.want) {
+					t.Errorf("%s platform = %+v, want %q", step, got, tc.want)
+				}
 			}
 		})
 	}
