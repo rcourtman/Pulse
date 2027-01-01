@@ -153,17 +153,28 @@ func (a *Agent) buildReport(parent context.Context) (agentsdocker.Report, error)
 	// A slow scan may finish after this report. Keep caller cancellation
 	// without tying the scan to the deferred end of the current cycle.
 	diskUsageResult, storageUsage, _ := a.collectStorageUsage(parent)
+	// Pulse reads a missing list as "none left" and would report everything in
+	// it as removed, so a list that could not be read keeps its last contents.
 	images, err := a.collectImages(ctx, diskUsageResult.Images.Items)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker images")
+		images = a.lastImages
+	} else {
+		a.lastImages = images
 	}
 	volumes, err := a.collectVolumes(ctx, diskUsageResult.Volumes.Items)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker volumes")
+		volumes = a.lastVolumes
+	} else {
+		a.lastVolumes = volumes
 	}
 	networks, err := a.collectNetworks(ctx)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker networks")
+		networks = a.lastNetworks
+	} else {
+		a.lastNetworks = networks
 	}
 	if err := ctx.Err(); err != nil {
 		// A section that ran into the expired cycle deadline came back empty
@@ -1165,6 +1176,7 @@ func (a *Agent) clearStorageUsage() {
 
 func (a *Agent) clearDockerCollectionCaches() {
 	a.clearStorageUsage()
+	a.lastImages, a.lastVolumes, a.lastNetworks = nil, nil, nil
 
 	a.inactiveInspectMu.Lock()
 	a.inactiveInspects = nil

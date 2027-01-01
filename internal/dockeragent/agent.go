@@ -231,6 +231,11 @@ type Agent struct {
 	closeErr            error
 	reportStreamID      string
 	reportSequence      atomic.Uint64
+
+	// The last lists the daemon returned, read and written under collectMu.
+	lastImages   []agentsdocker.Image
+	lastVolumes  []agentsdocker.Volume
+	lastNetworks []agentsdocker.Network
 }
 
 type dockerStorageUsageCache struct {
