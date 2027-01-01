@@ -60,15 +60,27 @@ type WebhookPayload struct {
 	Data      Event     `json:"data"`
 }
 
+var errWebhookRedirectDropsEvent = errors.New("the receiver redirected the request in a way that drops the event; use the final address")
+
 // NewWebhookDelivery creates a new webhook delivery worker.
 func NewWebhookDelivery(urls []string) *WebhookDelivery {
 	ctx, cancel := context.WithCancel(context.Background())
+	client := securityutil.NewRestrictedOutboundHTTPClient(webhookTimeout, securityutil.RestrictedOutboundHTTPOptions{
+		AllowedSchemes: []string{"http", "https"},
+		ResolveIPAddrs: resolveWebhookIPs,
+	})
+	allowedRedirect := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		// After a 301, 302 or 303 the next request is an empty GET. Its 200
+		// would count an event as delivered that the receiver never got.
+		if req.Method != http.MethodPost {
+			return errWebhookRedirectDropsEvent
+		}
+		return allowedRedirect(req, via)
+	}
 	return &WebhookDelivery{
-		urls: append([]string(nil), urls...),
-		client: securityutil.NewRestrictedOutboundHTTPClient(webhookTimeout, securityutil.RestrictedOutboundHTTPOptions{
-			AllowedSchemes: []string{"http", "https"},
-			ResolveIPAddrs: resolveWebhookIPs,
-		}),
+		urls:     append([]string(nil), urls...),
+		client:   client,
 		queue:    make(chan Event, webhookQueueSize),
 		ctx:      ctx,
 		cancel:   cancel,
