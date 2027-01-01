@@ -1981,6 +1981,8 @@ func (h *DeployHandlers) clusterEndpointForNode(node *unifiedresources.NodeView)
 	if memberName == "" || instance == "" {
 		return config.ClusterEndpoint{}, false
 	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	for _, inst := range h.config.PVEInstances {
 		if !inst.IsCluster || inst.Name != instance {
 			continue

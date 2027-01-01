@@ -14076,6 +14076,13 @@ handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
 
+### Connection readers copy the saved list (1 January 2027)
+
+The connection health pass and the lookup of a cluster member's address read the
+configured connections under the configuration lock, so a save at that moment
+cannot hand them a half-written entry. Proof:
+`TestConnectionReadersDoNotRaceWithASave`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent

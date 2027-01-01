@@ -11533,6 +11533,13 @@ handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
 
+### Connection readers copy the saved list (1 January 2027)
+
+The connection health pass and the lookup of a cluster member's address read the
+configured connections under the configuration lock, so a save at that moment
+cannot hand them a half-written entry. Proof:
+`TestConnectionReadersDoNotRaceWithASave`.
+
 ### Guest agent readings choice in saved connections (29 December 2026)
 
 `disableGuestAgentReads` is an optional boolean inside `nodes.enc`
