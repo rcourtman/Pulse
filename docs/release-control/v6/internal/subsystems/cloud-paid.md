@@ -3414,6 +3414,9 @@ That duplicate-owner-email rule is fail-closed and server-owned. Repeated
 hosted signup attempts for an email that already owns a tenant must resolve to
 the existing org identity instead of minting a second tenant and relying on
 later auth or billing surfaces to untangle the collision.
+The lookup and the creation happen under one process-wide lock, so two requests
+sent together for one email cannot both create an organization. Proof:
+`internal/hosted/provisioner_test.go`.
 That same public signup boundary must also stay privacy-safe at the browser
 edge: syntactically valid signup requests return one uniform `202 Accepted`
 Pulse Account message whether the backend provisioned/sent email or suppressed
