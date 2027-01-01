@@ -30,10 +30,11 @@ to v5 to follow this page.
 ### systemd and Proxmox LXC installs
 
 Use **Settings → System → Updates** where supported. For CLI updates, follow
-[the current manual update procedure](INSTALL.md#manual-update): it checks the
-helper's ownership and preserves the existing service and data/config paths.
-The name `/bin/update` alone does not identify the helper; do not execute an
-absent or unknown helper or install over a custom deployment with default paths.
+[the current manual update procedure](INSTALL.md#manual-update), which preserves
+the existing service and data/config paths. Check the
+[helper's ownership](INSTALL.md#check-who-owns-the-update-command) first. Do not
+execute an absent or unknown helper or install over a custom deployment with
+default paths.
 Work inside the existing Pulse LXC, not on the Proxmox host.
 
 If a community helper selects a chart instead of server software, follow
