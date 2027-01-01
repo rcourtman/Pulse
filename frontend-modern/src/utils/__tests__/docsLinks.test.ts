@@ -63,6 +63,13 @@ describe('docsLinks', () => {
     return shipped;
   };
 
+  it('says in the shipped API reference that unreadable alert history is an error', () => {
+    const entry = shippedGuide('API.md')
+      .split('\n')
+      .find((line) => line.startsWith('- `GET /api/alerts/history` '));
+    expect(entry).toContain('Returns `503` when the saved history cannot be read');
+  });
+
   it('links a blocked rollback in the shipped API reference to the matching data requirement', () => {
     const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
     const article = document.createElement('article');
