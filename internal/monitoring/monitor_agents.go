@@ -6612,6 +6612,7 @@ func (m *Monitor) cleanupTrackingMaps(now time.Time) {
 		if ts.Before(cutoff) {
 			delete(m.lastPVEBackupPoll, instanceID)
 			delete(m.pveBackupInventoryReady, instanceID)
+			delete(m.pveIgnoredGuests, instanceID)
 			delete(m.pveBackupTemplateSubjects, instanceID)
 			cleaned++
 		}
