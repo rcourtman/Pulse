@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -118,12 +119,26 @@ func newDockerConfigCredentials(logger zerolog.Logger) *dockerConfigCredentials 
 		logger:   logger,
 		cache:    map[string]credentialCacheEntry{},
 		getenv:   os.Getenv,
-		homeDir:  os.UserHomeDir,
+		homeDir:  processHomeDir,
 		readFile: os.ReadFile,
 		now:      time.Now,
 	}
 	c.runHelper = c.execCredentialHelper
 	return c
+}
+
+// processHomeDir returns the home directory of the agent's user. systemd sets no
+// HOME for a service that runs as root without User=, which is how the agent is
+// normally installed, so the account database has to answer then.
+func processHomeDir() (string, error) {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return home, nil
+	}
+	current, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	return current.HomeDir, nil
 }
 
 // Lookup resolves credentials for a registry host, consulting the cache
@@ -303,6 +318,10 @@ func (c *dockerConfigCredentials) execCredentialHelper(ctx context.Context, help
 
 	cmd := exec.CommandContext(ctx, "docker-credential-"+helper, "get")
 	cmd.Stdin = strings.NewReader(serverURL)
+	if home, err := c.homeDir(); err == nil && home != "" && c.getenv("HOME") == "" {
+		// Helpers keep their own logins below the home directory too.
+		cmd.Env = append(os.Environ(), "HOME="+home)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

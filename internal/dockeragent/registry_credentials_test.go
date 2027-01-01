@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -605,5 +608,22 @@ func TestRegistryChecker_FetchDigest_BasicAuthCarriesIntoManifestList(t *testing
 	}
 	if listAuth != basicAuthValue("user", "pass") {
 		t.Fatalf("Expected Basic auth on manifest list fetch, got %q", listAuth)
+	}
+}
+
+// A systemd service that runs as root without User= has no HOME. Its
+// "docker login" was never found, so private images read "authentication required".
+func TestDockerConfigCredentials_FindsHomeWithoutEnvironment(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd services only")
+	}
+	current, err := user.Current()
+	if err != nil || current.HomeDir == "" {
+		t.Skip("the test user has no home directory")
+	}
+	t.Setenv("HOME", "")
+	want := filepath.Join(current.HomeDir, ".docker", "config.json")
+	if paths := newDockerConfigCredentials(zerolog.Nop()).configFilePaths(); !slices.Contains(paths, want) {
+		t.Fatalf("credential files = %v, want %s among them", paths, want)
 	}
 }
