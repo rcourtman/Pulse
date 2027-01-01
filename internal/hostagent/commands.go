@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,10 @@ const (
 	maxCommandOutputSize = 1024 * 1024
 	outputTruncatedMsg   = "\n... (output truncated)"
 )
+
+// qm stops waiting for a guest command after this long and returns only its PID
+// unless it is given a longer timeout.
+const qmGuestExecDefaultTimeoutSeconds = 30
 
 // How long Wait may block on inherited stdout/stderr pipes after the command
 // exits or is killed. Package var so tests can shorten it.
@@ -2059,7 +2064,12 @@ func (c *CommandClient) executeCommand(ctx context.Context, payload executeComma
 	if guard != nil {
 		// No host-shell or PATH interpretation of the owning VM/CLI. The
 		// guest shell still receives the original, policy-approved command.
-		cmd = execCommandContext(cmdCtx, localGuestExecQM, "guest", "exec", vmid, "--", "sh", "-c", payload.Command)
+		args := []string{"guest", "exec", vmid}
+		if payload.Timeout > qmGuestExecDefaultTimeoutSeconds {
+			args = append(args, "--timeout", strconv.Itoa(payload.Timeout))
+		}
+		args = append(args, "--", "sh", "-c", payload.Command)
+		cmd = execCommandContext(cmdCtx, localGuestExecQM, args...)
 	} else if runtime.GOOS == "windows" {
 		cmd = execCommandContext(cmdCtx, "cmd", "/C", command)
 	} else {
