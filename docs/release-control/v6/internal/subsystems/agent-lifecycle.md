@@ -5204,13 +5204,15 @@ those checks without them. Administrator sessions keep the complete read.
    FreeBSD SMART probing must retry through the canonical typed and untyped
    device modes and the SCT temperature status path before settling on standby
    or no-data results, and partial or plain-text smartctl output must still
-   preserve model, serial, health, and temperature data through the same
-   host-agent runtime boundary instead of leaving monitoring to guess.
+   preserve model, serial, health, temperature, and ATA attribute counters
+   through the same host-agent runtime boundary instead of leaving monitoring to
+   guess.
    Vendor smartctl compatibility is proved in
    `internal/hostagent/smartctl_standby_guard_test.go`: a JSON-option rejection
    retries in text mode, DSM `/dev/sataN` gains a SAT attempt, an explicit
    binary path bypasses PATH lookup, `STANDBY (OS)` is recognized, and stderr
-   survives command failure wrapping.
+   survives command failure wrapping. The ATA attribute table that such a build
+   prints only as text yields the same counters as the JSON table.
    macOS thermal telemetry belongs in the same host-agent sensor contract, but
    it must report Darwin `pmset` thermal and performance pressure as
    `sensors.thermalState` instead of inventing Celsius readings from unavailable
