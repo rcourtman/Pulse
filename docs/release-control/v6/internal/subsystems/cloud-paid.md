@@ -1186,6 +1186,10 @@ responsive shell appear to ignore an operator.
    for an email that is not a current member: stored tenant contact email must
    not restore a removed member, and access returns only through an accepted
    invitation.
+   Accepting an invitation at sign-in must first admit the person to the
+   account's existing workspaces, which check their own member list. When a
+   workspace cannot be updated the invitation stays pending for the next
+   sign-in, and the sign-in itself still succeeds.
    That same portal boundary also owns the signed-in shell shape: hosted
    arrivals default to `Workspaces`, self-hosted-only arrivals default to
    `Billing`, and the shell destinations are limited to `Workspaces`,
