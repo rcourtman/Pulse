@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"text/template"
@@ -843,7 +844,25 @@ func (n *NotificationManager) cleanupWebhookRateLimitsLocked(now time.Time) (int
 	return cleaned, len(n.webhookRateLimits)
 }
 
-// sendWebhookRequest sends the actual webhook request
+var discordExecutePath = regexp.MustCompile(`^/api/(v[0-9]+/)?webhooks/[0-9]+/[^/]+/?$`)
+
+// Discord can return 204 for a message it never saved. Ask for the posted
+// message on native webhook calls, keeping any explicit wait setting and
+// preserving the original query bytes for thread selection.
+func requestDiscordConfirmation(target *url.URL) {
+	host := strings.ToLower(target.Hostname())
+	if host != "discord.com" && host != "discordapp.com" {
+		return
+	}
+	if !discordExecutePath.MatchString(target.Path) || target.Query().Has("wait") {
+		return
+	}
+	if target.RawQuery != "" {
+		target.RawQuery += "&"
+	}
+	target.RawQuery += "wait=true"
+}
+
 func normalizeWebhookRequestURL(webhook WebhookConfig) string {
 	// For Telegram webhooks, strip chat_id from URL if present.
 	// The chat_id belongs in the payload, not in the request URL.
@@ -893,6 +912,9 @@ func (n *NotificationManager) executeWebhookRequest(webhook WebhookConfig, paylo
 	targetURL, err := securityutil.NormalizeAbsoluteHTTPURL(normalizeWebhookRequestURL(webhook))
 	if err != nil {
 		return nil, FailfWithClass(NotificationFailureConfiguration, "failed to normalize webhook request URL: %w", err)
+	}
+	if webhook.Service == "discord" && method == http.MethodPost {
+		requestDiscordConfirmation(targetURL)
 	}
 
 	req, err := securityutil.NewValidatedRequestWithContext(context.Background(), method, targetURL, bytes.NewBuffer(payload))
