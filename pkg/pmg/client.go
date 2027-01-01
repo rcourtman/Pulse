@@ -472,22 +472,22 @@ func (c *Client) handleAuthResponse(resp *http.Response) error {
 		return err
 	}
 
-	var result struct {
-		Data struct {
-			Ticket              string `json:"ticket"`
-			CSRFPreventionToken string `json:"CSRFPreventionToken"`
-		} `json:"data"`
+	body, err := readResponseBodyLimited(resp.Body)
+	if err != nil {
+		return err
 	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	// An answer without a usable ticket is not a session. Keeping it for the
+	// session's lifetime would send every read unauthenticated until then.
+	ticket, csrf, err := securityutil.ParseProxmoxSession(body)
+	if err != nil {
 		return err
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.auth.ticket = result.Data.Ticket
-	c.auth.csrfToken = result.Data.CSRFPreventionToken
+	c.auth.ticket = ticket
+	c.auth.csrfToken = csrf
 	c.auth.expiresAt = time.Now().Add(90 * time.Minute)
 
 	return nil
