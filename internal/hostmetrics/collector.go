@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,6 +31,7 @@ var (
 	cpuTimes       = gocpu.TimesWithContext
 	loadAvg        = goload.AvgWithContext
 	virtualMemory  = gomem.VirtualMemoryWithContext
+	swapMemory     = gomem.SwapMemoryWithContext
 	diskPartitions = partitionsVisibleToAgent
 	diskUsage      = godisk.UsageWithContext
 	diskIOCounters = godisk.IOCountersWithContext
@@ -278,10 +280,7 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		usedPercent = memoryUsagePercent(usedBytes, memStats.Total)
 	}
 
-	swapUsed := int64(0)
-	if memStats.SwapTotal > memStats.SwapFree {
-		swapUsed = int64(memStats.SwapTotal - memStats.SwapFree)
-	}
+	swapTotal, swapUsed := swapUsage(collectCtx, runtime.GOOS, memStats)
 
 	snapshot.Memory = agentshost.MemoryMetric{
 		TotalBytes: int64(memStats.Total),
@@ -289,7 +288,7 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		FreeBytes:  int64(freeBytes),
 		CacheBytes: int64(cacheBytes),
 		Usage:      usedPercent,
-		SwapTotal:  int64(memStats.SwapTotal),
+		SwapTotal:  swapTotal,
 		SwapUsed:   swapUsed,
 	}
 
@@ -301,6 +300,30 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 	snapshot.ActivePeers = collectActivePeers()
 
 	return snapshot, nil
+}
+
+// swapUsage returns swap in bytes. gopsutil fills the swap fields of its memory
+// reading only on Linux, from meminfo; elsewhere swap is a separate call. Linux
+// must not make that call: inside a container it answers for the host.
+func swapUsage(ctx context.Context, goos string, memStats *gomem.VirtualMemoryStat) (total, used int64) {
+	swapTotal, swapFree := memStats.SwapTotal, memStats.SwapFree
+	if goos != "linux" {
+		swap, err := swapMemory(ctx)
+		if err != nil || swap == nil {
+			// FreeBSD answers with an error when no swap is set up.
+			log.Debug().Err(err).Msg("hostmetrics: no swap reading")
+			return 0, 0
+		}
+		swapTotal, swapFree = swap.Total, swap.Free
+	}
+	// On Windows the total is the commit limit minus memory, which can wrap.
+	if swapTotal > math.MaxInt64 {
+		return 0, 0
+	}
+	if swapTotal > swapFree {
+		used = int64(swapTotal - swapFree)
+	}
+	return int64(swapTotal), used
 }
 
 func memoryUsagePercent(usedBytes, totalBytes uint64) float64 {
