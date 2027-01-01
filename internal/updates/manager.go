@@ -1098,7 +1098,12 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		runErr = applyErr
 		// The server binary is replaced last and in one step, so the version
 		// that is running is still the installed one and needs no restore.
+		m.discardUnusedBackup(ctx, eventID, backupPath)
 		return runErr
+	}
+	// Only now: a failed attempt must not push out an earlier version's backup.
+	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
+		log.Warn().Err(err).Msg("Failed to prune retained update backups after installing an update")
 	}
 
 	// Keep operation admission and the install-directory flock closed through
@@ -2192,7 +2197,7 @@ func (m *Manager) installedServerPaths() (binaryPath, lockDir string) {
 // createBackup creates a backup of the current installation. The backup only
 // gets its final name once it is complete, so an attempt that is stopped or
 // runs out of space can neither be offered for rollback nor push an older
-// usable backup out of retention.
+// usable backup out of retention. The caller prunes once the update is installed.
 func (m *Manager) createBackup(ctx context.Context) (string, error) {
 	timestamp := time.Now().Format(updateBackupTimestampLayout)
 	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
@@ -2280,11 +2285,25 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("finish backup %q: %w", backupDir, err)
 	}
 
-	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
-		log.Warn().Err(err).Msg("Failed to prune retained update backups after creating a new backup")
-	}
-
 	return backupDir, nil
+}
+
+// discardUnusedBackup removes the backup of an update that was not installed.
+// It holds the version that still runs, and repeated attempts would otherwise
+// push the backups of earlier versions out of retention. The attempt can have
+// replaced agent scripts; while those cannot be put back, the backup stays.
+func (m *Manager) discardUnusedBackup(ctx context.Context, eventID, backupDir string) {
+	if err := restoreAgentScripts(backupDir, utils.GetInstallDir()); err != nil {
+		log.Warn().Err(err).Str("backup", backupDir).Msg("Keeping the backup of an update that was not installed, because its agent scripts could not be put back")
+		return
+	}
+	if err := os.RemoveAll(backupDir); err != nil {
+		log.Warn().Err(err).Str("backup", backupDir).Msg("Failed to remove the backup of an update that was not installed")
+		return
+	}
+	m.updateHistoryEntry(ctx, eventID, func(entry *UpdateHistoryEntry) {
+		entry.BackupPath = ""
+	})
 }
 
 // ensureApplyTargetIsNewer rejects update targets at or below the running
