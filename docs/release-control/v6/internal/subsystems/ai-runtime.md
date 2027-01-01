@@ -34,6 +34,14 @@ share carries no node, and a node's short and full names count as one node, so
 one pool listed under two IDs stays one finding. A finding without a node
 takes one only from a report on its own resource.
 
+### Findings keep their impact and context after a restart (1 January 2027)
+
+`AIFindingRecord` stores the impact statement, the earlier fix summary, the
+capacity forecast and the objective context along with the rest of a finding.
+The fields are optional, so older files load unchanged.
+`TestFindingKeepsEveryFieldAcrossARestart` fails for any new field that is
+neither saved nor listed there as worked out again.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.

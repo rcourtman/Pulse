@@ -3403,31 +3403,41 @@ type AISuppressionRuleRecord struct {
 	FindingID       string    `json:"finding_id,omitempty"`   // Original finding ID (if derived)
 }
 
+// AICapacityForecastRecord is a persisted ai.CapacityForecast.
+type AICapacityForecastRecord struct {
+	Metric      string  `json:"metric,omitempty"`
+	CurrentPct  float64 `json:"current_pct"`
+	DailyChange float64 `json:"daily_change"`
+	DaysToFull  int     `json:"days_to_full"`
+}
+
 // AIFindingRecord is a persisted finding with full history
 type AIFindingRecord struct {
-	ID                  string     `json:"id"`
-	Key                 string     `json:"key,omitempty"`
-	Severity            string     `json:"severity"`
-	Category            string     `json:"category"`
-	ResourceID          string     `json:"resource_id"`
-	ResourceName        string     `json:"resource_name"`
-	ResourceType        string     `json:"resource_type"`
-	ResourceCriticality string     `json:"resource_criticality,omitempty"`
-	Node                string     `json:"node,omitempty"`
-	Title               string     `json:"title"`
-	Description         string     `json:"description"`
-	Recommendation      string     `json:"recommendation,omitempty"`
-	Evidence            string     `json:"evidence,omitempty"`
-	FailureCause        string     `json:"failure_cause,omitempty"`
-	Source              string     `json:"source,omitempty"`
-	DetectedAt          time.Time  `json:"detected_at"`
-	LastSeenAt          time.Time  `json:"last_seen_at"`
-	ResolvedAt          *time.Time `json:"resolved_at,omitempty"`
-	AutoResolved        bool       `json:"auto_resolved"`
-	ResolveReason       string     `json:"resolve_reason,omitempty"`
-	AcknowledgedAt      *time.Time `json:"acknowledged_at,omitempty"`
-	SnoozedUntil        *time.Time `json:"snoozed_until,omitempty"`
-	AlertIdentifier     string     `json:"-"`
+	ID                         string     `json:"id"`
+	Key                        string     `json:"key,omitempty"`
+	Severity                   string     `json:"severity"`
+	Category                   string     `json:"category"`
+	ResourceID                 string     `json:"resource_id"`
+	ResourceName               string     `json:"resource_name"`
+	ResourceType               string     `json:"resource_type"`
+	ResourceCriticality        string     `json:"resource_criticality,omitempty"`
+	Node                       string     `json:"node,omitempty"`
+	Title                      string     `json:"title"`
+	Description                string     `json:"description"`
+	Impact                     string     `json:"impact,omitempty"`
+	PreviousResolvedFixSummary string     `json:"previous_resolved_fix_summary,omitempty"`
+	Recommendation             string     `json:"recommendation,omitempty"`
+	Evidence                   string     `json:"evidence,omitempty"`
+	FailureCause               string     `json:"failure_cause,omitempty"`
+	Source                     string     `json:"source,omitempty"`
+	DetectedAt                 time.Time  `json:"detected_at"`
+	LastSeenAt                 time.Time  `json:"last_seen_at"`
+	ResolvedAt                 *time.Time `json:"resolved_at,omitempty"`
+	AutoResolved               bool       `json:"auto_resolved"`
+	ResolveReason              string     `json:"resolve_reason,omitempty"`
+	AcknowledgedAt             *time.Time `json:"acknowledged_at,omitempty"`
+	SnoozedUntil               *time.Time `json:"snoozed_until,omitempty"`
+	AlertIdentifier            string     `json:"-"`
 	// User feedback fields - enables persistence of dismissal state
 	DismissedReason string     `json:"dismissed_reason,omitempty"`
 	UserNote        string     `json:"user_note,omitempty"`
@@ -3452,8 +3462,10 @@ type AIFindingRecord struct {
 		To       string            `json:"to,omitempty"`
 		Metadata map[string]string `json:"metadata,omitempty"`
 	} `json:"lifecycle,omitempty"`
-	RegressionCount  int        `json:"regression_count,omitempty"`
-	LastRegressionAt *time.Time `json:"last_regression_at,omitempty"`
+	RegressionCount  int                                 `json:"regression_count,omitempty"`
+	LastRegressionAt *time.Time                          `json:"last_regression_at,omitempty"`
+	CapacityForecast *AICapacityForecastRecord           `json:"capacity_forecast,omitempty"`
+	ObjectiveContext *aicontracts.PatrolObjectiveContext `json:"objective_context,omitempty"`
 	// What people have been told about the finding (ai.FindingNotice).
 	NoticeSeverity string    `json:"notice_severity,omitempty"`
 	NoticeOwed     string    `json:"notice_owed,omitempty"`
