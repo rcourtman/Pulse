@@ -4983,6 +4983,11 @@ unchanged.
 unchanged. The route reads scheduler state only, so neither agent
 operations nor storage and backup recovery change.
 
+Agent profile writes in `internal/api/config_profiles.go` now record their author
+and refuse missing or looping parents, blank names and intervals under one second.
+Saved profiles keep their stored form and are not rewritten, so an existing
+backup restores as before.
+
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a
 same-origin or non-browser request opens no storage, backup or restore path, and
