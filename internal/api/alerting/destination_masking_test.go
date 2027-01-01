@@ -29,6 +29,7 @@ func newDestinationMaskingFixture() (*NotificationHandlers, *MockNotificationMan
 	})
 	manager.On("GetWebhookHistory").Return([]notifications.WebhookDelivery{{
 		WebhookName: "Team chat", WebhookURL: "https://chat.example.com/history-secret",
+		ErrorMessage: `Post "https://chat.example.com/history-secret?sig=query-secret": connection refused`,
 	}})
 	manager.On("ValidateWebhookURL", tmock.Anything).Return(nil)
 	return NewNotificationHandlers(nil, monitor), manager
@@ -47,7 +48,7 @@ func TestReadOnlyTokenSeesNoDestinationSecrets(t *testing.T) {
 	for path, wants := range map[string][]string{
 		"/api/notifications/webhooks":        {"https://chat.example.com/***REDACTED***"},
 		"/api/notifications/apprise":         {"tgram://***REDACTED***", "https://apprise.example.com\""},
-		"/api/notifications/webhook-history": {"https://chat.example.com/***REDACTED***"},
+		"/api/notifications/webhook-history": {"https://chat.example.com/***REDACTED***", "connection refused"},
 	} {
 		rec := httptest.NewRecorder()
 		h.HandleNotifications(rec, destinationRequest(http.MethodGet, path, "", config.ScopeSettingsRead))

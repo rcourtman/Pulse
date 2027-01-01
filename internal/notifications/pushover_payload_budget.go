@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -38,7 +37,7 @@ func pushoverGroupedMessage(primary string, total int, others []string, messageB
 	if messageBudget <= 0 {
 		return fmt.Sprintf("%s\n\n%s:\n%s", primary, moreAlerts(total-1), strings.Join(others, "\n"))
 	}
-	return fitGroupedAlertLines(primary, total, others, messageBudget, pushoverGroupedOmissionBuffer, pushoverTruncationMarker, "\n", utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, messageBudget, pushoverGroupedOmissionBuffer, pushoverTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
 }
 
 // pushoverGroupedResolvedMessage builds the message body of a grouped Pushover
@@ -128,10 +127,8 @@ func pushoverBuiltInResolvedDetailsLen(data WebhookPayloadData) int {
 // A JSON body that already satisfies Pushover's rules, or a non-object payload,
 // is returned unchanged byte for byte.
 func fitPushoverPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -221,14 +218,10 @@ func fitPushoverPayload(payload []byte) []byte {
 	if !changed {
 		return payload
 	}
-
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(body); err != nil {
-		return payload
+	if encoded, ok := encodeWebhookJSONBody(body); ok {
+		return encoded
 	}
-	return bytes.TrimRight(buf.Bytes(), "\n")
+	return payload
 }
 
 func pushoverFallbackMessage(title any) string {

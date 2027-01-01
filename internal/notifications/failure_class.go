@@ -395,9 +395,6 @@ func (class NotificationFailureClass) ConnectionIssue(err error) string {
 // errors describe conditions that clear on their own, and an unclassified
 // failure is retried because nothing proves it will not succeed.
 //
-// This generalises to every destination type the decision webhook delivery
-// already made for HTTP 4xx in isRetryableWebhookError.
-//
 // A dead letter is not the end of the road: once the operator fixes the
 // credentials, certificate, or configuration, RetryTerminalFailures returns
 // retained terminal failures to the queue with a fresh budget.

@@ -415,6 +415,7 @@ type webhookDelivery struct {
 	*NotificationManager
 	queued         bool
 	isolating      bool
+	retryAttempts  int
 	ntfySequenceID string
 }
 
@@ -671,15 +672,6 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 
 // sendResolvedWebhookNtfy sends a resolved webhook formatted for ntfy (plain text + headers)
 func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
-	// Re-validate webhook URL
-	if err := n.ValidateWebhookURL(webhook.URL); err != nil {
-		return fmt.Errorf("webhook URL validation failed: %w", err)
-	}
-
-	if err := n.reserveSend(webhook); err != nil {
-		return err
-	}
-
 	// Build plain-text body and title. A single alert that moved rather than
 	// recovered says so in both, and no batch holding such a close carries
 	// the green check.
@@ -738,30 +730,7 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 		}
 	}
 
-	result, err := n.executeWebhookRequest(reqWebhook, payload, webhookRequestOptions{
-		ntfySequenceID: n.ntfySequenceID,
-		alertType:      "resolved",
-		eventID:        eventID,
-		timeout:        WebhookTimeout,
-		userAgent:      "Pulse-Monitoring/2.0",
-	})
-	if err != nil {
-		if result == nil {
-			log.Error().Err(err).Str("webhook", webhook.Name).Msg("failed to send resolved ntfy webhook")
-		} else {
-			log.Warn().Err(err).Str("webhook", webhook.Name).Str("service", "ntfy").Int("status", result.statusCode).Msg("resolved ntfy webhook response did not complete successfully")
-		}
-		return fmt.Errorf("ntfy %w", err)
-	}
-
-	log.Info().
-		Str("webhook", webhook.Name).
-		Str("service", "ntfy").
-		Str("type", "resolved").
-		Int("status", result.statusCode).
-		Int("alertCount", len(alertList)).
-		Msg("resolved ntfy webhook sent successfully")
-	return nil
+	return n.sendWebhookRequest(reqWebhook, payload, "resolved", eventID)
 }
 
 // localWebhookRateLimitError builds a NotificationFailureRateLimited error
@@ -991,7 +960,9 @@ func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []by
 			Str("webhook", webhook.Name).
 			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("webhook URL validation failed at send time - possible DNS rebinding")
-		return fmt.Errorf("webhook URL validation failed: %w", err)
+		err = fmt.Errorf("webhook URL validation failed: %w", err)
+		n.recordAttempt(webhook, eventID, len(jsonData), nil, err)
+		return err
 	}
 
 	if err := n.reserveSend(webhook); err != nil {
@@ -1000,13 +971,13 @@ func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []by
 
 	result, err := n.executeWebhookRequest(webhook, jsonData, webhookRequestOptions{
 		ntfySequenceID:  n.ntfySequenceID,
-		alertType:       alertType,
 		eventID:         eventID,
 		timeout:         WebhookTimeout,
 		userAgent:       "Pulse-Monitoring/2.0",
 		responseLogging: false,
 		validateURL:     false,
 	})
+	n.recordAttempt(webhook, eventID, len(jsonData), result, err)
 	if err != nil {
 		log.Error().
 			Err(err).
@@ -1389,6 +1360,28 @@ func isNumeric(s string) bool {
 	return len(s) > 0
 }
 
+// recordAttempt puts one live send in the webhook history. Waiting for a
+// rate-limit slot is not an attempt, and neither is the Test button.
+func (n webhookDelivery) recordAttempt(webhook WebhookConfig, eventID string, payloadSize int, result *webhookHTTPResult, err error) {
+	delivery := WebhookDelivery{
+		WebhookName:     webhook.Name,
+		WebhookURL:      webhook.URL,
+		Service:         webhook.Service,
+		AlertIdentifier: eventID[:max(strings.LastIndexByte(eventID, ':'), 0)],
+		Timestamp:       time.Now(),
+		Success:         err == nil,
+		RetryAttempts:   n.retryAttempts,
+		PayloadSize:     payloadSize,
+	}
+	if result != nil {
+		delivery.StatusCode = result.statusCode
+	}
+	if err != nil {
+		delivery.ErrorMessage = err.Error()
+	}
+	n.addWebhookDelivery(delivery)
+}
+
 // addWebhookDelivery adds a webhook delivery record to the history
 func (n *NotificationManager) addWebhookDelivery(delivery WebhookDelivery) {
 	n.mu.Lock()
@@ -1397,8 +1390,7 @@ func (n *NotificationManager) addWebhookDelivery(delivery WebhookDelivery) {
 	// Add to history
 	n.webhookHistory = append(n.webhookHistory, delivery)
 
-	// Keep only last 100 entries
-	if len(n.webhookHistory) > 100 {
+	if len(n.webhookHistory) > WebhookHistoryMaxSize {
 		// Remove oldest entry
 		n.webhookHistory = n.webhookHistory[1:]
 	}

@@ -25,11 +25,6 @@ const (
 	WebhookTestTimeout      = 10 * time.Second
 	webhookDNSLookupTimeout = 5 * time.Second
 
-	// Retry settings
-	WebhookInitialBackoff = 1 * time.Second
-	WebhookMaxBackoff     = 30 * time.Second
-	WebhookDefaultRetries = 3
-
 	// History settings
 	WebhookHistoryMaxSize = 100
 
@@ -61,6 +56,7 @@ type notificationDeliveryJob struct {
 	emailRecipients   emailRecipientSet // Accepted on a firing, eligible on a recovery.
 	manualTest        bool
 	QueueID           string
+	retryAttempts     int // Earlier attempts at this queue row.
 	Type              string
 	ReceiptEpoch      string
 	ReceiptEpochBound bool
@@ -262,7 +258,6 @@ type webhookHTTPResult struct {
 
 type webhookRequestOptions struct {
 	ntfySequenceID  string
-	alertType       string
 	eventID         string // Legacy X-Pulse-Event-ID correlation header, not a unique delivery ID
 	timeout         time.Duration
 	userAgent       string
@@ -1312,6 +1307,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 	deliveredJob := notificationDeliveryJob{
 		emailRecipients:   notif.recoveryRecipients,
 		QueueID:           notif.ID,
+		retryAttempts:     max(notif.Attempts-1, 0),
 		Type:              baseType,
 		ReceiptEpoch:      queuedReceiptEpoch(notif),
 		ReceiptEpochBound: notif.ReceiptEpoch != nil,

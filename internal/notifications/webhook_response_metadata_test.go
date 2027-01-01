@@ -99,7 +99,7 @@ func TestWebhookShortResponseNeedsACompleteServiceReceipt(t *testing.T) {
 				StatusCode: http.StatusOK, ContentLength: int64(len(tc.body) + 8), Body: body,
 			}, tc.service)
 			if !errors.Is(err, io.ErrUnexpectedEOF) || !result.responseIncomplete ||
-				result.responseBytes != int64(len(tc.body)) || !isRetryableWebhookError(err) {
+				result.responseBytes != int64(len(tc.body)) || !ClassifyNotificationFailureError(err).Retryable() {
 				t.Fatalf("lost incomplete response: %+v, %v", result, err)
 			}
 		})

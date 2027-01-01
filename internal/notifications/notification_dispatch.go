@@ -1439,6 +1439,7 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 		delivery := webhookDelivery{
 			NotificationManager: n,
 			queued:              job.QueueID != "",
+			retryAttempts:       job.retryAttempts,
 			isolating:           groupIsolationRootID(job.QueueID) != job.QueueID,
 		}
 		if job.WebhookConfig.Service == "ntfy" {

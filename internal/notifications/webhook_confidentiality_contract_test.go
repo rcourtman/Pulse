@@ -85,7 +85,7 @@ func testResolvedNtfyConfidentiality(t *testing.T, key string) {
 	if strings.Contains(err.Error(), "delivery-fixture-secret") {
 		t.Error("resolved ntfy transport error exposes literal token credential")
 	}
-	if !strings.Contains(captured.String(), "failed to send resolved ntfy webhook") {
+	if !strings.Contains(captured.String(), "failed to send webhook") {
 		t.Fatal("error log not reached")
 	}
 	if strings.Contains(captured.String(), "delivery-fixture-secret") {

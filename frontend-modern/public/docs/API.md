@@ -1438,7 +1438,7 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
     `error`, optional `detail`, and the queue classifier's `failureClass`.
     Webhook tests use the same optional `connectionIssue` as a saved destination test.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
-- `GET /api/notifications/webhook-history` (admin, `settings:read` or `settings:write`). A token without `settings:write` sees only the scheme and host of each address.
+- `GET /api/notifications/webhook-history` (admin, `settings:read` or `settings:write`). Lists the last 100 attempts to send alerts to webhooks since Pulse started, one entry for each attempt. Tests are not listed. A token without `settings:write` sees only the scheme and host of each address, including inside `errorMessage`.
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)
 
 Email and webhook configurations accept optional `tagFilter` (an array of

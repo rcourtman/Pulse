@@ -2,7 +2,6 @@ package notifications
 
 import (
 	"bufio"
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -19,7 +18,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
-func TestIsRetryableWebhookErrorStopsOnStructuredTLSCertificateErrors(t *testing.T) {
+func TestWebhookRetryStopsOnStructuredTLSCertificateErrors(t *testing.T) {
 	t.Parallel()
 
 	certErrors := []struct {
@@ -35,35 +34,10 @@ func TestIsRetryableWebhookErrorStopsOnStructuredTLSCertificateErrors(t *testing
 	for _, tc := range certErrors {
 		t.Run(tc.name, func(t *testing.T) {
 			wrapped := &url.Error{Op: "Post", URL: "https://hooks.example.test/alerts", Err: tc.err}
-			if isRetryableWebhookError(wrapped) {
+			if ClassifyNotificationFailureError(wrapped).Retryable() {
 				t.Fatalf("structured TLS error %T should not be retryable", tc.err)
 			}
 		})
-	}
-
-	var attempts atomic.Int32
-	nm := &NotificationManager{
-		webhookClient: &http.Client{
-			Transport: confidentialityTransport(func(*http.Request) (*http.Response, error) {
-				attempts.Add(1)
-				return nil, x509.UnknownAuthorityError{}
-			}),
-		},
-	}
-	nm.resolveWebhookIPs = func(context.Context, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
-
-	err := nm.sendWebhookWithRetry(EnhancedWebhookConfig{
-		WebhookConfig: WebhookConfig{Name: "bad-cert", URL: "https://hooks.example.test/alerts"},
-		RetryEnabled:  true,
-		RetryCount:    3,
-	}, []byte(`{"test":true}`), "tls:alert")
-	if err == nil {
-		t.Fatal("expected TLS failure")
-	}
-	if got := attempts.Load(); got != 1 {
-		t.Fatalf("attempts = %d, want 1 (must not retry deterministic certificate error)", got)
 	}
 }
 

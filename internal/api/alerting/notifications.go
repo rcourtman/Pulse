@@ -1231,18 +1231,26 @@ func (h *NotificationHandlers) GetWebhookHistory(w http.ResponseWriter, r *http.
 	}
 	history := monitor.GetNotificationManager().GetWebhookHistory()
 
-	// Redact secrets from URLs in history
+	// An error can name the address as well as the address field.
 	for i := range history {
 		history[i].WebhookURL = redactSecretsFromURL(history[i].WebhookURL)
 		if apihttp.TokenOnlyReadsSettings(r) {
 			history[i].WebhookURL = maskDestination(history[i].WebhookURL, true)
 		}
-		// Note: ResponseBody is not stored in WebhookDelivery struct
-		// Error messages are already limited in length
+		history[i].ErrorMessage = redactDeliveryError(r, history[i].ErrorMessage)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(history)
+}
+
+// redactDeliveryError removes what a caller may not see from failure text,
+// which can embed the destination URL and the credentials inside it.
+func redactDeliveryError(r *http.Request, message string) string {
+	if apihttp.TokenOnlyReadsSettings(r) {
+		return notifications.RedactWebhookDiagnosticForReader(message)
+	}
+	return notifications.RedactWebhookDiagnosticSecrets(message)
 }
 
 // redactSecretsFromURL is retained as the API package boundary for delivery
@@ -1473,16 +1481,8 @@ func (h *NotificationHandlers) GetDeliveryLog(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Webhook failure text can embed the destination URL, and destination URLs
-	// can embed credentials.
-	redact := notifications.RedactWebhookDiagnosticSecrets
-	if apihttp.TokenOnlyReadsSettings(r) {
-		redact = notifications.RedactWebhookDiagnosticForReader
-	}
 	for i := range entries {
-		if entries[i].ErrorMessage != "" {
-			entries[i].ErrorMessage = redact(entries[i].ErrorMessage)
-		}
+		entries[i].ErrorMessage = redactDeliveryError(r, entries[i].ErrorMessage)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

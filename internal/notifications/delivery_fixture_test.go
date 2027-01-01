@@ -24,6 +24,16 @@ func (n *NotificationManager) sendWebhookRequest(hook WebhookConfig, body []byte
 	return webhookDelivery{NotificationManager: n}.sendWebhookRequest(hook, body, kind, eventID)
 }
 
+// The Test button's rendering and request, with an alert the fixture chooses.
+func (n *NotificationManager) sendEnhancedFixture(hook EnhancedWebhookConfig, alert *alerts.Alert) error {
+	hook, payload, err := n.prepareEnhancedWebhookExecution(hook, alert)
+	if err != nil {
+		return err
+	}
+	_, err = n.executeEnhancedWebhookRequest(hook, payload, WebhookTestTimeout, "test", webhookEventID(alert.ID, "alert"))
+	return err
+}
+
 // Unit fixtures explicitly establish a current admitted receiver generation.
 // Runtime completion has no unbound/legacy writer that can grant authority.
 func fixtureDeliveryEpoch(q *NotificationQueue, key string) (string, error) {

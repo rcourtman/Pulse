@@ -552,7 +552,7 @@ func TestSendResolvedWebhookNtfyMultipleAlertsHTTPError(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected non-2xx response error")
 	}
-	if !strings.Contains(err.Error(), "ntfy webhook returned HTTP 503") {
+	if !strings.Contains(err.Error(), "webhook returned HTTP 503") {
 		t.Fatalf("expected HTTP status in error, got %v", err)
 	}
 	if strings.Contains(err.Error(), "temporarily unavailable") || !strings.Contains(err.Error(), "response body withheld") {

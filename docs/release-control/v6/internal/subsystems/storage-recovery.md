@@ -10778,6 +10778,8 @@ files, notification queue storage, backup archives, or recovery restore paths.
 
 Test sends derive the optional `connectionIssue` from the transport error. Saved rehearsals read it from the latest attempt in `notification_audit` only when that attempt failed with `connectivity`. Cancelling a pending retry preserves the evidence. `TestRehearsalKeepsTheInterruptedReplyAfterRecovery` covers this read of the existing column. No restore or migration is required.
 
+Webhook history is kept in memory and is empty after a restart. `notification_audit` is still the saved record of each attempt. No restore or migration is required.
+
 For a partially accepted email, the existing successful audit and its fallback retain `rejected` without the recipient list or mail server reply. This acknowledgement still prevents a second send after restart. `TestPartialEmailRetainsRefusalWhenAcknowledgementNeedsASecondWrite` covers the fallback and `TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart` checks the saved result.
 
 For partial email delivery, `email_recipients` stores accepted positions in the sorted list of distinct mailboxes in `notification_delivery_facts`, `notification_delivery_receipts` and pending recoveries in `notification_queue`. The empty default keeps older rows valid. Store no mailbox strings in this field. Preserve it when splitting a queued group. See `TestEmailReceiptRestoresAcceptedAddressesBeforeSettlement` and `TestEmailReceiptUpgradesWithoutChangingEarlierDelivery`.

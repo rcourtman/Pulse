@@ -34,28 +34,20 @@ func TestProviderClientWebhookRoutingStaysRuntimeLocal(t *testing.T) {
 	alertA := providerClientAlert("alert-client-a", "client-a-node")
 	alertB := providerClientAlert("alert-client-b", "client-b-node")
 
-	err := clientA.SendEnhancedWebhook(EnhancedWebhookConfig{
-		WebhookConfig: WebhookConfig{
-			Name:    "client-a-gotify",
-			URL:     clientAServer.URL + "/message?token=client-a-token",
-			Enabled: true,
-			Service: "gotify",
-		},
+	err := clientA.sendGroupedWebhook(WebhookConfig{
+		Name:    "client-a-gotify",
+		URL:     clientAServer.URL + "/message?token=client-a-token",
+		Enabled: true,
 		Service: "gotify",
-	}, alertA)
+	}, []*alerts.Alert{alertA})
 	require.NoError(t, err)
 
-	genericTemplate := webhookPayloadTemplateForTest(t, "generic")
-	err = clientB.SendEnhancedWebhook(EnhancedWebhookConfig{
-		WebhookConfig: WebhookConfig{
-			Name:    "client-b-generic",
-			URL:     clientBServer.URL + "/hook",
-			Enabled: true,
-			Service: "generic",
-		},
-		Service:         "generic",
-		PayloadTemplate: genericTemplate,
-	}, alertB)
+	err = clientB.sendGroupedWebhook(WebhookConfig{
+		Name:    "client-b-generic",
+		URL:     clientBServer.URL + "/hook",
+		Enabled: true,
+		Service: "generic",
+	}, []*alerts.Alert{alertB})
 	require.NoError(t, err)
 
 	clientABodies := clientAReceiver.bodies()
@@ -91,17 +83,6 @@ func providerClientAlert(id, resource string) *alerts.Alert {
 		StartTime:    time.Now().UTC().Add(-5 * time.Minute),
 		Instance:     "https://" + resource + ".example.test",
 	}
-}
-
-func webhookPayloadTemplateForTest(t *testing.T, service string) string {
-	t.Helper()
-	for _, tmpl := range GetWebhookTemplates() {
-		if tmpl.Service == service {
-			return tmpl.PayloadTemplate
-		}
-	}
-	t.Fatalf("missing webhook template %q", service)
-	return ""
 }
 
 type webhookCapture struct {

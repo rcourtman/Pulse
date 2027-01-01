@@ -93,7 +93,7 @@ func assertNotificationRedirectRefused(t *testing.T, err error) {
 		t.Error("foreign redirect was not rejected with actionable destination guidance")
 		return
 	}
-	if ClassifyNotificationFailureError(err) != NotificationFailureConfiguration || isRetryableWebhookError(err) {
+	if ClassifyNotificationFailureError(err) != NotificationFailureConfiguration || ClassifyNotificationFailureError(err).Retryable() {
 		t.Error("local origin refusal lost its terminal configuration class")
 	}
 	assertNotificationRedirectPrivate(t, err.Error())
@@ -136,7 +136,7 @@ func TestNotificationRedirectOriginTransport(t *testing.T) {
 }
 
 func TestNotificationRedirectOriginSendPaths(t *testing.T) {
-	for _, path := range []string{"single", "grouped", "resolved", "ntfy-resolved", "enhanced-retry", "test", "enhanced-test", "apprise", "apprise-resolved", "apprise-test"} {
+	for _, path := range []string{"single", "grouped", "resolved", "ntfy-resolved", "queued", "test", "enhanced-test", "apprise", "apprise-resolved", "apprise-test"} {
 		for _, same := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/same-origin=%t", path, same), func(t *testing.T) {
 				captured := captureAppriseLogs(t)
@@ -159,8 +159,8 @@ func TestNotificationRedirectOriginSendPaths(t *testing.T) {
 				case "ntfy-resolved":
 					webhook.Service = "ntfy"
 					err = n.sendResolvedWebhook(webhook, []*alerts.Alert{alert}, time.Unix(200, 0))
-				case "enhanced-retry":
-					err = n.sendWebhookWithRetry(EnhancedWebhookConfig{WebhookConfig: webhook, RetryCount: 3}, []byte(redirectPrivateBody), "fixture:alert")
+				case "queued":
+					err = webhookDelivery{NotificationManager: n, queued: true}.sendWebhookRequest(webhook, []byte(redirectPrivateBody), "alert", "fixture:alert")
 				case "test":
 					err = n.SendTestWebhook(webhook)
 				case "enhanced-test":
@@ -192,10 +192,10 @@ func TestNotificationRedirectOriginSendPaths(t *testing.T) {
 				if !same {
 					assertNotificationRedirectPrivate(t, captured.String())
 				}
-				if path == "enhanced-retry" {
+				if !strings.HasPrefix(path, "apprise") && !strings.HasSuffix(path, "test") {
 					history := n.GetWebhookHistory()
-					if len(history) != 1 || history[0].Success != same || history[0].RetryAttempts != 0 {
-						t.Error("redirect refusal was retried or marked delivered")
+					if len(history) != 1 || history[0].Success != same {
+						t.Error("redirect refusal was missing from history or marked delivered")
 					}
 					if len(history) == 1 && !same {
 						assertNotificationRedirectPrivate(t, history[0].ErrorMessage)
@@ -381,7 +381,7 @@ func TestNotificationRedirectOriginQueue(t *testing.T) {
 // Location to its error even when it never requests that receiver.
 func TestNotificationRedirectOriginAtLimit(t *testing.T) {
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
-		for _, path := range []string{"request", "enhanced-retry", "apprise"} {
+		for _, path := range []string{"request", "send", "apprise"} {
 			t.Run(fmt.Sprintf("%d/%s", status, path), func(t *testing.T) {
 				captured := captureAppriseLogs(t)
 				initial, final := &notificationRedirectCapture{}, &notificationRedirectCapture{}
@@ -410,8 +410,8 @@ func TestNotificationRedirectOriginAtLimit(t *testing.T) {
 				switch path {
 				case "request":
 					_, err = n.executeWebhookRequest(webhook, []byte(redirectPrivateBody), webhookRequestOptions{validateURL: true})
-				case "enhanced-retry":
-					err = n.sendWebhookWithRetry(EnhancedWebhookConfig{WebhookConfig: webhook, RetryCount: 1}, []byte(redirectPrivateBody), "fixture:alert")
+				case "send":
+					err = n.sendWebhookRequest(webhook, []byte(redirectPrivateBody), "alert", "fixture:alert")
 				case "apprise":
 					cfg := AppriseConfig{Enabled: true, Mode: AppriseModeHTTP, ServerURL: origin.URL, APIKey: redirectPrivateHeader, APIKeyHeader: "X-Receiver-Key", TimeoutSeconds: 5}
 					err = n.sendGroupedApprise(cfg, []*alerts.Alert{{ID: "capped-redirect", Message: redirectPrivateBody}})
@@ -421,9 +421,9 @@ func TestNotificationRedirectOriginAtLimit(t *testing.T) {
 					t.Error("capped foreign redirect was retried or contacted its receiver")
 				}
 				assertNotificationRedirectPrivate(t, captured.String())
-				if path == "enhanced-retry" {
+				if path == "send" {
 					history := n.GetWebhookHistory()
-					if len(history) != 1 || history[0].Success || history[0].RetryAttempts != 0 {
+					if len(history) != 1 || history[0].Success {
 						t.Error("capped foreign redirect lost its one-attempt failure state")
 					}
 					if len(history) == 1 {

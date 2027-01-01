@@ -361,28 +361,3 @@ func TestSendEmailWithRetryDoesNotSpendRateSlotOnInvalidConfig(t *testing.T) {
 		})
 	}
 }
-
-func TestParseRetryAfterBackoffFractionalAndInvalid(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 12, 30, 5, 0, 0, 0, time.UTC)
-	tests := []struct {
-		raw  string
-		want time.Duration
-		ok   bool
-	}{
-		{raw: "1.5", want: 2 * time.Second, ok: true},
-		{raw: "0.2", want: 1 * time.Second, ok: true},
-		{raw: "45.9", want: WebhookMaxBackoff, ok: true},
-		{raw: "-0.5", want: 0, ok: true},
-		{raw: "NaN", want: 0, ok: false},
-		{raw: "Inf", want: 0, ok: false},
-		{raw: "", want: 0, ok: false},
-	}
-
-	for _, tc := range tests {
-		got, ok := parseRetryAfterBackoff(tc.raw, now)
-		require.Equal(t, tc.ok, ok, "raw=%q", tc.raw)
-		require.Equal(t, tc.want, got, "raw=%q", tc.raw)
-	}
-}

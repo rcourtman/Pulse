@@ -16526,8 +16526,8 @@ Proof: `internal/api/security_regression_test.go`, `internal/api/config_transfer
 
 ### Alert destinations depend on the token's scope (25 December 2026)
 
-For an API token without `settings:write`, webhook `url` and `template`, webhook history addresses,
-Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are masked or left out. Field
+For an API token without `settings:write`, webhook `url` and `template`, webhook history addresses
+(also inside error text), Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are masked or left out. Field
 names and types are unchanged. A saved address that contains the mask gets `400`.
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
