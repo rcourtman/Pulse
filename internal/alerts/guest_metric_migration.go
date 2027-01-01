@@ -135,7 +135,30 @@ func guestSpecIDMatchesAcrossNodes(existingSpecID, existingResourceID, specID, r
 		return false
 	}
 	existingSuffix, ok := strings.CutPrefix(existingSpecID, existingResourceID)
-	return ok && existingSuffix == suffix
+	if !ok {
+		return false
+	}
+	if existingSuffix == suffix {
+		return true
+	}
+	name, ok := guestSnapshotNameFromSpecSuffix(suffix, resourceID)
+	existingName, existingOK := guestSnapshotNameFromSpecSuffix(existingSuffix, existingResourceID)
+	return ok && existingOK && existingName == name
+}
+
+// guestSnapshotNameFromSpecSuffix returns the snapshot name in the part of a
+// snapshot spec ID after the resource ID,
+// "/snapshot:<instance>-<node>-<vmid>-<name>", which names the node again.
+func guestSnapshotNameFromSpecSuffix(suffix, resourceID string) (string, bool) {
+	snapshotID, ok := strings.CutPrefix(suffix, "/snapshot:")
+	if !ok {
+		return "", false
+	}
+	guest, ok := parseGuestAlertIdentity(resourceID)
+	if !ok {
+		return "", false
+	}
+	return strings.CutPrefix(snapshotID, guest.instance+"-"+guest.node+"-"+strconv.Itoa(guest.vmid)+"-")
 }
 
 // Capture only immutable diagnostic fields during the move. The active and

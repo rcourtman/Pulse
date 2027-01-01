@@ -2773,7 +2773,8 @@ previous resource ID. When a guest metric alert survives a node move, alerts
 runtime must migrate the active alert, history entry, acknowledgment record,
 suppression/rate-limit/flapping tracking, and guest per-disk metric identity
 to the current canonical state instead of reopening a duplicate alert or
-resolving only the stale node-scoped identity.
+resolving only the stale node-scoped identity. A snapshot alert moves the same way:
+its spec ID names the node a second time, so snapshots are matched by name.
 The alert keeps the ID it first fired with in `DeliveryID`. Delivery receipts,
 queued messages and receiver incident keys use that ID for the whole occurrence,
 through `Alert.ForDelivery`, so the recovery reaches whoever got the alert and
