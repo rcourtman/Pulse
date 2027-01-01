@@ -1029,7 +1029,9 @@ func (m *Monitor) preserveOrExpireNodes(prevInstanceNodes []models.Node) []model
 
 		withinGrace := sawOnline && now.Sub(lastOnline) < gracePeriod
 		if !withinGrace && strings.EqualFold(strings.TrimSpace(prevNode.Status), "online") {
-			withinGrace = !prevNode.LastSeen.IsZero() && now.Sub(prevNode.LastSeen) < gracePeriod
+			// A sighting ahead of the clock only says that the clock was set back.
+			age := now.Sub(prevNode.LastSeen)
+			withinGrace = !prevNode.LastSeen.IsZero() && age < gracePeriod && age > -gracePeriod
 		}
 		if withinGrace {
 			if strings.TrimSpace(nodeCopy.Status) == "" || strings.EqualFold(nodeCopy.Status, "offline") {

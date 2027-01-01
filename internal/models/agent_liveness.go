@@ -27,6 +27,35 @@ func (l AgentReportLease) current(now, lastSeen time.Time, intervalSeconds int) 
 	return !lastSeen.IsZero() && now.Sub(lastSeen) <= l.Window(intervalSeconds)
 }
 
+// agentReportClockTolerance is how far ahead of the clock a report may be
+// before the clock is taken to have been set back.
+const agentReportClockTolerance = time.Minute
+
+// BoundAgentReportTimes moves agent reports that lie ahead of the clock to now.
+// Report times are the server's own, so its clock has been set back since.
+// Without this an agent that stopped just then would count as reporting until
+// the clock has caught up. One that is still there replaces the time shortly.
+func (s *State) BoundAgentReportTimes(now time.Time) {
+	latest := now.Add(agentReportClockTolerance)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.Hosts {
+		if s.Hosts[i].LastSeen.After(latest) {
+			s.Hosts[i].LastSeen = now.UTC()
+		}
+	}
+	for i := range s.DockerHosts {
+		if s.DockerHosts[i].LastSeen.After(latest) {
+			s.DockerHosts[i].LastSeen = now.UTC()
+		}
+	}
+	for i := range s.KubernetesClusters {
+		if s.KubernetesClusters[i].LastSeen.After(latest) {
+			s.KubernetesClusters[i].LastSeen = now.UTC()
+		}
+	}
+}
+
 // DockerAgentLiveness carries connectivity evidence for one Docker host.
 type DockerAgentLiveness struct {
 	ID      string

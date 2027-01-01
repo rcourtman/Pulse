@@ -2613,9 +2613,7 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 			m.markDeadManMonitoringProgress(now.UTC())
 		case <-pollTicker.C:
 			now := time.Now()
-			m.evaluateDockerAgents(now)
-			m.evaluateKubernetesAgents(now)
-			m.evaluateHostAgents(now)
+			m.evaluateAgentReports(now)
 			m.cleanupRemovedDockerHosts(now)
 			m.cleanupRemovedKubernetesClusters(now)
 			m.cleanupRemovedHostAgents(now)

@@ -6806,6 +6806,14 @@ func dockerAgentHealthWindow(interval int) time.Duration {
 	return dockerAgentReportLease.Window(interval)
 }
 
+// evaluateAgentReports updates the health of every agent from its last report.
+func (m *Monitor) evaluateAgentReports(now time.Time) {
+	m.state.BoundAgentReportTimes(now)
+	m.evaluateDockerAgents(now)
+	m.evaluateKubernetesAgents(now)
+	m.evaluateHostAgents(now)
+}
+
 // evaluateDockerAgents updates health for Docker hosts based on last report time.
 func (m *Monitor) evaluateDockerAgents(now time.Time) {
 	hosts := m.state.DockerAgentLiveness(now, dockerAgentReportLease)
@@ -6961,7 +6969,9 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 			continue
 		}
 		window := hostAgentHealthWindow(entry.IntervalSeconds)
-		healthy := !entry.LastSeen.IsZero() && now.Sub(entry.LastSeen) <= window
+		// A report ahead of the clock was received before the clock was set back.
+		age := now.Sub(entry.LastSeen)
+		healthy := !entry.LastSeen.IsZero() && age <= window && age >= -window
 		m.state.SetConnectionHealth(hostConnectionPrefix+entry.HostID, healthy)
 		// The silence may be Pulse's own: it was not running to hear a report.
 		if healthy || now.Sub(m.startTime) <= window {
