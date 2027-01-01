@@ -84,6 +84,9 @@ says its update is still being prepared. Unknown, failed and old negative
 responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
+After a failed check the panel shows the store's error, which carries the reason
+and next step, and says "Not checked yet" only when no check has been tried.
+`getUpdateCheckedLabel` owns that rule, and keeps the age of an earlier good check.
 An existing installable offer can coexist with a newer preparing version.
 A preview that is newer than the latest stable release reads as ahead of
 stable, never as up to date: the panel names the latest stable version and, on
