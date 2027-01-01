@@ -7216,9 +7216,12 @@ compiler so local, exact-candidate, provider control-plane, and container builds
 cannot silently reintroduce the vulnerable runtime.
 The frontend development-tool dependency boundary must retain patched Vitest
 and mocker versions at or above `4.1.11`, with the V8 coverage provider matched
-to the runner, and a `js-yaml` override at or above `4.3.2`. These floors prevent
-reintroducing redirect-mock file reads (GHSA-82fw-gwwq-j7x9) and empty-merge CPU
-exhaustion (GHSA-2883-xcg3-v3hh) through the locked development graph. The
+to the runner, which prevents reintroducing redirect-mock file reads
+(GHSA-82fw-gwwq-j7x9). `js-yaml` must stay out of the locked graph: no tool needs
+it, and its advisories (GHSA-2883-xcg3-v3hh, GHSA-2xrw-5p2q-h55j) then cannot
+recur. Every `ws` copy must be at or above `8.23.4`, every `minimatch` copy at or
+above `11.0.25`, and every `@isaacs/nonrecursive-glob-match` copy at or above
+`1.1.11`. The
 `frontend-modern/src/security/__tests__/dependencySecurity.test.ts` proof must
 check manifest floors and all installed lockfile copies, including nested
 copies; a successful production build alone does not establish this property.
