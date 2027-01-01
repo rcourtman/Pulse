@@ -2528,10 +2528,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 			if status == "" {
 				status = "unknown"
 			}
-			health := strings.TrimSpace(r.PhysicalDisk.Health)
-			if health == "" {
-				health = "UNKNOWN"
-			}
+			health := patrolPhysicalDiskHealth(r.PhysicalDisk.Model, r.PhysicalDisk.Health)
 
 			row := patrolPhysicalDiskRow{
 				id:            r.ID,
@@ -2571,10 +2568,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 		case "":
 			status = "unknown"
 		}
-		health := strings.TrimSpace(d.Health)
-		if health == "" {
-			health = "UNKNOWN"
-		}
+		health := patrolPhysicalDiskHealth(d.Model, d.Health)
 
 		row := patrolPhysicalDiskRow{
 			id:            d.ID,
@@ -2602,6 +2596,20 @@ func patrolReportedWearout(wearout int, diskType string) int {
 		return unifiedresources.WearoutUnreported
 	}
 	return wearout
+}
+
+// patrolPhysicalDiskHealth is a disk's own health verdict. Some models report a
+// failure when nothing is wrong, so theirs counts as unknown, as in alerts.
+func patrolPhysicalDiskHealth(model, reported string) string {
+	health := strings.TrimSpace(reported)
+	switch strings.ToUpper(health) {
+	case "PASSED", "OK":
+		return health
+	}
+	if health == "" || storagehealth.HasKnownFirmwareBug(model) {
+		return "UNKNOWN"
+	}
+	return health
 }
 
 func patrolPhysicalDiskHealthIssue(row patrolPhysicalDiskRow) bool {
@@ -2634,6 +2642,7 @@ func modelPhysicalDiskSMARTIssueParts(attrs *models.SMARTAttributes) []string {
 	appendSMARTInt64Issue(&parts, "offline uncorrectable", attrs.OfflineUncorrectable)
 	appendSMARTInt64Issue(&parts, "UDMA CRC errors", attrs.UDMACRCErrors)
 	appendSMARTInt64Issue(&parts, "media errors", attrs.MediaErrors)
+	appendSMARTSpareIssue(&parts, attrs.AvailableSpare)
 	return parts
 }
 
@@ -2648,7 +2657,15 @@ func unifiedPhysicalDiskSMARTIssueParts(attrs *unifiedresources.SMARTMeta) []str
 	appendSMARTInt64Issue(&parts, "offline uncorrectable", attrs.OfflineUncorrectable)
 	appendSMARTInt64Issue(&parts, "UDMA CRC errors", attrs.UDMACRCErrors)
 	appendSMARTInt64Issue(&parts, "media errors", attrs.MediaErrors)
+	appendSMARTSpareIssue(&parts, attrs.AvailableSpare)
 	return parts
+}
+
+// appendSMARTSpareIssue names an NVMe disk's spare blocks once they run low.
+func appendSMARTSpareIssue(parts *[]string, spare *int) {
+	if spare != nil && *spare < storagehealth.DefaultSMARTThresholds().AvailableSpareWarn {
+		*parts = append(*parts, fmt.Sprintf("available spare=%d%%", *spare))
+	}
 }
 
 func appendSMARTInt64Issue(parts *[]string, label string, value *int64) {
@@ -3046,7 +3063,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 						sb.WriteString("\n")
 					}
 					sb.WriteString("## Physical Disks\n")
-					sb.WriteString("| Disk | Resource ID | Node | Type | Size | Health | Wear | Temp | Status |\n")
+					sb.WriteString("| Disk | Resource ID | Node | Type | Size | Health | Life left | Temp | Status |\n")
 					sb.WriteString("|------|-------------|------|------|------|--------|------|------|--------|\n")
 					for _, row := range diskRows {
 						diskName := row.devPath
@@ -3351,7 +3368,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 				sb.WriteString(fmt.Sprintf("All %d disks healthy (SMART PASSED/OK).\n", len(diskRows)))
 			}
 		} else {
-			sb.WriteString("| Node | Device | Model | Health | Wearout | Temp | SMART Evidence |\n")
+			sb.WriteString("| Node | Device | Model | Health | Life left | Temp | SMART Evidence |\n")
 			sb.WriteString("|------|--------|-------|--------|---------|------|----------------|\n")
 			for _, row := range diskRows {
 				node := row.node
