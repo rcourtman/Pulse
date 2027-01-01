@@ -478,10 +478,12 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 	}
 
-	// Process legacy NVMe temperatures for disks that didn't get SMART data
+	// Process legacy NVMe temperatures for disks that didn't get SMART data.
+	// That list is only ordered, so a disk's place in it counts every NVMe
+	// disk of the node, including those SMART already covered.
 	disksByNode := make(map[string][]int)
 	for i := range updated {
-		if strings.EqualFold(updated[i].Type, "nvme") && refreshable(i, proxmoxNodeNVMeTemperatureSource) {
+		if strings.EqualFold(updated[i].Type, "nvme") {
 			disksByNode[updated[i].Node] = append(disksByNode[updated[i].Node], i)
 		}
 	}
@@ -499,6 +501,9 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		for idx, diskIdx := range diskIndexes {
 			if idx >= len(temps) {
 				break
+			}
+			if !refreshable(diskIdx, proxmoxNodeNVMeTemperatureSource) {
+				continue
 			}
 
 			tempVal := temps[idx].Temp

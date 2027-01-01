@@ -5943,6 +5943,9 @@ reading replace a carried one only when the carried one came from the same
 sensor lists. A reading matched to the disk by SMART identity or path is not
 replaced by the ordered NVMe list, and a temperature from any other source is
 left alone. `TestSkippedDiskPollRefreshesNodeSensorTemperatures` pins this.
+The NVMe list names no disk, so a disk's place in it counts every NVMe disk of
+the node, including those SMART already gave a temperature
+(`TestNVMeSensorOrderCountsDisksMatchedBySMART`).
 
 Switching mock mode fences the alert evaluations that read mode-dependent data
 (`mockModeFence`, `internal/monitoring/mock_mode_fence.go`). `GetState`, the
