@@ -227,6 +227,8 @@ func (c *CommandClient) executeLocalProxmoxProxy(ctx context.Context, payload ag
 		} else {
 			httpClient = tlsutil.CreateHTTPClientWithTimeout(false, "", timeout)
 		}
+		// This client is used once, so its connection would only sit idle.
+		defer httpClient.CloseIdleConnections()
 	}
 
 	resp, err := httpClient.Do(httpReq)

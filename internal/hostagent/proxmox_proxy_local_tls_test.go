@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,12 +9,17 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rs/zerolog"
 )
 
 func testCertificateDER(t *testing.T) []byte {
@@ -54,5 +60,54 @@ func TestLocalProxmoxFingerprintFollowsTheServedCertificate(t *testing.T) {
 	if paths := localProxmoxCertificatePaths(agentexec.ProxmoxProxyTargetPVE); len(paths) != 2 ||
 		paths[0] != "/etc/pve/local/pveproxy-ssl.pem" || paths[1] != "/etc/pve/local/pve-ssl.pem" {
 		t.Fatalf("PVE certificate paths = %v", paths)
+	}
+}
+
+func TestLocalProxmoxProxyClosesItsConnections(t *testing.T) {
+	var mu sync.Mutex
+	open := map[net.Conn]bool{}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{}}`))
+	}))
+	server.Config.ConnState = func(conn net.Conn, state http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+		if state == http.StateClosed {
+			delete(open, conn)
+		} else {
+			open[conn] = true
+		}
+	}
+	server.StartTLS()
+	defer server.Close()
+
+	stateDir := t.TempDir()
+	if err := SaveLocalProxmoxProxyCredential(stateDir, "pve", "pulse-monitor@pve!test", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	client := &CommandClient{
+		logger: zerolog.Nop(), stateDir: stateDir,
+		proxmoxProxyBaseURLOverrides: map[string]string{"pve": server.URL},
+	}
+	for range 5 {
+		result := client.executeLocalProxmoxProxy(context.Background(), agentexec.ProxmoxAPIProxyPayload{
+			RequestID: "req", Target: "pve", Path: "/api2/json/nodes", TimeoutSeconds: 5,
+		})
+		if result.Error != "" {
+			t.Fatalf("proxy request: %s", result.Error)
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		left := len(open)
+		mu.Unlock()
+		if left == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections still open after their requests finished", left)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
