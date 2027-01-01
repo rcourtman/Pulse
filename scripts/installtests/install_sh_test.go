@@ -3899,7 +3899,10 @@ mv() {
 			service := filepath.Join(root, "service")
 			write := func(path, body string, mode os.FileMode) {
 				t.Helper()
-				writeTestFile(t, path, []byte(body), mode)
+				// Parallel tests fork while these scripts are written and then run.
+				if err := writeFileOutsideFork(path, []byte(body), mode); err != nil {
+					t.Fatal(err)
+				}
 			}
 			read := func(path string) string {
 				t.Helper()
