@@ -790,17 +790,8 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Disambiguate name if duplicate hostnames exist (Issue #891)
-		// Note: PMG uses similar logic to PBS - we check against PMG instances
-		pmgDisplayName := req.Name
-		for _, node := range h.getConfig(r.Context()).PMGInstances {
-			if strings.EqualFold(node.Name, req.Name) && node.Host != host {
-				parsed, err := url.Parse(host)
-				if err == nil && parsed.Host != "" {
-					pmgDisplayName = fmt.Sprintf("%s (%s)", req.Name, parsed.Hostname())
-				}
-				break
-			}
-		}
+		pmgDisplayName := uniqueConnectionName(req.Name, host,
+			pmgConnectionNames(h.getConfig(r.Context()).PMGInstances))
 
 		pmgInstance := config.PMGInstance{
 			Name:                         pmgDisplayName,
@@ -1642,6 +1633,10 @@ func applyClusterNodeDisplayNameOverrides(instance config.PVEInstance, overrides
 	return instance, nil
 }
 
+// Live state, clients, metrics and alerts are keyed by connection name, so a
+// rename must not give two connections of one type the same name (#891).
+const nodeNameTakenMessage = "Another connection already has this name. Choose a different name."
+
 // Stored passwords and token values may be kept while editing the same origin,
 // but must never follow an address edit. Otherwise a caller who cannot read a
 // credential could have it sent to a server of their choice.
@@ -1798,6 +1793,11 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 
 		// Only update name if provided
 		if req.Name != "" {
+			if !strings.EqualFold(req.Name, current.Name) &&
+				connectionNameTaken(req.Name, pveConnectionNames(h.getConfig(r.Context()).PVEInstances)) {
+				http.Error(w, nodeNameTakenMessage, http.StatusConflict)
+				return
+			}
 			updated.Name = req.Name
 		}
 
@@ -1942,6 +1942,11 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 
 		// Only update name if provided
 		if req.Name != "" {
+			if !strings.EqualFold(req.Name, current.Name) &&
+				connectionNameTaken(req.Name, pbsConnectionNames(h.getConfig(r.Context()).PBSInstances)) {
+				http.Error(w, nodeNameTakenMessage, http.StatusConflict)
+				return
+			}
 			updated.Name = req.Name
 		}
 
@@ -2031,6 +2036,11 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		current := *pmgInst
 		updated := current
 		if req.Name != "" {
+			if !strings.EqualFold(req.Name, current.Name) &&
+				connectionNameTaken(req.Name, pmgConnectionNames(h.getConfig(r.Context()).PMGInstances)) {
+				http.Error(w, nodeNameTakenMessage, http.StatusConflict)
+				return
+			}
 			updated.Name = req.Name
 		}
 

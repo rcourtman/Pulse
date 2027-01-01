@@ -16012,6 +16012,7 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 
 - `GET /api/config/nodes` always serializes normalized, non-null arrays (`[]` when unset) via `NodeResponse.NormalizeCollections()`.
 - `POST /api/config/nodes` and `PUT /api/config/nodes/{id}` validate entries (max 256 items, max 255 bytes per node name, no NUL/CR/LF control characters; invalid inputs return `400` without mutating saved config) and normalize via `config.NormalizePVENodeFilterList` (trim, drop empty, case-insensitive deduplication).
+- A rename to the name of another connection of the same type returns `409`, because readings, metrics and alerts are keyed by connection name (`Pulse#891`).
 - Omitting `includeNodes` or `excludeNodes` on `PUT` preserves existing saved filters for backward compatibility; sending `[]` or `null` explicitly clears the field.
 
 Verified by `TestPVENodeFilterCRUDAndValidation`.
