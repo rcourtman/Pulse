@@ -82,12 +82,16 @@ const webhookVerdictBytes = 4 << 10
 
 // A receiver can send the entire application receipt but close before the
 // advertised HTTP length. A 200 alone or an echoed request is not a receipt.
-func webhookReceiptService(service string) bool {
+func webhookReceiptLimit(service string) int64 {
 	switch service {
-	case "pushover", "telegram", "ntfy", "gotify", "slack", "apprise", "discord":
-		return true
+	case "discord", "telegram", "ntfy", "gotify":
+		// These services return the posted message. A long alert with
+		// JSON escaping can take tens of KiB, even within service limits.
+		return 64 << 10
+	case "pushover", "slack", "apprise":
+		return webhookVerdictBytes
 	}
-	return false
+	return 0
 }
 
 func confirmsWebhookSend(service string, body []byte) bool {
@@ -176,10 +180,17 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	var start bytes.Buffer
 	teamsSuccess := (service == "teams" || service == "teams-adaptive") && resp.StatusCode >= 200 && resp.StatusCode < 300
 	telegramLimit := service == "telegram" && resp.StatusCode == http.StatusTooManyRequests
-	canConfirm := resp.StatusCode == http.StatusOK && resp.ContentLength > 0 &&
-		!resp.Uncompressed && resp.Header.Get("Content-Encoding") == "" && webhookReceiptService(service)
-	if teamsSuccess || telegramLimit || canConfirm {
-		result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
+	var receiptLimit int64
+	if resp.StatusCode == http.StatusOK && resp.ContentLength > 0 &&
+		!resp.Uncompressed && resp.Header.Get("Content-Encoding") == "" {
+		receiptLimit = webhookReceiptLimit(service)
+	}
+	limit := receiptLimit
+	if teamsSuccess || telegramLimit {
+		limit = webhookVerdictBytes
+	}
+	if limit > 0 {
+		result.responseBytes, err = io.CopyN(&start, body, limit)
 	}
 	if errors.Is(err, io.EOF) {
 		err = nil
@@ -190,7 +201,7 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	}
 	result.responseLimitReached = result.responseBytes == WebhookMaxResponseSize
 	result.responseIncomplete = err != nil
-	if canConfirm && errors.Is(err, io.ErrUnexpectedEOF) && result.responseBytes < resp.ContentLength &&
+	if receiptLimit > 0 && errors.Is(err, io.ErrUnexpectedEOF) && result.responseBytes < resp.ContentLength &&
 		result.responseBytes == int64(start.Len()) && confirmsWebhookSend(service, start.Bytes()) {
 		return result, nil
 	}
