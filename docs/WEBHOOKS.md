@@ -835,14 +835,15 @@ cookies into commands, URLs or reports.
 ### Delivery and missing events
 
 Audit forwarding is **best effort**, not guaranteed delivery of every event.
-Its in-memory queue holds at most 1,000 events and drops new events when full.
-A restart does not replay that queue from stored history. Each destination gets
+Each destination has its own in-memory queue, which holds at most 1,000 events
+and drops new events when full, so a receiver that is down does not hold back
+the others. A restart does not replay a queue from stored history. Each event gets
 up to four attempts (the initial request plus three retries), with waits of
 1, 5 and 30 seconds and a 30-second request timeout. These bounds are not a
 total delivery deadline. Only an HTTP 2xx response counts as send success; it
 does not prove the receiver verified or durably stored the event.
 
-Three workers can deliver concurrently, so receivers must tolerate duplicates
+Three workers deliver to each destination concurrently, so receivers must tolerate duplicates
 and out-of-order arrival. After the attempts are exhausted there is **no audit
 dead-letter queue or automatic history replay**. Alert **Recent delivery
 activity**, **Dismiss** and **Retry** do not recover audit deliveries. Removing

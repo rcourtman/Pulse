@@ -3759,6 +3759,18 @@ may open token creation for the external-agent preset, but
 Pulse Intelligence Assistant setup route instead of placing Agent Integrations
 inside the API Access trust surface.
 
+Audit webhook delivery (`pkg/audit/webhook.go`) isolates destinations from each
+other. Every configured URL has its own bounded queue and its own workers, so a
+receiver that hangs or fails through its retries can neither delay nor drop the
+security events meant for a receiver that works. One dispatcher owns those
+queues: it opens one when a URL first has an event, closes it once the URL has
+left the configuration, and closes them all at shutdown, where the existing
+drain limit still applies. An event still queued for a removed URL is discarded,
+not sent. A full queue drops only that destination's event, and logs it with the
+URL redacted. Delivery stays best effort with no replay.
+`TestWebhookDeliveryHangingReceiverDoesNotHoldBackOthers` in
+`pkg/audit/webhook_delivery_test.go` pins this.
+
 A hostname is not command authority (#2681). The command server admits a session
 by token, tenant and agent ID, and two machines with one hostname each hold their
 own. One agent ID from two hostnames stays refused. A token holder who claims a

@@ -46,9 +46,9 @@ func TestWebhookDeliveryLogsMaskURLCredentials(t *testing.T) {
 			}
 			return nil, errors.New("connection refused")
 		})}
-		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
+		delivery.deliverTo(context.Background(), rawURL, Event{ID: "evt", EventType: "login"})
 		calls, recover = 0, true
-		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
+		delivery.deliverTo(context.Background(), rawURL, Event{ID: "evt", EventType: "login"})
 
 		got := logs.String()
 		if strings.Contains(got, "audit-canary") {
@@ -90,7 +90,7 @@ func TestWebhookDeliveryLogsMaskUnparseableURLs(t *testing.T) {
 		if time.Since(start) > time.Second {
 			t.Fatalf("unparseable URL waited for retry backoff (%v)", time.Since(start))
 		}
-		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
+		delivery.deliverTo(context.Background(), rawURL, Event{ID: "evt", EventType: "login"})
 		if got := logs.String(); strings.Contains(got, "audit-canary") {
 			t.Fatalf("logs carry raw unparseable URL: %s", got)
 		}
