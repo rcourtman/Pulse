@@ -3206,6 +3206,22 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 	}
 }
 
+// Windows restarts the service only when its final status carries an exit code.
+// Execute's own Stopped status cannot, so a failing exit must not send one.
+func TestWindowsServiceFailuresAreNotReportedAsCleanStops(t *testing.T) {
+	source, err := os.ReadFile("service_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalized := strings.Join(strings.Fields(string(source)), " ")
+	if !strings.Contains(normalized, "return true, 1") {
+		t.Fatal("no failing exit found")
+	}
+	if strings.Contains(normalized, "changes <- svc.Status{State: svc.Stopped} return true, 1") {
+		t.Fatal("a failed Windows service reports a clean stop first, so Windows does not restart it")
+	}
+}
+
 func TestRunSharesPrivilegeHelperStatusAcrossHostAndDocker(t *testing.T) {
 	t.Parallel()
 	source, err := os.ReadFile("main.go")
