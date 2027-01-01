@@ -5942,7 +5942,9 @@ container `restart` at `low_risk`; unspecified capabilities normalize to never.
 Recurring maintenance names the local weekdays on which occurrences start,
 uses inclusive start and exclusive end minutes, may cross midnight, and is
 evaluated in its stored IANA timezone so DST and server relocation cannot
-silently move operator intent. Weekdays normalize to unique Monday-through-
+silently move operator intent. A window whose start the clocks skip opens when
+they change, and one that lies wholly in the skipped hour keeps its length, so
+no occurrence is empty. Weekdays normalize to unique Monday-through-
 Sunday order. `maintenanceScope` defaults to `resource`; the only inherited
 value is `resource_and_descendants`, resolved against the canonical registry
 parent chain with cycle protection. Concrete occurrence start/end boundaries

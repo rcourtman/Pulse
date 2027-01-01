@@ -119,6 +119,54 @@ func TestResourceOperatorStateRecurringMaintenance(t *testing.T) {
 	}
 }
 
+func TestRecurringMaintenanceOnTheNightClocksChange(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, zone, day, start, end string
+		opens, closes               string
+	}{
+		{"start skipped", "Europe/Berlin", "2026-03-29", "02:30", "03:30", "01:00", "01:30"},
+		{"wholly skipped", "Europe/Berlin", "2026-03-29", "02:15", "02:45", "01:00", "01:30"},
+		{"ends with the skip", "America/New_York", "2026-03-08", "02:30", "03:00", "07:00", "07:30"},
+		{"around the skip", "Europe/Berlin", "2026-03-29", "01:00", "04:00", "00:00", "02:00"},
+		{"midnight skipped", "Africa/Cairo", "2026-04-24", "00:00", "01:00", "22:00", "23:00"},
+		{"half an hour skipped", "Australia/Lord_Howe", "2026-10-04", "02:00", "02:45", "15:30", "15:45"},
+		{"around the repeated hour", "Europe/Berlin", "2026-10-25", "01:00", "04:00", "23:00", "03:00"},
+		{"ordinary night", "Europe/Berlin", "2026-03-28", "02:30", "03:30", "01:30", "02:30"},
+	} {
+		minute := func(clock string) int {
+			at, err := time.Parse("15:04", clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return at.Hour()*60 + at.Minute()
+		}
+		day, err := time.Parse("2006-01-02", test.day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := ResourceOperatorState{MaintenanceRecurrence: &RecurringMaintenanceWindow{
+			Timezone: test.zone, Weekdays: []string{strings.ToLower(day.Weekday().String())},
+			StartMinute: minute(test.start), EndMinute: minute(test.end),
+		}}
+		occurrences := state.MaintenanceOccurrencesEndingBetween(day.Add(-36*time.Hour), day.Add(36*time.Hour))
+		if len(occurrences) != 1 {
+			t.Errorf("%s: %d occurrences, want 1", test.name, len(occurrences))
+			continue
+		}
+		got := occurrences[0]
+		if got.StartAt.Format("15:04") != test.opens || got.EndAt.Format("15:04") != test.closes {
+			t.Errorf("%s: %v to %v, want %s to %s UTC", test.name, got.StartAt, got.EndAt, test.opens, test.closes)
+		}
+		if now, active := state.ActiveMaintenanceOccurrenceAt(got.StartAt); !active || now != got {
+			t.Errorf("%s: not in maintenance when the window opens", test.name)
+		}
+		if state.IsInMaintenanceAt(got.EndAt) || state.IsInMaintenanceAt(got.StartAt.Add(-time.Minute)) {
+			t.Errorf("%s: in maintenance outside the window", test.name)
+		}
+	}
+}
+
 func TestValidateResourceOperatorStateRejectsAmbiguousRecurringMaintenance(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)

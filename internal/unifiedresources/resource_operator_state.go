@@ -324,17 +324,39 @@ func (s ResourceOperatorState) ActiveMaintenanceOccurrenceAt(now time.Time) (Mai
 		if !recurringMaintenanceIncludesWeekday(recurrence, day.Weekday()) {
 			continue
 		}
-		start := time.Date(day.Year(), day.Month(), day.Day(), recurrence.StartMinute/60, recurrence.StartMinute%60, 0, 0, location)
-		endDay := day
-		if recurrence.EndMinute <= recurrence.StartMinute {
-			endDay = day.AddDate(0, 0, 1)
-		}
-		end := time.Date(endDay.Year(), endDay.Month(), endDay.Day(), recurrence.EndMinute/60, recurrence.EndMinute%60, 0, 0, location)
+		start, end := recurringMaintenanceBounds(recurrence, day, location)
 		if !localNow.Before(start) && localNow.Before(end) {
 			return MaintenanceWindowOccurrence{StartAt: start.UTC(), EndAt: end.UTC()}, true
 		}
 	}
 	return MaintenanceWindowOccurrence{}, false
+}
+
+// recurringMaintenanceBounds returns when the window that starts on day opens
+// and closes. Where clocks skip from 02:00 to 03:00, time.Date moves 02:30 to
+// 03:30, which would leave a window from 02:30 to 03:30 empty that night. Such a
+// window opens when the clocks change, as jobs planned for the skipped time
+// then run; one that lies wholly in the skipped hour keeps its length.
+func recurringMaintenanceBounds(window *RecurringMaintenanceWindow, day time.Time, location *time.Location) (start, end time.Time) {
+	start = time.Date(day.Year(), day.Month(), day.Day(), window.StartMinute/60, window.StartMinute%60, 0, 0, location)
+	endDay := day.Day()
+	length := window.EndMinute - window.StartMinute
+	if length <= 0 {
+		endDay++
+		length += 24 * 60
+	}
+	end = time.Date(day.Year(), day.Month(), endDay, window.EndMinute/60, window.EndMinute%60, 0, 0, location)
+	if got := start.Hour()*60 + start.Minute(); got != window.StartMinute {
+		changed, next := start.ZoneBounds()
+		if got < window.StartMinute {
+			changed = next
+		}
+		start = changed
+		if end.Hour()*60+end.Minute() != window.EndMinute || !end.After(start) {
+			end = start.Add(time.Duration(length) * time.Minute)
+		}
+	}
+	return start, end
 }
 
 // MaintenanceCoverage is the active maintenance occurrence covering a
@@ -453,12 +475,7 @@ func (s ResourceOperatorState) MaintenanceOccurrencesEndingBetween(since, until 
 		if !recurringMaintenanceIncludesWeekday(recurrence, day.Weekday()) {
 			continue
 		}
-		start := time.Date(day.Year(), day.Month(), day.Day(), recurrence.StartMinute/60, recurrence.StartMinute%60, 0, 0, location)
-		endDay := day
-		if recurrence.EndMinute <= recurrence.StartMinute {
-			endDay = day.AddDate(0, 0, 1)
-		}
-		end := time.Date(endDay.Year(), endDay.Month(), endDay.Day(), recurrence.EndMinute/60, recurrence.EndMinute%60, 0, 0, location)
+		start, end := recurringMaintenanceBounds(recurrence, day, location)
 		if end.After(since) && !end.After(until) {
 			occurrences = append(occurrences, MaintenanceWindowOccurrence{StartAt: start.UTC(), EndAt: end.UTC()})
 		}
