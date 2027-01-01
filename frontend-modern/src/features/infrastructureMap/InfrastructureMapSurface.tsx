@@ -1508,6 +1508,12 @@ export function InfrastructureMapSurface(
       { defer: true },
     ),
   );
+  // Each of these buttons goes away with the filter it clears. A mouse press
+  // has nothing to lose, and on a phone this would open the keyboard.
+  const focusSearchAfter = (event: MouseEvent, clear: () => void) => {
+    clear();
+    if (event.detail === 0) queueMicrotask(() => searchInputRef?.focus());
+  };
   const clearFilters = () => {
     // As one change. Cleared one after another, each filter that was on
     // fitted and drew the whole map again with the rest still applied.
@@ -1953,7 +1959,7 @@ export function InfrastructureMapSurface(
   // Firefox can focus a child of an SVG without scrolling its enclosing
   // page. Move only as far as needed to clear the sticky inspector. A
   // zoomed drawing clips its own contents before the shell scrolls.
-  const revealMapTarget = (element: Element) => {
+  const revealMapTarget = (element: Element, passes = 3) => {
     const shell = navigation?.shell;
     if (!shell || !element.isConnected) return;
     const box = element.getBoundingClientRect();
@@ -1998,6 +2004,10 @@ export function InfrastructureMapSurface(
     }
     if (bottom > top)
       shell.scrollTop -= shift(vertical.top + movedY, vertical.bottom + movedY, top, bottom);
+    // At the top of the drawing the inspector moves with the page, and can
+    // still cover the tile after the first step.
+    if (passes > 1 && Math.abs(element.getBoundingClientRect().top - box.top - movedY) > 1)
+      revealMapTarget(element, passes - 1);
   };
   const pinDetails = () => {
     setPinned(true);
@@ -2890,8 +2900,8 @@ export function InfrastructureMapSurface(
               <button
                 type="button"
                 aria-label="Clear attention filter"
-                class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-amber-900 hover:bg-amber-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-amber-600 dark:text-amber-200 dark:hover:bg-amber-900/60 sm:h-4 sm:w-4"
-                onClick={() => setAttentionOnly(false)}
+                class="relative -mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-amber-900 hover:bg-amber-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-amber-600 dark:text-amber-200 dark:hover:bg-amber-900/60 sm:h-4 sm:w-4 sm:after:absolute sm:after:-inset-1"
+                onClick={(event) => focusSearchAfter(event, () => setAttentionOnly(false))}
               >
                 <XIcon class="h-3 w-3" aria-hidden="true" />
               </button>
@@ -2903,8 +2913,8 @@ export function InfrastructureMapSurface(
               <button
                 type="button"
                 aria-label="Clear active traffic filter"
-                class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4"
-                onClick={() => setActiveTrafficOnly(false)}
+                class="relative -mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4 sm:after:absolute sm:after:-inset-1"
+                onClick={(event) => focusSearchAfter(event, () => setActiveTrafficOnly(false))}
               >
                 <XIcon class="h-3 w-3" aria-hidden="true" />
               </button>
@@ -2917,8 +2927,8 @@ export function InfrastructureMapSurface(
                 <button
                   type="button"
                   aria-label="Clear network filter"
-                  class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4"
-                  onClick={() => setNetworkFilter(null)}
+                  class="relative -mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4 sm:after:absolute sm:after:-inset-1"
+                  onClick={(event) => focusSearchAfter(event, () => setNetworkFilter(null))}
                 >
                   <XIcon class="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -2928,9 +2938,9 @@ export function InfrastructureMapSurface(
           <Show when={hasVisibleMatches()}>
             <button
               type="button"
-              class="ml-auto inline-flex min-h-11 items-center rounded-sm px-2 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 sm:min-h-0 sm:px-1"
+              class="ml-auto inline-flex min-h-11 items-center rounded-sm px-2 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 sm:min-h-6 sm:px-1"
               aria-label="Clear filters"
-              onClick={clearFilters}
+              onClick={(event) => focusSearchAfter(event, clearFilters)}
             >
               <span>
                 Clear<span class="max-sm:sr-only"> filters</span>
@@ -3066,7 +3076,11 @@ export function InfrastructureMapSurface(
                           : 'Try another search or clear the filters to see the whole map.'
                       }
                       actions={
-                        <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={(event) => focusSearchAfter(event, clearFilters)}
+                        >
                           Clear filters
                         </Button>
                       }

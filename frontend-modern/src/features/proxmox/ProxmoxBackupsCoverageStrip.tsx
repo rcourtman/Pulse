@@ -413,7 +413,7 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
           class="group border-t border-border px-3 py-1.5 text-[11px] text-muted"
           data-coverage-strip-rule
         >
-          <summary class="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
+          <summary class="-my-1 inline-flex cursor-pointer list-none items-center gap-1 rounded-sm py-1 hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
             <ChevronRightIcon
               class="h-3 w-3 transition-transform group-open:rotate-90"
               aria-hidden="true"

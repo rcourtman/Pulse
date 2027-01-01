@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
@@ -39,7 +40,7 @@ interface WebhookConfigListProps {
   canWrite?: boolean;
   allEnabled: Accessor<boolean>;
   someEnabled: Accessor<boolean>;
-  toggleAllWebhooks: (enabled: boolean) => void;
+  toggleAllWebhooks: (enabled: boolean) => void | Promise<void>;
   onToggleWebhook: (webhook: Webhook) => void | Promise<void>;
   onTestWebhook: (webhook: Webhook) => void;
   onEditWebhook: (webhook: Webhook) => void;
@@ -55,6 +56,13 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
   const [confirmDeleteId, setConfirmDeleteId] = createSignal<string | null>(null);
   const canWrite = () => props.canWrite !== false;
   const disabledHintId = createUniqueId();
+  let disableAllButton: HTMLButtonElement | undefined;
+  let enableAllButton: HTMLButtonElement | undefined;
+  // The button just used has nothing left to do, so the other one takes focus.
+  const toggleAll = async (enabled: boolean) => {
+    await props.toggleAllWebhooks(enabled);
+    focusIfLost(() => (enableAllButton?.disabled ? disableAllButton : enableAllButton));
+  };
   const failureFor = (id?: string) => (
     <Show when={props.mutationError && props.mutationError.webhookId === id}>
       <p role="alert" class="mt-2 break-words text-xs text-red-700 dark:text-red-300">
@@ -93,7 +101,8 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
           <div class="flex flex-wrap gap-2 sm:flex-nowrap">
             <button
               type="button"
-              onClick={() => props.toggleAllWebhooks(false)}
+              ref={disableAllButton}
+              onClick={() => void toggleAll(false)}
               disabled={props.saving || !props.someEnabled()}
               class={`${WEBHOOK_LIST_BTN_BASE} w-full border-border hover:bg-surface-hover sm:w-auto`}
             >
@@ -101,7 +110,8 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
             </button>
             <button
               type="button"
-              onClick={() => props.toggleAllWebhooks(true)}
+              ref={enableAllButton}
+              onClick={() => void toggleAll(true)}
               disabled={props.saving || props.allEnabled()}
               class={`${WEBHOOK_LIST_BTN_BASE} w-full sm:w-auto ${WEBHOOK_GREEN_TONE}`}
             >

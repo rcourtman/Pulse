@@ -338,7 +338,7 @@ test.describe.serial("First-session experience", () => {
 
           const paywallIndicator = page
             .getByRole("main")
-            .getByRole("heading", { level: 4, name: paywallPattern });
+            .getByRole("heading", { level: 3, name: paywallPattern });
           await expect(
             paywallIndicator,
             `Gated route ${route} (feature=${feature}) should show its gate when unavailable`,

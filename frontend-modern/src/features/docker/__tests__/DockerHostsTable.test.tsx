@@ -239,8 +239,8 @@ describe('DockerHostsTable', () => {
     expect(stale[0]).toHaveTextContent('1h');
     const staleRow = document.querySelector('[data-docker-host-row="agent:docker-01"]')!;
     const liveRow = document.querySelector('[data-docker-host-row="agent:docker-02"]')!;
-    expect(staleRow.querySelectorAll('td.opacity-50')).toHaveLength(3);
-    expect(liveRow.querySelectorAll('td.opacity-50')).toHaveLength(0);
+    expect(staleRow.querySelectorAll('td.last-known-reading')).toHaveLength(3);
+    expect(liveRow.querySelectorAll('td.last-known-reading')).toHaveLength(0);
   });
 
   it('still says a host is silent when an alert outranks the stale verdict', () => {

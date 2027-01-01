@@ -271,7 +271,9 @@ const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (cont
         {(r) => (
           <div class={`rounded-sm border px-3 py-2 ${toneClasses()}`}>
             <div class="flex items-baseline justify-between gap-2">
-              <p class="text-xs font-medium">{headline()}</p>
+              <p class="text-xs font-medium" role="status">
+                {headline()}
+              </p>
               <Show when={r().duration_ms > 0}>
                 <span class="text-[11px] opacity-80">{formatDuration(r().duration_ms)}</span>
               </Show>
@@ -469,7 +471,7 @@ const SelectedModelGuidanceNote: Component<{
     {(annotation) => (
       <p
         class={`mt-1 text-xs ${
-          annotation().tone === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-muted'
+          annotation().tone === 'warning' ? 'text-amber-700 dark:text-amber-400' : 'text-muted'
         }`}
       >
         <span class="font-medium">{annotation().badge}:</span> {annotation().note}
@@ -572,7 +574,7 @@ export const AIModelOverrideField: Component<{
       </Show>
       <SelectedModelGuidanceNote annotation={selectedAnnotation} />
       <Show when={selectedModel() && !isModelProviderConfigured(selectedModel(), state.settings())}>
-        <p class="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+        <p class="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               stroke-linecap="round"
@@ -686,7 +688,7 @@ export const AIModelSelectionSection: Component<AIModelSelectionSectionProps> = 
         </Show>
         <SelectedModelGuidanceNote annotation={sharedSelectedAnnotation} />
         <Show when={state.modelsError()}>
-          <p class="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+          <p class="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
                 stroke-linecap="round"
@@ -702,7 +704,7 @@ export const AIModelSelectionSection: Component<AIModelSelectionSectionProps> = 
         <Show
           when={state.form.model && !isModelProviderConfigured(state.form.model, state.settings())}
         >
-          <p class="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+          <p class="text-xs text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
                 stroke-linecap="round"

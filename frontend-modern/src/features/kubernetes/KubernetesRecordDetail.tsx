@@ -70,7 +70,7 @@ export const KubernetesCpuMemoryCells: Component<{
   const memoryPercentOnly = () =>
     memoryTotal() > 0 ? undefined : getPlatformTableFiniteMetric(props.resource.memory?.current);
   const metricCellClass = () =>
-    `${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto${props.dimmed ? ' opacity-50' : ''}`;
+    `${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto${props.dimmed ? ' last-known-reading' : ''}`;
   return (
     <>
       <TableCell class={metricCellClass()}>

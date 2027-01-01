@@ -298,7 +298,7 @@ export const VsphereNetworksTable: Component<{
                       '';
                     const networkTitle = () =>
                       [name(), networkSubtitle()].filter(Boolean).join(' · ') || name();
-                    const staleMetricClass = () => (issue()?.stale ? 'opacity-50' : '');
+                    const staleMetricClass = () => (issue()?.stale ? 'last-known-reading' : '');
                     const detailRowId = () => drawer.detailRowId(network);
                     const isExpanded = () => drawer.isExpanded(network);
                     return (

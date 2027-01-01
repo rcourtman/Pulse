@@ -11,6 +11,7 @@ import {
   formLabel,
 } from '@/components/shared/Form';
 import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificationWarningBanner';
+import { focusFirstEmptyRequired, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview';
 import type { VMwareConnection } from '@/api/vmware';
 import type { VMwareSettingsPanelState } from '../../useVMwareSettingsPanelState';
@@ -75,6 +76,15 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
     ),
   );
 
+  restoreFocusAfterBusy(
+    () =>
+      props.state.saving() ||
+      props.state.testing() ||
+      props.state.previewing() ||
+      Boolean(props.togglePending) ||
+      Boolean(props.deletePending),
+  );
+
   const handleCancel = () => {
     props.state.closeDialog();
     props.onCancel();
@@ -82,8 +92,10 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
 
   const isEditing = () => Boolean(props.editingConnection);
 
+  let form: HTMLDivElement | undefined;
+
   return (
-    <div class="space-y-6">
+    <div ref={form} class="space-y-6">
       <Show when={props.state.featureDisabled()}>
         <CalloutCard
           tone="warning"
@@ -130,6 +142,7 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
             <span class={formLabel}>Host</span>
             <input
               class={formControl}
+              aria-required="true"
               value={props.state.form().host}
               onInput={(event) => props.state.updateForm({ host: event.currentTarget.value })}
               placeholder="vcsa.lab.local"
@@ -149,6 +162,7 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
             <span class={formLabel}>Username</span>
             <input
               class={formControl}
+              aria-required="true"
               value={props.state.form().username}
               onInput={(event) => props.state.updateForm({ username: event.currentTarget.value })}
               placeholder="administrator@vsphere.local"
@@ -159,6 +173,7 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
             <input
               class={formControl}
               type="password"
+              aria-required={props.state.form().hasStoredPassword ? undefined : 'true'}
               value={props.state.form().password}
               onInput={(event) => props.state.updateForm({ password: event.currentTarget.value })}
               placeholder={
@@ -263,7 +278,10 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
         />
 
         <Show when={props.deleteConfirming}>
-          <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted">
+          <div
+            role="alert"
+            class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted"
+          >
             Removing forgets this connection from Pulse. Credentials on the platform itself are
             untouched.
           </div>
@@ -377,7 +395,10 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
               variant="primary"
               size="settingsAction"
               class="max-sm:order-1 max-sm:col-span-2"
-              onClick={() => void props.state.saveCurrentForm()}
+              onClick={() => {
+                void props.state.saveCurrentForm();
+                focusFirstEmptyRequired(form);
+              }}
               disabled={
                 props.state.saving() ||
                 props.state.testing() ||

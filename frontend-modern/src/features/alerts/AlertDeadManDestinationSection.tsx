@@ -1,3 +1,4 @@
+import { focusIfLost, keepButtonFocus } from '@/utils/focusIfLost';
 import {
   createEffect,
   createMemo,
@@ -154,6 +155,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
   const canWrite = () =>
     (props.canWrite ?? (!presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy())) === true;
   const inputId = `alert-deadman-url-${createUniqueId()}`;
+  let input: HTMLInputElement | undefined;
   const titleId = `${inputId}-title`;
   const helpId = `${inputId}-help`;
   const pendingId = `${inputId}-pending`;
@@ -331,7 +333,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
             size="xs"
             disabled={loading()}
             aria-busy={loading()}
-            onClick={() => void loadStatus()}
+            onClick={(event) => void keepButtonFocus(event.currentTarget, () => loadStatus())}
           >
             {loading() ? 'Refreshing…' : 'Refresh'}
           </Button>
@@ -353,6 +355,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
           </label>
           <div class="flex min-w-0 gap-2">
             <input
+              ref={input}
               id={inputId}
               type={showUrl() ? 'text' : 'password'}
               value={inputValue()}
@@ -400,6 +403,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                     onClick={() => {
                       props.setPingUrl('');
                       props.setHasUnsavedChanges(true);
+                      focusIfLost(() => input);
                     }}
                   >
                     Remove
@@ -435,6 +439,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                       if (!canWrite() || !suggested) return;
                       props.setPingUrl(suggested);
                       props.setHasUnsavedChanges(true);
+                      focusIfLost(() => input);
                     }}
                   >
                     {issue().actionLabel}
@@ -460,6 +465,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                   if (!canWrite()) return;
                   props.setPingUrl(REDACTED_PING_URL);
                   setShowUrl(false);
+                  focusIfLost(() => input);
                 }}
               >
                 Keep saved URL

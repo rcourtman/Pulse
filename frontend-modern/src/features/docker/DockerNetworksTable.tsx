@@ -1,3 +1,4 @@
+import { returnFocusToSearchField } from '@/features/platformPage/searchFocusReturn';
 import { A } from '@solidjs/router';
 import { For, Show, createMemo, createSignal, type Component } from 'solid-js';
 import {
@@ -532,6 +533,7 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
           when={tableState.filtered().length > 0}
           fallback={
             <InlineNotice
+              ref={returnFocusToSearchField}
               tone="info"
               actionLabel="Reset filters"
               actionOnClick={() => {
@@ -848,7 +850,7 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                           >
                             <span
-                              class={`block max-w-full truncate${staleNotice() ? ' opacity-50' : ''}`}
+                              class={`block max-w-full truncate${staleNotice() ? ' last-known-reading' : ''}`}
                               title={
                                 staleNotice()
                                   ? `${attachmentSummary(attachments())} — ${staleNotice()?.detail}`
@@ -868,7 +870,7 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             <span
                               class={`block max-w-full truncate ${dockerStateTextToneClass(
                                 stateDisplay().variant,
-                              )}${staleNotice() ? ' opacity-50' : ''}`}
+                              )}${staleNotice() ? ' last-known-reading' : ''}`}
                               title={stateDisplay().title}
                               data-docker-network-state={stateDisplay().variant}
                               data-network-state-reading={staleNotice() ? 'last-known' : 'current'}

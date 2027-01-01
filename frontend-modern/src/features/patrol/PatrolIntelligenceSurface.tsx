@@ -37,6 +37,7 @@ import { PatrolUpdatesPanel } from './PatrolUpdatesPanel';
 import { PatrolWeeklyDigestCard } from './PatrolWeeklyDigestCard';
 import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
+import { rescueFocus } from '@/utils/focusRescue';
 import { parsePatrolAttentionItemId } from '@/routing/resourceLinks';
 import { patrolAttentionStore } from '@/stores/patrolAttention';
 import { resolvePatrolCheckReadinessState } from './patrolControlPresentation';
@@ -59,6 +60,7 @@ export function PatrolIntelligenceSurface() {
   const workspaceTabs: Partial<Record<PatrolWorkspaceView, HTMLButtonElement>> = {};
   let findingsPanel: HTMLElement | undefined;
   let setupPanel: HTMLElement | undefined;
+  let backButton: HTMLButtonElement | undefined;
   let reviewStart: HTMLAnchorElement | undefined;
   const [longActivity, setLongActivity] = createSignal(true);
   // Measure only the records above Review. Opening findings or scrolling the
@@ -223,7 +225,7 @@ export function PatrolIntelligenceSurface() {
   };
 
   return (
-    <div class="space-y-3">
+    <div ref={rescueFocus} class="space-y-3">
       <PatrolPageHeader />
       <div role="tablist" aria-label="Patrol workspace" class="flex gap-1 border-b border-border">
         {PATROL_WORKSPACE_VIEWS.map((view) => (
@@ -306,12 +308,21 @@ export function PatrolIntelligenceSurface() {
                     queueMicrotask(() => setupPanel?.focus());
                   }}
                   alerts={showsAI() ? (activeAlertCount() ?? 0) : 0}
-                  onReviewAlerts={() => setAlertReviewOpen(true)}
+                  onReviewAlerts={() => {
+                    setAlertReviewOpen(true);
+                    queueMicrotask(() => backButton?.focus());
+                  }}
                 />
               </>
             }
           >
-            <Button variant="ghost" size="sm" class="gap-1.5" onClick={closeAlertReview}>
+            <Button
+              ref={backButton}
+              variant="ghost"
+              size="sm"
+              class="gap-1.5"
+              onClick={closeAlertReview}
+            >
               <ArrowLeftIcon class="h-4 w-4" aria-hidden="true" />
               Back to Patrol findings
             </Button>

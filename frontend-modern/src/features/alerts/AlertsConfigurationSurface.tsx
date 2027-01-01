@@ -69,6 +69,8 @@ export function AlertsConfigurationSurface(
         const target = document.getElementById(targetId);
         if (target?.isConnected) {
           target.scrollIntoView?.({ block: 'start' });
+          if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+          target.focus({ preventScroll: true });
         }
       });
     }
@@ -121,11 +123,24 @@ export function AlertsConfigurationSurface(
       : [],
   );
 
+  // Saving or discarding removes the bar with the button in use. Go back to the
+  // control the user came from, or to the settings.
+  let wrapper: HTMLDivElement | undefined;
+  let beforeBar: HTMLElement | undefined;
+  const leaveBar = () => {
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      const target = beforeBar?.isConnected ? beforeBar : wrapper;
+      target?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) wrapper?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     // Keep a real wrapper element instead of a fragment so each <Show> owns a
     // static DOM anchor; mounting the unsaved-changes bar ahead of a tab in a
     // fragment triggers SolidJS array reconciliation and blurs focused inputs.
-    <div>
+    <div ref={wrapper} tabIndex={-1} class="outline-hidden">
       <Show
         when={
           !state.isConfigLoaded() &&
@@ -157,7 +172,16 @@ export function AlertsConfigurationSurface(
 
       <Show when={showUnsavedChangesBar()}>
         <div
-          ref={reserveSaveBarSpace}
+          ref={(bar) => {
+            reserveSaveBarSpace(bar);
+            onCleanup(leaveBar);
+          }}
+          onFocusIn={(event) => {
+            const from = event.relatedTarget;
+            if (from instanceof HTMLElement && !event.currentTarget.contains(from)) {
+              beforeBar = from;
+            }
+          }}
           data-testid="alerts-unsaved-changes-bar"
           data-fixed-bottom-actions=""
           class="fixed inset-x-3 bottom-20 z-30 mx-auto max-w-4xl sm:inset-x-6 xl:bottom-4"

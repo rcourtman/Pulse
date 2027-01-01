@@ -318,7 +318,7 @@ export const DockerVolumesTable: Component<
                           >
                             <Show when={hasSize()} fallback="—">
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={staleNotice()?.detail}
                                 data-size-reading={staleNotice() ? 'last-known' : 'current'}
                               >
@@ -334,7 +334,7 @@ export const DockerVolumesTable: Component<
                           >
                             <Show when={hasRefs()} fallback={dockerNumberValue(undefined)}>
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={staleNotice()?.detail}
                                 data-refs-reading={staleNotice() ? 'last-known' : 'current'}
                               >

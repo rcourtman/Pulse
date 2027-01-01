@@ -32,6 +32,7 @@ import { buildResourcePagePath } from '@/features/platformNavigation/resourcePag
 import { useResources } from '@/hooks/useResources';
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
+import { focusWhenShown } from '@/utils/focusRescue';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { showError, showSuccess } from '@/utils/toast';
@@ -106,6 +107,7 @@ const ObjectiveScope: Component<{
 
 export const PatrolObjectivesPanel: Component = () => {
   let dialogReturnFocus: HTMLElement | null = null;
+  let addButton: HTMLButtonElement | undefined;
   const { resources } = useResources();
   const [state, setState] = createStore<{ objectives: PatrolObjective[] }>({ objectives: [] });
   const objectives = () => state.objectives;
@@ -186,7 +188,8 @@ export const PatrolObjectivesPanel: Component = () => {
     const target = dialogReturnFocus;
     dialogReturnFocus = null;
     queueMicrotask(() => {
-      if (target && document.contains(target)) target.focus();
+      // An example goes away with the first instruction.
+      (target && document.contains(target) ? target : addButton)?.focus();
     });
   };
 
@@ -270,6 +273,12 @@ export const PatrolObjectivesPanel: Component = () => {
     }
   };
 
+  const cancelDelete = (button: HTMLElement) => {
+    const actions = button.parentElement;
+    setConfirmingDeleteId('');
+    queueMicrotask(() => actions?.querySelector<HTMLElement>('[data-delete-instruction]')?.focus());
+  };
+
   const removeObjective = async (objective: PatrolObjective) => {
     if (!canManageObjectives()) return;
     setMutatingId(objective.id);
@@ -304,6 +313,7 @@ export const PatrolObjectivesPanel: Component = () => {
       aside={
         <Show when={canManageObjectives()}>
           <Button
+            ref={addButton}
             variant="primary"
             size="sm"
             class="min-h-11 sm:min-h-0"
@@ -367,7 +377,11 @@ export const PatrolObjectivesPanel: Component = () => {
                     <p class="mt-1 max-w-2xl text-xs leading-5 text-muted">
                       Choose a check and where it applies. These work without AI.
                     </p>
-                    <div class="mt-2 flex flex-wrap gap-2" aria-label="Example instructions">
+                    <div
+                      class="mt-2 flex flex-wrap gap-2"
+                      role="group"
+                      aria-label="Example instructions"
+                    >
                       <For each={STARTER_OBJECTIVES}>
                         {(starter) => (
                           <Button
@@ -467,6 +481,7 @@ export const PatrolObjectivesPanel: Component = () => {
                                       size="sm"
                                       class="min-h-11 sm:min-h-0"
                                       disabled={mutatingId() === objective.id}
+                                      data-delete-instruction
                                       onClick={() => setConfirmingDeleteId(objective.id)}
                                     >
                                       <TrashIcon class="mr-2 h-4 w-4" aria-hidden="true" />
@@ -476,6 +491,7 @@ export const PatrolObjectivesPanel: Component = () => {
                                 }
                               >
                                 <span
+                                  id={`${scopePanelId}-delete`}
                                   role="status"
                                   class="w-full text-xs font-medium text-red-700 dark:text-red-300 sm:w-auto"
                                 >
@@ -492,11 +508,13 @@ export const PatrolObjectivesPanel: Component = () => {
                                   Confirm delete
                                 </Button>
                                 <Button
+                                  ref={focusWhenShown}
+                                  aria-describedby={`${scopePanelId}-delete`}
                                   variant="ghost"
                                   size="sm"
                                   class="min-h-11 sm:min-h-0"
                                   disabled={mutatingId() === objective.id}
-                                  onClick={() => setConfirmingDeleteId('')}
+                                  onClick={(event) => cancelDelete(event.currentTarget)}
                                 >
                                   Cancel
                                 </Button>

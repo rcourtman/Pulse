@@ -19,6 +19,7 @@ import { Button } from '@/components/shared/Button';
 import { controlClass, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { focusFirstField, focusWhenShown } from '@/utils/focusRescue';
 
 interface PatrolAppConnectionProps {
   resourceId: string;
@@ -139,6 +140,9 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
     }
   };
 
+  let openButton: HTMLButtonElement | undefined;
+  let disconnectButton: HTMLButtonElement | undefined;
+
   return (
     <Show when={view()}>
       {(current) => (
@@ -216,11 +220,15 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
                           Disconnect
                         </Button>
                         <Button
+                          ref={focusWhenShown}
                           variant="ghost"
                           size="sm"
                           class={BUTTON_CLASS}
                           disabled={busy()}
-                          onClick={() => setRemoving(false)}
+                          onClick={() => {
+                            setRemoving(false);
+                            queueMicrotask(() => disconnectButton?.focus());
+                          }}
                         >
                           Keep
                         </Button>
@@ -228,6 +236,7 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
                     }
                   >
                     <Button
+                      ref={openButton}
                       variant={connected() ? 'ghost' : 'secondary'}
                       size="sm"
                       class={BUTTON_CLASS}
@@ -241,6 +250,7 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
                     </Button>
                     <Show when={connected()}>
                       <Button
+                        ref={disconnectButton}
                         variant="ghost"
                         size="sm"
                         class={BUTTON_CLASS}
@@ -255,6 +265,7 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
             }
           >
             <form
+              ref={focusFirstField}
               class="grid gap-3 sm:grid-cols-2"
               autocomplete="off"
               onSubmit={(event) => {
@@ -340,6 +351,7 @@ export const PatrolAppConnection: Component<PatrolAppConnectionProps> = (props) 
                   onClick={() => {
                     setEditing(false);
                     setError(null);
+                    queueMicrotask(() => openButton?.focus());
                   }}
                 >
                   Cancel

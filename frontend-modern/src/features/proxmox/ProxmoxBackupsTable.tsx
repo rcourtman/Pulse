@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import {
   For,
   Show,
@@ -936,10 +937,7 @@ export const ProxmoxBackupsTable: Component<{
   let backupServers: HTMLDivElement | undefined;
   const revealBackupServers = (): void => {
     if (!backupServers?.isConnected || typeof backupServers.scrollIntoView !== 'function') return;
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    backupServers.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    backupServers.scrollIntoView({ block: 'start', behavior: preferredScrollBehavior() });
   };
   // `visiblePx` is how much of the list must already show to stay put.
   const revealRestorePoints = (visiblePx = 96): void => {
@@ -947,10 +945,7 @@ export const ProxmoxBackupsTable: Component<{
       const target = restorePoints;
       if (!target?.isConnected || typeof target.scrollIntoView !== 'function') return;
       if (target.getBoundingClientRect().top < window.innerHeight - visiblePx) return;
-      const reduceMotion =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+      target.scrollIntoView({ block: 'start', behavior: preferredScrollBehavior() });
     });
   };
   const selectExceptionGroup = (key: string): void => {

@@ -51,7 +51,10 @@ import { isFeatureAvailable } from '@/utils/featureReleases';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { AgentsMachinesTable } from './AgentsMachinesTable';
-import { StandaloneVirtualMachinesTable } from './StandaloneVirtualMachinesTable';
+import {
+  STANDALONE_VMS_HEADING_ID,
+  StandaloneVirtualMachinesTable,
+} from './StandaloneVirtualMachinesTable';
 import { collectHostIdentityConflictHosts } from './hostIdentityConflict';
 import { HostIdentityConflictNotice } from './HostIdentityConflictNotice';
 import { createMachineMetadata } from './machineMetadata';
@@ -416,7 +419,15 @@ export function StandalonePageSurface() {
                     vmCountByMachineId={vmCountByMachineId}
                     onOpenHostVms={
                       vmsAvailable()
-                        ? (machine) => navigate(buildStandaloneHostVmsPath(machine.id))
+                        ? (machine) => {
+                            navigate(buildStandaloneHostVmsPath(machine.id));
+                            // The pressed button is on the tab that just closed.
+                            requestAnimationFrame(() =>
+                              document
+                                .getElementById(STANDALONE_VMS_HEADING_ID)
+                                ?.focus({ preventScroll: true }),
+                            );
+                          }
                         : undefined
                     }
                     externalSearch={machineSearchFilter}

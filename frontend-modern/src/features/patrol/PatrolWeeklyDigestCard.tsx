@@ -354,7 +354,7 @@ export function PatrolWeeklyDigestCard(
         </Button>
       </div>
 
-      <div aria-live="polite">
+      <div>
         <Show when={error()}>
           {(message) => (
             <div

@@ -352,7 +352,13 @@ export const Login: Component<LoginProps> = (props) => {
   };
 
   return (
-    <div ref={accessEntry} role="region" aria-label="Pulse access" tabIndex={-1}>
+    <div
+      ref={accessEntry}
+      // Setup brings its own main landmark.
+      role={showFirstRunSetup() ? undefined : 'main'}
+      aria-label={showFirstRunSetup() ? undefined : 'Pulse access'}
+      tabIndex={-1}
+    >
       <Show
         when={!loadingAuth() && !authReadFailed()}
         fallback={
@@ -707,7 +713,7 @@ const LoginForm: Component<{
                 />
                 <label
                   for="remember-me"
-                  class="ml-2 block text-sm text-base-content cursor-pointer"
+                  class="flex min-h-6 items-center pl-2 text-sm text-base-content cursor-pointer"
                 >
                   Remember me
                 </label>

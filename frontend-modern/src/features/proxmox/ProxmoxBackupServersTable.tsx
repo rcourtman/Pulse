@@ -1461,7 +1461,7 @@ export function ProxmoxBackupServersTable(props: {
                                 class={
                                   row.pollStale &&
                                   (row.online || row.connectionStale || compactState().forecast)
-                                    ? 'opacity-50'
+                                    ? 'last-known-reading'
                                     : undefined
                                 }
                               >
@@ -1499,7 +1499,7 @@ export function ProxmoxBackupServersTable(props: {
                             {(datastore) => (
                               <>
                                 <div
-                                  class={`flex items-center justify-end gap-2 ${row.pollStale ? 'opacity-50' : ''}`}
+                                  class={`flex items-center justify-end gap-2 ${row.pollStale ? 'last-known-reading' : ''}`}
                                 >
                                   <Show
                                     when={layoutMode() !== 'compact' && layoutMode() !== 'basic'}
@@ -1557,7 +1557,7 @@ export function ProxmoxBackupServersTable(props: {
                             title={describeDatastoreJobs(row.jobs)}
                             data-backup-server-jobs={row.jobs.state}
                           >
-                            <span class={row.pollStale ? 'opacity-50' : undefined}>
+                            <span class={row.pollStale ? 'last-known-reading' : undefined}>
                               {row.jobs.label}
                             </span>
                             <Show when={row.pollStale && row.jobs.state !== 'none'}>
@@ -1591,7 +1591,7 @@ export function ProxmoxBackupServersTable(props: {
                                     <span
                                       class={
                                         row.pollStale && row.datastore && !pendingInventory()
-                                          ? 'opacity-50'
+                                          ? 'last-known-reading'
                                           : undefined
                                       }
                                     >
@@ -1643,7 +1643,7 @@ export function ProxmoxBackupServersTable(props: {
                         </Show>
                         <Show when={columnVisible('dedup')}>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-muted tabular-nums text-[11px] ${row.pollStale ? 'opacity-50' : ''}`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-muted tabular-nums text-[11px] ${row.pollStale ? 'last-known-reading' : ''}`}
                           >
                             {deduplication()}
                           </TableCell>

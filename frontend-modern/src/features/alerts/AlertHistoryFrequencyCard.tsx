@@ -220,7 +220,17 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
               <Show when={props.state.selectedBarIndex() !== null}>
                 <button
                   type="button"
-                  onClick={() => props.state.setSelectedBarIndex(null)}
+                  onClick={(event) => {
+                    const index = props.state.selectedBarIndex();
+                    props.state.setSelectedBarIndex(null);
+                    // This button leaves with the filter. A keyboard goes back
+                    // to its period, where focus also opens the tooltip.
+                    if (event.detail === 0) {
+                      scrollContainerRef
+                        ?.querySelector<HTMLElement>(`[data-alert-frequency-bucket="${index}"]`)
+                        ?.focus({ preventScroll: true });
+                    }
+                  }}
                   class={getAlertFrequencyClearFilterButtonClass()}
                 >
                   Clear filter

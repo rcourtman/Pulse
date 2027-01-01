@@ -41,7 +41,7 @@ export const FeatureGateSection: Component<FeatureGateSectionProps> = (props) =>
         <span class="mt-0.5 shrink-0 text-blue-500">{props.icon}</span>
       </Show>
       <div class="min-w-0 flex-1">
-        <h4 class="text-sm font-semibold text-base-content sm:text-base">{props.title}</h4>
+        <h3 class="text-sm font-semibold text-base-content sm:text-base">{props.title}</h3>
         <p class="mt-0.5 text-[11px] leading-snug text-muted sm:line-clamp-2 sm:mt-1 sm:text-sm sm:leading-normal">
           {props.body}
         </p>

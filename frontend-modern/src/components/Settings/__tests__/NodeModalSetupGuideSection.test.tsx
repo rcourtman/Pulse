@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NodeModalNodeType, NodeModalSetupMode } from '@/utils/nodeModalPresentation';
@@ -348,4 +348,18 @@ describe('NodeModalSetupGuideSection', () => {
       expect(copyCommand).not.toHaveBeenCalled();
     },
   );
+
+  it('says which setup method is chosen', () => {
+    renderSetupGuide();
+    const methods = within(screen.getByRole('group', { name: 'Setup method' }));
+    const pressed = () =>
+      methods.getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed()).toHaveLength(1);
+
+    const other = methods
+      .getAllByRole('button')
+      .find((b) => b.getAttribute('aria-pressed') === 'false')!;
+    fireEvent.click(other);
+    expect(pressed()).toEqual([other]);
+  });
 });

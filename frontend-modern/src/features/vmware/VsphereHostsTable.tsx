@@ -487,9 +487,10 @@ export const VsphereHostsTable: Component<{
                       getResourceSourceHealth(host, 'agent') === 'connected' &&
                       host.agent?.stale !== true &&
                       !getResourceStaleness(host);
-                    const vcenterMetricStaleClass = () => (staleNotice() ? 'opacity-50' : '');
+                    const vcenterMetricStaleClass = () =>
+                      staleNotice() ? 'last-known-reading' : '';
                     const hostMetricStaleClass = () =>
-                      staleNotice() && !hasLiveAgentHostMetrics() ? 'opacity-50' : '';
+                      staleNotice() && !hasLiveAgentHostMetrics() ? 'last-known-reading' : '';
                     const detailRowId = () => drawer.detailRowId(host);
                     const isExpanded = () => drawer.isExpanded(host);
                     const isVmScopeSelected = () => props.vmScope?.selectedHostId() === host.id;

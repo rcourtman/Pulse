@@ -11,6 +11,7 @@ import {
 import { FormSelect } from '@/components/shared/FormSelect';
 import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificationWarningBanner';
 import { formatConnectionErrorMessage } from '@/utils/connectionErrorPresentation';
+import { focusFirstEmptyRequired, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview';
 import type { TrueNASConnection } from '@/api/truenas';
 import {
@@ -88,6 +89,15 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
     ),
   );
 
+  restoreFocusAfterBusy(
+    () =>
+      props.state.saving() ||
+      props.state.testing() ||
+      props.state.previewing() ||
+      Boolean(props.togglePending) ||
+      Boolean(props.deletePending),
+  );
+
   const handleCancel = () => {
     props.state.closeDialog();
     props.onCancel();
@@ -146,8 +156,10 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
     }
   });
 
+  let form: HTMLDivElement | undefined;
+
   return (
-    <div class="space-y-3">
+    <div ref={form} class="space-y-3">
       <Show when={props.state.featureDisabled()}>
         <CalloutCard
           tone="warning"
@@ -175,6 +187,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
             <span class={formLabel}>Host</span>
             <input
               class={formControl}
+              aria-required="true"
               value={props.state.form().host}
               onInput={(event) => props.state.updateForm({ host: event.currentTarget.value })}
               placeholder="truenas.local"
@@ -227,6 +240,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
               <span class={formLabel}>API key owner username</span>
               <input
                 class={formControl}
+                aria-required="true"
                 value={props.state.form().username}
                 onInput={(event) => props.state.updateForm({ username: event.currentTarget.value })}
                 placeholder="pulse-monitor"
@@ -238,6 +252,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
               <input
                 class={formControl}
                 type="password"
+                aria-required={props.state.form().hasStoredApiKey ? undefined : 'true'}
                 value={props.state.form().apiKey}
                 onInput={(event) => props.state.updateForm({ apiKey: event.currentTarget.value })}
                 placeholder={
@@ -257,6 +272,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
               <span class={formLabel}>Username</span>
               <input
                 class={formControl}
+                aria-required="true"
                 value={props.state.form().username}
                 onInput={(event) => props.state.updateForm({ username: event.currentTarget.value })}
                 placeholder="admin"
@@ -267,6 +283,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
               <input
                 class={formControl}
                 type="password"
+                aria-required={props.state.form().hasStoredPassword ? undefined : 'true'}
                 value={props.state.form().password}
                 onInput={(event) => props.state.updateForm({ password: event.currentTarget.value })}
                 placeholder={
@@ -420,7 +437,10 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
         />
 
         <Show when={props.deleteConfirming}>
-          <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted">
+          <div
+            role="alert"
+            class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted"
+          >
             Removing forgets this connection from Pulse. Credentials on the platform itself are
             untouched.
           </div>
@@ -542,7 +562,10 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
             <Button
               variant="primary"
               size="settingsAction"
-              onClick={() => void handleSave()}
+              onClick={() => {
+                void handleSave();
+                focusFirstEmptyRequired(form);
+              }}
               disabled={
                 props.state.saving() ||
                 props.state.testing() ||

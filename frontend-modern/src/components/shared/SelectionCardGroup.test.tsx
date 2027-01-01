@@ -12,6 +12,7 @@ describe('SelectionCardGroup', () => {
 
     render(() => (
       <SelectionCardGroup
+        ariaLabel="Update channel"
         options={[
           { value: 'anthropic', title: 'Anthropic', description: 'Claude' },
           { value: 'openai', title: 'OpenAI', description: 'ChatGPT' },
@@ -37,6 +38,7 @@ describe('SelectionCardGroup', () => {
 
     render(() => (
       <SelectionCardGroup
+        ariaLabel="Update channel"
         options={[
           { value: 'stable', title: 'Stable' },
           { value: 'rc', title: 'Pre-release', disabled: true },
@@ -57,6 +59,7 @@ describe('SelectionCardGroup', () => {
   it('supports detail cards with success tone styling', () => {
     render(() => (
       <SelectionCardGroup
+        ariaLabel="Update channel"
         options={[
           {
             value: 'stable',

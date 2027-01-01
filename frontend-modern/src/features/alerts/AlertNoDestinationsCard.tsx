@@ -32,9 +32,9 @@ export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
             aria-hidden="true"
           />
           <div class="min-w-0">
-            <h3 class="text-sm font-semibold text-blue-900 dark:text-blue-100">
+            <h2 class="text-sm font-semibold text-blue-900 dark:text-blue-100">
               No notification destinations enabled
-            </h3>
+            </h2>
             <p class="mt-1 text-sm leading-6 text-blue-800 dark:text-blue-200">
               To receive these alerts outside the dashboard, add or enable Email, Discord, Telegram,
               Slack, ntfy, or Apprise.
@@ -45,7 +45,7 @@ export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
           <Show when={canOpenSetup()}>
             <A
               href={props.setupHref}
-              class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus-visible:ring-offset-surface"
+              class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:focus-visible:ring-offset-surface"
             >
               Set up alerts
             </A>

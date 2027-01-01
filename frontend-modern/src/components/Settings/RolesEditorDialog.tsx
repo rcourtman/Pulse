@@ -105,6 +105,7 @@ export const RolesEditorDialog: Component<RolesEditorDialogProps> = (props) => (
                   value={props.formName}
                   onInput={(event) => props.onFormNameInput(event.currentTarget.value)}
                   placeholder="e.g., Custom Auditor"
+                  required
                   class="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-200 dark:focus:border-blue-400 dark:focus:ring-blue-900/25"
                 />
               </div>
@@ -132,7 +133,7 @@ export const RolesEditorDialog: Component<RolesEditorDialogProps> = (props) => (
                 <button
                   type="button"
                   onClick={props.onAddPermission}
-                  class="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300 flex items-center gap-1"
+                  class="-my-1 flex items-center gap-1 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300"
                 >
                   <Plus class="w-3 h-3" /> Add Permission
                 </button>
@@ -213,7 +214,7 @@ export const RolesEditorDialog: Component<RolesEditorDialogProps> = (props) => (
                             aria-label={`Remove permission ${index + 1}: ${permission().action}:${permission().resource}`}
                             aria-describedby={policyID}
                             title="Remove permission"
-                            class="p-1.5 text-slate-400 hover:text-red-500 disabled:opacity-30"
+                            class="p-1.5 text-slate-500 hover:text-red-500 disabled:opacity-30 dark:text-slate-400"
                           >
                             <Trash2 class="w-4 h-4" />
                           </button>

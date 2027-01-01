@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateHistoryEntry } from '@/api/updates';
 
@@ -35,6 +35,10 @@ const baseEntry: UpdateHistoryEntry = {
   duration_ms: 30000,
   backup_path: '/var/lib/pulse/backup-20260709-143900',
 };
+
+// The dialog's own button. The row behind it has the same name.
+const confirmButton = () =>
+  within(screen.getByRole('dialog')).getByRole('button', { name: 'Roll back to v6.0.4' });
 
 describe('UpdateHistorySection', () => {
   beforeEach(() => {
@@ -89,7 +93,7 @@ describe('UpdateHistorySection', () => {
     render(() => <UpdateHistorySection />);
 
     await screen.findByText('Failed');
-    const rollbackButtons = screen.getAllByRole('button', { name: 'Roll back' });
+    const rollbackButtons = screen.getAllByRole('button', { name: /^Roll back to v/ });
     expect(rollbackButtons).toHaveLength(1);
     expect(rollbackButtons[0]).toHaveClass('min-h-11', 'sm:min-h-0');
     expect(screen.getByText('Rollback')).toBeInTheDocument();
@@ -177,7 +181,7 @@ describe('UpdateHistorySection', () => {
       'href',
       expect.stringContaining('#manual-rollback'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Roll back' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll back to v/ }));
     expect(await screen.findByText('Roll back to Pulse v6.0.4?')).toBeInTheDocument();
     expect(mockStoreRollbackUpdate).not.toHaveBeenCalled();
   });
@@ -188,7 +192,7 @@ describe('UpdateHistorySection', () => {
 
     render(() => <UpdateHistorySection />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll back' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll back to v/ }));
 
     expect(await screen.findByText('Roll back to Pulse v6.0.4?')).toBeInTheDocument();
     expect(screen.getByText('Running now: Pulse v6.0.5.')).toBeInTheDocument();
@@ -210,7 +214,7 @@ describe('UpdateHistorySection', () => {
     ).not.toBeInTheDocument();
     expect(mockStoreRollbackUpdate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Roll back to v6.0.4' }));
+    fireEvent.click(confirmButton());
 
     await waitFor(() =>
       expect(mockStoreRollbackUpdate).toHaveBeenCalledWith({
@@ -228,7 +232,7 @@ describe('UpdateHistorySection', () => {
     runningVersion = 'v6.6.0-rc.1';
     mockListUpdateHistory.mockResolvedValue([{ ...baseEntry, notes: 'restore everything' }]);
     render(() => <UpdateHistorySection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll back' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll back to v/ }));
     expect(screen.getByText('Running now: Pulse v6.6.0-rc.1.')).toBeInTheDocument();
     expect(screen.getByText(/This requests an installation rollback/)).toHaveTextContent(
       'before the update to v6.0.5',
@@ -245,7 +249,7 @@ describe('UpdateHistorySection', () => {
     runningVersion = undefined;
     mockListUpdateHistory.mockResolvedValue([baseEntry]);
     render(() => <UpdateHistorySection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll back' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll back to v/ }));
     expect(screen.getByText('Running now: Pulse unknown.')).toBeInTheDocument();
     expect(screen.getByText(/Restore scope is not reported/)).toBeInTheDocument();
   });
@@ -254,11 +258,11 @@ describe('UpdateHistorySection', () => {
     mockListUpdateHistory.mockResolvedValue([baseEntry]);
     mockStoreRollbackUpdate.mockResolvedValue(false);
     render(() => <UpdateHistorySection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll back' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Roll back to v6.0.4' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll back to v/ }));
+    fireEvent.click(confirmButton());
     await waitFor(() => expect(mockListUpdateHistory).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('dialog')).toHaveTextContent('Restore scope is not reported');
-    expect(screen.getByRole('button', { name: 'Roll back to v6.0.4' })).not.toBeDisabled();
+    expect(confirmButton()).not.toBeDisabled();
   });
 
   it('prevents duplicate requests and cancellation while the rollback request is pending', async () => {
@@ -270,8 +274,8 @@ describe('UpdateHistorySection', () => {
       }),
     );
     render(() => <UpdateHistorySection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll back' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Roll back to v6.0.4' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll back to v/ }));
+    fireEvent.click(confirmButton());
     expect(screen.getByRole('button', { name: 'Starting rollback...' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Starting rollback...' }));
@@ -294,7 +298,7 @@ describe('UpdateHistorySection', () => {
 
     const { container } = render(() => <UpdateHistorySection />);
 
-    const rollbackButton = await screen.findByRole('button', { name: 'Roll back' });
+    const rollbackButton = await screen.findByRole('button', { name: /^Roll back to v/ });
     expect(container.querySelector('table.table-fixed')).toBeNull();
     expect(rollbackButton).toHaveClass('min-h-11', 'whitespace-nowrap', 'md:min-h-0');
     expect(screen.getByText('Automatic update')).not.toHaveClass('hidden');

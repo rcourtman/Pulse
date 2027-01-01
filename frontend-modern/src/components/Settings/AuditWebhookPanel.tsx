@@ -149,7 +149,14 @@ export const AuditWebhookPanel: Component<AuditWebhookPanelProps> = (props) => {
 
   const featureGate = () => (
     <SettingsPanel title="Audit Webhooks">
-      <Show when={!loading()} fallback={<div class="text-sm text-muted">Loading...</div>}>
+      <Show
+        when={!loading()}
+        fallback={
+          <div role="status" class="text-sm text-muted">
+            Loading...
+          </div>
+        }
+      >
         <AuditWebhookNotificationsSignpost />
         <Card tone="info" padding="md" class="mt-3">
           <FeatureGateSection

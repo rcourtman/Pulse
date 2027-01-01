@@ -623,7 +623,7 @@ export const ProxmoxCephTable: Component<{
                 {(cluster) => {
                   // One verdict for the row's dot and the drawer header.
                   const staleNotice = () => getCephClusterStaleNotice(cluster, readStaleNow()());
-                  const staleMetricClass = () => (staleNotice() ? 'opacity-50' : '');
+                  const staleMetricClass = () => (staleNotice() ? 'last-known-reading' : '');
                   const ind = () => getClusterIndicator(cluster, staleNotice());
                   const name = () => asTrimmedString(cluster.name) || cluster.id;
                   const isOpen = () =>

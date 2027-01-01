@@ -1,5 +1,6 @@
 import { Component, createMemo, createUniqueId, Show } from 'solid-js';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
@@ -27,6 +28,7 @@ interface NodeModalMonitoringSectionProps {
 
 export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionProps> = (props) => {
   const { modalProps, state } = props;
+  restoreFocusAfterBusy(() => Boolean(modalProps.savingTemperatureSetting));
   const descriptionId = createUniqueId();
   // The agent registers with default coverage, so its scope is edited later.
   const agentSetup = () => state.guidedSetupMode() === 'agent';
@@ -408,11 +410,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                   onChange={(event) =>
                     state.updateField('monitorPhysicalDisks', event.currentTarget.checked)
                   }
-                  ariaLabel={
-                    state.formData().monitorPhysicalDisks
-                      ? 'Disable physical disk monitoring'
-                      : 'Enable physical disk monitoring'
-                  }
+                  ariaLabel="Monitor physical disk health (SMART)"
                 />
               </div>
               <Show when={state.formData().monitorPhysicalDisks}>
@@ -494,11 +492,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                   disabled={
                     modalProps.savingTemperatureSetting || modalProps.temperatureMonitoringLocked
                   }
-                  ariaLabel={
-                    state.temperatureMonitoringEnabledValue()
-                      ? 'Disable temperature monitoring'
-                      : 'Enable temperature monitoring'
-                  }
+                  ariaLabel="Temperature monitoring"
                 />
               </div>
               <Show when={!state.temperatureMonitoringEnabledValue()}>

@@ -350,6 +350,8 @@ describe('AgentProfilesPanel V6 agent ID handling', () => {
       'items-center',
       'justify-center',
     );
+    expect(editButtons[0]).toHaveAccessibleName(/^Edit .+/);
+    expect(editButtons[0]).not.toHaveAccessibleName('Edit profile');
     const deleteButtons = screen.getAllByTitle('Delete profile');
     expect(deleteButtons[0]).toHaveClass(
       'inline-flex',

@@ -6,6 +6,7 @@ import {
   ALERT_THRESHOLDS_SECTION_DISABLED_LABEL,
   ALERT_THRESHOLDS_SECTION_UNSAVED_CHANGES_TITLE,
 } from '@/utils/alertThresholdsSectionPresentation';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 afterEach(() => {
   cleanup();
@@ -446,7 +447,7 @@ describe('CollapsibleSection', () => {
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
     expect(wrapper.className).toContain('border-border');
     expect(wrapper.className).toContain('bg-surface-alt');
-    expect(wrapper.className).toContain('opacity-60');
+    expect(wrapper.className).toContain(ALERT_THRESHOLDS_DIMMED_CLASS);
   });
 
   it('applies hasChanges ring styling', () => {

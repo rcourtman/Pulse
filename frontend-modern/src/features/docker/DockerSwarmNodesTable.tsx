@@ -361,7 +361,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           >
                             <Show when={availabilityText() !== '—'} fallback="—">
                               <span
-                                class={`${availabilityTone() || 'text-base-content'}${staleNotice() ? ' opacity-50' : ''}`}
+                                class={`${availabilityTone() || 'text-base-content'}${staleNotice() ? ' last-known-reading' : ''}`}
                                 title={staleNotice()?.detail}
                                 data-availability-reading={staleNotice() ? 'last-known' : 'current'}
                               >
@@ -380,7 +380,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           >
                             <Show when={managerReachability() !== '—'} fallback="—">
                               <span
-                                class={`${reachabilityTone() || 'text-base-content'}${staleNotice() ? ' opacity-50' : ''}`}
+                                class={`${reachabilityTone() || 'text-base-content'}${staleNotice() ? ' last-known-reading' : ''}`}
                                 title={staleNotice()?.detail}
                                 data-reachability-reading={staleNotice() ? 'last-known' : 'current'}
                               >
@@ -403,7 +403,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           >
                             <Show when={cpuText() !== '—'} fallback="—">
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={staleNotice()?.detail}
                                 data-cpu-reading={staleNotice() ? 'last-known' : 'current'}
                               >
@@ -419,7 +419,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                           >
                             <Show when={memoryText() !== '—'} fallback="—">
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={staleNotice()?.detail}
                                 data-memory-reading={staleNotice() ? 'last-known' : 'current'}
                               >

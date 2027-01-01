@@ -765,7 +765,7 @@ const drawNetworks = (
       text,
       tone: toneOf(network),
       w: labelWidth(text, 12) + 36,
-      label: `Inspect network ${network.label}`,
+      label: `Inspect network ${[network.label, network.detail].filter(Boolean).join(', ')}`,
       target: { kind: 'network', networkId: network.id },
       ...(liveTraffic && network.trafficTier ? { activity: network.trafficTier } : {}),
     };

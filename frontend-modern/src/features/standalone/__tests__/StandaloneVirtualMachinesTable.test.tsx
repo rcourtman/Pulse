@@ -404,7 +404,7 @@ describe('StandaloneVirtualMachinesTable', () => {
       '[data-standalone-vm-row="agent:tower:libvirt:domain-1"]',
     )!;
     expect(liveRow.querySelectorAll('[data-standalone-vm-reading="last-known"]')).toHaveLength(0);
-    expect(liveRow.querySelectorAll('.opacity-50')).toHaveLength(0);
+    expect(liveRow.querySelectorAll('.last-known-reading')).toHaveLength(0);
 
     const staleRow = document.querySelector(
       '[data-standalone-vm-row="agent:stale-box:libvirt:domain-stale"]',
@@ -412,29 +412,29 @@ describe('StandaloneVirtualMachinesTable', () => {
     const dimmedReadings = staleRow.querySelectorAll('[data-standalone-vm-reading="last-known"]');
     expect(dimmedReadings).toHaveLength(4);
     for (const node of dimmedReadings) {
-      expect(node).toHaveClass('opacity-50');
+      expect(node).toHaveClass('last-known-reading');
       expect(node).toHaveTextContent(', last known');
     }
     // Name, host, and stale cue stay at full opacity.
     expect(
       within(staleRow as HTMLElement)
         .getByText('kvm-stale')
-        .closest('.opacity-50'),
+        .closest('.last-known-reading'),
     ).toBeNull();
     expect(
       within(staleRow as HTMLElement)
         .getByText('StaleBox')
-        .closest('.opacity-50'),
+        .closest('.last-known-reading'),
     ).toBeNull();
     expect(
       within(staleRow as HTMLElement)
         .getByLabelText('Running · Stale')
-        .closest('.opacity-50'),
+        .closest('.last-known-reading'),
     ).toBeNull();
     expect(
       within(staleRow as HTMLElement)
         .getByText(/^stale(?:\s·|$)/i)
-        .closest('.opacity-50'),
+        .closest('.last-known-reading'),
     ).toBeNull();
 
     // Expanding the VM drawer passes the resolved parentHost so drawer history sees parent staleness.

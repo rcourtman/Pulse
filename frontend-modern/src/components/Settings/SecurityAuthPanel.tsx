@@ -101,6 +101,28 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
   // Preservation is local to the same reader, not a transfer to another user,
   // credential, permission set or organisation. A failed read also clears it.
   createEffect(on(credentialOwner, closeCredentialForms, { defer: true }));
+  // A status check disables these controls for a moment, which drops focus from
+  // the one in use, such as Change password just after its window closes.
+  let controls: HTMLFieldSetElement | undefined;
+  let heldFocus: HTMLElement | undefined;
+  createEffect(
+    on(
+      () => props.securityStatusLoading(),
+      (loading, wasLoading) => {
+        if (loading === wasLoading) return;
+        const active = document.activeElement;
+        if (loading) {
+          heldFocus =
+            active instanceof HTMLElement && controls?.contains(active) ? active : undefined;
+          return;
+        }
+        if (active === document.body && heldFocus?.isConnected) {
+          heldFocus.focus({ preventScroll: true });
+        }
+        heldFocus = undefined;
+      },
+    ),
+  );
   const unsubscribeOrg = eventBus.on('org_switched', closeCredentialForms);
   onCleanup(unsubscribeOrg);
 
@@ -148,6 +170,7 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
                 props.setShowQuickSecurityWizard(false);
                 props.setShowQuickSecuritySetup(!props.showQuickSecuritySetup());
               }}
+              aria-expanded={props.canManage && props.showQuickSecuritySetup()}
               disabled={
                 !props.canManage || props.securityStatusLoading() || credentialChangePending()
               }
@@ -176,7 +199,7 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
       </Show>
 
       <Show when={showAuthenticationControls()}>
-        <fieldset disabled={props.securityStatusLoading()} class="min-w-0">
+        <fieldset ref={controls} disabled={props.securityStatusLoading()} class="min-w-0">
           <div class="p-4 sm:p-6 flex flex-col gap-3 sm:gap-4">
             <Show when={!props.canManage}>
               <div class="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-200">
@@ -205,6 +228,7 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
                   props.setShowQuickSecuritySetup(false);
                   props.setShowQuickSecurityWizard(!props.showQuickSecurityWizard());
                 }}
+                aria-expanded={props.canManage && props.showQuickSecurityWizard()}
                 disabled={!props.canManage || credentialChangePending()}
               >
                 Rotate credentials

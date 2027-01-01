@@ -6,6 +6,7 @@ import { controlClass, formField, formHelpText, labelClass } from '@/components/
 import { getAPITokenManagementLocationMessage } from '@/utils/apiTokenPresentation';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { getShippedDocUrl } from '@/utils/docsLinks';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 interface BackupTransferDialogsProps {
   exportPassphrase: Accessor<string>;
@@ -35,6 +36,8 @@ interface BackupTransferDialogsProps {
 }
 
 export const BackupTransferDialogs: Component<BackupTransferDialogsProps> = (props) => {
+  restoreFocusAfterBusy(props.isTransferring);
+
   return (
     <>
       <Show when={props.showExportDialog()}>

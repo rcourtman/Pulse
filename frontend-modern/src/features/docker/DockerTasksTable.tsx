@@ -335,7 +335,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             {/* Read as words beside Current; Docker's token on hover. */}
                             <Show when={hasDesired()} fallback="—">
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={
                                   staleNotice()
                                     ? `${dockerTextValue(resource.docker?.desiredState)} — ${staleNotice()?.detail}`
@@ -358,7 +358,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             <span
                               class={`block truncate ${dockerStateTextToneClass(
                                 reported().variant,
-                              )}${staleNotice() ? ' opacity-50' : ''}`}
+                              )}${staleNotice() ? ' last-known-reading' : ''}`}
                               title={currentTitle()}
                               data-docker-task-state={reported().variant}
                               data-task-state-reading={staleNotice() ? 'last-known' : 'current'}
@@ -388,7 +388,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                               }
                             >
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={
                                   staleNotice()
                                     ? `${dockerTextValue(resource.docker?.startedAt)} — ${staleNotice()?.detail}`

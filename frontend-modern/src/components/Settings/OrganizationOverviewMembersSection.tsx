@@ -13,7 +13,7 @@ export const OrganizationOverviewMembersSection: Component<
   OrganizationOverviewMembersSectionProps
 > = (props) => (
   <div class="space-y-2 p-4 sm:p-6">
-    <h4 class="text-sm font-semibold text-base-content">Membership</h4>
+    <h3 class="text-sm font-semibold text-base-content">Membership</h3>
     <PulseDataGrid
       class="mt-4 [&_table]:table-fixed sm:[&_table]:table-auto [&_td]:py-1 sm:[&_td]:py-3.5 [&_th:nth-child(2)]:w-20 sm:[&_th:nth-child(2)]:w-auto"
       data={props.state.members()}

@@ -910,4 +910,27 @@ describe('Audit Log rendered controls through the real HTTP client', () => {
       );
     },
   );
+
+  it('keeps keyboard focus on the pager when a page change disables the button', async () => {
+    window.localStorage.setItem('pulse-audit-page-size', '25');
+    const page = Array.from({ length: 25 }, (_, index) => ({ ...events()[0], id: `row-${index}` }));
+    read = (url) =>
+      json({
+        events: url.includes('offset=25') ? page.slice(0, 2) : page,
+        total: 27,
+        persistentLogging: true,
+      });
+    mount();
+    expect(await screen.findByText('Showing 1-25 of 27 • Page 1 of 2')).toBeVisible();
+    const next = screen.getByRole('button', { name: 'Next' });
+    next.focus();
+    fireEvent.click(next);
+    // Browsers drop focus from a disabled control; jsdom does not.
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(await screen.findByText('Showing 26-27 of 27 • Page 2 of 2')).toBeVisible();
+    expect(
+      screen.getAllByText(/26-27 of 27/).some((text) => text.matches('[aria-live="polite"]')),
+    ).toBe(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Previous' })).toHaveFocus());
+  });
 });

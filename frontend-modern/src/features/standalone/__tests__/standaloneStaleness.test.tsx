@@ -1189,7 +1189,7 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
     ));
 
     const dimmedCount = (id: string) =>
-      document.querySelectorAll(`[data-agents-machine-row="${id}"] td.opacity-50`).length;
+      document.querySelectorAll(`[data-agents-machine-row="${id}"] td.last-known-reading`).length;
 
     expect(dimmedCount('agent:live-row')).toBe(0);
     expect(dimmedCount('agent:stale-row')).toBeGreaterThanOrEqual(3);

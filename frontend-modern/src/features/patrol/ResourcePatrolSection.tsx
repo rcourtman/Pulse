@@ -18,6 +18,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
+import { focusWhenShown, rescueFocus } from '@/utils/focusRescue';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PatrolAppConnection } from './PatrolAppConnection';
@@ -60,6 +61,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   const [text, setText] = createSignal('');
   const [parts, setParts] = createSignal<PatrolInstructionPart[] | null>(null);
   const [busy, setBusy] = createSignal(false);
+  let instruction: HTMLTextAreaElement | undefined;
   const [busyId, setBusyId] = createSignal('');
   const [removingId, setRemovingId] = createSignal('');
   const [error, setError] = createSignal('');
@@ -135,7 +137,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   };
 
   return (
-    <div class="space-y-4" data-testid="resource-patrol-section">
+    <div ref={rescueFocus} class="space-y-4" data-testid="resource-patrol-section">
       <Show when={error()}>
         <InlineNotice tone="danger" role="alert">
           {error()}
@@ -168,6 +170,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
               }}
             >
               <FormTextarea
+                ref={instruction}
                 label={`What else should Patrol look after in ${props.resourceName}?`}
                 rows="2"
                 maxlength="2048"
@@ -217,15 +220,16 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
         >
           {(understood) => (
             <section
-              class="rounded-lg border border-border p-3"
+              class="rounded-lg border border-border p-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+              ref={focusWhenShown}
+              tabindex="-1"
               aria-label="How Patrol understood you"
-              aria-live="polite"
             >
-              <h4 class="text-sm font-semibold text-base-content">
+              <h3 class="text-sm font-semibold text-base-content">
                 {startable().length > 0
                   ? 'Patrol will do this'
                   : 'Patrol has nothing new to start from that'}
-              </h4>
+              </h3>
               <ul class="mt-2 space-y-2">
                 <For each={understood()}>
                   {(part) => (
@@ -269,7 +273,10 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
                   size="sm"
                   class="min-h-11 sm:min-h-0"
                   disabled={busy()}
-                  onClick={() => setParts(null)}
+                  onClick={() => {
+                    setParts(null);
+                    queueMicrotask(() => instruction?.focus());
+                  }}
                 >
                   Change it
                 </Button>
@@ -292,7 +299,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
             </p>
           }
         >
-          <h4 class="text-sm font-semibold text-base-content">Your instructions</h4>
+          <h3 class="text-sm font-semibold text-base-content">Your instructions</h3>
           <ul class="mt-1.5 divide-y divide-border rounded-lg border border-border">
             <For each={objectives()}>
               {(objective) => {
@@ -348,6 +355,7 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
                                 size="sm"
                                 class="min-h-11 sm:min-h-0"
                                 disabled={pending()}
+                                data-remove-watch
                                 aria-label={`Remove: ${objective.brief}`}
                                 onClick={() => setRemovingId(objective.id)}
                               >
@@ -370,11 +378,19 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
                             Stop watching
                           </Button>
                           <Button
+                            ref={focusWhenShown}
                             variant="ghost"
                             size="sm"
                             class="min-h-11 sm:min-h-0"
+                            aria-label={`Keep watching: ${objective.brief}`}
                             disabled={pending()}
-                            onClick={() => setRemovingId('')}
+                            onClick={(event) => {
+                              const actions = event.currentTarget.parentElement;
+                              setRemovingId('');
+                              queueMicrotask(() =>
+                                actions?.querySelector<HTMLElement>('[data-remove-watch]')?.focus(),
+                              );
+                            }}
                           >
                             Keep
                           </Button>

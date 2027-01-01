@@ -11,6 +11,7 @@ import { sessionCanManageAPIAccess } from '@/stores/sessionSettingsCapabilities'
 import { copyToClipboard } from '@/utils/clipboard';
 import { logger } from '@/utils/logger';
 import CopyCommandBlock from './CopyCommandBlock';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 const KEY_CAN = [
   'Read what Pulse sees and how it is set up',
@@ -49,6 +50,10 @@ export const AISetupPanel: Component = () => {
   const [copied, setCopied] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copiedTimer));
+
+  let actions: HTMLDivElement | undefined;
+  // Making or cancelling a key replaces the button that was pressed.
+  restoreFocusAfterBusy(busy, () => actions?.querySelector<HTMLElement>('[data-setup-key-action]'));
 
   const activeKeys = () => (keys.error ? [] : (keys() ?? []));
 
@@ -148,64 +153,72 @@ export const AISetupPanel: Component = () => {
           <p class="text-sm text-muted">Ask someone who manages this Pulse to create the key.</p>
         }
       >
-        <Show when={created()}>
-          {(current) => (
-            <div class="space-y-3">
-              <div class="flex flex-wrap items-center gap-3">
-                <Button variant="primary" size="settingsAction" onClick={() => void copyPrompt()}>
-                  Copy prompt
-                </Button>
-                <span class="text-sm text-muted" role="status">
-                  {copied() ? 'Copied' : 'The key is in the prompt. Pulse shows it only now.'}
-                </span>
-              </div>
-              <details class="rounded-md border border-border p-3">
-                <summary class="cursor-pointer text-sm font-semibold text-base-content">
-                  Read the prompt
-                </summary>
-                <div class="mt-3">
-                  <CopyCommandBlock
-                    command={current().prompt}
-                    onCopy={showCopied}
-                    codeClass="block whitespace-pre-wrap break-words rounded-md border border-border bg-page p-3 pr-12 font-mono text-xs text-base-content"
-                  />
+        <div ref={actions} class="space-y-3 sm:space-y-6">
+          <Show when={created()}>
+            {(current) => (
+              <div class="space-y-3">
+                <div class="flex flex-wrap items-center gap-3">
+                  <Button
+                    data-setup-key-action
+                    variant="primary"
+                    size="settingsAction"
+                    onClick={() => void copyPrompt()}
+                  >
+                    Copy prompt
+                  </Button>
+                  <span class="text-sm text-muted" role="status">
+                    {copied() ? 'Copied' : 'The key is in the prompt. Pulse shows it only now.'}
+                  </span>
                 </div>
-              </details>
-            </div>
-          )}
-        </Show>
+                <details class="rounded-md border border-border p-3">
+                  <summary class="cursor-pointer text-sm font-semibold text-base-content">
+                    Read the prompt
+                  </summary>
+                  <div class="mt-3">
+                    <CopyCommandBlock
+                      command={current().prompt}
+                      onCopy={showCopied}
+                      codeClass="block whitespace-pre-wrap break-words rounded-md border border-border bg-page p-3 pr-12 font-mono text-xs text-base-content"
+                    />
+                  </div>
+                </details>
+              </div>
+            )}
+          </Show>
 
-        <For each={activeKeys()}>
-          {(record) => (
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
-              <p class="text-base-content">
-                A key is active. It stops working {formatEnd(record.expiresAt)}.
-              </p>
-              <Button
-                variant="secondary"
-                size="settingsAction"
-                disabled={busy()}
-                onClick={() => void cancelKey(record.id)}
-              >
-                Cancel key
-              </Button>
-            </div>
-          )}
-        </For>
-        <Show when={keys.error}>
-          <p class="text-sm text-muted">Pulse could not check for a key that is still active.</p>
-        </Show>
+          <For each={activeKeys()}>
+            {(record) => (
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                <p class="text-base-content">
+                  A key is active. It stops working {formatEnd(record.expiresAt)}.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="settingsAction"
+                  disabled={busy()}
+                  onClick={() => void cancelKey(record.id)}
+                >
+                  Cancel key
+                </Button>
+              </div>
+            )}
+          </For>
+          <Show when={keys.error}>
+            <p class="text-sm text-muted">Pulse could not check for a key that is still active.</p>
+          </Show>
 
-        <Show when={!created()}>
-          <Button
-            variant="primary"
-            size="settingsAction"
-            disabled={busy()}
-            onClick={() => void createKey()}
-          >
-            Create a 24-hour key and prompt
-          </Button>
-        </Show>
+          <Show when={!created()}>
+            <Button
+              data-setup-key-action
+              variant="primary"
+              size="settingsAction"
+              disabled={busy()}
+              onClick={() => void createKey()}
+            >
+              Create a 24-hour key and prompt
+            </Button>
+          </Show>
+        </div>
       </Show>
     </SettingsPanel>
   );

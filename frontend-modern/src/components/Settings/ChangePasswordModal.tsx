@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   on,
   onCleanup,
 } from 'solid-js';
@@ -31,6 +32,10 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
   const [confirmPassword, setConfirmPassword] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal('');
+  const [errorField, setErrorField] = createSignal<'new' | 'confirm' | null>(null);
+  const errorId = createUniqueId();
+  const describedByError = (field: 'new' | 'confirm') =>
+    error() && errorField() === field ? errorId : undefined;
 
   const [unconfirmed, setUnconfirmed] = createSignal(false);
   const admitted = () =>
@@ -111,6 +116,7 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
     )
       return;
     setError('');
+    setErrorField(null);
 
     if (!currentPassword() || !newPassword() || !confirmPassword()) {
       setError('All fields are required');
@@ -118,10 +124,12 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
     }
     if (newPassword() !== confirmPassword()) {
       setError('New passwords do not match');
+      setErrorField('confirm');
       return;
     }
     if (newPassword().length < 12) {
       setError('Password must be at least 12 characters');
+      setErrorField('new');
       return;
     }
 
@@ -227,7 +235,7 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
             disabled={loading()}
             aria-label="Close password dialog"
             title="Close"
-            class="text-slate-400 hover:text-muted disabled:opacity-50"
+            class="text-slate-500 hover:text-muted disabled:opacity-50 dark:text-slate-400"
           >
             <svg
               class="w-6 h-6"
@@ -282,8 +290,14 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
               required
               disabled={fieldsDisabled()}
               minLength={12}
+              aria-invalid={describedByError('new') ? true : undefined}
+              aria-describedby={['new-password-help', describedByError('new')]
+                .filter(Boolean)
+                .join(' ')}
             />
-            <p class={`${formHelpText} mt-1`}>Minimum 12 characters</p>
+            <p id="new-password-help" class={`${formHelpText} mt-1`}>
+              Minimum 12 characters
+            </p>
           </div>
 
           <div class={formField}>
@@ -296,6 +310,8 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
               autocomplete="new-password"
               value={confirmPassword()}
               onInput={(e) => setConfirmPassword(e.currentTarget.value)}
+              aria-invalid={describedByError('confirm') ? true : undefined}
+              aria-describedby={describedByError('confirm')}
               class={controlClass('shadow-xs')}
               required
               disabled={fieldsDisabled()}
@@ -304,11 +320,12 @@ export const ChangePasswordModal: Component<ChangePasswordModalProps> = (props) 
 
           <Show when={error()}>
             <div
+              id={errorId}
               role="alert"
               aria-live="assertive"
               class="p-3 bg-red-50 dark:bg-red-900/25 border border-red-200 dark:border-red-800 rounded-md"
             >
-              <p class="text-sm text-red-600 dark:text-red-400">{error()}</p>
+              <p class="text-sm text-red-700 dark:text-red-300">{error()}</p>
             </div>
           </Show>
 

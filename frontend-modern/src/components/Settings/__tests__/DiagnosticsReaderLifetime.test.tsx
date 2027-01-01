@@ -210,4 +210,20 @@ describe('Diagnostics reader lifetime', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(api.read).toHaveBeenCalledOnce();
   });
+
+  it('gives focus back to Run Diagnostics when the run finishes', async () => {
+    let complete!: (value: unknown) => void;
+    api.read.mockReturnValueOnce(new Promise((resolve) => (complete = resolve)));
+    render(() => (
+      <Router>
+        <Route path="/" component={() => <DiagnosticsPanel canRead={true} />} />
+      </Router>
+    ));
+    const button = screen.getByRole('button', { name: 'Run Diagnostics' });
+    button.focus();
+    fireEvent.click(button);
+    button.blur();
+    complete(data);
+    await waitFor(() => expect(button).toHaveFocus());
+  });
 });

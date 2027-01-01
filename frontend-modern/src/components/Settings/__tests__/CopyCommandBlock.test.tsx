@@ -23,6 +23,7 @@ describe('CopyCommandBlock', () => {
 
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(command));
     expect(onCopy).toHaveBeenCalledWith(command);
+    expect(screen.getByRole('status')).toHaveTextContent('Copied.');
   });
 
   it('does not report copied state when clipboard copy fails', async () => {
@@ -35,5 +36,8 @@ describe('CopyCommandBlock', () => {
 
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith('install command'));
     expect(onCopy).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Could not copy. Select the text and copy it.',
+    );
   });
 });

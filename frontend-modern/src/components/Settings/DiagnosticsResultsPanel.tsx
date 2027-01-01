@@ -50,7 +50,7 @@ const DiagnosticCard: Component<{
         <div class={`rounded-md bg-surface p-2 ${tone().iconClass}`}>
           <props.icon class="h-4 w-4" />
         </div>
-        <h4 class="text-sm font-semibold text-base-content">{props.title}</h4>
+        <h3 class="text-sm font-semibold text-base-content">{props.title}</h3>
       </div>
       <div class="space-y-1.5 text-xs text-muted">{props.children}</div>
     </div>
@@ -99,9 +99,9 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
           >
             <div class="mb-3 flex items-center gap-3">
               <XCircle class="h-5 w-5 text-red-600 dark:text-red-400" />
-              <h4 id={errorsTitleId} class="text-sm font-semibold text-red-900 dark:text-red-100">
+              <h3 id={errorsTitleId} class="text-sm font-semibold text-red-900 dark:text-red-100">
                 Errors Detected
-              </h4>
+              </h3>
             </div>
             <ul
               aria-labelledby={errorsTitleId}
@@ -283,7 +283,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   <Database class="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">Metrics Store</h4>
+                  <h3 class="text-sm font-semibold text-base-content">Metrics Store</h3>
                   <p class="text-xs text-muted">History persistence health</p>
                 </div>
                 <div class="ml-auto">
@@ -372,7 +372,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   <Shield class="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">API Tokens</h4>
+                  <h3 class="text-sm font-semibold text-base-content">API Tokens</h3>
                   <p class="text-xs text-muted">Authentication status</p>
                 </div>
                 <div class="ml-auto">
@@ -405,9 +405,9 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   <Database class="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">
+                  <h3 class="text-sm font-semibold text-base-content">
                     {DOCKER_PODMAN_SOURCE_LABEL} agents
-                  </h4>
+                  </h3>
                   <p class="text-xs text-muted">
                     Agent-backed {DOCKER_PODMAN_SOURCE_LABEL} monitoring
                   </p>
@@ -455,7 +455,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   <AlertTriangle class="h-4 w-4 text-rose-600 dark:text-rose-400" />
                 </div>
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">Alerts Configuration</h4>
+                  <h3 class="text-sm font-semibold text-base-content">Alerts Configuration</h3>
                   <p class="text-xs text-muted">Alert system status</p>
                 </div>
               </div>
@@ -496,7 +496,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                   <Sparkles class="h-4 w-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">AI runtime</h4>
+                  <h3 class="text-sm font-semibold text-base-content">AI runtime</h3>
                   <p class="text-xs text-muted">Runs Patrol investigations</p>
                 </div>
                 <div class="ml-auto">

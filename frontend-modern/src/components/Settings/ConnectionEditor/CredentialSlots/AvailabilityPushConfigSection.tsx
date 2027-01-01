@@ -1,3 +1,5 @@
+import { copyToClipboard } from '@/utils/clipboard';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { For, Show, createSignal, type Component } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { formControl, formField, formHelpText, formLabel } from '@/components/shared/Form';
@@ -66,7 +68,7 @@ const AvailabilityPushConfigSection: Component<AvailabilityPushConfigSectionProp
   const copyPushText = async (key: 'url' | 'curl', text: string) => {
     if (!text) return;
     try {
-      await navigator.clipboard?.writeText(text);
+      if (!(await copyToClipboard(text))) throw new Error('copy failed');
       setCopiedPushKey(key);
       setTimeout(() => {
         if (copiedPushKey() === key) setCopiedPushKey(null);
@@ -75,6 +77,8 @@ const AvailabilityPushConfigSection: Component<AvailabilityPushConfigSectionProp
       props.onError('Clipboard copy failed. Select the text and copy it manually.');
     }
   };
+
+  restoreFocusAfterBusy(rotatingPushToken);
 
   const handleRotatePushToken = async () => {
     const targetId = props.activeTargetId.trim();
@@ -199,8 +203,15 @@ const AvailabilityPushConfigSection: Component<AvailabilityPushConfigSectionProp
         }
       >
         <div class="min-w-0 space-y-3 rounded-md border border-border bg-surface-alt p-3">
+          <span role="status" class="sr-only">
+            {copiedPushKey() === 'url'
+              ? 'Ping URL copied'
+              : copiedPushKey() === 'curl'
+                ? 'curl command copied'
+                : ''}
+          </span>
           <Show when={props.justCreated}>
-            <p class="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <p role="status" class="text-xs font-medium text-emerald-700 dark:text-emerald-300">
               Push check created. Copy the Ping URL or curl command into your job below.
             </p>
           </Show>
@@ -237,7 +248,7 @@ const AvailabilityPushConfigSection: Component<AvailabilityPushConfigSectionProp
               onFocus={(event) => event.currentTarget.select()}
             />
             <Show when={confirmRotatePushToken()}>
-              <p class="text-xs text-amber-700 dark:text-amber-300">
+              <p role="alert" class="text-xs text-amber-700 dark:text-amber-300">
                 Rotating replaces the token immediately. Any job still calling the old URL will
                 receive 404.
               </p>

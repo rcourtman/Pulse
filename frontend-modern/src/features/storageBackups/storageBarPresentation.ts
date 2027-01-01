@@ -18,7 +18,7 @@ type StorageBarZfsSummary = {
 };
 
 export const STORAGE_BAR_ROOT_CLASS = 'metric-text w-full h-5 flex items-center min-w-0';
-export const STORAGE_BAR_STALE_CLASS = 'opacity-50';
+export const STORAGE_BAR_STALE_CLASS = 'last-known-reading';
 export const STORAGE_BAR_PROGRESS_CLASS = 'h-full';
 export const STORAGE_BAR_PULSE_OVERLAY_CLASS = 'absolute inset-0 w-full h-full animate-pulse';
 export const STORAGE_BAR_LABEL_WRAP_CLASS =

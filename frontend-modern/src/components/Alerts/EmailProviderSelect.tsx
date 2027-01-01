@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, For, createUniqueId } from 'solid-js';
 import type { UIEmailConfig } from '@/features/alerts/types';
 import {
@@ -95,6 +96,8 @@ function EmailFieldIssue(props: {
   class?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** The field the action corrects. It takes focus when the button goes away. */
+  fieldId: string;
 }) {
   return (
     <div
@@ -104,7 +107,14 @@ function EmailFieldIssue(props: {
     >
       <span class="min-w-0 flex-1 break-words">{props.message}</span>
       <Show when={props.actionLabel && props.onAction}>
-        <button type="button" onClick={() => props.onAction?.()} class={EMAIL_ERROR_ACTION_CLASS}>
+        <button
+          type="button"
+          onClick={() => {
+            props.onAction?.();
+            focusIfLost(() => document.getElementById(props.fieldId));
+          }}
+          class={EMAIL_ERROR_ACTION_CLASS}
+        >
           {props.actionLabel}
         </button>
       </Show>
@@ -160,8 +170,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
   };
   const passwordHint = () => getAlertEmailPasswordHint(props.config);
   const passwordDescribedBy = () => {
-    if (passwordIssue()) return fieldIds.passwordIssue;
-    return passwordHint() ? fieldIds.passwordHelp : undefined;
+    const ids = [
+      passwordIssue() ? fieldIds.passwordIssue : '',
+      passwordHint() ? fieldIds.passwordHelp : '',
+    ].filter(Boolean);
+    return ids.length > 0 ? ids.join(' ') : undefined;
   };
 
   return (
@@ -289,6 +302,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         <Show when={serverIssue()}>
           {(issue) => (
             <EmailFieldIssue
+              fieldId={fieldIds.smtpServer}
               id={fieldIds.smtpServerIssue}
               class="sm:col-span-2"
               message={issue().message}
@@ -305,6 +319,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         <Show when={portIssue()}>
           {(message) => (
             <EmailFieldIssue
+              fieldId={fieldIds.smtpPort}
               id={fieldIds.smtpPortIssue}
               class="sm:col-span-2"
               message={message()}
@@ -326,7 +341,10 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               <Show when={canWrite()}>
                 <button
                   type="button"
-                  onClick={() => props.onChange({ ...props.config, ...notice().patch })}
+                  onClick={() => {
+                    props.onChange({ ...props.config, ...notice().patch });
+                    focusIfLost(() => document.getElementById(fieldIds.smtpServer));
+                  }}
                   class={
                     notice().tone === 'warning'
                       ? EMAIL_WARNING_ACTION_CLASS
@@ -358,7 +376,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           />
           <Show when={fromIssue()}>
             {(message) => (
-              <EmailFieldIssue id={fieldIds.fromAddressIssue} class="mt-1.5" message={message()} />
+              <EmailFieldIssue
+                fieldId={fieldIds.fromAddress}
+                id={fieldIds.fromAddressIssue}
+                class="mt-1.5"
+                message={message()}
+              />
             )}
           </Show>
         </div>
@@ -381,7 +404,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           />
           <Show when={usernameIssue()}>
             {(message) => (
-              <EmailFieldIssue id={fieldIds.usernameIssue} class="mt-1.5" message={message()} />
+              <EmailFieldIssue
+                fieldId={fieldIds.username}
+                id={fieldIds.usernameIssue}
+                class="mt-1.5"
+                message={message()}
+              />
             )}
           </Show>
         </div>
@@ -403,7 +431,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           />
           <Show when={passwordIssue()}>
             {(message) => (
-              <EmailFieldIssue id={fieldIds.passwordIssue} class="mt-1.5" message={message()} />
+              <EmailFieldIssue
+                fieldId={fieldIds.password}
+                id={fieldIds.passwordIssue}
+                class="mt-1.5"
+                message={message()}
+              />
             )}
           </Show>
           <Show when={passwordHint()}>
@@ -439,6 +472,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         <Show when={recipientsIssue()}>
           {(issue) => (
             <EmailFieldIssue
+              fieldId={fieldIds.recipients}
               id={fieldIds.recipientsIssue}
               message={issue().message}
               actionLabel={canWrite() && issue().splitRecipients ? issue().actionLabel : undefined}

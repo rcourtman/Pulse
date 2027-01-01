@@ -23,6 +23,7 @@ import {
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import {
+  ALERT_THRESHOLDS_DIMMED_CLASS,
   ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
   ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER,
@@ -123,9 +124,10 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
     props.table.onEdit(resource.id, payload.thresholds, payload.defaults, payload.note);
   };
 
-  const cancelEditing = () => {
+  const cancelEditing = (resource: Resource) => {
     props.table.onCancelEdit();
     props.setActiveMetricInput(null);
+    focusAlertResourceEditButton(resource.id);
   };
 
   const saveEditing = (resourceId: string) => {
@@ -250,7 +252,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
           </div>
 
           <div
-            class={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 transition-opacity ${props.table.globalDisableFlag?.() ? 'opacity-60' : ''}`.trim()}
+            class={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 ${props.table.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''}`.trim()}
           >
             <For each={numericDefaultColumns()}>
               {(column) => {
@@ -299,7 +301,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
 
           <Show when={showDelayToggle() && props.showDelayRow?.()}>
             <div
-              class={`mt-3 pt-3 border-t border-blue-200 dark:border-blue-800 space-y-2 transition-opacity ${props.table.globalDisableFlag?.() ? 'opacity-60' : ''}`.trim()}
+              class={`mt-3 pt-3 border-t border-blue-200 dark:border-blue-800 space-y-2 ${props.table.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''}`.trim()}
             >
               <div class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted">
                 <span>{ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL}</span>
@@ -419,7 +421,13 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
           return (
             <Card
               padding="sm"
-              class={`flex flex-col gap-3 transition-opacity ${resource.disabled || props.table.globalDisableFlag?.() ? 'opacity-60' : ''} ${hasCustomOverride() ? 'bg-sky-50/50 dark:bg-sky-900/20 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : ''}`.trim()}
+              data-alert-resource-card=""
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !isEditing()) return;
+                event.stopPropagation();
+                cancelEditing(resource);
+              }}
+              class={`flex flex-col gap-3 ${resource.disabled || props.table.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''} ${hasCustomOverride() ? 'bg-sky-50/50 dark:bg-sky-900/20 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : ''}`.trim()}
             >
               <div class="flex flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:justify-between sm:gap-2">
                 <div class="flex min-w-0 flex-1 basis-44 items-center gap-1 sm:basis-0 sm:gap-2.5">
@@ -530,7 +538,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   </Show>
                   <Show when={isEditing()}>
                     <ActionIconButton
-                      onClick={cancelEditing}
+                      onClick={() => cancelEditing(resource)}
                       label="Cancel threshold edits"
                       tone="muted"
                       size="sm"
@@ -539,7 +547,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       <X class="w-4 h-4" aria-hidden="true" />
                     </ActionIconButton>
                     <ActionIconButton
-                      onClick={() => saveEditing(resource.id)}
+                      onClick={() => confirmEditing(resource)}
                       label={`Save threshold edits for ${getAlertResourceLabel(resource)}`}
                       tone="success"
                       size="sm"
@@ -550,7 +558,11 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   </Show>
                   <Show when={showRevert()}>
                     <ActionIconButton
-                      onClick={() => props.table.onRemoveOverride(resource.id)}
+                      onClick={(event) => {
+                        const card = event.currentTarget.closest('[data-alert-resource-card]');
+                        props.table.onRemoveOverride(resource.id);
+                        focusAlertResourceEditButton(resource.id, card);
+                      }}
                       label={`Revert to defaults for ${getAlertResourceLabel(resource)}`}
                       title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
                       tone="neutral"

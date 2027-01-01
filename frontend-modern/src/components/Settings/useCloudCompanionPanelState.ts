@@ -12,6 +12,7 @@ import { hasFeature, loadRuntimeCapabilities, runtimeCapabilitiesLoaded } from '
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getOrgID } from '@/utils/apiClient';
 import { normalizeOrgScope } from '@/utils/orgScope';
+import { copyToClipboard } from '@/utils/clipboard';
 
 export interface CloudCompanionPanelProps {
   canManage?: boolean;
@@ -316,10 +317,9 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     const token = revealedToken();
     const text = token?.remote_url || token?.token;
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyToClipboard(text)) {
       setCopiedLink(true);
-    } catch {
+    } else {
       setErrorMessage('Clipboard access unavailable. Select and copy the link manually.');
     }
   };

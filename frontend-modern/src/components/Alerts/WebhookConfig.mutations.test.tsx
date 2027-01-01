@@ -442,4 +442,26 @@ describe('webhook form entry and exit', () => {
       ),
     );
   });
+
+  it('keeps keyboard focus in the list after a webhook is deleted', async () => {
+    vi.mocked(NotificationsAPI.deleteWebhook).mockResolvedValue({ success: true });
+    mount([webhook, secondWebhook]);
+    const remove = async (name: string) => {
+      const ask = screen.getByRole('button', { name: `Delete ${name}` });
+      ask.focus();
+      fireEvent.click(ask);
+      const confirm = screen.getByRole('button', { name: `Confirm delete ${name}` });
+      confirm.focus();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(screen.queryByText(name)).not.toBeInTheDocument());
+    };
+    await remove('First destination');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Edit Second destination' })).toHaveFocus(),
+    );
+    await remove('Second destination');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '+ Add Webhook' })).toHaveFocus(),
+    );
+  });
 });

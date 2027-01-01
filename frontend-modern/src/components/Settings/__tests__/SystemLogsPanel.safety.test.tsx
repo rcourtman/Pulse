@@ -124,13 +124,11 @@ describe('SystemLogsPanel control safety', () => {
     const { stream } = await mountPanel();
     const pause = screen.getByRole('button', { name: 'Pause Stream' });
     expect(pause).toHaveAccessibleDescription(/Monitoring and server logging continue/);
-    expect(pause).toHaveAttribute('aria-pressed', 'false');
     stream.receive('INFO before display pause');
     // The display publishes accepted messages on the next animation frame.
     expect(await screen.findByText('INFO before display pause')).toBeVisible();
     fireEvent.click(pause);
     const resume = screen.getByRole('button', { name: 'Resume Stream' });
-    expect(resume).toHaveAttribute('aria-pressed', 'true');
     expect(resume).toHaveAccessibleDescription(/Messages received while paused are not added/);
     stream.receive('INFO received while paused');
     expect(screen.queryByText('INFO received while paused')).toBeNull();

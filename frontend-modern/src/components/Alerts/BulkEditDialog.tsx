@@ -129,7 +129,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                 <div class="flex items-center justify-between gap-4">
                   <div class="flex-1">
                     {ALERT_RESOURCE_TABLE_SLIDER_METRICS.has(metric) ? (
-                      <div class={`py-1.5 px-1 ${val() === undefined ? 'opacity-65' : ''}`}>
+                      <div class={`py-1.5 px-1 ${val() === undefined ? 'opacity-80' : ''}`}>
                         <ThresholdSlider
                           ariaLabel={`${columnLabel()} threshold`}
                           type={

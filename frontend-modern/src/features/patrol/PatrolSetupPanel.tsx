@@ -198,6 +198,7 @@ export function PatrolSetupPanel(props: {
             uses it.
           </p>
           <SelectionCardGroup
+            ariaLabel="Where the model comes from"
             options={options()}
             value={provider()}
             onChange={selectProvider}

@@ -385,6 +385,16 @@ export const ClusterAgentDeployDialog: Component<ClusterAgentDeployDialogProps> 
     Object.values(progress()).some((entry) => entry.state === 'failed'),
   );
 
+  // The badges change one by one. Say only the start and the outcome.
+  const runSummary = createMemo(() => {
+    const entries = Object.values(progress());
+    const count = `${entries.length} ${entries.length === 1 ? 'node' : 'nodes'}`;
+    if (phase() === 'running') return `Installing on ${count}.`;
+    if (phase() !== 'done') return '';
+    const connected = entries.filter((entry) => entry.state === 'connected').length;
+    return `${connected} of ${count} connected to Pulse.`;
+  });
+
   const useInstaller = () => {
     props.onClose();
     props.onUseInstaller();
@@ -405,14 +415,14 @@ export const ClusterAgentDeployDialog: Component<ClusterAgentDeployDialogProps> 
         />
 
         <Show when={phase() === 'loading'}>
-          <div class="flex items-center gap-2 py-6 text-sm text-muted">
+          <div role="status" class="flex items-center gap-2 py-6 text-sm text-muted">
             <LoadingSpinner size="sm" tone="muted" />
             Looking up the cluster’s nodes…
           </div>
         </Show>
 
         <Show when={phase() === 'unavailable'}>
-          <p class="text-sm text-base-content">
+          <p class="text-sm text-base-content" role="status">
             Pulse installs from a node that already runs the Pulse Agent, and none of this cluster’s
             nodes has one connected right now. Use the installer to add the first one. After that,
             the rest can be installed from here.
@@ -442,7 +452,7 @@ export const ClusterAgentDeployDialog: Component<ClusterAgentDeployDialogProps> 
                 {(node) => (
                   <li class="rounded-md border border-border px-3 py-2">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                      <label class="flex min-w-0 items-center gap-2 text-sm text-base-content">
+                      <label class="flex min-h-6 min-w-0 items-center gap-2 text-sm text-base-content">
                         <input
                           type="checkbox"
                           class="rounded"
@@ -479,6 +489,10 @@ export const ClusterAgentDeployDialog: Component<ClusterAgentDeployDialogProps> 
               </For>
             </ul>
           </Show>
+
+          <p class="sr-only" role="status">
+            {runSummary()}
+          </p>
 
           <Show when={phase() === 'running'}>
             <p class="mt-3 text-xs text-muted">

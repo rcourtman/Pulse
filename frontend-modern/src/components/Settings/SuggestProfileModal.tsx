@@ -34,6 +34,7 @@ import Lightbulb from 'lucide-solid/icons/lightbulb';
 import AlertCircle from 'lucide-solid/icons/alert-circle';
 import Check from 'lucide-solid/icons/check';
 import Loader2 from 'lucide-solid/icons/loader-2';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 interface SuggestProfileModalProps {
   onClose: () => void;
@@ -72,6 +73,11 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
   const [history, setHistory] = createSignal<SuggestionHistoryItem[]>([]);
   const [activeHistoryId, setActiveHistoryId] = createSignal<string | null>(null);
   const [showDefaults, setShowDefaults] = createSignal(false);
+
+  let footer: HTMLDivElement | undefined;
+  let draftName: HTMLHeadingElement | undefined;
+  // The first draft swaps the Get Ideas button for Try Again.
+  restoreFocusAfterBusy(loading, () => footer?.querySelector<HTMLElement>('[data-try-again]'));
 
   const schemaByKey = createMemo(() => new Map(schema().map((def) => [def.key, def])));
 
@@ -220,6 +226,8 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
     setActiveHistoryId(item.id);
     setError(null);
     setShowDefaults(false);
+    // The chosen draft leaves the list, so go to what it shows.
+    queueMicrotask(() => draftName?.focus());
   };
 
   return (
@@ -232,7 +240,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
               <Lightbulb class="w-4 h-4 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
-              <h3 class="text-lg font-semibold text-base-content">Profile Ideas</h3>
+              <h2 class="text-lg font-semibold text-base-content">Profile Ideas</h2>
               <p class="text-xs text-muted">
                 Describe what you need, and we'll help draft a profile
               </p>
@@ -319,7 +327,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
 
           {/* Loading State */}
           <Show when={loading()}>
-            <div class="flex items-center justify-center py-4">
+            <div role="status" class="flex items-center justify-center py-4">
               <Loader2 class="w-5 h-5 text-blue-600 dark:text-blue-400 animate-spin" />
               <span class="ml-3 text-sm text-muted">
                 {getAgentProfileSuggestionLoadingState().text}
@@ -332,7 +340,10 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
             {(sugg) => (
               <div class="space-y-4">
                 {/* Draft Warning */}
-                <div class="flex items-start gap-2 p-3 rounded-md bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800">
+                <div
+                  role="status"
+                  class="flex items-start gap-2 p-3 rounded-md bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800"
+                >
                   <AlertCircle class="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
                   <p class="text-sm text-amber-700 dark:text-amber-300">
                     Draft suggestion — review settings before creating the profile.
@@ -354,7 +365,10 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                 </Show>
 
                 <Show when={validation()?.errors?.length}>
-                  <div class="flex items-start gap-2 p-3 rounded-md bg-red-50 dark:bg-red-900/25 border border-red-200 dark:border-red-800">
+                  <div
+                    role="alert"
+                    class="flex items-start gap-2 p-3 rounded-md bg-red-50 dark:bg-red-900/25 border border-red-200 dark:border-red-800"
+                  >
                     <AlertCircle class="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
                     <div class="space-y-1">
                       <p class="text-sm font-medium text-red-700 dark:text-red-300">
@@ -418,7 +432,13 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                   {/* Name & Description */}
                   <div class="p-4 bg-surface-alt border-b border-border space-y-2">
                     <div>
-                      <h4 class="font-medium text-base-content">{sugg().name}</h4>
+                      <h3
+                        ref={draftName}
+                        tabIndex={-1}
+                        class="font-medium text-base-content focus:outline-hidden"
+                      >
+                        {sugg().name}
+                      </h3>
                       <p class="text-sm text-muted mt-1">{sugg().description}</p>
                     </div>
                     <Show when={activeHistoryItem()}>
@@ -433,7 +453,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                   <div class="p-4 space-y-4">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       <div class="space-y-3">
-                        <h5 class="text-sm font-medium text-base-content">Settings Preview</h5>
+                        <h4 class="text-sm font-medium text-base-content">Settings Preview</h4>
                         <Show
                           when={settingsPreview().length > 0}
                           fallback={<p class="text-xs text-muted">No settings were suggested.</p>}
@@ -487,9 +507,9 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                           <div class="rounded-md border border-border p-3">
                             <div class="flex items-start justify-between gap-3">
                               <div>
-                                <h6 class="text-xs font-semibold text-base-content uppercase tracking-wide">
+                                <h5 class="text-xs font-semibold text-base-content uppercase tracking-wide">
                                   Defaults unchanged
-                                </h6>
+                                </h5>
                                 <p class="text-xs text-muted mt-1">
                                   Only overrides are shown. {omittedDefaults().length} settings stay
                                   at defaults.
@@ -498,7 +518,8 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                               <button
                                 type="button"
                                 onClick={() => setShowDefaults(!showDefaults())}
-                                class="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                                aria-expanded={showDefaults()}
+                                class="min-h-6 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
                               >
                                 {showDefaults() ? 'Hide defaults' : 'Show defaults'}
                               </button>
@@ -526,7 +547,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                         </Show>
                       </div>
                       <div class="space-y-3">
-                        <h5 class="text-sm font-medium text-base-content">Raw JSON</h5>
+                        <h4 class="text-sm font-medium text-base-content">Raw JSON</h4>
                         <div class="bg-page rounded-md p-3 overflow-x-auto">
                           <pre class="text-xs text-base-content font-mono">
                             {JSON.stringify(sugg().config, null, 2)}
@@ -539,7 +560,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                   {/* Rationale */}
                   <Show when={sugg().rationale && sugg().rationale.length > 0}>
                     <div class="p-4 border-t border-border space-y-2">
-                      <h5 class="text-sm font-medium text-base-content">Rationale</h5>
+                      <h4 class="text-sm font-medium text-base-content">Rationale</h4>
                       <ul class="space-y-1">
                         <For each={sugg().rationale}>
                           {(reason) => (
@@ -557,7 +578,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
                 <Show when={history().length > 1}>
                   <div class="rounded-md border border-border p-4 space-y-2">
                     <div class="flex items-center justify-between">
-                      <h5 class="text-sm font-medium text-base-content">Recent drafts</h5>
+                      <h4 class="text-sm font-medium text-base-content">Recent drafts</h4>
                       <span class="text-xs text-muted">{history().length - 1} older</span>
                     </div>
                     <p class="text-xs text-muted">Switch to a previous suggestion.</p>
@@ -592,7 +613,10 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
         </div>
 
         {/* Footer */}
-        <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-border bg-surface-alt shrink-0">
+        <div
+          ref={footer}
+          class="flex items-center justify-end gap-3 px-6 py-4 border-t border-border bg-surface-alt shrink-0"
+        >
           <button
             type="button"
             onClick={props.onClose}
@@ -619,6 +643,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
               onClick={handleSubmit}
               disabled={loading() || !prompt().trim()}
               class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-base-content transition-colors hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-60"
+              data-try-again
               title="Regenerate using the current prompt"
             >
               <Lightbulb class="w-4 h-4" />
@@ -628,7 +653,7 @@ export const SuggestProfileModal: Component<SuggestProfileModalProps> = (props) 
               type="button"
               onClick={handleAccept}
               disabled={loading()}
-              class="inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+              class="inline-flex items-center gap-2 rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Check class="w-4 h-4" />
               Use This Profile

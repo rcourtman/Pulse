@@ -1,4 +1,9 @@
 export const ALERT_RESOURCE_TABLE_EMPTY_STATE = 'No resources available.';
+/**
+ * Rows and groups whose alerts are off. They stay readable and editable, so
+ * they use the muted text colour. Fading the whole row drops it below 4.5:1.
+ */
+export const ALERT_THRESHOLDS_DIMMED_CLASS = '[&_.text-base-content]:text-muted';
 export const ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL = 'Custom';
 export const ALERT_RESOURCE_TABLE_METRIC_DISABLED_PLACEHOLDER = 'Off';
 export const ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER =

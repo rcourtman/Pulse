@@ -6,6 +6,7 @@ import {
   createEffect,
   createMemo,
   createUniqueId,
+  on,
   onCleanup,
 } from 'solid-js';
 import { ActionIconButton, Button, CopyValueButton } from '@/components/shared/Button';
@@ -70,7 +71,7 @@ const SSOEndpoint: Component<{
         <CopyValueButton
           value={props.value}
           onCopyValue={props.onCopyValue}
-          label={props.copyLabel}
+          label={`${props.copyLabel}: ${props.value ?? ''}`}
           aria-describedby={props.copyHint ? hintId : undefined}
           variant="accent"
           size="sm"
@@ -144,7 +145,7 @@ const SamlEditorRegistration: Component<{
                   <CopyValueButton
                     value={endpoint.value}
                     onCopyValue={(value) => props.copyToClipboard(value, endpoint.statusLabel)}
-                    label={endpoint.copyLabel}
+                    label={`${endpoint.copyLabel}: ${endpoint.value}`}
                     variant="accent"
                     size="sm"
                     class="min-h-11 w-full max-w-full justify-between gap-2 py-1 text-left text-xs sm:min-h-0 sm:w-auto [&>svg]:shrink-0"
@@ -293,6 +294,39 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
   });
   onCleanup(() => window.clearTimeout(recoveryFocusTimer));
 
+  // Saving, deleting and switching a provider disable or rebuild the button that
+  // started it. Once the list is ready again, put lost focus back on that button.
+  let lastControlName = '';
+  const controlName = (element: Element) =>
+    (element.getAttribute('aria-label') ?? element.textContent ?? '')
+      .trim()
+      .replace(/^(Enable|Disable) /, '');
+  const inventoryIdle = createMemo(
+    () => canEdit() && !showModal() && !deleteConfirm() && !disableConfirm(),
+  );
+  let returnFocusTimer: number | undefined;
+  createEffect(
+    on(
+      inventoryIdle,
+      (idle) => {
+        window.clearTimeout(returnFocusTimer);
+        if (!idle) return;
+        returnFocusTimer = window.setTimeout(() => {
+          if (!lastControlName || document.activeElement !== document.body) return;
+          const controls = inventoryRegion?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), input:not(:disabled)',
+          );
+          const control = Array.from(controls ?? []).find(
+            (candidate) => controlName(candidate) === lastControlName,
+          );
+          (control ?? inventoryRegion)?.focus({ preventScroll: true });
+        }, 0);
+      },
+      { defer: true },
+    ),
+  );
+  onCleanup(() => window.clearTimeout(returnFocusTimer));
+
   const focusEditorContent = (target: HTMLElement | undefined) => {
     if (!target || !editorScroll) return;
     const targetBox = target.getBoundingClientRect();
@@ -415,6 +449,10 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
         aria-labelledby={inventoryTitleId}
         aria-busy={loading()}
         tabindex={-1}
+        on:focusin={(event: FocusEvent) => {
+          if (event.target instanceof Element && event.target !== inventoryRegion)
+            lastControlName = controlName(event.target);
+        }}
         class="focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-blue-500"
         action={
           <div class="flex flex-wrap justify-end gap-2">
@@ -719,9 +757,12 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                     onInput={(e) => setForm('name', e.currentTarget.value)}
                     placeholder="e.g., Corporate SSO"
                     class={controlClass()}
+                    aria-describedby="sso-provider-name-help"
                     required
                   />
-                  <p class={formHelpText}>Display name for this provider</p>
+                  <p id="sso-provider-name-help" class={formHelpText}>
+                    Display name for this provider
+                  </p>
                 </div>
                 <div class={formField}>
                   <label for="sso-provider-display-name" class={labelClass()}>
@@ -734,8 +775,11 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                     onInput={(e) => setForm('displayName', e.currentTarget.value)}
                     placeholder="Sign in with SSO"
                     class={controlClass()}
+                    aria-describedby="sso-provider-display-name-help"
                   />
-                  <p class={formHelpText}>Text shown on login button</p>
+                  <p id="sso-provider-display-name-help" class={formHelpText}>
+                    Text shown on login button
+                  </p>
                 </div>
               </div>
 
@@ -771,7 +815,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                             <CopyValueButton
                               value={url()}
                               onCopyValue={(value) => copyToClipboard(value, 'Callback URL')}
-                              label="Copy callback / redirect URL"
+                              label={`Copy callback / redirect URL: ${url()}`}
                               variant="accent"
                               size="sm"
                               class="min-w-0 max-w-full justify-between gap-2 py-2 text-left text-xs [&>svg]:shrink-0"
@@ -871,8 +915,9 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                       onInput={(e) => setForm('oidcScopes', e.currentTarget.value)}
                       placeholder="openid profile email"
                       class={controlClass()}
+                      aria-describedby="sso-oidc-scopes-help"
                     />
-                    <p class={formHelpText}>
+                    <p id="sso-oidc-scopes-help" class={formHelpText}>
                       Space-separated scopes for the sign-in request. Some IdPs only return group
                       claims when an extra scope (e.g. groups) is requested here.
                     </p>
@@ -921,6 +966,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         onInput={(e) => setForm('samlIdpMetadataUrl', e.currentTarget.value)}
                         placeholder="https://idp.example.com/metadata"
                         class={controlClass() + ' min-w-0 flex-1'}
+                        aria-describedby="sso-saml-metadata-url-help"
                       />
                       <div class="flex gap-2">
                         <ConnectionTestButton class="flex-1 sm:flex-none" />
@@ -942,7 +988,9 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         </Button>
                       </div>
                     </div>
-                    <p class={formHelpText}>URL to fetch IdP metadata (preferred method)</p>
+                    <p id="sso-saml-metadata-url-help" class={formHelpText}>
+                      URL to fetch IdP metadata (preferred method)
+                    </p>
                   </div>
 
                   <div class="text-center text-xs text-muted">
@@ -1032,7 +1080,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                   </div>
 
                   <div class="flex gap-4">
-                    <label class="flex items-center gap-2 text-sm">
+                    <label class="flex min-h-6 items-center gap-2 text-sm">
                       <input
                         type="checkbox"
                         checked={form.samlAllowIdpInitiated}
@@ -1159,6 +1207,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                   variant="ghost"
                   size="xs"
                   class="h-auto max-w-full whitespace-normal text-left font-semibold hover:underline"
+                  aria-expanded={advancedOpen()}
                   onClick={() => setAdvancedOpen(!advancedOpen())}
                 >
                   {advancedOpen() ? 'Hide' : 'Show'} access restrictions & role mapping
@@ -1178,8 +1227,9 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                           onInput={(e) => setForm('groupsClaim', e.currentTarget.value)}
                           placeholder="groups"
                           class={controlClass()}
+                          aria-describedby="sso-oidc-groups-claim-help"
                         />
-                        <p class={formHelpText}>
+                        <p id="sso-oidc-groups-claim-help" class={formHelpText}>
                           Claim used for OIDC allowed groups and role mappings. If your IdP only
                           returns groups when asked, add the matching scope in the Scopes field
                           above.

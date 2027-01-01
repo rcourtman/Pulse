@@ -36,6 +36,7 @@ import {
   getPvePollingPresetOptions,
 } from '@/utils/systemSettingsPresentation';
 import { PRIVACY_DOC_URL } from '@/utils/docsLinks';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 
 import Laptop from 'lucide-solid/icons/laptop';
@@ -117,6 +118,15 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
     props.setHasUnsavedChanges(true);
   };
 
+  restoreFocusAfterBusy(
+    () =>
+      props.savingTelemetry() ||
+      props.loadingTelemetryPreview() ||
+      props.resettingTelemetryInstallID() ||
+      props.savingDockerUpdateActions() ||
+      props.savingGuestDockerInventory(),
+  );
+
   const customPollingInput = createBoundedIntegerInputHandlers({
     min: PVE_POLLING_MIN_SECONDS,
     max: PVE_POLLING_MAX_SECONDS,
@@ -169,6 +179,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
             value={props.themePreference()}
             onChange={props.setThemePreference}
             variant="settings"
+            ariaLabel={t('settings.general.theme.title')}
           />
         </div>
 
@@ -218,6 +229,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
             value={temperatureStore.unit()}
             onChange={(value) => temperatureStore.setUnit(value)}
             variant="settings"
+            ariaLabel={t('settings.general.temperature.title')}
           />
         </div>
 
@@ -393,6 +405,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                 value={props.pvePollingSelection()}
                 onChange={handlePVEPollingSelection}
                 variant="prominent"
+                ariaLabel={t('settings.general.monitoringCadence.section.title')}
                 disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
               />
 
@@ -406,7 +419,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     >
                       {t('settings.general.monitoringCadence.custom.title')}
                     </label>
-                    <p class="text-xs text-muted mt-0.5 line-clamp-2">
+                    <p id="pve-custom-polling-help" class="text-xs text-muted mt-0.5 line-clamp-2">
                       {t('settings.general.monitoringCadence.custom.description', {
                         min: PVE_POLLING_MIN_SECONDS,
                         max: PVE_POLLING_MAX_SECONDS,
@@ -416,6 +429,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                   <input
                     id="pve-custom-polling-seconds"
                     type="number"
+                    aria-describedby="pve-custom-polling-help"
                     min={PVE_POLLING_MIN_SECONDS}
                     max={PVE_POLLING_MAX_SECONDS}
                     value={props.pvePollingCustomSeconds()}

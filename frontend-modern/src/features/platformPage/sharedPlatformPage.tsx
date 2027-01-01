@@ -1,3 +1,4 @@
+import './lastKnownReading.css';
 import { foldsFilters } from '@/features/firstSystem/startedSimple';
 import { A } from '@solidjs/router';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
@@ -49,6 +50,7 @@ import {
   splitSearchExclusions,
   type SearchTermSplit,
 } from '@/utils/searchQuery';
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
@@ -63,6 +65,7 @@ import {
   buildPlatformResourceSearchSuggestions,
   isPlatformSearchSuggestionResource,
 } from './platformSearchSuggestions';
+import { returnFocusToSearchField } from './searchFocusReturn';
 import {
   PLATFORM_ESTATE_COUNTS_STORAGE_KEY,
   deserializePlatformEstateCountsVisibility,
@@ -196,7 +199,7 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
     activeItemVisibility.markManualScrollIntent();
     rail.scrollBy({
       left: direction * Math.max(160, Math.round(rail.clientWidth * 0.7)),
-      behavior: 'smooth',
+      behavior: preferredScrollBehavior(),
     });
   };
 
@@ -216,7 +219,7 @@ function PlatformSectionTabRail<TabId extends string>(props: PlatformSectionTabs
 
         <nav
           ref={setTabListRef}
-          class="touch-scroll relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pl-0 pr-0 overscroll-x-contain scrollbar-hide"
+          class="touch-scroll relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pl-0 pr-0 scroll-px-10 overscroll-x-contain scrollbar-hide"
           aria-label={props.ariaLabel}
         >
           <For each={props.tabs}>
@@ -259,7 +262,7 @@ export function PlatformTableEmptyState(props: {
 }) {
   return (
     <TableCard>
-      <div class="p-6">
+      <div ref={returnFocusToSearchField} class="p-6">
         <EmptyState
           icon={props.icon}
           title={props.title}
@@ -477,7 +480,9 @@ export function PlatformTablePreviewFooter(props: {
           </Show>
           <span>{label()}</span>
           <Show when={!props.expanded && props.showCount !== false}>
-            <span class="text-[10px] font-medium text-muted">{hiddenCount()} more below</span>
+            <span class="text-[10px] font-medium text-muted" aria-hidden="true">
+              {hiddenCount()} more below
+            </span>
           </Show>
         </button>
       </div>
@@ -1370,6 +1375,7 @@ export const PlatformTableResetFiltersButton: Component<{
   label?: string;
 }> = (props) => (
   <Button
+    ref={returnFocusToSearchField}
     variant="secondary"
     size="sm"
     onClick={props.onReset}

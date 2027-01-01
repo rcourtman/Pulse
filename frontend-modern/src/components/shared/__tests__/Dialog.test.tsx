@@ -42,6 +42,22 @@ describe('Dialog', () => {
     >().not.toMatchTypeOf<DialogComponentProps>();
   });
 
+  it('keeps focus in place when the record behind the dialog refreshes', async () => {
+    const [record, setRecord] = createSignal<object | undefined>({});
+    render(() => (
+      <Dialog isOpen={Boolean(record())} onClose={vi.fn()} ariaLabel="Review">
+        <button type="button">Close</button>
+        <button type="button">Approve</button>
+      </Dialog>
+    ));
+    await Promise.resolve();
+    const approve = screen.getByRole('button', { name: 'Approve' });
+    approve.focus();
+    setRecord({});
+    await Promise.resolve();
+    expect(approve).toHaveFocus();
+  });
+
   it('renders as a modal dialog and closes on backdrop click', () => {
     const onClose = vi.fn();
     render(() => (

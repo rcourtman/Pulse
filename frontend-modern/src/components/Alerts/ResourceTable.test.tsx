@@ -148,6 +148,7 @@ import {
   getAlertResourceTableDesktopMinWidth,
   type Resource,
 } from './ResourceTable';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 // --- Helpers ---
 function makeResource(overrides: Partial<Resource> = {}): Resource {
@@ -885,7 +886,7 @@ describe('ResourceTable', () => {
       expect(toggle).toBeDisabled();
     });
 
-    it('applies opacity to disabled resources', () => {
+    it('dims disabled resources without fading their text', () => {
       const props = makeProps({
         resources: [makeResource({ id: 'vm-1', disabled: true })],
         onToggleDisabled: vi.fn(),
@@ -893,7 +894,7 @@ describe('ResourceTable', () => {
       render(() => <ResourceTable {...props} />);
 
       const row = screen.getByText('Test VM').closest('tr');
-      expect(row?.className).toContain('opacity-40');
+      expect(row?.className).toContain(ALERT_THRESHOLDS_DIMMED_CLASS);
     });
   });
 

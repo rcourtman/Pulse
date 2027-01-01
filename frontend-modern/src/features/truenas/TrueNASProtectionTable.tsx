@@ -736,7 +736,7 @@ export const TrueNASProtectionTable: Component<{
                             }
                           >
                             <span
-                              class="opacity-50"
+                              class="last-known-reading"
                               title={staleNotice()!.detail}
                               data-completed-reading="last-known"
                             >
@@ -756,7 +756,7 @@ export const TrueNASProtectionTable: Component<{
                             fallback={sizeLabel(point)}
                           >
                             <span
-                              class="opacity-50"
+                              class="last-known-reading"
                               title={staleNotice()!.detail}
                               data-size-reading="last-known"
                             >

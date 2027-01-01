@@ -66,7 +66,7 @@ const INLINE_NOTICE_ICON_CLASS =
 const INLINE_NOTICE_CONTENT_CLASS = 'min-w-0 flex-1 space-y-1';
 
 const INLINE_NOTICE_ACTION_BASE_CLASS =
-  'inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-left text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current sm:min-h-0 sm:min-w-0';
+  'relative inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-left text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current sm:min-h-0 sm:min-w-0 sm:after:absolute sm:after:-inset-y-1 sm:after:inset-x-0';
 
 const INLINE_NOTICE_ACTION_TONE_CLASSES: Record<InlineNoticeTone, string> = {
   danger: 'text-red-800 dark:text-red-100',

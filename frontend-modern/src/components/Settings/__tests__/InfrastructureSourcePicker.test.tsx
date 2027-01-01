@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { InfrastructureSourcePicker } from '../InfrastructureSourcePicker';
 
 describe('InfrastructureSourcePicker', () => {
@@ -113,5 +113,15 @@ describe('InfrastructureSourcePicker', () => {
     });
     fireEvent.click(screen.getByText('Docker').closest('button')!);
     expect(onSelectStep).toHaveBeenLastCalledWith('docker');
+  });
+
+  it('moves to the first added source when more sources are shown', async () => {
+    render(() => <InfrastructureSourcePicker onSelectStep={vi.fn()} />);
+    const before = new Set(screen.getAllByRole('button'));
+    const more = screen.getByRole('button', { name: /Show \d+ more sources?/i });
+    more.focus();
+    fireEvent.click(more);
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(before.has(document.activeElement as HTMLElement)).toBe(false);
   });
 });

@@ -260,6 +260,7 @@ describe('ClusterAgentDeployDialog', () => {
     expect(api.createPreflight).toHaveBeenCalledWith('homelab', 'agent-delly', ['n-delly2']);
     expect(api.createJob).toHaveBeenCalledWith('homelab', 'agent-delly', 'pf_1', ['n-delly2']);
     expect(onInstalled).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 1 node connected to Pulse.');
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 

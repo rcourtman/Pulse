@@ -23,6 +23,7 @@ interface WorkloadWebLinksDialogProps extends WorkloadWebLinksStateProps {
 /** Bulk web-link panel, loaded on first open by WorkloadWebLinksAction. */
 const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (props) => {
   const state = useWorkloadWebLinksState(props);
+  let form: HTMLFormElement | undefined;
 
   return (
     <Dialog
@@ -75,6 +76,7 @@ const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (props) =
         </div>
 
         <form
+          ref={form}
           id={state.formId}
           noValidate
           class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5"
@@ -160,7 +162,12 @@ const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (props) =
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={state.discardChanges}
+                onClick={(event) => {
+                  const fromKeyboard = event.detail === 0;
+                  state.discardChanges();
+                  // This button is gone now. Keep a keyboard user in the dialog.
+                  if (fromKeyboard) form?.querySelector<HTMLInputElement>('input')?.focus();
+                }}
                 disabled={state.saving()}
               >
                 Discard

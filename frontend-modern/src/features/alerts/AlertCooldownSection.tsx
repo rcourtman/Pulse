@@ -138,6 +138,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                       min={field.min}
                       max={field.max}
                       value={field.value()}
+                      aria-describedby={`${field.id}-help`}
                       onChange={(event) => handleFieldChange(field, event)}
                       class={controlClass('pr-16')}
                     />
@@ -145,7 +146,9 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                       {field.unit}
                     </span>
                   </div>
-                  <p class={`${formHelpText} mt-1`}>{field.help}</p>
+                  <p id={`${field.id}-help`} class={`${formHelpText} mt-1`}>
+                    {field.help}
+                  </p>
                 </div>
               )}
             </For>

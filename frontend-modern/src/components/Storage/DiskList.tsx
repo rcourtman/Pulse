@@ -198,6 +198,11 @@ export const DiskList: Component<DiskListProps> = (props) => {
 
   return (
     <div>
+      <p class="sr-only" role="status">
+        {hasActiveFilter()
+          ? `${model.filteredDisks().length} of ${(props.disks || []).length} disks shown`
+          : ''}
+      </p>
       <Show when={model.filteredDisks().length === 0}>
         <div class={`p-4 sm:p-6 ${PHYSICAL_DISK_EMPTY_CARD_CLASS}`}>
           <div class="">

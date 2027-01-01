@@ -95,6 +95,7 @@ describe('ResourcePatrolSection', () => {
 
     const understood = await screen.findByRole('region', { name: 'How Patrol understood you' });
     expect(within(understood).getByText('Keep it updated')).toBeInTheDocument();
+    await waitFor(() => expect(understood).toHaveFocus());
     expect(api.createPatrolObjective).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start watching' }));
@@ -116,6 +117,8 @@ describe('ResourcePatrolSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText('Tell me if it stops (already watching)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start watching' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
   });
 
   it('asks before it removes a watch', async () => {
@@ -126,6 +129,12 @@ describe('ResourcePatrolSection', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Remove: Tell me if it stops' }));
     expect(api.deletePatrolObjective).not.toHaveBeenCalled();
+    const keep = screen.getByRole('button', { name: 'Keep watching: Tell me if it stops' });
+    await waitFor(() => expect(keep).toHaveFocus());
+    fireEvent.click(keep);
+    const remove = screen.getByRole('button', { name: 'Remove: Tell me if it stops' });
+    await waitFor(() => expect(remove).toHaveFocus());
+    fireEvent.click(remove);
     fireEvent.click(screen.getByRole('button', { name: 'Stop watching' }));
     await waitFor(() => expect(api.deletePatrolObjective).toHaveBeenCalledWith('one', 4));
     expect(

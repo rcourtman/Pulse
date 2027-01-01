@@ -1,4 +1,5 @@
 import { JSX, Show, splitProps, mergeProps } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 
 type SectionHeaderProps = {
   label?: JSX.Element;
@@ -6,6 +7,7 @@ type SectionHeaderProps = {
   description?: JSX.Element;
   align?: 'left' | 'center';
   size?: 'sm' | 'md' | 'lg';
+  headingLevel?: 1 | 2;
   titleClass?: string;
   descriptionClass?: string;
 } & Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title'>;
@@ -21,6 +23,7 @@ export function SectionHeader(props: SectionHeaderProps) {
     'description',
     'align',
     'size',
+    'headingLevel',
     'titleClass',
     'descriptionClass',
     'class',
@@ -46,9 +49,12 @@ export function SectionHeader(props: SectionHeaderProps) {
           {local.label}
         </span>
       </Show>
-      <h2 class={`${sizeClass()} font-medium text-heading ${local.titleClass ?? ''}`.trim()}>
+      <Dynamic
+        component={`h${local.headingLevel ?? 2}`}
+        class={`${sizeClass()} font-medium text-heading ${local.titleClass ?? ''}`.trim()}
+      >
         {local.title}
-      </h2>
+      </Dynamic>
       <Show when={local.description}>
         <p
           class={`text-xs sm:text-sm text-muted dark:text-slate-200 ${local.descriptionClass ?? ''}`.trim()}

@@ -13,9 +13,11 @@ import {
   getNetworkDiscoverySubnetPresentation,
 } from '@/utils/infrastructureSettingsPresentation';
 import { COMMON_DISCOVERY_SUBNETS } from '@/utils/systemSettingsPresentation';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import type { DiscoverySettingsFormProps } from './discoverySettingsModel';
 
 export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (props) => {
+  restoreFocusAfterBusy(props.savingDiscoverySettings);
   const priorityNotice = getNetworkDiscoveryPriorityNotice();
   const sectionPresentation = () =>
     getNetworkDiscoverySectionPresentation(props.discoveryEnabled());
@@ -63,7 +65,10 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
     const target = event.currentTarget
       .closest('[role="radiogroup"]')
       ?.querySelector<HTMLButtonElement>(`[role="radio"][data-scan-scope="${targetMode}"]`);
+    // Before saving: both options are disabled while it runs.
+    target?.focus();
     selectDiscoveryMode(targetMode);
+    // Choosing Custom moves focus to its subnet field, so take it back for arrow keys.
     queueMicrotask(() => target?.focus());
   };
 
@@ -92,7 +97,9 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div class="text-sm text-muted">
             <p class="font-medium text-base-content">{sectionPresentation().toggleTitle}</p>
-            <p class="text-xs text-muted">{sectionPresentation().toggleDescription}</p>
+            <p id="discovery-toggle-description" class="text-xs text-muted">
+              {sectionPresentation().toggleDescription}
+            </p>
           </div>
           <Toggle
             checked={props.discoveryEnabled()}
@@ -108,6 +115,8 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
             }}
             disabled={props.envOverrides().discoveryEnabled || props.savingDiscoverySettings()}
             containerClass="gap-2"
+            ariaLabel={sectionPresentation().toggleTitle}
+            ariaDescribedBy="discovery-toggle-description"
             label={
               <span class="text-xs font-medium text-muted">
                 {sectionPresentation().toggleStateLabel}
@@ -176,7 +185,11 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                 </button>
 
                 <Show when={props.discoveryMode() === 'custom'}>
-                  <div class="flex flex-wrap items-center gap-2 pl-9 pr-2">
+                  <div
+                    role="group"
+                    aria-label={sectionPresentation().commonNetworksLabel}
+                    class="flex flex-wrap items-center gap-2 pl-9 pr-2"
+                  >
                     <span class="text-[0.68rem] uppercase tracking-wide text-muted">
                       {sectionPresentation().commonNetworksLabel}:
                     </span>
@@ -246,6 +259,7 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                   title={subnetPresentation().helpTooltip}
                 >
                   <svg
+                    aria-hidden="true"
                     class="h-5 w-5 sm:h-4 sm:w-4"
                     viewBox="0 0 24 24"
                     fill="none"
@@ -270,6 +284,10 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                     : 'border-border bg-surface'
                 }`}
                 disabled={props.envOverrides().discoverySubnet}
+                aria-invalid={props.discoverySubnetError() ? 'true' : undefined}
+                aria-describedby={
+                  props.discoverySubnetError() ? 'discovery-subnet-error' : 'discovery-subnet-help'
+                }
                 onInput={(e) => {
                   if (props.envOverrides().discoverySubnet) {
                     return;
@@ -317,13 +335,23 @@ export const DiscoverySettingsForm: Component<DiscoverySettingsFormProps> = (pro
                 }}
               />
               <Show when={props.discoverySubnetError()}>
-                <p class="text-xs text-red-600 dark:text-red-400">{props.discoverySubnetError()}</p>
+                <p
+                  id="discovery-subnet-error"
+                  role="alert"
+                  class="text-xs text-red-600 dark:text-red-400"
+                >
+                  {props.discoverySubnetError()}
+                </p>
               </Show>
               <Show when={!props.discoverySubnetError() && props.discoveryMode() === 'auto'}>
-                <p class="text-xs text-muted">{subnetPresentation().guidance}</p>
+                <p id="discovery-subnet-help" class="text-xs text-muted">
+                  {subnetPresentation().guidance}
+                </p>
               </Show>
               <Show when={!props.discoverySubnetError() && props.discoveryMode() === 'custom'}>
-                <p class="text-xs text-muted">{subnetPresentation().guidance}</p>
+                <p id="discovery-subnet-help" class="text-xs text-muted">
+                  {subnetPresentation().guidance}
+                </p>
               </Show>
             </div>
           </div>

@@ -389,7 +389,7 @@ export const DockerImagesTable: Component<
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-phone-hidden`}
                           >
                             <span
-                              class={`block truncate${staleNotice() ? ' opacity-50' : ''}`}
+                              class={`block truncate${staleNotice() ? ' last-known-reading' : ''}`}
                               title={consumerTitle()}
                               data-consumers-reading={staleNotice() ? 'last-known' : 'current'}
                             >
@@ -404,7 +404,7 @@ export const DockerImagesTable: Component<
                           >
                             <Show when={hasSize()} fallback="—">
                               <span
-                                class={staleNotice() ? 'opacity-50' : undefined}
+                                class={staleNotice() ? 'last-known-reading' : undefined}
                                 title={staleNotice()?.detail}
                                 data-size-reading={staleNotice() ? 'last-known' : 'current'}
                               >
@@ -420,7 +420,7 @@ export const DockerImagesTable: Component<
                               when={operational().updateTone === 'danger'}
                               fallback={
                                 <span
-                                  class={`inline-flex min-h-5 max-w-full items-center rounded-full px-2 py-0.5 text-[10px] leading-tight font-medium text-balance whitespace-normal ${updateToneClass[updateBadgeTone()]}${staleNotice() ? ' opacity-50' : ''}`}
+                                  class={`inline-flex min-h-5 max-w-full items-center rounded-full px-2 py-0.5 text-[10px] leading-tight font-medium text-balance whitespace-normal ${updateToneClass[updateBadgeTone()]}${staleNotice() ? ' last-known-reading' : ''}`}
                                   title={updateBadgeTitle()}
                                   data-docker-image-update-tone={updateBadgeTone()}
                                   data-update-reading={staleNotice() ? 'last-known' : 'current'}

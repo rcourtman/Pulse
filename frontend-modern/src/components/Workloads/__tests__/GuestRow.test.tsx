@@ -2028,12 +2028,12 @@ describe('GuestRow', () => {
   });
 
   describe('row classes and alert styling', () => {
-    it('applies opacity-60 when guest is not running', () => {
+    it('applies last-known-reading when guest is not running', () => {
       const { container } = renderGuestRow({
         guest: makeGuest({ status: 'stopped' }),
       });
       const tr = container.querySelector('tr');
-      expect(tr?.className).toContain('opacity-60');
+      expect(tr?.className).toContain('last-known-reading');
     });
 
     it('does not apply opacity when guest is running', () => {
@@ -2041,7 +2041,7 @@ describe('GuestRow', () => {
         guest: makeGuest({ status: 'running' }),
       });
       const tr = container.querySelector('tr');
-      expect(tr?.className).not.toContain('opacity-60');
+      expect(tr?.className).not.toContain('last-known-reading');
     });
 
     it('applies expanded styling when isExpanded is true', () => {

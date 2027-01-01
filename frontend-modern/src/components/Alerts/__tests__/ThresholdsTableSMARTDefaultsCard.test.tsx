@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ThresholdsTableSMARTDefaultsCard } from '../ThresholdsTableSMARTDefaultsCard';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 afterEach(cleanup);
 
@@ -264,11 +265,13 @@ describe('ThresholdsTableSMARTDefaultsCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'SMART alert rules are paused while all machine alerts are disabled.',
     );
-    expect(container.querySelector('section')?.className).toContain('opacity-75');
+    expect(container.querySelector('section')?.className).toContain(ALERT_THRESHOLDS_DIMMED_CLASS);
 
     setDisableAllAgents(false);
     expect(screen.queryByText('Disabled')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
-    expect(container.querySelector('section')?.className).not.toContain('opacity-75');
+    expect(container.querySelector('section')?.className).not.toContain(
+      ALERT_THRESHOLDS_DIMMED_CLASS,
+    );
   });
 });

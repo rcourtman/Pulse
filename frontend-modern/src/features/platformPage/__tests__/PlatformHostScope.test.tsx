@@ -1,60 +1,34 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@solidjs/testing-library';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { TableCardHeader } from '@/components/shared/TableCardHeader';
-import { PlatformHostScopedTableTitle } from '../PlatformHostScope';
+import { PlatformHostScopeNameButton } from '../PlatformHostScope';
 
 afterEach(cleanup);
 
-describe('PlatformHostScopedTableTitle and TableCardHeader focus styling', () => {
-  it('renders defined Tailwind v4 focus ring tokens on scoped heading and clear controls', async () => {
-    const onClearScope = vi.fn();
-    const onClearHeader = vi.fn();
+const renderButton = (visibleName?: string) =>
+  render(() => (
+    <PlatformHostScopeNameButton
+      name="Disaster Recovery D"
+      visibleName={visibleName}
+      workloadNoun="guests"
+      controlsId="guests"
+      selected={false}
+      onSelect={() => undefined}
+    />
+  ));
 
-    render(() => (
-      <>
-        <TableCardHeader
-          title="Guests"
-          showClearAction
-          clearLabel="Clear"
-          clearAriaLabel="Clear filter"
-          onClear={onClearHeader}
-        />
-        <PlatformHostScopedTableTitle
-          noun="VMs"
-          hostLabel="Tower"
-          count={2}
-          clearLabel="Show all hosts"
-          onClear={onClearScope}
-          headingId="vms-heading"
-          headingRef={() => {}}
-        />
-      </>
-    ));
-
-    const heading = screen.getByRole('heading', { name: /VMs on Tower/ });
-    expect(heading).toHaveClass('focus:outline-hidden', 'focus-visible:ring-blue-500/60');
-    expect(heading).not.toHaveClass('focus-visible:ring-primary/40');
-
-    const showAllButton = screen.getByRole('button', { name: 'Show all hosts' });
-    expect(showAllButton).toHaveClass(
-      'focus:outline-hidden',
-      'focus-visible:ring-blue-500/60',
-      'focus-visible:ring-offset-surface',
+describe('PlatformHostScopeNameButton', () => {
+  it('keeps a shorter visible name in the accessible name', () => {
+    renderButton('pve-dr4');
+    expect(screen.getByText('pve-dr4')).toHaveAccessibleName(
+      'Show guests on Disaster Recovery D (pve-dr4)',
     );
-    expect(showAllButton).not.toHaveClass('focus-visible:ring-primary/40');
+  });
 
-    const clearHeaderButton = screen.getByRole('button', { name: 'Clear filter' });
-    expect(clearHeaderButton).toHaveClass(
-      'focus:outline-hidden',
-      'focus-visible:ring-blue-500/60',
-      'focus-visible:ring-offset-surface',
+  it('does not repeat a visible name the full name already holds', () => {
+    renderButton('Recovery D');
+    expect(screen.getByText('Recovery D')).toHaveAccessibleName(
+      'Show guests on Disaster Recovery D',
     );
-    expect(clearHeaderButton).not.toHaveClass('focus-visible:ring-primary/40');
-
-    await fireEvent.click(showAllButton);
-    await fireEvent.click(clearHeaderButton);
-    expect(onClearScope).toHaveBeenCalledTimes(1);
-    expect(onClearHeader).toHaveBeenCalledTimes(1);
   });
 });

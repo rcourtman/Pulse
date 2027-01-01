@@ -327,4 +327,23 @@ describe('Authentication status and credential draft refresh', () => {
     expect(screen.getByRole('button', { name: 'Change password' })).toBeDisabled();
     expect(writes()).toHaveLength(0);
   });
+
+  it('gives focus back to the control in use when a status check finishes', () => {
+    const controls = mountPanel();
+    const button = screen.getByRole('button', { name: 'Change password' });
+    button.focus();
+    controls.setLoading(true);
+    // Browsers drop focus from a disabled control; jsdom does not.
+    button.blur();
+    controls.setLoading(false);
+    expect(button).toHaveFocus();
+
+    controls.setLoading(true);
+    button.blur();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    controls.setLoading(false);
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
 });

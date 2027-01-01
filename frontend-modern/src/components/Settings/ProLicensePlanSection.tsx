@@ -486,7 +486,7 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                     <Show
                       when={!switchState().loading}
                       fallback={
-                        <div class="flex items-center gap-2 text-xs text-muted">
+                        <div role="status" class="flex items-center gap-2 text-xs text-muted">
                           <RefreshCw class="h-3.5 w-3.5 animate-spin shrink-0" />
                           <span>Checking Pulse Pro runtime availability...</span>
                         </div>
@@ -515,13 +515,9 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                           </p>
                           <Show when={switchState().status}>
                             {(status) => (
-                              <div
-                                class="space-y-1.5 rounded-md border border-border bg-surface-alt p-3"
-                                role="status"
-                                aria-live="polite"
-                              >
+                              <div class="space-y-1.5 rounded-md border border-border bg-surface-alt p-3">
                                 <div class="flex items-center justify-between gap-2 text-xs">
-                                  <span class="font-medium text-base-content">
+                                  <span class="font-medium text-base-content" role="status">
                                     {status().message || 'Switching to Pulse Pro...'}
                                   </span>
                                   <span class="tabular-nums text-muted">

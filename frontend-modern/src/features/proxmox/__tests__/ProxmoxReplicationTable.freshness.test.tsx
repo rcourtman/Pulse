@@ -1306,19 +1306,19 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     const staleCells = screen.getByText('300 (stale-dim-db)').closest('tr')!.querySelectorAll('td');
     // Guest, Status, Job, Direction stay crisp; Schedule, Last Sync, Next Sync, Duration, Fails dim; Error stays crisp.
     for (const idx of [0, 1, 2, 3]) {
-      expect(staleCells[idx].className).not.toContain('opacity-50');
+      expect(staleCells[idx].className).not.toContain('last-known-reading');
     }
     for (const idx of [4, 5, 6, 7, 8]) {
-      expect(staleCells[idx].className).toContain('opacity-50');
+      expect(staleCells[idx].className).toContain('last-known-reading');
     }
-    expect(staleCells[9].className).not.toContain('opacity-50');
+    expect(staleCells[9].className).not.toContain('last-known-reading');
 
     const freshCells = screen
       .getByText('301 (fresh-dim-web)')
       .closest('tr')!
       .querySelectorAll('td');
     for (let idx = 0; idx < freshCells.length; idx++) {
-      expect(freshCells[idx].className).not.toContain('opacity-50');
+      expect(freshCells[idx].className).not.toContain('last-known-reading');
     }
   });
 });

@@ -78,9 +78,16 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
   const historyStatusPresentation = () =>
     getAlertHistoryStatusPresentation(props.alert.status, { compact: true });
 
+  let row: HTMLTableRowElement | undefined;
+  const closeResourceIncidents = () => {
+    props.state.setResourceIncidentPanel(null);
+    row?.querySelector<HTMLElement>('[data-alert-history-action="resource"]')?.focus();
+  };
+
   return (
     <>
       <TableRow
+        ref={row}
         class={`border-b border-border hover:bg-surface-hover ${historyStatusPresentation().rowClassName}`}
       >
         <TableCell
@@ -198,7 +205,7 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
       <Show when={props.state.resourceIncidentPanel()?.rowKey === rowKey()}>
         <TableRow class="border-b border-border bg-surface-alt">
           <TableCell colspan={9} class="p-3">
-            <AlertResourceIncidentsPanel state={props.state} />
+            <AlertResourceIncidentsPanel state={props.state} onClose={closeResourceIncidents} />
           </TableCell>
         </TableRow>
       </Show>

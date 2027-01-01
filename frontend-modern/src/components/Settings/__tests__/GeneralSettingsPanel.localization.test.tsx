@@ -111,8 +111,7 @@ describe('GeneralSettingsPanel localization', () => {
     expect(screen.getByText('Current cadence: 30 seconds (under a minute)')).toBeInTheDocument();
     expect(screen.getByText('Docker / Podman updates')).toBeInTheDocument();
     expect(screen.getByText('PULSE_DISABLE_DOCKER_UPDATE_ACTIONS=true')).toHaveClass(
-      'overflow-x-auto',
-      'whitespace-nowrap',
+      'wrap-anywhere',
     );
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Deutsch' })).toBeInTheDocument();

@@ -363,4 +363,15 @@ describe('AlertHistoryFrequencyCard', () => {
     expect(hideSpy).toHaveBeenCalledTimes(1);
     expect(scrollSurface.scrollLeft).toBe(900);
   });
+
+  it('returns a keyboard to the period after Clear filter', () => {
+    const { state } = createFrequencyCardState();
+    const { container } = render(() => <AlertHistoryFrequencyCard state={state} />);
+    const bucket = container.querySelector<HTMLButtonElement>('[data-alert-frequency-bucket="1"]')!;
+    fireEvent.click(bucket);
+    const clear = screen.getByRole('button', { name: 'Clear filter' });
+    clear.focus();
+    fireEvent.click(clear, { detail: 0 });
+    expect(bucket).toHaveFocus();
+  });
 });

@@ -161,8 +161,26 @@ export function ResourceTable(props: ResourceTableProps) {
     return width !== null && width < getAlertResourceTableDesktopMinWidth(totalColumnCount());
   });
 
+  // The selection bar leaves with the selection, so hand focus back to the
+  // checkbox used last. The bulk dialog then returns there when it closes.
+  let lastCheckbox: HTMLInputElement | undefined;
+  const leaveSelectionBar = (event: MouseEvent & { currentTarget: HTMLElement }) => {
+    const table = event.currentTarget.closest('[role="region"]')?.parentElement;
+    const target = lastCheckbox?.isConnected
+      ? lastCheckbox
+      : table?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    target?.focus({ preventScroll: true });
+  };
+
   return (
-    <div ref={observedWidth.setElement} class="min-w-0">
+    <div
+      ref={observedWidth.setElement}
+      class="min-w-0"
+      onFocusIn={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement && target.type === 'checkbox') lastCheckbox = target;
+      }}
+    >
       <Show
         when={!useCardLayout()}
         fallback={
@@ -214,8 +232,9 @@ export function ResourceTable(props: ResourceTableProps) {
             <button
               type="button"
               class="inline-flex min-h-11 items-center justify-center whitespace-nowrap bg-blue-600 hover:bg-blue-500 text-white rounded-full px-4 sm:min-h-0 sm:px-5 py-1.5 text-sm font-medium transition-colors shadow-xs focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-hidden"
-              onClick={() => {
+              onClick={(event) => {
                 if (props.onBulkEdit) {
+                  leaveSelectionBar(event);
                   props.onBulkEdit(Array.from(selectedIds()));
                   clearSelectedIds();
                 }
@@ -225,7 +244,10 @@ export function ResourceTable(props: ResourceTableProps) {
             </button>
             <ActionIconButton
               class="min-h-11 min-w-11 rounded-full focus-visible:ring-offset-0 sm:min-h-0 sm:min-w-0"
-              onClick={clearSelectedIds}
+              onClick={(event) => {
+                leaveSelectionBar(event);
+                clearSelectedIds();
+              }}
               label={ALERT_BULK_EDIT_CLEAR_LABEL}
               size="sm"
               tone="neutral"

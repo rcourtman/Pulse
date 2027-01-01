@@ -128,9 +128,11 @@ describe('AIModelPicker', () => {
     const button = screen.getByTitle('Select shared default model');
     expect(button.textContent).toContain('Qwen: Qwen3.7 Plus via OpenRouter · default');
     expect(button.textContent).not.toContain('OpenRouterdefault');
-    expect(screen.getByRole('button', { name: 'Qwen: Qwen3.7 Plus via OpenRouter, default' })).toBe(
-      button,
-    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Select shared default model: Qwen: Qwen3.7 Plus via OpenRouter, default',
+      }),
+    ).toBe(button);
   });
 
   it('marks the selected catalog row as current in the model list', () => {

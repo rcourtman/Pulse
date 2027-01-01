@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import {
@@ -48,7 +49,8 @@ interface SubtabsProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'onChang
 }
 
 const subtabsShellClass = 'border-b border-border';
-const subtabsListClass = 'flex min-w-0 items-center gap-3 overflow-x-auto scrollbar-hide sm:gap-6';
+const subtabsListClass =
+  'flex min-w-0 items-center gap-3 scroll-px-10 overflow-x-auto scrollbar-hide sm:gap-6';
 const subtabsRailClass = 'relative min-w-0 flex-1 self-end';
 const subtabsTrailingRowClass = 'flex flex-wrap items-center justify-between gap-3';
 const subtabButtonClass =
@@ -122,7 +124,7 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
     activeItemVisibility.markManualScrollIntent();
     rail.scrollBy({
       left: direction * Math.max(120, Math.round(rail.clientWidth * 0.7)),
-      behavior: 'smooth',
+      behavior: preferredScrollBehavior(),
     });
   };
 

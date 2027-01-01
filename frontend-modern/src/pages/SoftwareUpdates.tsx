@@ -14,6 +14,7 @@ import { SoftwareUpdatesIntroduction } from '@/features/softwareUpdates/Software
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
 import { patrolUpdatesStore } from '@/stores/patrolUpdates';
+import { rescueFocus } from '@/utils/focusRescue';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   matchesCoverage,
@@ -109,7 +110,11 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
     />
   );
   return (
-    <section class="space-y-1 text-base-content sm:space-y-3" aria-label="Software updates">
+    <section
+      ref={rescueFocus}
+      class="space-y-1 text-base-content sm:space-y-3"
+      aria-label="Software updates"
+    >
       <Show when={!props.page}>
         <PageHeader
           title="Software updates"
@@ -229,6 +234,11 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
                 Package search covers reported names only. Some lists are incomplete.
               </p>
             </Show>
+            <p role="status" class="sr-only">
+              {(filter() || query()) && visible().length
+                ? `${visible().length} matching ${visible().length === 1 ? 'check' : 'checks'}`
+                : ''}
+            </p>
             <Show when={groups().size} fallback={<p role="status">No matching checks.</p>}>
               <For each={primarySections.filter((key) => groups().has(key))}>
                 {(key) => <TableCard>{group(key)}</TableCard>}

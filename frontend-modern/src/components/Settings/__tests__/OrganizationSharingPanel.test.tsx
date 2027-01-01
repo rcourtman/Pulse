@@ -1491,7 +1491,7 @@ describe('keyboard continuation through sharing rereads', () => {
   async function mount(operation: Operation = 'remove outgoing') {
     if (operation === 'remove incoming') incoming[1] = { ...incoming[1], status: 'accepted' };
     const view = renderPanel();
-    await screen.findByText('Outgoing Shares', { exact: true, selector: 'h4' });
+    await screen.findByText('Outgoing Shares', { exact: true, selector: 'h3' });
     return view;
   }
   beforeEach(() => {
@@ -1536,7 +1536,7 @@ describe('keyboard continuation through sharing rereads', () => {
         orgGetMock.mockRejectedValue(new Error('Synthetic read unavailable'));
       renderPanel();
       if (outcome === 'failure') await screen.findByRole('alert');
-      else await screen.findByText('Outgoing Shares', { exact: true, selector: 'h4' });
+      else await screen.findByText('Outgoing Shares', { exact: true, selector: 'h3' });
       await settle();
       expect(document.body).toHaveFocus();
       emit('organizations_changed');
@@ -1607,7 +1607,7 @@ describe('keyboard continuation through sharing rereads', () => {
         if (phase === 'write') pending.reject(new Error('Synthetic response unavailable'));
         else pending.resolve(baseOrg);
         if (phase === 'write') await screen.findByRole('alert');
-        else await screen.findByText('Outgoing Shares', { exact: true, selector: 'h4' });
+        else await screen.findByText('Outgoing Shares', { exact: true, selector: 'h3' });
         await settle();
         expect(outside).toHaveFocus();
       } finally {
@@ -1674,7 +1674,7 @@ describe('keyboard continuation through sharing rereads', () => {
       const [enabled, setEnabled] = createSignal(true);
       isMultiTenantEnabledMock.mockImplementation(enabled);
       render(() => <OrganizationSharingPanel currentUser={user()} />);
-      await screen.findByText('Outgoing Shares', { exact: true, selector: 'h4' });
+      await screen.findByText('Outgoing Shares', { exact: true, selector: 'h3' });
       action('remove outgoing').focus();
       const pending = deferred<typeof baseOrg>();
       orgGetMock.mockReturnValueOnce(pending.promise);
@@ -1705,7 +1705,7 @@ describe('keyboard continuation through sharing rereads', () => {
         syncSessionPresentationPolicy(null);
       }
       pending.resolve(baseOrg);
-      await screen.findByText('Outgoing Shares', { exact: true, selector: 'h4' });
+      await screen.findByText('Outgoing Shares', { exact: true, selector: 'h3' });
       await settle();
       expect(document.body).toHaveFocus();
       expect(deleteShareMock).not.toHaveBeenCalled();

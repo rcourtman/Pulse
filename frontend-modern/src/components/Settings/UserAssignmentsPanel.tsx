@@ -49,6 +49,7 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
   );
   onCleanup(() => window.clearTimeout(focusTimer));
 
+  let removalTrigger: HTMLButtonElement | undefined;
   const restartRead = () => {
     window.clearTimeout(focusTimer);
     panel?.focus({ preventScroll: true });
@@ -231,7 +232,7 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
                     {(href) => (
                       <a
                         href={href()}
-                        class="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                        class="-my-1 py-1 font-medium text-blue-600 hover:underline dark:text-blue-400"
                       >
                         Upgrade for unlimited seats
                       </a>
@@ -250,9 +251,9 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
               when={state.assignmentCount() > 0}
               fallback={
                 <>
-                  <h4 class="text-base font-medium text-base-content mb-2">
+                  <h3 class="text-base font-medium text-base-content mb-2">
                     {emptyStateCopy().title}
-                  </h4>
+                  </h3>
                   <p class="text-sm text-muted max-w-md mx-auto">{emptyStateCopy().body}</p>
                   <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-muted">
                     <span class="flex items-center gap-1.5">
@@ -265,7 +266,7 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
                 </>
               }
             >
-              <h4 class="text-base font-medium text-base-content mb-2">No matching users</h4>
+              <h3 class="text-base font-medium text-base-content mb-2">No matching users</h3>
               <p class="text-sm text-muted max-w-md mx-auto">
                 No saved users match this search. Clear it to review all user access.
               </p>
@@ -297,7 +298,7 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
                 render: (assignment) => (
                   <div class="flex flex-wrap gap-1 whitespace-normal [overflow-wrap:anywhere]">
                     <Show when={assignment.roleIds.length === 0}>
-                      <span class="text-xs text-slate-400 italic">No roles assigned</span>
+                      <span class="text-xs text-muted italic">No roles assigned</span>
                     </Show>
                     <For each={assignment.roleIds}>
                       {(roleId) => {
@@ -345,11 +346,14 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
                         <Button
                           variant="ghost"
                           size="settingsAction"
-                          class="min-h-11 min-w-11 gap-2 px-2 text-red-600 hover:text-red-700 sm:min-h-9 sm:min-w-0"
+                          class="min-h-11 min-w-11 gap-2 px-2 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 sm:min-h-9 sm:min-w-0"
                           aria-label={`Remove ${identity}`}
                           title="Remove user access"
                           disabled={!state.canEdit()}
-                          onClick={() => state.openDeleteUser(assignment)}
+                          onClick={(event) => {
+                            removalTrigger = event.currentTarget;
+                            state.openDeleteUser(assignment);
+                          }}
                         >
                           <Trash2 class="w-4 h-4" />
                           <span class="hidden sm:inline">Remove</span>
@@ -397,7 +401,11 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
             closeOnBackdrop={false}
             panelClass="max-w-lg"
             ariaLabel={`Remove user access: ${getUserIdentityLabel(user())}`}
-            returnFocus={() => searchInputRef}
+            returnFocus={() =>
+              removalTrigger?.isConnected && !removalTrigger.disabled
+                ? removalTrigger
+                : searchInputRef
+            }
           >
             <div class="space-y-5 p-6">
               <div>
@@ -424,7 +432,11 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
                 <Button
                   variant="danger"
                   isLoading={state.deletingUser()}
-                  onClick={() => void state.handleDeleteUser()}
+                  onClick={() => {
+                    // The row goes with the user, so return to the search field.
+                    removalTrigger = undefined;
+                    void state.handleDeleteUser();
+                  }}
                 >
                   Remove User Access
                 </Button>

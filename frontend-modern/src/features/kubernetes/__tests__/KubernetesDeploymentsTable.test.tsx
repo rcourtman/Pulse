@@ -241,8 +241,8 @@ describe('KubernetesDeploymentsTable', () => {
       container.querySelectorAll('[data-kubernetes-deployment-row="stale-ready"] td'),
     );
     for (const idx of [4, 5, 6, 7, 8]) {
-      expect(readyCells[idx]).toHaveClass('opacity-50');
+      expect(readyCells[idx]).toHaveClass('last-known-reading');
     }
-    expect(readyCells[0]).not.toHaveClass('opacity-50');
+    expect(readyCells[0]).not.toHaveClass('last-known-reading');
   });
 });

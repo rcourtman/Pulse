@@ -726,4 +726,23 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     expect(mobileDelay).not.toHaveAttribute('aria-invalid');
     expect(mobileDelay.value).toBe('');
   });
+
+  it.each(['Escape', 'Cancel'])('returns to the edit button after %s', async (way) => {
+    const [editingId, setEditingId] = createSignal<string | null>('vm-101');
+    render(() => (
+      <ResourceTable
+        {...makeTableProps({
+          editingId,
+          editingThresholds: () => ({ cpu: 80, memory: 85 }),
+          onCancelEdit: () => setEditingId(null),
+        })}
+      />
+    ));
+    const input = screen.getByRole('spinbutton', { name: /CPU % .*web-edge-01/ });
+    input.focus();
+    if (way === 'Escape') fireEvent.keyDown(input, { key: 'Escape' });
+    else fireEvent.click(screen.getByRole('button', { name: /^Cancel/ }));
+    expect(editingId()).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toHaveAccessibleName(/^Edit /));
+  });
 });

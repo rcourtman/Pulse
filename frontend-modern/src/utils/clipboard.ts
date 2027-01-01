@@ -5,6 +5,7 @@ export function copyToClipboardFallback(text: string): boolean {
     return false;
   }
 
+  const focused = document.activeElement;
   const textArea = document.createElement('textarea');
   textArea.value = text;
   textArea.style.position = 'fixed';
@@ -21,6 +22,10 @@ export function copyToClipboardFallback(text: string): boolean {
     return false;
   } finally {
     document.body.removeChild(textArea);
+    // Selecting the text took focus from the button that was pressed.
+    if (focused instanceof HTMLElement && focused !== document.body) {
+      focused.focus({ preventScroll: true });
+    }
   }
 }
 

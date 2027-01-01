@@ -20,7 +20,7 @@ export function PackageUpdateAlerts(props: {
       class="flex flex-col gap-2 rounded-md border border-border bg-surface px-3.5 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
     >
       <div>
-        <h3 class="text-sm font-medium text-base-content">Package updates</h3>
+        <h2 class="text-sm font-medium text-base-content">Package updates</h2>
         <p id={help} class="text-xs text-muted">
           Warn per machine that reports its updates. This won’t turn on checks or install updates.
         </p>

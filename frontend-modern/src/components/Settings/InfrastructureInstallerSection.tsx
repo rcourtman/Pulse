@@ -1,3 +1,4 @@
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import type { Component } from 'solid-js';
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 import { Button, ButtonLink, CommandCopyButton } from '@/components/shared/Button';
@@ -167,6 +168,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
 ) => {
   const state = useInfrastructureOperationsContext();
   const now = useRelativeTimeNow();
+  restoreFocusAfterBusy(() => state.isGeneratingToken() || state.lookupLoading());
   const [showAdvancedOptions, setShowAdvancedOptions] = createSignal(false);
   const focus = createMemo<InfrastructureInstallerFocus>(() => props.focus ?? 'agent');
   const presentation = createMemo(() => INSTALLER_FOCUS_PRESENTATION[focus()]);
@@ -535,7 +537,10 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
           </div>
 
           <Show when={state.latestRecord()}>
-            <div class="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="status"
+              class="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between"
+            >
               <div class="flex items-center gap-2">
                 <svg
                   class="h-4 w-4 shrink-0"
@@ -585,7 +590,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
               disabled={state.confirmedNoToken()}
               class={`inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors ${
                 state.confirmedNoToken()
-                  ? 'cursor-default bg-green-600 text-white'
+                  ? 'cursor-default bg-green-700 text-white'
                   : 'border border-border bg-surface text-base-content hover:bg-surface-hover'
               }`}
             >
@@ -597,12 +602,12 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
         <Show when={state.requiresToken() && !state.commandsUnlocked()}>
           <div class="space-y-3 rounded-md border border-border bg-surface-alt px-4 py-4">
             <div class="space-y-1">
-              <h4 class="text-sm font-semibold text-base-content">
-                <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-400 text-xs font-bold text-white">
+              <h3 class="text-sm font-semibold text-base-content">
+                <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-xs font-bold text-white">
                   2
                 </span>
                 Installation commands
-              </h4>
+              </h3>
               <p class="ml-6 text-xs text-muted">
                 Generate an install token first. Then copy the command for the target host and
                 follow its credential-entry instructions.
@@ -613,9 +618,9 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                 {(section) => (
                   <div class="rounded-md border border-border bg-surface px-3 py-3">
                     <div class="space-y-1">
-                      <h5 class="text-sm font-semibold text-base-content">
+                      <h4 class="text-sm font-semibold text-base-content">
                         {getCommandSectionTitle(section, focus())}
-                      </h5>
+                      </h4>
                       <p class="text-xs text-muted">
                         {getCommandSectionDescription(section, focus())}
                       </p>
@@ -641,14 +646,14 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <div>
-                  <h4 class="text-sm font-semibold text-base-content">
+                  <h3 class="text-sm font-semibold text-base-content">
                     <Show when={state.requiresToken()}>
-                      <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-green-600 text-xs font-bold text-white">
+                      <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-green-700 text-xs font-bold text-white">
                         2
                       </span>
                     </Show>
                     Installation commands
-                  </h4>
+                  </h3>
                   <p class={`mt-0.5 text-xs text-muted ${state.requiresToken() ? 'ml-6' : ''}`}>
                     Copy the default command for the first host first. It checks this Pulse URL and
                     the matching agent binary before reading a Unix token, then installs Pulse Agent
@@ -671,9 +676,9 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                 {(section) => (
                   <div class="space-y-3 rounded-md border border-border p-4">
                     <div class="space-y-1">
-                      <h5 class="text-sm font-semibold text-base-content">
+                      <h4 class="text-sm font-semibold text-base-content">
                         {getCommandSectionTitle(section, focus())}
-                      </h5>
+                      </h4>
                       <p class="text-xs text-muted">
                         {getCommandSectionDescription(section, focus())}
                       </p>
@@ -685,9 +690,9 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
 
                           return (
                             <div class="space-y-2">
-                              <h6 class="text-xs font-semibold uppercase tracking-wide text-muted">
+                              <h5 class="text-xs font-semibold uppercase tracking-wide text-muted">
                                 {snippet.label}
-                              </h6>
+                              </h5>
                               <div class="relative">
                                 <CommandCopyButton
                                   onClick={async () => {
@@ -724,7 +729,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
 
             <div class="space-y-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-100">
               <div class="flex items-center justify-between gap-3">
-                <h5 class="text-sm font-semibold">Check installation status</h5>
+                <h4 class="text-sm font-semibold">Check installation status</h4>
                 <button
                   type="button"
                   onClick={() => void state.handleLookup()}
@@ -799,6 +804,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                               : agent().displayName || agent().hostname}
                           </div>
                           <p
+                            role="status"
                             class={`text-xs ${
                               isConnected()
                                 ? 'text-emerald-800 dark:text-emerald-200'

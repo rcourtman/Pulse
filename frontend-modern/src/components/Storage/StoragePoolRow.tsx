@@ -284,7 +284,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
         >
           <span
             class={`${STORAGE_POOL_ROW_GROWTH_TEXT_CLASS} ${row().capacityDeltaToneClass} ${
-              isStale() && row().capacityDeltaLabel !== '—' ? 'opacity-50' : ''
+              isStale() && row().capacityDeltaLabel !== '—' ? 'last-known-reading' : ''
             }`.trim()}
             title={
               isStale() && row().capacityDeltaLabel !== '—' && row().staleDetail

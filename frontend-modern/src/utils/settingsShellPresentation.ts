@@ -28,6 +28,10 @@ export function getSettingsLeaveConfirmation(locale?: SupportedLocale) {
   return t('settings.shell.leaveConfirmation', {}, locale);
 }
 
+export function getSettingsSearchCount(count: number, locale?: SupportedLocale) {
+  return t('settings.shell.searchCount', { count: String(count) }, locale);
+}
+
 export function getSettingsSearchEmptyState(searchQuery: string, locale?: SupportedLocale) {
   return {
     text: t('settings.shell.searchEmpty', { query: searchQuery }, locale),

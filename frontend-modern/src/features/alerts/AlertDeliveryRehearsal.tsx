@@ -1,3 +1,4 @@
+import { focusIfLost, keepButtonFocus } from '@/utils/focusIfLost';
 import {
   batch,
   createEffect,
@@ -586,6 +587,8 @@ export function AlertDeliveryRehearsal(props: {
       focusedLinkID = id;
     });
   };
+  const keepFocus = (button: HTMLButtonElement, action: () => unknown) =>
+    void keepButtonFocus(button, action, () => summaryElement);
   const selectedOutsideHistory = () =>
     selected() && !history().some((row) => row.id === selected()!.id);
   const mergeRun = (run: DeliveryRehearsal) => {
@@ -798,7 +801,7 @@ export function AlertDeliveryRehearsal(props: {
           aria-label="Refresh rehearsal"
           isLoading={refreshing()}
           disabled={busy() || refreshing()}
-          onClick={() => void refresh(true)}
+          onClick={(event) => keepFocus(event.currentTarget, () => refresh(true))}
         >
           Refresh
         </Button>
@@ -864,6 +867,7 @@ export function AlertDeliveryRehearsal(props: {
                 ++selectionVersion;
                 setSelected(null);
                 void refresh();
+                focusIfLost(() => summaryElement);
               }}
             >
               Show recent rehearsals
@@ -920,12 +924,16 @@ export function AlertDeliveryRehearsal(props: {
                     disabled={
                       loading() || unavailable() || !!active() || !!props.hasUnsavedChanges?.()
                     }
-                    onClick={() => void start()}
+                    onClick={(event) => keepFocus(event.currentTarget, start)}
                   >
                     {uncertainStart() ? 'Retry same rehearsal request' : 'Send rehearsal alert'}
                   </Button>
                   <Show when={uncertainStart()}>
-                    <Button variant="outline" disabled={busy()} onClick={discardPendingStart}>
+                    <Button
+                      variant="outline"
+                      disabled={busy()}
+                      onClick={(event) => keepFocus(event.currentTarget, discardPendingStart)}
+                    >
                       Start over
                     </Button>
                   </Show>
@@ -940,6 +948,7 @@ export function AlertDeliveryRehearsal(props: {
                 linkedRequestID = undefined;
                 ++selectionVersion;
                 setSelected(active()!);
+                focusReport(active()!.id, selectionVersion, true);
               }}
             >
               Resume current rehearsal
@@ -1022,7 +1031,7 @@ export function AlertDeliveryRehearsal(props: {
                           aria-busy={busy()}
                           isLoading={busy()}
                           disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
-                          onClick={() => void recover()}
+                          onClick={(event) => keepFocus(event.currentTarget, recover)}
                         >
                           Send recovery and finish
                         </Button>

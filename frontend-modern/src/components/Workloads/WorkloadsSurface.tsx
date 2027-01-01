@@ -8,6 +8,7 @@ import { ActionIconButton, Button, ButtonLink } from '@/components/shared/Button
 import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { TableCard } from '@/components/shared/TableCard';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
+import { returnFocusToSearchField } from '@/features/platformPage/searchFocusReturn';
 import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
 import type { ViewMode } from '@/types/workloads';
 import { sourcePlatformScopeMatchesFilter } from '@/utils/sourcePlatforms';
@@ -146,6 +147,11 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
 
   return (
     <div ref={state.setClearSurfaceRootRef} class="space-y-3" data-testid="workloads-page">
+      <p class="sr-only" role="status">
+        {tableReady() && tableOnlyFiltersActive()
+          ? `${state.filteredGuests().length} of ${state.allGuests().length} shown`
+          : ''}
+      </p>
       <Show when={state.isScrollToTopVisible?.() ?? false}>
         <Portal>
           <ActionIconButton
@@ -173,7 +179,12 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
                   {tableOnlyEmptyState().description}
                 </p>
               </div>
-              <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+              <Button
+                ref={returnFocusToSearchField}
+                variant="secondary"
+                size="sm"
+                onClick={handleResetFilters}
+              >
                 Reset filters
               </Button>
             </div>
@@ -286,7 +297,12 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
                       <WorkloadInventoryIssueList issues={emptyInventoryIssues()} />
                     </Show>
                     <Show when={tableOnlyFiltersActive()}>
-                      <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                      <Button
+                        ref={returnFocusToSearchField}
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleResetFilters}
+                      >
                         Reset filters
                       </Button>
                     </Show>

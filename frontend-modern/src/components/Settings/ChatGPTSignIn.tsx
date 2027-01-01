@@ -4,6 +4,7 @@ import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { controlClass } from '@/components/shared/Form';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 const USAGE_URL = 'https://chatgpt.com/settings/usage';
 
@@ -25,10 +26,13 @@ export const ChatGPTSignIn: Component<ChatGPTSignInProps> = (props) => {
   const [address, setAddress] = createSignal('');
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
+  let root: HTMLDivElement | undefined;
   const [justSignedIn, setJustSignedIn] = createSignal(false);
 
   const current = () => (status.error ? undefined : status());
   const ready = () => Boolean(current()?.connected && !current()?.needs_sign_in);
+
+  restoreFocusAfterBusy(busy, () => root);
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);
@@ -61,7 +65,7 @@ export const ChatGPTSignIn: Component<ChatGPTSignInProps> = (props) => {
     });
 
   return (
-    <div class="space-y-3 text-sm text-base-content">
+    <div ref={root} tabIndex={-1} class="space-y-3 text-sm text-base-content focus:outline-hidden">
       <Show when={current()?.needs_sign_in && !signInUrl()}>
         <CalloutCard tone="warning" scale="compact" padding="sm" title="Your sign-in has ended">
           <p class="text-xs">

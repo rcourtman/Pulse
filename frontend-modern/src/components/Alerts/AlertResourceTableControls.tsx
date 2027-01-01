@@ -295,7 +295,7 @@ export function AlertResourceMetricValue(props: {
 
   return (
     <div
-      class={`flex items-center justify-center gap-1 ${isDisabledMetric() ? 'opacity-60' : ''}`.trim()}
+      class="flex items-center justify-center gap-1"
       title={isDisabledMetric() ? 'Disabled (no alerts for this metric)' : ''}
     >
       <span

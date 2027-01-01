@@ -160,7 +160,7 @@ describe('ConnectionEditor', () => {
     fireEvent.click((await screen.findByText(nextHost)).closest('button')!);
     expect(chooseCandidate).toHaveBeenCalledExactlyOnceWith(nextCandidate);
     expect(mockedProbe.mock.calls).toEqual([[firstHost], [nextHost]]);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Detected .+ Choose it below/);
   });
 
   it.each(['no-match', 'error'] as const)(

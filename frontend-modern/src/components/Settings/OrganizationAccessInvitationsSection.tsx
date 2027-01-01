@@ -16,7 +16,7 @@ export const OrganizationAccessInvitationsSection: Component<
     <Show when={props.state.myInvitations().length > 0}>
       <section class="rounded-md border border-border p-4 space-y-3">
         <div>
-          <h4 class="text-sm font-semibold text-base-content">Your Invitations</h4>
+          <h3 class="text-sm font-semibold text-base-content">Your Invitations</h3>
           <p class="text-sm text-muted">Accept or decline pending organization access.</p>
         </div>
         <div class="space-y-3">
@@ -77,7 +77,7 @@ export const OrganizationAccessInvitationsSection: Component<
     <Show when={props.state.canManageCurrentOrg() && props.state.pendingInvitations().length > 0}>
       <section class="rounded-md border border-border p-3 space-y-2 sm:p-4 sm:space-y-3">
         <div>
-          <h4 class="text-sm font-semibold text-base-content">Pending Invitations</h4>
+          <h3 class="text-sm font-semibold text-base-content">Pending Invitations</h3>
           <p class="text-sm text-muted">These users still need to accept access.</p>
         </div>
         <div class="space-y-2 sm:space-y-3">

@@ -536,9 +536,9 @@ describe('KubernetesPodsTable', () => {
       container.querySelectorAll('[data-kubernetes-pod-row="pod-stale"] td'),
     );
     for (const idx of [4, 5, 8]) {
-      expect(healthyCells[idx]).not.toHaveClass('opacity-50');
-      expect(staleCells[idx]).toHaveClass('opacity-50');
+      expect(healthyCells[idx]).not.toHaveClass('last-known-reading');
+      expect(staleCells[idx]).toHaveClass('last-known-reading');
     }
-    expect(staleCells[0]).not.toHaveClass('opacity-50');
+    expect(staleCells[0]).not.toHaveClass('last-known-reading');
   });
 });

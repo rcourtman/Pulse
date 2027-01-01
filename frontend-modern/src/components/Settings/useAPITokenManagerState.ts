@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import {
   batch,
   createEffect,
@@ -261,10 +262,13 @@ export const useAPITokenManagerState = (props: APITokenManagerProps) => {
     return null;
   };
 
-  const focusCreateSection = () => {
+  const focusCreateSection = (moveFocus = false) => {
     if (!canManage() || !createSectionRef) return;
+    // Focus the section, not the name field, so a tap does not open the phone keyboard.
+    if (moveFocus) createSectionRef.focus({ preventScroll: true });
+    const behavior = preferredScrollBehavior();
     if (typeof createSectionRef.scrollIntoView === 'function') {
-      createSectionRef.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      createSectionRef.scrollIntoView({ behavior, block: 'start' });
     }
     const scrollParent = findScrollableAncestor(createSectionRef);
     if (scrollParent && typeof scrollParent.scrollTo === 'function') {
@@ -272,7 +276,7 @@ export const useAPITokenManagerState = (props: APITokenManagerProps) => {
       const sectionRect = createSectionRef.getBoundingClientRect();
       scrollParent.scrollTo({
         top: Math.max(0, scrollParent.scrollTop + sectionRect.top - parentRect.top - 16),
-        behavior: 'smooth',
+        behavior,
       });
     }
     setCreateHighlight(true);

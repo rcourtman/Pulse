@@ -75,7 +75,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
     !!performanceReport() ||
     isBackupHealthForm();
   return (
-    <section class="space-y-4 border-y border-border py-4">
+    <section aria-label="Report schedule" class="space-y-4 border-y border-border py-4">
       <Show when={showReportTypeSelect()}>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormSelect
@@ -110,6 +110,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
           <input
             ref={nameInput}
             aria-label="Schedule name"
+            aria-required="true"
             type="text"
             class={formControl}
             value={scheduleForm().name}
@@ -287,7 +288,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
           />
         </FormField>
         <div class="grid grid-cols-1 gap-3 pt-6 sm:grid-cols-2">
-          <label class="inline-flex items-center gap-2 text-sm text-muted">
+          <label class="inline-flex min-h-6 items-center gap-2 text-sm text-muted">
             <input
               type="checkbox"
               checked={scheduleForm().enabled}
@@ -296,7 +297,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
             Enabled
           </label>
           <Show when={!isDigestForm()}>
-            <label class="inline-flex items-center gap-2 text-sm text-muted">
+            <label class="inline-flex min-h-6 items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
                 checked={scheduleForm().attach}
@@ -327,7 +328,10 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
           class="gap-2"
           isLoading={savingSchedule()}
           disabled={savingSchedule()}
-          onClick={saveReportSchedule}
+          onClick={() => {
+            void saveReportSchedule();
+            if (!scheduleForm().name.trim()) nameInput?.focus();
+          }}
         >
           <Save size={16} />
           Save schedule

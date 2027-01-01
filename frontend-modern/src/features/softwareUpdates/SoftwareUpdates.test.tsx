@@ -884,8 +884,10 @@ describe('Software updates', () => {
     render(() => <SoftwareUpdates />);
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'CuRL' } });
     expect(screen.queryByText('Backup')).toBeNull();
+    expect(screen.getByText('1 matching check')).toHaveAttribute('role', 'status');
     fireEvent.click(screen.getByRole('button', { name: /Needs checking/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByText(/matching check/)).toBeNull();
     expect(screen.getByText('Backup')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Restart required 1/ }));
     expect(screen.getByText('Web server')).toBeTruthy();
@@ -1262,7 +1264,7 @@ describe('Following updates', () => {
     setSubjects([container('web', { last_run }, { waiting: 0 })]);
     expect(table()).toHaveTextContent('Updated');
     expect(table()).toHaveTextContent('It still worked.');
-    expect(screen.getByRole('status')).toHaveTextContent('1 done');
+    expect(screen.getByText('1 done')).toHaveAttribute('role', 'status');
 
     setSubjects([]);
     expect(screen.queryByTestId('update-progress')).toBeNull();

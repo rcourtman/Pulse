@@ -11,10 +11,12 @@ import {
   getAlertOverviewHydrationState,
 } from '@/utils/alertOverviewPresentation';
 
+import { AlertFilterResultStatus } from '../AlertFilterResultStatus';
 import { AlertHistoryAdministrationCard } from '../AlertHistoryAdministrationCard';
 import { AlertHistoryFiltersCard } from '../AlertHistoryFiltersCard';
 import { AlertHistoryFrequencyCard } from '../AlertHistoryFrequencyCard';
 import { AlertHistoryTableSection } from '../AlertHistoryTableSection';
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import { useAlertHistoryState } from '../useAlertHistoryState';
 
 interface HistoryTabProps {
@@ -51,7 +53,7 @@ export function HistoryTab(props: HistoryTabProps) {
     if (!target) {
       return;
     }
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    target.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     setLastHashScrolled(hash);
   };
 
@@ -152,6 +154,16 @@ export function HistoryTab(props: HistoryTabProps) {
           <AlertHistoryFrequencyCard state={historyState} />
         </Show>
         <AlertHistoryFiltersCard state={historyState} isMobile={isMobile()} />
+        <Show when={!historyState.loading() && !historyState.historyLoadError()}>
+          <AlertFilterResultStatus
+            filters={JSON.stringify([
+              historyState.severityFilter(),
+              historyState.searchTerm(),
+              historyState.selectedBarIndex(),
+            ])}
+            count={historyState.alertData().length}
+          />
+        </Show>
         <Show
           when={!liveUnavailable() || historyState.loading() || historyState.alertData().length > 0}
         >

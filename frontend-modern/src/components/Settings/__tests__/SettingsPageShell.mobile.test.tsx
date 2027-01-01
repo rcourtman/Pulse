@@ -406,4 +406,58 @@ describe('SettingsPageShell mobile navigation', () => {
     button.click();
     expect(save).toHaveBeenCalledOnce();
   });
+
+  it('announces unsaved changes and returns to the edited setting after saving', async () => {
+    const [unsaved, setUnsaved] = createSignal(false);
+    render(() => (
+      <SettingsPageShell
+        headerMeta={() => ({ title: 'Network', description: '' })}
+        hasUnsavedChanges={unsaved}
+        activeTabSaveBehavior={() => 'system'}
+        saveSettings={() => setUnsaved(false)}
+        discardChanges={() => undefined}
+        isMobileMenuOpen={() => false}
+        setIsMobileMenuOpen={() => undefined}
+        sidebarCollapsed={() => false}
+        setSidebarCollapsed={() => undefined}
+        searchQuery={() => ''}
+        setSearchQuery={() => undefined}
+        filteredTabGroups={() => [{ id: 'infrastructure', label: 'Settings', items: tabs }]}
+        flatTabs={() => tabs}
+        activeTab={() => 'api'}
+        setActiveTab={() => undefined}
+        isPro={() => false}
+      >
+        <input aria-label="Edited setting" />
+      </SettingsPageShell>
+    ));
+    const setting = screen.getByRole('textbox', { name: 'Edited setting' });
+    setting.focus();
+    setUnsaved(true);
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(
+      'Unsaved changes',
+    );
+
+    const save = screen.getByRole('button', { name: 'Save Changes' });
+    save.focus();
+    save.click();
+    await waitFor(() => expect(setting).toHaveFocus());
+    expect(save).not.toBeInTheDocument();
+  });
+
+  it('announces how many settings a search found', () => {
+    const { search } = renderNavigation();
+    const counts = () => screen.getAllByRole('status').map((status) => status.textContent);
+    expect(counts().join('')).toBe('');
+    fireEvent.input(search, { target: { value: 'api' } });
+    expect(counts()).toContain('Settings found: 2');
+  });
+
+  it('titles the phone menu as the page while it covers the page', () => {
+    const { trigger } = renderNavigation();
+    const title = () => document.querySelector('[data-settings-navigation] [role="heading"]')!;
+    expect(title()).toHaveAttribute('aria-level', '2');
+    fireEvent.click(trigger, { detail: 0 });
+    expect(title()).toHaveAttribute('aria-level', '1');
+  });
 });

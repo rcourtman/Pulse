@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { createMemo, createUniqueId, Index, Show, For, onMount, untrack } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
@@ -109,6 +110,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
   const originalService = untrack(selectedService);
   let editor!: HTMLFieldSetElement;
   let serviceButton!: HTMLButtonElement;
+  let urlInput!: HTMLInputElement;
+  let addHeaderButton!: HTMLButtonElement;
+  let addCustomFieldButton: HTMLButtonElement | undefined;
 
   // The form follows every saved webhook, regardless of which row opened it.
   const focusService = () => {
@@ -297,6 +301,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           Webhook URL
         </label>
         <input
+          ref={urlInput}
           id="alert-webhook-url"
           type="url"
           value={props.formData().url}
@@ -313,12 +318,13 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               <Show when={issue().actionLabel && issue().suggestedUrl}>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     props.setFormData((prev) => ({
                       ...prev,
                       url: issue().suggestedUrl ?? prev.url,
-                    }))
-                  }
+                    }));
+                    focusIfLost(() => urlInput);
+                  }}
                   class={WEBHOOK_INLINE_ACTION_CLASS}
                 >
                   {issue().actionLabel}
@@ -346,6 +352,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       ...prev,
                       url: notice().suggestedUrl ?? prev.url,
                     }));
+                    focusIfLost(() => urlInput);
                   }}
                   class={WEBHOOK_INLINE_ACTION_CLASS}
                 >
@@ -362,7 +369,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               <Show when={props.clearMaskedSecrets}>
                 <button
                   type="button"
-                  onClick={() => props.clearMaskedSecrets?.()}
+                  onClick={() => {
+                    props.clearMaskedSecrets?.();
+                    focusIfLost(() => urlInput);
+                  }}
                   class={WEBHOOK_INLINE_ACTION_CLASS}
                 >
                   Clear saved values
@@ -543,6 +553,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       }
                       placeholder="Field name"
                       aria-label={`Custom field ${index + 1} key`}
+                      aria-invalid={Boolean(customFieldsIssue()) || undefined}
+                      aria-describedby={
+                        customFieldsIssue() ? 'alert-webhook-custom-fields-issue' : undefined
+                      }
                       class={WEBHOOK_PAIR_INPUT_CLASS}
                     />
                   </div>
@@ -557,13 +571,20 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                     aria-label={
                       field().label ? `${field().label} value` : `Custom field ${index + 1} value`
                     }
+                    aria-invalid={Boolean(customFieldsIssue()) || undefined}
+                    aria-describedby={
+                      customFieldsIssue() ? 'alert-webhook-custom-fields-issue' : undefined
+                    }
                     class={WEBHOOK_PAIR_INPUT_CLASS}
                   />
                   <Show when={!field().required}>
                     <button
                       type="button"
                       aria-label={`Remove custom field ${index + 1}`}
-                      onClick={() => props.removeCustomFieldInput(index)}
+                      onClick={() => {
+                        props.removeCustomFieldInput(index);
+                        focusIfLost(() => addCustomFieldButton);
+                      }}
                       class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                     >
                       Remove
@@ -573,6 +594,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               )}
             </Index>
             <button
+              ref={addCustomFieldButton}
               type="button"
               onClick={props.addCustomFieldInput}
               class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
@@ -582,7 +604,11 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           </div>
           <Show when={customFieldsIssue()}>
             {(issue) => (
-              <div role="alert" class={WEBHOOK_INLINE_ERROR_CLASS}>
+              <div
+                id="alert-webhook-custom-fields-issue"
+                role="alert"
+                class={WEBHOOK_INLINE_ERROR_CLASS}
+              >
                 <span>{issue()}</span>
               </div>
             )}
@@ -625,7 +651,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                 <button
                   type="button"
                   aria-label={`Remove custom header ${index + 1}`}
-                  onClick={() => props.removeHeaderInput(index)}
+                  onClick={() => {
+                    props.removeHeaderInput(index);
+                    focusIfLost(() => addHeaderButton);
+                  }}
                   class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                 >
                   Remove
@@ -634,6 +663,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             )}
           </Index>
           <button
+            ref={addHeaderButton}
             type="button"
             onClick={props.addHeaderInput}
             class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"

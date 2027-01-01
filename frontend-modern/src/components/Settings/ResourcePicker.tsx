@@ -174,8 +174,11 @@ export function ResourcePicker(props: ResourcePickerProps) {
     props.onSelectionChange(newSelection);
   };
 
+  let selectAllButton: HTMLButtonElement | undefined;
+  let selectedList: HTMLDivElement | undefined;
   const clearAll = () => {
     props.onSelectionChange([]);
+    selectAllButton?.focus();
   };
 
   const removeSelected = (id: string) => {
@@ -259,7 +262,7 @@ export function ResourcePicker(props: ResourcePickerProps) {
             <Show
               when={filteredResources().length > 0}
               fallback={
-                <div class="p-6 text-center text-muted text-sm">
+                <div role="status" class="p-6 text-center text-muted text-sm">
                   {getResourcePickerEmptyState(true).title}
                 </div>
               }
@@ -388,6 +391,7 @@ export function ResourcePicker(props: ResourcePickerProps) {
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div class="flex flex-col sm:flex-row gap-2">
           <Button
+            ref={selectAllButton}
             variant="outline"
             size="settingsAction"
             class="w-full gap-1.5 text-muted sm:w-auto"
@@ -409,10 +413,13 @@ export function ResourcePicker(props: ResourcePickerProps) {
             </Button>
           </Show>
         </div>
-        <span class="text-xs sm:text-sm text-muted">
+        <span
+          role={inventoryAvailable() ? 'status' : undefined}
+          class="text-xs sm:text-sm text-muted"
+        >
           {props.selected().length} selected
           <Show when={props.selected().length >= maxSelection()}>
-            <span class="text-amber-600 dark:text-amber-400 ml-1">(max)</span>
+            <span class="text-amber-700 dark:text-amber-400 ml-1">(max)</span>
           </Show>
         </span>
       </div>
@@ -420,6 +427,7 @@ export function ResourcePicker(props: ResourcePickerProps) {
       {/* Selected summary chips */}
       <Show when={props.selected().length > 0}>
         <div
+          ref={selectedList}
           class="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto py-1"
           role="group"
           aria-label="Selected resources"
@@ -431,8 +439,16 @@ export function ResourcePicker(props: ResourcePickerProps) {
                 <Button
                   variant="ghost"
                   size="xs"
-                  class="min-h-0 shrink-0 p-0.5 text-base-content"
-                  onClick={() => removeSelected(item.id)}
+                  class="-my-0.5 min-h-6 min-w-6 shrink-0 p-0.5 sm:min-h-6 text-base-content"
+                  onClick={(event) => {
+                    const buttons = Array.from(
+                      selectedList?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+                    );
+                    const index = buttons.indexOf(event.currentTarget);
+                    removeSelected(item.id);
+                    // The pressed button is gone, so carry on at the next one.
+                    (buttons[index + 1] ?? buttons[index - 1] ?? selectAllButton)?.focus();
+                  }}
                   aria-label={`Remove ${item.name}`}
                   title={`Remove ${item.name}`}
                 >

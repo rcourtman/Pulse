@@ -18,7 +18,7 @@ export function SelectionCardGroup<T extends string | number>(props: SelectionCa
     <div
       class={getSelectionCardGroupClass(selectionCardGroup.variant(), props.class)}
       role="group"
-      aria-label="Selection Cards"
+      aria-label={props.ariaLabel}
     >
       <For each={props.options}>
         {(option) => {

@@ -1,5 +1,15 @@
 import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
-import { Component, For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
+import {
+  Component,
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  on,
+  onCleanup,
+} from 'solid-js';
 import OperationsPanel from '@/components/Settings/OperationsPanel';
 import {
   getSystemLogBufferSummary,
@@ -36,6 +46,30 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
     return lines.filter((line) => line.toLowerCase().includes(query));
   });
 
+  // New lines arrive all the time, so the count is read out only when the filter changes.
+  const [filterAnnouncement, setFilterAnnouncement] = createSignal('');
+  createEffect(
+    on(
+      normalizedFilterQuery,
+      (query) => {
+        const timer = window.setTimeout(() => {
+          const count = filteredLogs().length;
+          setFilterAnnouncement(
+            query ? `${count} matching ${count === 1 ? 'line' : 'lines'}` : 'Filter cleared',
+          );
+        }, 500);
+        onCleanup(() => window.clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
+  let filterInput: HTMLInputElement | undefined;
+  const clearFilter = () => {
+    setFilterQuery('');
+    // The button that was pressed is gone now.
+    filterInput?.focus();
+  };
+
   return (
     <div class="space-y-6">
       <OperationsPanel title={SYSTEM_LOGS_PANEL_COPY.title}>
@@ -65,7 +99,6 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
                 onClick={state.togglePaused}
                 aria-label={streamPresentation().toggleTitle}
                 aria-describedby={helpNoteDescribedBy(displayHelpId)}
-                aria-pressed={state.isPaused()}
                 class={`min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 p-2.5 rounded transition-colors ${
                   streamPresentation().pauseButtonClass
                 }`}
@@ -151,7 +184,11 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
         {/* Terminal View */}
         <div class="p-4 sm:p-6 space-y-3">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span role="status" class="sr-only">
+              {filterAnnouncement()}
+            </span>
             <SearchInput
+              inputRef={(element) => (filterInput = element)}
               value={filterQuery}
               onChange={setFilterQuery}
               placeholder="Filter log lines..."
@@ -161,13 +198,13 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
             />
             <Show when={normalizedFilterQuery().length > 0}>
               <div class="flex items-center gap-2 text-xs text-muted">
-                <span role="status">
+                <span>
                   Showing {filteredLogs().length} of {state.logs().length} lines
                 </span>
                 <button
                   type="button"
-                  onClick={() => setFilterQuery('')}
-                  class="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                  onClick={clearFilter}
+                  class="-my-1 py-1 font-medium text-blue-600 hover:underline dark:text-blue-400"
                 >
                   Clear filter
                 </button>
@@ -201,8 +238,8 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
                 <p>No log lines match &ldquo;{filterQuery().trim()}&rdquo;.</p>
                 <button
                   type="button"
-                  onClick={() => setFilterQuery('')}
-                  class="text-blue-400 hover:underline"
+                  onClick={clearFilter}
+                  class="py-1 text-blue-400 hover:underline"
                 >
                   Clear filter
                 </button>

@@ -185,11 +185,11 @@ describe('NodeModalMonitoringSection collection safety', () => {
     const { fetch } = renderMonitoring();
     const warning =
       'Proxmox disk scans spin up idle HDDs. To keep drives in standby, read disks only from Pulse Agent.';
-    const enable = screen.getByRole('button', { name: 'Enable physical disk monitoring' });
+    const enable = screen.getByRole('button', { name: 'Monitor physical disk health (SMART)' });
     expect(enable).toHaveAttribute('aria-pressed', 'false');
     expect(enable).toHaveAccessibleDescription(warning);
     fireEvent.click(enable);
-    const disable = screen.getByRole('button', { name: 'Disable physical disk monitoring' });
+    const disable = screen.getByRole('button', { name: 'Monitor physical disk health (SMART)' });
     expect(disable).toHaveAttribute('aria-pressed', 'true');
     expect(disable).toHaveAccessibleDescription(warning);
     expect(fetch).not.toHaveBeenCalled();
@@ -262,7 +262,7 @@ describe('NodeModalMonitoringSection collection safety', () => {
     );
     fireEvent.click(agentOnly);
     expect(
-      screen.getByRole('button', { name: 'Disable physical disk monitoring' }),
+      screen.getByRole('button', { name: 'Monitor physical disk health (SMART)' }),
     ).toHaveAccessibleDescription(
       'Read from the Pulse Agent on each node, which skips drives in standby.',
     );
@@ -334,14 +334,14 @@ describe('NodeModalMonitoringSection collection safety', () => {
 
   it('retains the chosen interval when disk monitoring is disabled and re-enabled', () => {
     const { onSave } = renderMonitoring('pve', {}, { enabled: true, minutes: 1440 });
-    fireEvent.click(screen.getByRole('button', { name: 'Disable physical disk monitoring' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monitor physical disk health (SMART)' }));
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
     expect(onSave.mock.calls[0][0]).toMatchObject({
       monitorPhysicalDisks: false,
       physicalDiskPollingMinutes: 1440,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Enable physical disk monitoring' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monitor physical disk health (SMART)' }));
     expect(
       screen.getByRole('combobox', { name: 'Physical disk health polling interval' }),
     ).toHaveValue('1440');

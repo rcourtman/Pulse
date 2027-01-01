@@ -174,7 +174,7 @@ describe('DockerHostsTable multi-source freshness', () => {
       'title',
       expect.stringContaining('Cannot connect to Docker daemon socket'),
     );
-    expect(errorRow.querySelectorAll('td.opacity-50')).toHaveLength(3);
+    expect(errorRow.querySelectorAll('td.last-known-reading')).toHaveLength(3);
     expect(errorRow.querySelector('[data-docker-host-stale] .sr-only')).toHaveTextContent(
       'Docker collection error, no report for 12m',
     );
@@ -187,7 +187,7 @@ describe('DockerHostsTable multi-source freshness', () => {
     const staleCue = staleRow.querySelector('[data-docker-stale="host"]');
     expect(staleCue).toHaveTextContent('Stale');
     expect(staleCue).toHaveTextContent('25m');
-    expect(staleRow.querySelectorAll('td.opacity-50')).toHaveLength(3);
+    expect(staleRow.querySelectorAll('td.last-known-reading')).toHaveLength(3);
     expect(staleRow.querySelector('[data-docker-host-stale] .sr-only')).toHaveTextContent(
       'No report for 25m',
     );
@@ -199,7 +199,7 @@ describe('DockerHostsTable multi-source freshness', () => {
     expect(healthyRow.querySelector('[title="Online"]')).toBeInTheDocument();
     expect(healthyRow.querySelector('[data-docker-stale="host"]')).toBeNull();
     expect(healthyRow.querySelector('[data-docker-host-stale]')).toBeNull();
-    expect(healthyRow.querySelectorAll('td.opacity-50')).toHaveLength(0);
+    expect(healthyRow.querySelectorAll('td.last-known-reading')).toHaveLength(0);
     expect(within(healthyRow).getByText('5d')).toBeInTheDocument();
   });
 

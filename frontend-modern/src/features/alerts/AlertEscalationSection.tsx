@@ -18,6 +18,7 @@ import {
   resolveEscalationLevelSelectedDestinationIds,
 } from '@/utils/alertConfigPresentation';
 
+import { focusIfLost } from '@/utils/focusIfLost';
 import { AlertNotificationsLink } from './AlertDeliveryRoutingSection';
 import type { EscalationConfig, EscalationDestination } from './types';
 import {
@@ -65,6 +66,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     ),
   );
 
+  let addLevelButton: HTMLButtonElement | undefined;
   const applyDelayChange = (
     event: Event & { currentTarget: HTMLInputElement },
     label: string,
@@ -154,6 +156,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     onClick={() => {
                       setAdjustmentNotice(null);
                       props.sortEscalationLevelsByDelay?.();
+                      focusIfLost(() => document.getElementById(`${fieldIdPrefix}-after-0`));
                     }}
                     class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
                   >
@@ -181,6 +184,11 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
               const removeLabel = () => `Remove escalation level ${levelNumber()}`;
               const afterId = () => `${fieldIdPrefix}-after-${index}`;
               const destinationsId = () => `${fieldIdPrefix}-destinations-${index}`;
+              const firstDestination = () =>
+                document
+                  .getElementById(destinationsId())
+                  ?.querySelector<HTMLElement>('input:not(:disabled)') ??
+                document.getElementById(afterId());
               const destinationsStatus = () =>
                 props.destinationsStatus ??
                 (props.destinationsAvailable === false ? 'restricted' : 'ready');
@@ -238,9 +246,16 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
               };
 
               return (
-                <div class="flex items-start gap-3 rounded-md border border-border bg-surface-hover p-3">
+                <div
+                  role="group"
+                  aria-labelledby={`${afterId()}-level`}
+                  class="flex items-start gap-3 rounded-md border border-border bg-surface-hover p-3"
+                >
                   <div class="flex flex-1 flex-col gap-3">
-                    <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+                    <div
+                      id={`${afterId()}-level`}
+                      class="text-xs font-semibold uppercase tracking-wide text-muted"
+                    >
                       Level {levelNumber()}
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -253,10 +268,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                         min={ESCALATION_DELAY_MIN_MINUTES}
                         max={ESCALATION_DELAY_MAX_MINUTES}
                         value={level().after}
+                        aria-describedby={`${afterId()}-unit`}
                         onChange={(event) => handleAfterChange(index, level().after, event)}
                         class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                       />
-                      <span class="text-xs text-muted">min (5–180 min)</span>
+                      <span id={`${afterId()}-unit`} class="text-xs text-muted">
+                        min (5–180 min)
+                      </span>
                     </div>
                     <fieldset id={destinationsId()} class="space-y-2">
                       <legend class="text-xs font-medium text-muted">Notify</legend>
@@ -340,12 +358,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                   >
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={() => {
                                         props.setEscalationDestinationIds(
                                           index,
                                           enabledDestinationIds(),
-                                        )
-                                      }
+                                        );
+                                        focusIfLost(firstDestination);
+                                      }}
                                       class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
                                     >
                                       {ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL}
@@ -361,6 +380,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                         );
                                         if (remaining.length > 0) {
                                           props.setEscalationDestinationIds(index, remaining);
+                                          focusIfLost(firstDestination);
                                         }
                                       }}
                                       class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
@@ -388,7 +408,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     onClick={() => {
                       setAdjustmentNotice(null);
                       props.removeEscalationLevel(index);
+                      focusIfLost(
+                        () =>
+                          document.getElementById(`${fieldIdPrefix}-remove-${index - 1}`) ??
+                          addLevelButton,
+                      );
                     }}
+                    id={`${fieldIdPrefix}-remove-${index}`}
                     class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:min-w-0 dark:text-red-400 dark:hover:bg-red-900/25 dark:focus-visible:ring-offset-surface"
                     title={removeLabel()}
                     aria-label={removeLabel()}
@@ -428,10 +454,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     min={ESCALATION_DELAY_MIN_MINUTES}
                     max={ESCALATION_DELAY_MAX_MINUTES}
                     value={props.escalation.repeatEvery}
+                    aria-describedby={`${fieldIdPrefix}-repeat-unit`}
                     onChange={handleRepeatEveryChange}
                     class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                   />
-                  <span class="text-xs text-muted">min (5–180 min)</span>
+                  <span id={`${fieldIdPrefix}-repeat-unit`} class="text-xs text-muted">
+                    min (5–180 min)
+                  </span>
                 </div>
               </Show>
               <p class={formHelpText}>
@@ -442,6 +471,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
           </Show>
 
           <button
+            ref={addLevelButton}
             type="button"
             onClick={() => {
               setAdjustmentNotice(null);

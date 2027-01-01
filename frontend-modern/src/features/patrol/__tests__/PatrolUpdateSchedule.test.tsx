@@ -280,11 +280,25 @@ describe('PatrolUpdateSchedule', () => {
     await waitFor(() => expect(screen.queryByText(/It did not start/)).not.toBeInTheDocument());
   });
 
+  it('starts at the first field and returns to the button that opened it', async () => {
+    await show({ ...guest, plan });
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    await waitFor(() =>
+      expect(document.activeElement?.matches('form input, form select')).toBe(true),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus());
+  });
+
   it('turns off after a second click', async () => {
     api.stopPatrolUpdates.mockResolvedValue(undefined);
     await show({ ...guest, plan });
     fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
     expect(api.stopPatrolUpdates).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn off' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop installing updates' }));
     await waitFor(() => expect(api.stopPatrolUpdates).toHaveBeenCalledWith('lxc 1'));
   });

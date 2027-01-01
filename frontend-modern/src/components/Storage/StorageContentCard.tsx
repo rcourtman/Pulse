@@ -97,6 +97,11 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
         </div>
       </Show>
       <Show when={model.showPools()}>
+        <p class="sr-only" role="status">
+          {props.hasActiveFilters?.() && !props.isLoadingPools()
+            ? `Storage pools shown: ${props.groupedRecords().reduce((total, group) => total + group.items.length, 0)}`
+            : ''}
+        </p>
         <StoragePoolsTable
           groupedRecords={props.groupedRecords()}
           groupBy={props.groupBy()}

@@ -1020,4 +1020,38 @@ describe('Alert schedule sections', () => {
     );
     expect(observedPath).toBe('/alerts/notifications#apprise-notifications');
   });
+
+  it('moves to the last level left when the focused one is removed', async () => {
+    const [levels, setLevels] = createSignal<EscalationConfig['levels']>([
+      { after: 15, notify: 'all' },
+      { after: 30, notify: 'all' },
+    ]);
+    render(() => (
+      <AlertEscalationSection
+        escalation={{
+          enabled: true,
+          levels: levels(),
+          repeatCritical: false,
+          repeatEvery: 30,
+        }}
+        setEscalationEnabled={vi.fn()}
+        setEscalationAfter={vi.fn()}
+        destinations={[]}
+        setEscalationDestinationIds={vi.fn()}
+        setEscalationRepeatCritical={vi.fn()}
+        setEscalationRepeatEvery={vi.fn()}
+        removeEscalationLevel={(index) =>
+          setLevels((current) => current.filter((_, at) => at !== index))
+        }
+        addEscalationLevel={vi.fn()}
+      />
+    ));
+    expect(screen.getByRole('group', { name: 'Level 2' })).toBeInTheDocument();
+    const remove = screen.getByRole('button', { name: 'Remove escalation level 2' });
+    remove.focus();
+    fireEvent.click(remove);
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Remove escalation level 1' })).toHaveFocus(),
+    );
+  });
 });

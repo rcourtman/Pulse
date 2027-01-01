@@ -1181,7 +1181,13 @@ export function AppLayout(props: AppLayoutProps) {
               </Suspense>
             </ErrorBoundary>
           </Show>
-          <Suspense fallback={<div class="p-6 text-sm text-muted">Loading view...</div>}>
+          <Suspense
+            fallback={
+              <div role="status" class="p-6 text-sm text-muted">
+                Loading view...
+              </div>
+            }
+          >
             {props.children}
           </Suspense>
         </div>

@@ -19,6 +19,7 @@ import {
   isAIProviderConfigured,
   isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
+import { focusIfLost } from '@/utils/focusIfLost';
 
 interface AIProviderConfigurationSectionProps {
   settings: Accessor<AISettingsType | null>;
@@ -66,8 +67,9 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
     <div class="p-5 rounded-md border border-border bg-surface-alt">
       <div class="mb-3 space-y-1.5">
         <div class="flex items-center justify-between gap-2">
-          <h4 class="font-medium text-base-content flex items-center gap-2">
+          <h3 class="font-medium text-base-content flex items-center gap-2">
             <svg
+              aria-hidden="true"
               class="w-5 h-5 text-blue-600 dark:text-blue-400"
               fill="none"
               stroke="currentColor"
@@ -81,7 +83,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
               />
             </svg>
             Provider Configuration
-          </h4>
+          </h3>
           <button
             type="button"
             onClick={() => void props.runProviderPreflight()}
@@ -94,39 +96,42 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
         <p class="text-xs text-muted mt-1">
           Models from every provider you set up appear in the model selectors.
         </p>
-        <Show when={props.preflightLastCheckedAt()}>
-          <p class="text-[11px] text-muted">
-            Last checked: {new Date(props.preflightLastCheckedAt()!).toLocaleTimeString()}
-          </p>
-        </Show>
-        <Show when={props.providerIssueCount() > 0}>
-          <CalloutCard
-            tone="danger"
-            scale="compact"
-            padding="sm"
-            title={`${props.providerIssueCount()} provider${
-              props.providerIssueCount() === 1 ? '' : 's'
-            } configured but currently not usable.`}
-          >
-            <div class="space-y-1 text-[11px]">
-              <For each={providerIssueProviders()}>
-                {(provider) => (
-                  <p>
-                    <span class="font-medium">
-                      {getAIProviderDisplayName(provider) || provider}:
-                    </span>{' '}
-                    {props.providerHealth[provider].message}
-                  </p>
-                )}
-              </For>
-            </div>
-          </CalloutCard>
-        </Show>
+        <div role="status" class="space-y-1.5">
+          <Show when={props.preflightLastCheckedAt()}>
+            <p class="text-[11px] text-muted">
+              Last checked: {new Date(props.preflightLastCheckedAt()!).toLocaleTimeString()}
+            </p>
+          </Show>
+          <Show when={props.providerIssueCount() > 0}>
+            <CalloutCard
+              tone="danger"
+              scale="compact"
+              padding="sm"
+              title={`${props.providerIssueCount()} provider${
+                props.providerIssueCount() === 1 ? '' : 's'
+              } configured but currently not usable.`}
+            >
+              <div class="space-y-1 text-[11px]">
+                <For each={providerIssueProviders()}>
+                  {(provider) => (
+                    <p>
+                      <span class="font-medium">
+                        {getAIProviderDisplayName(provider) || provider}:
+                      </span>{' '}
+                      {props.providerHealth[provider].message}
+                    </p>
+                  )}
+                </For>
+              </div>
+            </CalloutCard>
+          </Show>
+        </div>
       </div>
 
       <div class="space-y-2">
         <For each={providerConfigs()}>
           {(config) => {
+            let providerToggle: HTMLButtonElement | undefined;
             const configured = () => isConfigured(config.provider);
             const expanded = () => props.expandedProviders().has(config.provider);
             const health = () => props.providerHealth[config.provider];
@@ -161,6 +166,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                 class={`border rounded-md overflow-hidden ${configured() ? 'border-green-300 dark:border-green-700' : 'border-border'}`}
               >
                 <button
+                  ref={providerToggle}
                   type="button"
                   class="w-full min-h-10 sm:min-h-9 px-3 py-2.5 flex items-center justify-between bg-surface hover:bg-surface-hover transition-colors"
                   onClick={() => toggleProvider(config.provider)}
@@ -298,7 +304,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                           ? 'Ollama password is saved.'
                           : 'No Ollama password saved.'}
                       </p>
-                      <label class="flex items-center gap-2 text-sm">
+                      <label class="flex min-h-6 w-fit items-center gap-2 text-sm">
                         <input
                           type="checkbox"
                           checked={props.form.clearOllamaPassword}
@@ -335,7 +341,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                           {config.actionLinkLabel}
                         </ExternalTextLink>
                         <Show when={config.actionLinkSuffix}>
-                          <span class="text-slate-400">{config.actionLinkSuffix}</span>
+                          <span class="text-muted">{config.actionLinkSuffix}</span>
                         </Show>
                       </p>
                       <Show when={configured()}>
@@ -350,7 +356,11 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                           </button>
                           <button
                             type="button"
-                            onClick={() => void props.handleClearProvider(config.provider)}
+                            onClick={async () => {
+                              await props.handleClearProvider(config.provider);
+                              // This button goes away with the saved settings.
+                              focusIfLost(() => providerToggle);
+                            }}
                             disabled={props.saving()}
                             class="inline-flex min-h-10 sm:min-h-9 items-center rounded-md px-3 py-2 text-sm bg-red-100 dark:bg-red-900/25 text-red-700 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-800 disabled:opacity-50"
                             title={config.clearTitle}
@@ -375,7 +385,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
                         !testedModelIsSuggested()
                       }
                     >
-                      <p class="text-xs text-amber-600 dark:text-amber-400">
+                      <p class="text-xs text-amber-700 dark:text-amber-400">
                         Next step for Patrol: run the ollama pull command above, then pick{' '}
                         {suggestedModel()} as the Patrol model.
                       </p>

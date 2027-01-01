@@ -165,8 +165,12 @@ describe('PatrolObjectivesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(screen.getByText('Stop watching this?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(cancel).toHaveAccessibleDescription('Stop watching this?');
+    fireEvent.click(cancel);
     expect(api.remove).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toHaveFocus());
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));

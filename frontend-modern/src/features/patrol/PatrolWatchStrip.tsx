@@ -176,7 +176,7 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
               <Show when={canOpen()}>
                 <A
                   href={buildPatrolWorkspacePath(watchOnly() ? 'protection' : 'inbox')}
-                  class="inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-0"
+                  class="inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-6"
                 >
                   Open Patrol
                 </A>

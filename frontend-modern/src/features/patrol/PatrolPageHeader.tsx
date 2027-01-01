@@ -71,34 +71,37 @@ export const PatrolPageHeader: Component = () => {
         </Show>
         <Show when={rounds()}>
           {(current) => (
-            <p class="mt-1 text-base text-base-content" role="status" data-testid="patrol-status">
-              {describePatrolRound(
-                current(),
-                // A zero count covers rounds and findings, but a watch can still need attention.
-                summaryListsNeeds() ? undefined : countPatrolNeedsYou() || undefined,
-              )}
-              <Show when={summaryListsNeeds() && patrolLooks(current())}>
-                {' '}
-                What needs you is on{' '}
-                <A
-                  href={SUMMARY_PATH}
-                  class="text-blue-600 underline underline-offset-2 hover:no-underline dark:text-blue-400"
-                >
-                  Summary
-                </A>
-                .
-              </Show>
-              <Show when={current().enabled && current().completed_at && current().total === 0}>
-                {' '}
-                <Show when={sessionCanOpenPatrolSettingsLinks()}>
+            <p class="mt-1 text-base text-base-content" data-testid="patrol-status">
+              <span role="status">
+                {describePatrolRound(
+                  current(),
+                  // A zero count covers rounds and findings, but a watch can still need attention.
+                  summaryListsNeeds() ? undefined : countPatrolNeedsYou() || undefined,
+                )}
+                <Show when={summaryListsNeeds() && patrolLooks(current())}>
+                  {' '}
+                  What needs you is on{' '}
                   <A
-                    href={settingsTabPath('infrastructure-systems')}
+                    href={SUMMARY_PATH}
                     class="text-blue-600 underline underline-offset-2 hover:no-underline dark:text-blue-400"
                   >
-                    Add your first system
+                    Summary
                   </A>
+                  .
                 </Show>
-              </Show>
+                <Show when={current().enabled && current().completed_at && current().total === 0}>
+                  {' '}
+                  <Show when={sessionCanOpenPatrolSettingsLinks()}>
+                    <A
+                      href={settingsTabPath('infrastructure-systems')}
+                      class="text-blue-600 underline underline-offset-2 hover:no-underline dark:text-blue-400"
+                    >
+                      Add your first system
+                    </A>
+                  </Show>
+                </Show>
+              </span>
+              {/* Kept out of the status, which would be read out again each minute. */}
               <Show when={current().total > 0 && current().completed_at}>
                 {(at) => (
                   <span class="text-sm text-muted">

@@ -624,21 +624,27 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
 
     const datastoreRow = screen.getByText('production').closest('tr')!;
     const pctElement = within(datastoreRow).getByText('94.0%');
-    expect(pctElement.closest('.opacity-50')).not.toBeNull();
-    expect(within(datastoreRow).getByText('Last reading').closest('.opacity-50')).toBeNull();
+    expect(pctElement.closest('.last-known-reading')).not.toBeNull();
     expect(
-      within(datastoreRow).getByText('OK', { exact: true }).closest('.opacity-50'),
+      within(datastoreRow).getByText('Last reading').closest('.last-known-reading'),
+    ).toBeNull();
+    expect(
+      within(datastoreRow).getByText('OK', { exact: true }).closest('.last-known-reading'),
     ).not.toBeNull();
-    expect(within(datastoreRow).getByText('Last report').closest('.opacity-50')).toBeNull();
+    expect(within(datastoreRow).getByText('Last report').closest('.last-known-reading')).toBeNull();
     if (width >= 1200) {
-      expect(within(datastoreRow).getByText('0 listed').closest('.opacity-50')).not.toBeNull();
-      expect(within(datastoreRow).getByText('2.4×').closest('.opacity-50')).not.toBeNull();
+      expect(
+        within(datastoreRow).getByText('0 listed').closest('.last-known-reading'),
+      ).not.toBeNull();
+      expect(within(datastoreRow).getByText('2.4×').closest('.last-known-reading')).not.toBeNull();
     }
 
     setSnapshot(withReadings(resource, 'online'));
     await waitFor(() => expect(within(datastoreRow).queryByText('Last reading')).toBeNull());
     expect(within(datastoreRow).queryByText('Last report')).toBeNull();
-    expect(within(datastoreRow).getByText('94.0%').closest('.opacity-50')).toBeNull();
-    expect(within(datastoreRow).getByText('OK', { exact: true }).closest('.opacity-50')).toBeNull();
+    expect(within(datastoreRow).getByText('94.0%').closest('.last-known-reading')).toBeNull();
+    expect(
+      within(datastoreRow).getByText('OK', { exact: true }).closest('.last-known-reading'),
+    ).toBeNull();
   });
 });

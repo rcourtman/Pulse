@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { getDialogFocusableElements, getDialogLayout, type DialogLayout } from './dialogModel';
 
@@ -115,8 +115,12 @@ export function useDialogState(options: DialogStateOptions): {
   let panelRef: HTMLElement | undefined;
   const dialogId = Symbol('dialog');
 
+  // Callers often derive this from a record that refreshes. Only a real change
+  // may run the effect again, because it moves focus to the first control.
+  const isOpen = createMemo(() => options.isOpen);
+
   createEffect(() => {
-    if (!options.isOpen || typeof document === 'undefined') return;
+    if (!isOpen() || typeof document === 'undefined') return;
 
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;

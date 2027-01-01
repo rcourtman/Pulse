@@ -10,13 +10,15 @@ export interface ToggleChangeEvent {
 }
 
 const TOGGLE_CHECKED_CLASS = 'bg-blue-500';
-const TOGGLE_UNCHECKED_CLASS = 'bg-border';
+// The track and knob alone are too pale to see against a card when off.
+const TOGGLE_UNCHECKED_CLASS =
+  'bg-border inset-ring inset-ring-slate-500 dark:inset-ring-slate-400';
 // A disabled switch (read-only session, plan lock, save in flight) keeps the
 // track colour of its state and dims, so it still says whether the setting is
 // on. The old bg-base track named no theme colour and rendered transparent:
 // a disabled switch lost its track and an enabled-but-locked one read as off.
 const TOGGLE_DISABLED_CLASS = 'cursor-not-allowed opacity-50';
-const TOGGLE_KNOB_BASE_CLASS = 'bg-surface border border-border-subtle';
+const TOGGLE_KNOB_BASE_CLASS = 'bg-surface border';
 const TOGGLE_CONTAINER_CLASS = 'flex items-center gap-3';
 const TOGGLE_LABEL_CLASS = 'flex flex-col text-sm text-base-content';
 const TOGGLE_DESCRIPTION_CLASS = 'text-xs text-muted';
@@ -62,7 +64,9 @@ export function getToggleTrackClass(
 export function getToggleKnobClass(size: ToggleSize, checked: boolean, _disabled: boolean): string {
   const config = toggleSizeConfig[size];
   return `inline-block ${config.knob} rounded-full transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${TOGGLE_KNOB_BASE_CLASS} ${
-    checked ? config.translateOn : 'translate-x-0'
+    checked
+      ? `border-border-subtle ${config.translateOn}`
+      : 'border-slate-500 translate-x-0 dark:border-slate-400'
   }`.trim();
 }
 

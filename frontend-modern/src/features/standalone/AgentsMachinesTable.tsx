@@ -860,8 +860,8 @@ const AgentMachineActionsCell: Component<{
   onOpenChange: (open: boolean) => void;
   onRemove: () => void;
 }> = (props) => {
-  const removeLabel = () => `Remove ${props.name} from Pulse`;
-  const confirmLabel = () => `Confirm remove ${props.name} from Pulse`;
+  const removeLabel = () => `Remove from Pulse: ${props.name}`;
+  const confirmLabel = () => `Click again to confirm: remove ${props.name} from Pulse`;
   const [menuPosition, setMenuPosition] = createSignal({ left: 0, top: 0 });
   let triggerRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
@@ -1756,7 +1756,7 @@ export const AgentsMachinesTable: Component<{
                         ? null
                         : getStandaloneMachineStaleness(machine, now());
                     const agentStale = () => Boolean(staleNotice());
-                    const staleMetricClass = () => (agentStale() ? 'opacity-50' : '');
+                    const staleMetricClass = () => (agentStale() ? 'last-known-reading' : '');
                     const agentStaleTitle = () => staleNotice()?.detail ?? '';
                     const olderAgentTitle = () =>
                       agentStale()
@@ -2298,60 +2298,67 @@ export const AgentsMachinesTable: Component<{
                                   </button>
                                 </Show>
                                 <Show when={canManageMachines() && agentRemovalId()}>
-                                  <Show
-                                    when={drawerConfirmingRemoval()}
-                                    fallback={
-                                      <button
-                                        type="button"
-                                        class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-300 bg-surface px-2.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/35"
-                                        aria-label={`Remove ${name()} from Pulse`}
-                                        disabled={isRemovingMachine(machine.id)}
-                                        onClick={() =>
-                                          setConfirmingDrawerRemovalResourceId(machine.id)
-                                        }
-                                      >
+                                  {/* One button for both steps, so the keyboard stays on it. */}
+                                  <button
+                                    type="button"
+                                    class={`inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 ${
+                                      drawerConfirmingRemoval()
+                                        ? 'border-red-600 bg-red-600 text-white hover:bg-red-700 dark:border-red-500 dark:hover:bg-red-500'
+                                        : 'border-red-300 bg-surface text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/35'
+                                    }`}
+                                    aria-label={
+                                      drawerConfirmingRemoval()
+                                        ? `Confirm remove ${name()} from Pulse`
+                                        : `Remove from Pulse: ${name()}`
+                                    }
+                                    disabled={isRemovingMachine(machine.id)}
+                                    data-machine-remove
+                                    onClick={() =>
+                                      drawerConfirmingRemoval()
+                                        ? void executeRemoveMachine(
+                                            machine,
+                                            agentRemovalId(),
+                                            name(),
+                                          )
+                                        : setConfirmingDrawerRemovalResourceId(machine.id)
+                                    }
+                                  >
+                                    <Show
+                                      when={isRemovingMachine(machine.id)}
+                                      fallback={
                                         <Trash2Icon
                                           class="h-3.5 w-3.5 shrink-0"
                                           aria-hidden="true"
                                         />
-                                        <span>Remove from Pulse</span>
-                                      </button>
-                                    }
-                                  >
-                                    <button
-                                      type="button"
-                                      class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-600 bg-red-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-red-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-500 dark:bg-red-600 dark:hover:bg-red-500"
-                                      aria-label={`Confirm remove ${name()} from Pulse`}
-                                      disabled={isRemovingMachine(machine.id)}
-                                      onClick={() =>
-                                        void executeRemoveMachine(machine, agentRemovalId(), name())
                                       }
                                     >
-                                      <Show
-                                        when={isRemovingMachine(machine.id)}
-                                        fallback={
-                                          <Trash2Icon
-                                            class="h-3.5 w-3.5 shrink-0"
-                                            aria-hidden="true"
-                                          />
-                                        }
-                                      >
-                                        <Loader2Icon
-                                          class="h-3.5 w-3.5 shrink-0 animate-spin"
-                                          aria-hidden="true"
-                                        />
-                                      </Show>
-                                      <span>
-                                        {isRemovingMachine(machine.id)
-                                          ? 'Removing...'
-                                          : 'Confirm remove'}
-                                      </span>
-                                    </button>
+                                      <Loader2Icon
+                                        class="h-3.5 w-3.5 shrink-0 animate-spin"
+                                        aria-hidden="true"
+                                      />
+                                    </Show>
+                                    <span>
+                                      {isRemovingMachine(machine.id)
+                                        ? 'Removing...'
+                                        : drawerConfirmingRemoval()
+                                          ? 'Confirm remove'
+                                          : 'Remove from Pulse'}
+                                    </span>
+                                  </button>
+                                  <Show when={drawerConfirmingRemoval()}>
                                     <button
                                       type="button"
                                       class={getDrawerHeaderActionButtonClass()}
                                       disabled={isRemovingMachine(machine.id)}
-                                      onClick={() => setConfirmingDrawerRemovalResourceId(null)}
+                                      onClick={(event) => {
+                                        const actions = event.currentTarget.parentElement;
+                                        setConfirmingDrawerRemovalResourceId(null);
+                                        actions
+                                          ?.querySelector<HTMLButtonElement>(
+                                            '[data-machine-remove]',
+                                          )
+                                          ?.focus({ preventScroll: true });
+                                      }}
                                     >
                                       Cancel
                                     </button>

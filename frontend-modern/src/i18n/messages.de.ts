@@ -582,6 +582,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.shell.navigationAriaLabel': 'Einstellungsnavigation',
   'settings.shell.navigationTitle': 'Einstellungen',
   'settings.shell.saveChangesLabel': 'Änderungen speichern',
+  'settings.shell.searchCount': 'Gefundene Einstellungen: {count}',
   'settings.shell.searchEmpty': 'Keine Einstellungen für "{query}" gefunden',
   'settings.shell.searchPlaceholder': 'Einstellungen suchen...',
   'settings.shell.showAll': 'Alle Einstellungen anzeigen',

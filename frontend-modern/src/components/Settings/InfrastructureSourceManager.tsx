@@ -87,6 +87,9 @@ const MONITORING_LINK_CLASS =
 // primary '+ Add infrastructure' CTA at the top of the page stays visually
 // dominant. They retain the 1-click shortcut for users adding another node
 // to an existing platform without competing with the primary CTA.
+// Reaches the 24px minimum target height without making the dense rows taller.
+const SHORT_TARGET_CLASS =
+  "relative after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']";
 const addSectionButtonClass =
   'inline-flex min-h-11 items-center justify-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 lg:min-h-0 dark:text-blue-300 dark:hover:bg-blue-950/30';
 const discoveryRowClass =
@@ -1042,7 +1045,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       <button
         type="button"
         onClick={() => setSearchQuery('')}
-        class="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+        class="min-h-6 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
       >
         Clear filter
       </button>
@@ -1069,7 +1072,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              class="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              class="min-h-6 font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
               Clear filter
             </button>
@@ -1173,7 +1176,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                       <button
                                         type="button"
                                         onClick={() => handleGroupAddSource(group)}
-                                        class={`${addSectionButtonClass} whitespace-nowrap`}
+                                        class={`${addSectionButtonClass} ${SHORT_TARGET_CLASS} whitespace-nowrap`}
                                         aria-label={`Add ${group.label}`}
                                         title={group.actionLabel}
                                       >
@@ -1242,7 +1245,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                           <Show when={row.members.length > 0}>
                                             <button
                                               type="button"
-                                              class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-sm px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-surface-alt hover:text-base-content"
+                                              class={`${SHORT_TARGET_CLASS} inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-sm px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-surface-alt hover:text-base-content`}
                                               aria-expanded={membersExpanded(row)}
                                               aria-label={`${membersExpanded(row) ? 'Hide' : 'Show'} ${formatCount(row.members.length, row.ownerType === 'vmware' ? 'host' : 'node')} for ${row.name}`}
                                               onClick={() => toggleMembers(row)}
@@ -1325,7 +1328,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                             >
                                               <button
                                                 type="button"
-                                                class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-amber-800 transition-colors hover:bg-amber-200 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-800"
+                                                class={`${SHORT_TARGET_CLASS} inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-amber-800 transition-colors hover:bg-amber-200 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-800`}
                                                 onClick={() =>
                                                   props.onOpenAgentDoctor?.(
                                                     agentConnectionIDsForInfrastructureRow(
@@ -1740,7 +1743,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                             <button
                               type="button"
                               onClick={() => handleGroupAddSource(group)}
-                              class={`${addSectionButtonClass} whitespace-nowrap`}
+                              class={`${addSectionButtonClass} ${SHORT_TARGET_CLASS} whitespace-nowrap`}
                               aria-label={`Add ${group.label}`}
                               title={group.actionLabel}
                             >
@@ -1868,7 +1871,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                         >
                                           <button
                                             type="button"
-                                            class="inline-flex min-h-11 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-200 lg:min-h-0 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-800"
+                                            class={`${SHORT_TARGET_CLASS} inline-flex min-h-11 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-200 lg:min-h-0 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-800`}
                                             onClick={() =>
                                               props.onOpenAgentDoctor?.(
                                                 agentConnectionIDsForInfrastructureRow(row, true),

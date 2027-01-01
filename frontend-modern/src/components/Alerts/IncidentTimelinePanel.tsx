@@ -1,4 +1,5 @@
-import { Show, createMemo, type Accessor } from 'solid-js';
+import { focusIfLost } from '@/utils/focusIfLost';
+import { Show, createEffect, createMemo, on, type Accessor } from 'solid-js';
 import type { Incident } from '@/types/api';
 import { filterIncidentEvents, INCIDENT_EVENT_TYPES } from '@/features/alerts/types';
 import {
@@ -49,6 +50,13 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
     props.setFilters(new Set(INCIDENT_EVENT_TYPES));
     filterSummary?.focus();
   };
+  // Saving empties the note, which disables its button and drops focus.
+  let noteField: HTMLDivElement | undefined;
+  createEffect(
+    on(props.noteSaving, (saving, wasSaving) => {
+      if (wasSaving && !saving) focusIfLost(() => noteField?.querySelector('textarea'));
+    }),
+  );
   const events = createMemo(() => timeline()?.events || []);
   const filteredEvents = createMemo(() => filterIncidentEvents(events(), props.filters()));
   // Mirrors POST /api/alerts/incidents/note (`ScopeMonitoringWrite`) and read-only policy.
@@ -165,7 +173,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
             </Show>
             <Show when={canAddNote()}>
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="min-w-0 flex-1">
+                <div ref={noteField} class="min-w-0 flex-1">
                   <FormTextarea
                     label={t('alerts.timeline.noteLabel')}
                     labelClass="sr-only"

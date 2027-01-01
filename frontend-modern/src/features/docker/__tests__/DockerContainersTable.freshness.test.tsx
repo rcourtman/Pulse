@@ -222,10 +222,10 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
     expect(liveRow.querySelector('[title="Running"]')).not.toBeNull();
     expect(liveRow.querySelector('[data-docker-stale="container"]')).toBeNull();
     expect(within(liveRow).getByTestId('responsive-cpu-metric').closest('td')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(within(liveRow).getByTestId('stacked-memory-bar').closest('td')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     // Stale host: amber group dot + live-ticking stale cue; running container turns amber and dims.
@@ -246,15 +246,17 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
       'Stale data · 25m',
     );
     expect(within(staleRow).getByTestId('responsive-cpu-metric').closest('td')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(within(staleRow).getByTestId('stacked-memory-bar').closest('td')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
-    expect(within(staleRow).getByText('2').closest('td')).toHaveClass('opacity-50');
-    expect(within(staleRow).getByText('1d').closest('td')).toHaveClass('opacity-50');
+    expect(within(staleRow).getByText('2').closest('td')).toHaveClass('last-known-reading');
+    expect(within(staleRow).getByText('1d').closest('td')).toHaveClass('last-known-reading');
     // Identity stays crisp.
-    expect(within(staleRow).getByText('postgres').closest('td')).not.toHaveClass('opacity-50');
+    expect(within(staleRow).getByText('postgres').closest('td')).not.toHaveClass(
+      'last-known-reading',
+    );
 
     // Unhealthy container on stale host keeps its danger dot while still showing stale cue and dimming.
     const unhealthyRow = container.querySelector<HTMLElement>(
@@ -265,7 +267,7 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
       'Stale data · 25m',
     );
     expect(within(unhealthyRow).getByTestId('responsive-cpu-metric').closest('td')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     // Collection-error host: amber group dot + Collection error cue; container inherits host error.
@@ -288,7 +290,7 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
       'Collection error · 12m',
     );
     expect(within(errorRow).getByTestId('responsive-cpu-metric').closest('td')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     // Live relative-time clock ticks both group header and container cues together.
@@ -331,7 +333,7 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
       'Collection error · 14m',
     );
     expect(within(row).getByTestId('responsive-cpu-metric').closest('td')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     // Toolbar status chips agree with the row: Degraded 1, Healthy 0.

@@ -104,7 +104,7 @@ export const OrganizationAccessManagementSection: Component<
               class="rounded-md border border-border p-4 space-y-3"
             >
               <div class="space-y-1">
-                <h4 class="text-sm font-semibold text-base-content">{memberAction().heading}</h4>
+                <h3 class="text-sm font-semibold text-base-content">{memberAction().heading}</h3>
                 <p id={effectID} class="text-xs text-muted" aria-live="polite">
                   {memberAction().effect}
                 </p>

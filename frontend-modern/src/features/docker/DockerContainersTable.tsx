@@ -327,7 +327,7 @@ const ContainerAlertIndicator: Component<{ alerts: Alert[] }> = (props) => {
   return (
     <button
       type="button"
-      class={`-m-1 inline-flex shrink-0 items-center gap-0.5 rounded-sm p-1 focus-visible:outline-solid ${getAlertSeverityTextClass(props.alerts[0].level)}`}
+      class={`-m-[5px] inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-0.5 rounded-sm focus-visible:outline-solid ${getAlertSeverityTextClass(props.alerts[0].level)}`}
       aria-label={labels().join(', ')}
       onMouseEnter={(event) => explain(event.currentTarget)}
       onMouseLeave={() => hideTooltip()}
@@ -657,7 +657,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     // retaining the first green dot.
     const indicator = () =>
       applyDockerSourceFreshness(resource, mapDockerContainerStatus(resource), () => staleNotice());
-    const staleMetricClass = () => (staleNotice() ? 'opacity-50' : '');
+    const staleMetricClass = () => (staleNotice() ? 'last-known-reading' : '');
     // Keep the full alert index for filtering and the drawer. Only a
     // confirmed update in a visible cell can replace its warning here.
     const rowAlerts = createMemo(() => {

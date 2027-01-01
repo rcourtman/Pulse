@@ -553,7 +553,7 @@ describe('VsphereNetworksTable', () => {
 
     const dimmedCount = (id: string) =>
       [...container.querySelectorAll(`[data-vsphere-network-row="${id}"] td`)].filter((td) =>
-        td.className.includes('opacity-50'),
+        td.className.includes('last-known-reading'),
       ).length;
 
     expect(dimmedCount('VM Network')).toBe(0);

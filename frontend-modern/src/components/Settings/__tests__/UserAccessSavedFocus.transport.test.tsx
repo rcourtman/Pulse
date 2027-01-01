@@ -314,4 +314,15 @@ describe('User Access focus after a confirmed write and saved reread', () => {
       expectSingleBoundWrite();
     },
   );
+
+  it('returns to Remove when the removal is cancelled', async () => {
+    render(() => <UserAssignmentsPanel currentUser="access-maintainer" canManage />);
+    const trigger = (await screen.findAllByRole('button', { name: /^Remove Alex/ }))[1];
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(writes()).toHaveLength(0);
+  });
 });

@@ -163,7 +163,7 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
           onClick={() => clearFilter(props.filter)}
           aria-label={`Remove ${props.filter.label} filter`}
           classList={{ 'shrink-0': props.filter.wrapValue }}
-          class="rounded-r-full py-0.5 pr-1.5 pl-1 text-muted hover:bg-blue-100 hover:text-base-content dark:hover:bg-blue-900/50"
+          class="relative rounded-r-full py-0.5 pr-2 pl-1 after:absolute after:-inset-y-1 after:inset-x-0 text-muted hover:bg-blue-100 hover:text-base-content dark:hover:bg-blue-900/50"
         >
           <XIcon class="h-3 w-3" />
         </button>

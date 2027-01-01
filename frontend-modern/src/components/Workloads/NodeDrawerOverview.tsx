@@ -727,9 +727,9 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
         />
         <Show when={nativeSensorGroups().length > 0}>
           <section data-testid="node-drawer-native-sensors" class="space-y-2">
-            <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
+            <h3 class="text-[11px] font-medium uppercase tracking-wide text-muted">
               Hardware sensors
-            </h4>
+            </h3>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <For each={nativeSensorGroups()}>
                 {(group) => (

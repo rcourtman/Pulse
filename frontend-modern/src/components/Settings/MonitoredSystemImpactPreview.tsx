@@ -20,7 +20,10 @@ export const MonitoredSystemImpactPreview: Component<MonitoredSystemImpactPrevie
   return (
     <>
       <Show when={props.loading}>
-        <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted">
+        <div
+          role="status"
+          class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted"
+        >
           Calculating monitored-system impact…
         </div>
       </Show>
@@ -28,6 +31,7 @@ export const MonitoredSystemImpactPreview: Component<MonitoredSystemImpactPrevie
       <Show when={!props.loading && props.error}>
         {(error) => (
           <CalloutCard
+            role="alert"
             tone="warning"
             title={props.errorTitle || 'Could not preview monitored-system impact'}
             description={<p>{error()}</p>}
@@ -38,6 +42,7 @@ export const MonitoredSystemImpactPreview: Component<MonitoredSystemImpactPrevie
       <Show when={!props.loading && props.preview}>
         {(preview) => (
           <CalloutCard
+            role="status"
             tone="info"
             title={getMonitoredSystemImpactPreviewTitle(preview())}
             description={

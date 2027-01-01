@@ -135,6 +135,25 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
     setRenameInput('');
   };
   createEffect(on(contextVersion, clearDialogs, { defer: true }));
+  // Generate was disabled when the new token opened, so the token window has
+  // no button to return to. Carry on at the form that made the token.
+  let generateButton: HTMLButtonElement | undefined;
+  createEffect(
+    on(
+      isRevealActiveForCurrentToken,
+      (open, wasOpen) => {
+        if (open || !wasOpen) return;
+        const version = contextVersion();
+        window.clearTimeout(focusTimer);
+        focusTimer = window.setTimeout(() => {
+          if (version !== contextVersion() || document.activeElement !== document.body) return;
+          const target = generateButton?.disabled ? newTokenTrigger : generateButton;
+          target?.focus({ preventScroll: true });
+        }, 0);
+      },
+      { defer: true },
+    ),
+  );
   createEffect(
     on(unconfirmedChange, (change) => {
       if (!change) return;
@@ -522,7 +541,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
             <button
               type="button"
               ref={newTokenTrigger}
-              onClick={focusCreateSection}
+              onClick={() => focusCreateSection(true)}
               disabled={!canManage()}
               class="inline-flex min-h-10 sm:min-h-10 items-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 focus-visible:ring-offset-white"
             >
@@ -679,7 +698,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
               <button
                 onClick={reopenTokenDialog}
                 disabled={!canManage()}
-                class="font-medium underline decoration-green-500 underline-offset-2 hover:text-green-900 dark:hover:text-green-100"
+                class="-my-1 py-1 font-medium underline decoration-green-500 underline-offset-2 hover:text-green-900 dark:hover:text-green-100"
               >
                 Show
               </button>
@@ -687,7 +706,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 onClick={() => {
                   dismissNewToken();
                 }}
-                class="font-medium underline decoration-green-500 underline-offset-2 hover:text-green-900 dark:hover:text-green-100"
+                class="-my-1 py-1 font-medium underline decoration-green-500 underline-offset-2 hover:text-green-900 dark:hover:text-green-100"
               >
                 Dismiss
               </button>
@@ -713,7 +732,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 <button
                   type="button"
                   onClick={() => void copyNewMonitoringKioskLink()}
-                  class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 sm:min-h-0 dark:bg-blue-600 dark:hover:bg-blue-500"
+                  class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 sm:min-h-0"
                 >
                   Copy Link
                 </button>
@@ -734,9 +753,9 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
             >
               No tokens yet.{' '}
               <button
-                onClick={focusCreateSection}
+                onClick={() => focusCreateSection(true)}
                 disabled={!canManage()}
-                class="font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                class="-my-0.5 inline-block py-0.5 font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
               >
                 Create one
               </button>{' '}
@@ -748,7 +767,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
         <Card padding="none" tone="card" class="overflow-hidden">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-hover px-5 py-4">
             <div>
-              <h4 class="text-sm font-semibold text-base-content">Token inventory</h4>
+              <h3 class="text-sm font-semibold text-base-content">Token inventory</h3>
               <p class="text-xs text-muted">
                 Saved credentials sorted by most recent creation date.
               </p>
@@ -768,9 +787,9 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 >
                   <div class="flex min-w-0 items-start justify-between gap-3">
                     <div class="min-w-0">
-                      <h5 class="wrap-break-word text-sm font-semibold text-base-content">
+                      <h4 class="wrap-break-word text-sm font-semibold text-base-content">
                         {token.name || 'Untitled'}
-                      </h5>
+                      </h4>
                       <div class="mt-1 font-mono text-xs text-muted">{tokenHint(token)}</div>
                     </div>
                     <div class="shrink-0 text-right">
@@ -876,6 +895,9 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
           createHighlight() ? 'ring-2 ring-blue-500 shadow-xs' : ''
         }`}
         ref={setCreateSectionRef}
+        role="region"
+        aria-label="Create token"
+        tabIndex={-1}
       >
         <div class="flex flex-col gap-6 p-4 sm:p-6 lg:p-8">
           <div class="flex flex-col items-stretch gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -886,6 +908,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
               class="flex-1"
             />
             <button
+              ref={generateButton}
               onClick={handleGenerate}
               disabled={!canGenerateToken()}
               title={
@@ -895,7 +918,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                     ? undefined
                     : 'Choose a scope preset or custom scope before generating a token.'
               }
-              class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:w-auto dark:bg-blue-500 dark:hover:bg-blue-400"
+              class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:w-auto"
             >
               {isGenerating() ? 'Generating…' : 'Generate'}
             </button>
@@ -920,7 +943,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
               />
             </div>
 
-            <div class="space-y-3">
+            <div class="space-y-3" role="group" aria-label="Quick presets">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold uppercase tracking-wide text-muted">
                   Quick presets
@@ -972,7 +995,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
               <div class="mt-3 space-y-4">
                 <For each={scopeGroups()}>
                   {([group, options]) => (
-                    <div class="space-y-2">
+                    <div class="space-y-2" role="group" aria-label={group}>
                       <div class="text-[0.7rem] font-semibold uppercase tracking-wide text-muted">
                         {group}
                       </div>
