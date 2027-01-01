@@ -9773,6 +9773,10 @@ The test transport remains in-memory and does not contact a cluster. Version
 0.37 compatibility is not installed-cluster acceptance or qualification of other
 libraries in a grouped dependency proposal.
 
+On 1 January 2027 the three modules moved from 0.37.2 to 0.37.4. `go.sum` gains
+their six checksum records. No other module, compiler, image or install path
+changes.
+
 ### Node setup and artifact action refresh (14 October 2026)
 
 Workflow consumers pin `actions/setup-node` to
