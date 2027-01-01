@@ -890,6 +890,8 @@ func describeUpdateHistory(entry updates.UpdateHistoryEntry) updateHistoryRespon
 	if entry.Action == "update" && entry.Status == updates.StatusSuccess && entry.BackupPath != "" {
 		if err := updates.CheckDataCompatibility(entry.VersionFrom); err != nil {
 			response.RollbackBlockedReason = err.Error()
+		} else if err := updates.CheckRetainedBackup(entry.BackupPath); err != nil {
+			response.RollbackBlockedReason = "The backup for this update is no longer on this server, so it cannot be rolled back here."
 		}
 	}
 	return response

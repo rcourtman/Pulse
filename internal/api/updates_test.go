@@ -957,14 +957,22 @@ func TestUpdateHistoryRequiresMatchingStateForLegacyBackups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	kept := filepath.Join(dataDir, "backup-20261130-031500")
+	if err := os.Mkdir(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	handler := NewUpdateHandlers(&MockUpdateManager{}, history)
 	for _, tc := range []struct {
 		from, path string
-		blocked    bool
+		blocked    string
 	}{
-		{"v5.1.36", "/managed/pre-v6", true},
-		{"6.10.0", "/managed/current", false},
-		{"5.1.35", "", false},
+		{"v5.1.36", "/managed/pre-v6", "matching data"},
+		{"6.10.0", kept, ""},
+		// A backup in a cleared /tmp, or one removed by hand.
+		{"6.10.0", filepath.Join(dataDir, "backup-20261129-031500"), "no longer on this server"},
+		{"5.1.35", "", ""},
 	} {
 		id, err := history.CreateEntry(context.Background(), updates.UpdateHistoryEntry{
 			Action: "update", Status: updates.StatusSuccess, VersionFrom: tc.from,
@@ -987,7 +995,7 @@ func TestUpdateHistoryRequiresMatchingStateForLegacyBackups(t *testing.T) {
 		}
 		for _, entry := range []map[string]any{row, rows[0]} {
 			reason, present := entry["rollback_blocked_reason"].(string)
-			if entry["event_id"] != id || present != tc.blocked || (present && !strings.Contains(reason, "matching data")) {
+			if entry["event_id"] != id || present != (tc.blocked != "") || !strings.Contains(reason, tc.blocked) {
 				t.Fatalf("incorrect rollback advice: %+v", entry)
 			}
 			if tc.path != "" && entry["backup_path"] != tc.path {

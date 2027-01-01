@@ -4081,7 +4081,8 @@ payload shape change when the portal presents compact client rows.
     conflict responses cover pruned or missing backups and Docker
     deployments, and not-found covers unknown history entries.
     Both update history reads include `rollback_blocked_reason` for a
-    successful update with a retained pre-v6 backup. This is a read-time
+    successful update with a retained pre-v6 backup, or one whose backup is
+    no longer on disk, so a rollback that must fail is not offered. This is a read-time
     decision. The stored entry and its backup path stay intact.
     `POST /api/updates/rollback` and explicit downgrade requests to
     `POST /api/updates/apply` reject incompatible data formats with HTTP

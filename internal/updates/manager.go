@@ -2340,6 +2340,13 @@ func validateRetainedBackupDir(raw string) (string, error) {
 	return cleaned, nil
 }
 
+// CheckRetainedBackup reports why the backup recorded in Update History cannot
+// be restored, for example because it was kept in /tmp and the host restarted.
+func CheckRetainedBackup(backupPath string) error {
+	_, err := validateRetainedBackupDir(backupPath)
+	return err
+}
+
 // ErrIncompatibleRollback is returned before a download or restore can put an
 // older reader on the active stores. An installation backup is not a snapshot
 // of the credentials, encryption keys and history from before data migration.
