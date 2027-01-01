@@ -8449,8 +8449,12 @@ value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
 that has no rate yet. Containers are excluded: an agent there reads the node's
 kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
 carries the agent's own report time and marks the reading as the agent's.
+Each stored agent-supplied rate also gets a `diskio_agent` point of 1 at the same
+time (`metrics.DiskIOAgentMetric`), so History can show where the source changed.
+A VM whose rates are Proxmox's stores no marker. It is a label, not a reading:
+reports skip it.
 `guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
-wire label and History.
+wire label, History and the marker.
 
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,

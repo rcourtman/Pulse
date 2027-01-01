@@ -3103,6 +3103,8 @@ chart's request, not its display name or an internal store type. Older
 `container`, `dockerHost`, `dockerContainer`, `guest` and `docker` query values
 are unsupported. See [Metrics History](METRICS_HISTORY.md#api-access) for
 private one-shot reads, response sources and empty-history troubleshooting.
+For a `vm`, `diskio_agent` is a marker, not a reading: it has a point of `1` at
+each time the linked Pulse Agent supplied `diskread` and `diskwrite`.
 
 ---
 

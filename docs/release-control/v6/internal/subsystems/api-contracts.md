@@ -2521,6 +2521,9 @@ Proxmox VM and system-container chart payloads add a `memoryused` byte series
 beside the existing guest-relative `memory` percentage series. Consumers that
 present memory against a host denominator must derive that trend from
 `memoryused`; they must not relabel the percentage series.
+All-metric history for a Proxmox VM can also carry `diskio_agent`, a marker with
+a point of 1 at each time the linked agent supplied `diskread` and `diskwrite`.
+It is absent while Proxmox supplies them and must not be charted as a reading.
 
 Candidate import plans for PVE/PBS/PMG onboarding are API-contract consumers,
 not local UI estimates. Probe and Discovery candidates must build their

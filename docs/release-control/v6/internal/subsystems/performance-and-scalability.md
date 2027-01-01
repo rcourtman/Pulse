@@ -1922,6 +1922,9 @@ the group for each container. Release builds keep the existing inventory.
     trend point from those bytes and the bounded parent-node total. If raw-byte
     history is unavailable, the trend remains empty rather than substituting the
     guest-relative percentage.
+    A VM whose disk rates come from its linked agent stores one more series,
+    `diskio_agent`, in the same write batch; every other guest stores nothing
+    extra. The drawer reads it from its existing history response.
 22. Extend metric-bar width, label-fit logic, and resize-observer runtime through `frontend-modern/src/components/Workloads/metricBarModel.ts` and `frontend-modern/src/components/Workloads/useMetricBarState.ts` rather than rebuilding metric-local state and threshold mapping inside `frontend-modern/src/components/Workloads/MetricBar.tsx`
 23. Extend enhanced CPU bar usage/anomaly presentation and tooltip runtime through `frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts` and `frontend-modern/src/components/Workloads/useEnhancedCPUBarState.ts` rather than rebuilding tooltip-local state and CPU-threshold formatting inside `frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx`
     Workload and unified-resource metric bars may accept resolved alert display

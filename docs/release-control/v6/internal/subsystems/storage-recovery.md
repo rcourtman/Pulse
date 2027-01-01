@@ -10769,7 +10769,9 @@ that need a look is labelled Attention; its stored value is unchanged.
 `frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
 when a VM's disk rates are its linked agent's. It is derived on each read and is
 not stored. Storage, backup and recovery formats and read/write paths do not use
-it, and stored metric History keeps its schema.
+it, and stored metric History keeps its schema: the source of a stored rate is an
+ordinary `diskio_agent` series with the same retention, written only while the
+agent supplies the VM's rates.
 
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 

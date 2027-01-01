@@ -9,6 +9,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
 
@@ -61,10 +62,17 @@ func TestVMDiskIOFollowsLinkedAgent(t *testing.T) {
 			if tc.edit != nil {
 				tc.edit(&agent)
 			}
+			storeConfig := metrics.DefaultConfig(t.TempDir())
+			storeConfig.FlushInterval = time.Hour
+			store, err := metrics.NewStore(storeConfig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
 			adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 			mon := &Monitor{
 				state: models.NewState(), rateTracker: NewRateTracker(), config: &config.Config{},
-				resourceStore: adapter, metricsHistory: NewMetricsHistory(1000, 24*time.Hour),
+				resourceStore: adapter, metricsHistory: NewMetricsHistory(1000, 24*time.Hour), metricsStore: store,
 			}
 			vm := models.VM{ID: id, Instance: "pve-a", Node: "node1", VMID: 111, Name: "nas", Status: "running", LastSeen: time.Now()}
 			start := time.Now().Add(-20 * time.Second)
@@ -121,6 +129,20 @@ func TestVMDiskIOFollowsLinkedAgent(t *testing.T) {
 				}
 			} else if len(points) != 1 || points[0].Value != float64(tc.wantRead) {
 				t.Fatalf("history = %v, want one point of %d", points, tc.wantRead)
+			}
+
+			store.Flush()
+			stored, err := store.QueryAll("vm", id, time.Now().Add(-time.Hour), time.Now().Add(time.Minute), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			marks, reads := stored[metrics.DiskIOAgentMetric], stored["diskread"]
+			if !tc.wantAgent {
+				if len(marks) != 0 {
+					t.Fatalf("Proxmox's rates marked as the agent's: %v", marks)
+				}
+			} else if len(marks) != 1 || len(reads) != 1 || marks[0].Value != 1 || !marks[0].Timestamp.Equal(reads[0].Timestamp) {
+				t.Fatalf("agent mark = %v, want one beside %v", marks, reads)
 			}
 		})
 	}

@@ -177,6 +177,7 @@ describe('docsLinks', () => {
           '**Settings → Monitoring → Availability checks** or, once a check exists, the\n**Availability** page',
         );
         expect(shipped).toContain('"queryName"');
+        expect(shipped).toContain('`diskio_agent` is a marker, not a reading');
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
