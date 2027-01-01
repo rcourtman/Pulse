@@ -11091,10 +11091,16 @@ pass for a dead service. Regression coverage:
 The Proxmox client treats HTTP 595 from a node-scoped API path as a resource
 availability failure. This is the pveproxy response when a cluster member is
 offline or unreachable, so it remains available at debug level without
-emitting the repeated authentication warning used for cluster-scoped 595,
-401, and 403 responses. Returned errors retain their compatibility shape;
+emitting the repeated authentication warning used for 401 and 403 responses.
 `pkg/proxmox/client_request_test.go` pins both sides of the log classification
 (#1794).
+
+A 595 on any other path means that pveproxy could not reach the daemon or node
+that handles the request. No returned 595 is an authentication error: it says
+what Proxmox could not reach, leaves the connection `unreachable` rather than
+`unauthorized`, and never counts toward removing a connection's inventory after
+repeated credential failures. When another cluster endpoint is configured, a
+595 to 599 on `/nodes` hands the read to it.
 
 ### Monitoring supplies fail-open shared-system alert identity
 

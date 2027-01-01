@@ -137,13 +137,17 @@ func (cc *ClusterClient) nodesReadContext(ctx context.Context) (context.Context,
 // accepts connections but no longer answers. Every endpoint serves /nodes
 // itself and quickly, and the health probes judge endpoints by it, so unlike a
 // slow storage or guest read this says the endpoint cannot be used. An HTTP
-// error is an answer, and a caller that gave up proves nothing.
+// error is an answer, except 595 to 599, with which the web server says that it
+// could not get one itself. A caller that gave up proves nothing.
 func (cc *ClusterClient) classifyNodesReadError(ctx context.Context, err error) error {
 	if len(cc.endpoints) < 2 || ctx.Err() != nil {
 		return err
 	}
 	var login *authHTTPError
 	var api *apiResponseError
+	if errors.As(err, &api) && api.statusCode >= 595 && api.statusCode <= 599 {
+		return &unansweredNodesReadError{cause: err}
+	}
 	if errors.As(err, &login) || errors.As(err, &api) || extractStatusCode(err.Error()) != 0 {
 		return err
 	}

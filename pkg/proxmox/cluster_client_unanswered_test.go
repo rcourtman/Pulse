@@ -96,9 +96,10 @@ func TestNodesReadFailsOverFromMemberThatStopsAnswering(t *testing.T) {
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
 		},
-		"hangs up":         func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
-		"answers a page":   func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>maintenance</html>")) },
-		"answers no nodes": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"data":null}`)) },
+		"cannot reach its own service": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(595) },
+		"hangs up":                     func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"answers a page":               func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>maintenance</html>")) },
+		"answers no nodes":             func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"data":null}`)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			var failing atomic.Bool

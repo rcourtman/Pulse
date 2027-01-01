@@ -108,6 +108,11 @@ func TestDeriveConnectionState_AuthErrorPatternBoundaries(t *testing.T) {
 			wantState: ConnectionStateUnreachable,
 		},
 		{
+			name:      "595 says a node or service was unreachable",
+			message:   "poll_nodes failed on lab: API error 595: Proxmox could not reach the node or service that handles this request",
+			wantState: ConnectionStateUnreachable,
+		},
+		{
 			name:      "http 401 error",
 			message:   "API error 401 (Unauthorized): Invalid credentials or token",
 			wantState: ConnectionStateUnauthorized,

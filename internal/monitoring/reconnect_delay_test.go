@@ -132,7 +132,7 @@ func TestOnlyRefusedCredentialsKeepTheLongerRetryDelay(t *testing.T) {
 		{"server down at login", login(0), maxPollRetryDelay},
 		{"server starting at login", login(http.StatusServiceUnavailable), maxPollRetryDelay},
 		{"start-up page at login", login(http.StatusOK), maxPollRetryDelay},
-		{"service behind the web server down", fmt.Errorf("API error 595: Authentication failed - please check your credentials"), maxPollRetryDelay},
+		{"service behind the web server down", fmt.Errorf("API error 595: Proxmox could not reach the node or service that handles this request"), maxPollRetryDelay},
 		{"connection named like a refusal", monerrors.WrapConnectionError("poll_nodes", "rack-403", fmt.Errorf("API error 502: bad gateway")), maxPollRetryDelay},
 		{"cluster password refused", cluster(password, 401, 401), maxRefusedRetryDelay},
 		{"cluster token refused", cluster(token, 401, 401), maxRefusedRetryDelay},

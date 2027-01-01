@@ -962,6 +962,8 @@ func classifyConnectionTestError(err error) string {
 	switch {
 	case containsAny("status 403", "http 403", "403 forbidden", "permission check failed", "permission denied", "forbidden"):
 		return "Permission denied (HTTP 403). Check read access for the intended resources. If the token uses Privilege Separation, check its own read grants."
+	case containsAny("api error 595", "(status 595)"):
+		return "Proxmox answered, but could not reach the node or service behind it (HTTP 595). Check that the node is online and its Proxmox services are running."
 	case containsAny("status 401", "http 401", "401 unauthorized", "unauthorized", "authentication failed", "invalid credentials", "invalid ticket", "login failed"):
 		return "Authentication failed (HTTP 401). Verify the username with realm (for example root@pam) or API token ID and secret."
 	case containsAny("server gave http response to https client", "malformed http response", "first record does not look like a tls handshake"):

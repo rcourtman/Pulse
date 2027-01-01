@@ -62,3 +62,19 @@ func TestPasswordSignInFailureNamesTheRealProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreachableProxmoxServiceIsNotReportedAsAWrongPassword(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(595) }))
+	defer server.Close()
+	_, signIn := proxmox.NewClientWithContext(t.Context(), proxmox.ClientConfig{Host: server.URL, User: "root@pam", Password: "secret"})
+	token, err := proxmox.NewClient(proxmox.ClientConfig{Host: server.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, read := token.GetNodes(t.Context())
+	for name, err := range map[string]error{"password": signIn, "token": read} {
+		if got := classifyConnectionTestError(err); !strings.Contains(got, "could not reach the node or service") || errors.IsAuthError(err) {
+			t.Errorf("%s: message = %q (error: %v)", name, got, err)
+		}
+	}
+}

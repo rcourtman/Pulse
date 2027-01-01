@@ -48,7 +48,10 @@ func classifyAPIErrorLog(status int, path string) (apiErrorLogLevel, string) {
 	if status == 595 && isNodeScopedAPIPath(path) {
 		return apiErrorLogDebug, "Proxmox node resource unavailable"
 	}
-	if status == 595 || status == http.StatusUnauthorized || status == http.StatusForbidden {
+	if status == 595 {
+		return apiErrorLogWarn, "Proxmox could not reach the node or service behind a request"
+	}
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
 		return apiErrorLogWarn, "Proxmox authentication error"
 	}
 	return apiErrorLogNone, ""
@@ -780,13 +783,12 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 			// neither credential rotation nor a wider grant follows from 403.
 			apiErr = errors.New("API error 403 (Forbidden): Proxmox denied access to this resource. With privilege separation enabled, effective access is the intersection of the owning user's and token's permissions. Check both ACLs on the intended resource path; do not widen the token's scope or disable privilege separation to silence a denial")
 		} else if resp.StatusCode == 595 {
-			// 595 can mean authentication failed OR trying to access an offline node in a cluster
-			// Check if this is a node-specific endpoint
+			// The Proxmox web server could not connect to the node or daemon it
+			// passes the request to. Refused credentials are 401.
 			if isNodeScopedAPIPath(req.URL.Path) {
-				// This looks like a node-specific resource request
-				apiErr = fmt.Errorf("API error 595: Cannot access node resource - node may be offline or credentials may be invalid")
+				apiErr = errors.New("API error 595: Cannot access node resource - Proxmox could not reach the node, which may be offline")
 			} else {
-				apiErr = fmt.Errorf("API error 595: Authentication failed - please check your credentials")
+				apiErr = errors.New("API error 595: Proxmox could not reach the node or service that handles this request")
 			}
 		} else if resp.StatusCode == 401 {
 			apiErr = fmt.Errorf("API error 401 (Unauthorized): Invalid credentials or token")
@@ -813,7 +815,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 
 		// Preserve the established returned-error classification for callers;
 		// this distinction changes only the emitted diagnostic severity.
-		if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 595 {
+		if resp.StatusCode == 401 || resp.StatusCode == 403 {
 			apiErr = fmt.Errorf("authentication error: %w", apiErr)
 		}
 
