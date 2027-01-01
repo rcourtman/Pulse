@@ -280,10 +280,12 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 		return
 	}
 	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
+		now = time.Now()
 	}
+	// Before UTC(), which drops the monotonic reading. A board without a clock
+	// battery starts hours behind, and setting its time must not end the wait.
+	startingUp := now.Sub(m.startTime) < availabilityPushStartupWait
+	now = now.UTC()
 
 	m.mu.Lock()
 	state := m.availabilityPushStates[target.ID]
@@ -308,7 +310,7 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 	}
 
 	deadline, missed := pushTargetMissedDeadline(target, state, now)
-	if !missed || now.Before(m.startTime.Add(availabilityPushStartupWait)) {
+	if !missed || startingUp {
 		return
 	}
 
