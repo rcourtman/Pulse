@@ -1581,7 +1581,7 @@ func findingSeverityRank(severity FindingSeverity) int {
 }
 
 func sameFindingResource(a, b *Finding) bool {
-	if a == nil || b == nil {
+	if a == nil || b == nil || findingsOnDifferentNodes(a, b) {
 		return false
 	}
 	candidatesA := []string{
@@ -1603,6 +1603,17 @@ func sameFindingResource(a, b *Finding) bool {
 		}
 	}
 	return false
+}
+
+// findingsOnDifferentNodes reports whether two findings name different
+// resources on different nodes. Every Proxmox node has a storage called
+// "local", so for these a matching name says nothing. A node can be reported
+// by its short name or its full one, and those are the same node.
+func findingsOnDifferentNodes(a, b *Finding) bool {
+	idA, idB := strings.TrimSpace(a.ResourceID), strings.TrimSpace(b.ResourceID)
+	nodeA, nodeB := strings.ToLower(strings.TrimSpace(a.Node)), strings.ToLower(strings.TrimSpace(b.Node))
+	return idA != "" && idB != "" && idA != idB && nodeA != "" && nodeB != "" && nodeA != nodeB &&
+		!strings.HasPrefix(nodeA, nodeB+".") && !strings.HasPrefix(nodeB, nodeA+".")
 }
 
 func normalizedStorageFindingIdentity(value string) string {
@@ -1657,6 +1668,9 @@ func storageFindingIdentityCandidates(f *Finding) []string {
 }
 
 func sameStorageFindingIdentity(a, b *Finding) bool {
+	if a == nil || b == nil || findingsOnDifferentNodes(a, b) {
+		return false
+	}
 	if sameFindingResource(a, b) {
 		return true
 	}
@@ -1880,7 +1894,7 @@ func (s *FindingsStore) mergeEquivalentFindingLocked(existing, incoming *Finding
 	if existing.AlertIdentifier == "" && incoming.AlertIdentifier != "" {
 		existing.AlertIdentifier = incoming.AlertIdentifier
 	}
-	if existing.Node == "" && incoming.Node != "" {
+	if existing.Node == "" && incoming.ResourceID == existing.ResourceID {
 		existing.Node = incoming.Node
 	}
 	if criticality := normalizeResourceCriticality(incoming.ResourceCriticality); criticality != "" {
@@ -2090,6 +2104,10 @@ func (s *FindingsStore) Add(f *Finding) bool {
 			} else {
 				existing.ResourceType = inferFindingResourceType(existing.ResourceID, existing.ResourceName)
 			}
+		}
+
+		if existing.Node == "" {
+			existing.Node = f.Node
 		}
 
 		// Check if dismissed or suppressed - only update if severity has escalated,

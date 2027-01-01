@@ -25,6 +25,15 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Same-named storages on different nodes are separate findings (1 January 2027)
+
+Every Proxmox node has a storage called `local`. Patrol records the node on a
+storage finding when it is filed, and findings on different resource IDs and
+different nodes are not merged for having the same name. A storage the nodes
+share carries no node, and a node's short and full names count as one node, so
+one pool listed under two IDs stays one finding. A finding without a node
+takes one only from a report on its own resource.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
