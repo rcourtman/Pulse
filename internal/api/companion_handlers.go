@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
@@ -211,6 +212,12 @@ func (r *Router) handleUpdateCompanionConfig(w http.ResponseWriter, req *http.Re
 		return
 	}
 
+	r.relayEditMu.Lock()
+	defer r.relayEditMu.Unlock()
+	r.relayConfigMu.Lock()
+	unlockConfig := sync.OnceFunc(r.relayConfigMu.Unlock)
+	defer unlockConfig()
+
 	prev, err := r.persistence.LoadRelayConfig()
 	if err != nil {
 		http.Error(w, "failed to load companion config", http.StatusInternalServerError)
@@ -281,6 +288,7 @@ func (r *Router) handleUpdateCompanionConfig(w http.ResponseWriter, req *http.Re
 	r.relayMu.RUnlock()
 
 	if (cfg.Enabled && !prev.Enabled) || identityGenerated || (cfg.Enabled && client == nil) {
+		unlockConfig() // StartRelay loads the settings again.
 		r.StopRelay()
 		r.StartRelay(context.Background())
 	} else if compClient, ok := client.(companionRelayClient); ok {
@@ -329,6 +337,8 @@ func (r *Router) handleCompanionTestAlert(w http.ResponseWriter, req *http.Reque
 
 func (r *Router) handleCreateCompanionBrowserToken(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	r.relayConfigMu.Lock()
+	defer r.relayConfigMu.Unlock()
 	cfg, err := r.persistence.LoadRelayConfig()
 	if err != nil {
 		http.Error(w, "failed to load companion config", http.StatusInternalServerError)
@@ -381,6 +391,8 @@ func (r *Router) handleCreateCompanionBrowserToken(w http.ResponseWriter, req *h
 
 func (r *Router) handleRevokeCompanionBrowserToken(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	r.relayConfigMu.Lock()
+	defer r.relayConfigMu.Unlock()
 	cfg, err := r.persistence.LoadRelayConfig()
 	if err != nil {
 		http.Error(w, "failed to load companion config", http.StatusInternalServerError)

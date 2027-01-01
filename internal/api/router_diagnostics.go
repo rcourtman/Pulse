@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
@@ -141,6 +142,12 @@ func (r *Router) handleUpdateRelayConfig(w http.ResponseWriter, req *http.Reques
 		return
 	}
 
+	r.relayEditMu.Lock()
+	defer r.relayEditMu.Unlock()
+	r.relayConfigMu.Lock()
+	unlockConfig := sync.OnceFunc(r.relayConfigMu.Unlock)
+	defer unlockConfig()
+
 	prev, err := r.persistence.LoadRelayConfig()
 	if err != nil {
 		http.Error(w, "failed to load relay config", http.StatusInternalServerError)
@@ -182,6 +189,7 @@ func (r *Router) handleUpdateRelayConfig(w http.ResponseWriter, req *http.Reques
 		http.Error(w, "failed to save relay config", http.StatusInternalServerError)
 		return
 	}
+	unlockConfig() // StartRelay loads the settings again.
 	r.relayMu.Lock()
 	r.relayAlertMinimumSeverity = relay.NormalizeAlertMinimumSeverity(cfg.AlertMinimumSeverity)
 	r.relayMu.Unlock()

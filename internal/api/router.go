@@ -156,6 +156,8 @@ type Router struct {
 	installScriptClient            *http.Client
 	proxiedReleaseAssets           proxiedReleaseAssets
 	relayMu                        sync.RWMutex
+	relayEditMu                    sync.Mutex // Held from a settings save to the client restart it causes. Taken before relayConfigMu.
+	relayConfigMu                  sync.Mutex // Held from loading the saved relay settings to saving them.
 	relayClient                    relayRuntimeClient
 	relayCancel                    context.CancelFunc
 	relayAlertMinimumSeverity      string

@@ -2867,6 +2867,14 @@ the group and the two result counts enter the labels, never alert names,
 receiver messages or the key used to link the group. See the group
 and partial result checks in `i18n.test.ts`.
 
+### Relay settings saves take turns (1 January 2027)
+
+Every writer of the relay settings loads and saves them under one lock, and a
+settings save holds another until the client it restarts is running. A revoked
+companion token stays revoked and only one relay client remains. Proof:
+`TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
+`TestConcurrentRelaySavesLeaveOneClientToStop`.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.

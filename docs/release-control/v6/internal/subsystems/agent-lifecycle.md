@@ -14052,6 +14052,14 @@ Two patches of one guest, container or host at the same time both take effect:
 each reads the stored entry and saves it in one turn. Proof:
 `TestConcurrentMetadataPatchesKeepEachOthersFields`.
 
+### Relay settings saves take turns (1 January 2027)
+
+Every writer of the relay settings loads and saves them under one lock, and a
+settings save holds another until the client it restarts is running. A revoked
+companion token stays revoked and only one relay client remains. Proof:
+`TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
+`TestConcurrentRelaySavesLeaveOneClientToStop`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent
