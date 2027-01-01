@@ -661,12 +661,22 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         win_svc = doc_text("cmd/pulse-agent/service_windows.go")
         for marker in (
-            "CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,",
-            "MonitoringOnly:     ws.cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,",
-            "DisableUpdateChecks:        ws.cfg.DisableDockerUpdateChecks,",
-            "DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,",
+            "hostModuleConfig(ws.cfg, moduleDeps)",
+            "dockerModuleConfig(ws.cfg, moduleDeps)",
+            "kubernetesModuleConfig(ws.cfg, moduleDeps)",
         ):
             self.assertIn(marker, win_svc)
+        for forbidden in ("hostagent.Config{", "dockeragent.Config{", "kubernetesagent.Config{"):
+            self.assertNotIn(forbidden, win_svc)
+        # Compare without alignment, which gofmt changes with the longest field.
+        builders = norm(doc_text("cmd/pulse-agent/main.go"))
+        for marker in (
+            "CommandAuthorityProfile: cfg.CommandAuthorityProfile,",
+            "MonitoringOnly: cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,",
+            "DisableUpdateChecks: cfg.DisableDockerUpdateChecks,",
+            "DisableRegistryCredentials: cfg.DisableRegistryCredentials,",
+        ):
+            self.assertIn(marker, builders)
 
         host_agent = doc_text("internal/hostagent/agent.go")
         self.assertIn("if commandsEnabled && remoteconfig.SignatureRequired() {", host_agent)
