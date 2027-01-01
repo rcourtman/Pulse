@@ -250,3 +250,74 @@ func TestOneHungGuestListLeavesTimeForTheContainers(t *testing.T) {
 		}
 	}
 }
+
+// stuckGuestClient lists containers on two nodes; the chosen ones on pve1 leave
+// their status read unanswered.
+type stuckGuestClient struct {
+	stubPVEClient
+	stuck map[int]bool
+	mu    sync.Mutex
+	asked map[int]int
+}
+
+func (c *stuckGuestClient) GetClusterResources(context.Context, string) ([]proxmox.ClusterResource, error) {
+	var rows []proxmox.ClusterResource
+	for id := 100; id < 110; id++ {
+		rows = append(rows, proxmox.ClusterResource{Type: "lxc", Node: "pve1", VMID: id, Name: "ct", Status: "running", MaxMem: 1 << 30})
+	}
+	return append(rows, proxmox.ClusterResource{Type: "lxc", Node: "pve2", VMID: 200, Name: "ct", Status: "running", MaxMem: 1 << 30}), nil
+}
+
+func (c *stuckGuestClient) GetContainerStatus(ctx context.Context, _ string, vmid int) (*proxmox.Container, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err // A real client sends nothing once the time is up.
+	}
+	c.mu.Lock()
+	c.asked[vmid]++
+	c.mu.Unlock()
+	if c.stuck[vmid] {
+		return nil, context.DeadlineExceeded
+	}
+	return &proxmox.Container{Status: "running"}, nil
+}
+
+// A node can get stuck after its own status was read. Two guests that leave a
+// status read unanswered show that; a single one may be stuck by itself.
+func TestPVEPollStopsAskingANodeWhoseGuestsDoNotAnswer(t *testing.T) {
+	all := map[int]bool{}
+	for id := 100; id < 110; id++ {
+		all[id] = true
+	}
+	for name, tc := range map[string]struct {
+		stuck      map[int]bool
+		onPVE1     func(asked int) bool
+		wantOnPVE1 string
+	}{
+		"every guest": {all, func(n int) bool { return n == 2 }, "2"},
+		"one guest":   {map[int]bool{104: true}, func(n int) bool { return n == 10 }, "all 10"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestPVEMonitor("lab")
+			t.Cleanup(m.alertManager.Stop)
+			t.Cleanup(m.notificationMgr.Stop)
+			m.config.PVEInstances = []config.PVEInstance{{Name: "lab", MonitorContainers: true}}
+			m.pollStatusMap = map[string]*pollStatus{}
+			client := &stuckGuestClient{stuck: tc.stuck, asked: map[int]int{}}
+			client.nodes = []proxmox.Node{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "online"}}
+			m.replacePVEClient("lab", client)
+			m.pollPVEInstance(t.Context(), "lab", client)
+			onPVE1 := 0
+			for id := range client.asked {
+				if id < 200 {
+					onPVE1++
+				}
+			}
+			if !tc.onPVE1(onPVE1) || client.asked[200] == 0 {
+				t.Errorf("asked %v, want %s guests on pve1 and the one on pve2", client.asked, tc.wantOnPVE1)
+			}
+			if got := len(m.state.GetSnapshot().Containers); got != 11 {
+				t.Errorf("%d containers left, want all 11", got)
+			}
+		})
+	}
+}

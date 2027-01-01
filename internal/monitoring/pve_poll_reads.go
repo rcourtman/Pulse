@@ -20,6 +20,8 @@ type pvePollReads struct {
 	mu     sync.Mutex
 	err    error
 	silent map[string]struct{}
+	// stuckGuests holds, by node, the guests whose status read got no answer.
+	stuckGuests map[string]map[int]struct{}
 }
 
 type pvePollReadsContextKey struct{}
@@ -73,6 +75,29 @@ func markPVENodeSilent(ctx context.Context, node string) {
 		reads.silent = make(map[string]struct{})
 	}
 	reads.silent[node] = struct{}{}
+}
+
+// notePVEGuestStatusFailure notices a node that got stuck after its own status
+// was read. One guest can hang by itself; two on the same node point to the node.
+func notePVEGuestStatusFailure(ctx context.Context, node string, vmid int, err error) {
+	reads, _ := ctx.Value(pvePollReadsContextKey{}).(*pvePollReads)
+	// Running out of this guest's own time says nothing about the node.
+	if reads == nil || ctx.Err() != nil || !pveNodeDidNotAnswer(err) {
+		return
+	}
+	reads.mu.Lock()
+	if reads.stuckGuests == nil {
+		reads.stuckGuests = make(map[string]map[int]struct{})
+	}
+	if reads.stuckGuests[node] == nil {
+		reads.stuckGuests[node] = make(map[int]struct{})
+	}
+	reads.stuckGuests[node][vmid] = struct{}{}
+	stuck := len(reads.stuckGuests[node]) >= 2
+	reads.mu.Unlock()
+	if stuck {
+		markPVENodeSilent(ctx, node)
+	}
 }
 
 func pveNodeSilent(ctx context.Context, node string) bool {

@@ -310,6 +310,7 @@ func (m *Monitor) buildVMFromClusterResource(
 		instanceCfg := m.getInstanceConfig(instanceName)
 		guestAgentReadsOff := instanceCfg != nil && instanceCfg.DisableGuestAgentReads
 		if err != nil {
+			notePVEGuestStatusFailure(ctx, res.Node, res.VMID, err)
 			if state.diskTotal > 0 {
 				state.diskStatusReason = "no-status"
 			}

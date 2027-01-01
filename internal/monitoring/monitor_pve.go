@@ -47,6 +47,7 @@ func (m *Monitor) fetchContainerStatusSnapshot(
 	statusResp, err := client.GetContainerStatus(statusCtx, nodeName, vmid)
 	cancel()
 	if err != nil {
+		notePVEGuestStatusFailure(ctx, nodeName, vmid, err)
 		log.Debug().
 			Err(err).
 			Str("instance", instanceName).
