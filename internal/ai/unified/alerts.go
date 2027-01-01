@@ -363,6 +363,7 @@ func DefaultAlertToFindingConfig() AlertToFindingConfig {
 			"snapshot":                      CategoryBackup,
 			"snapshotAge":                   CategoryBackup,
 			"snapshot-age":                  CategoryBackup,
+			"replication-failed":            CategoryBackup,
 			"snapshotSize":                  CategoryCapacity,
 			"restartLoop":                   CategoryReliability,
 			"oom":                           CategoryReliability,
@@ -1335,6 +1336,8 @@ func generateTitle(alertType, resourceName string, value, threshold float64) str
 		return fmt.Sprintf("%s is offline", resourceName)
 	case "poweredOff":
 		return fmt.Sprintf("%s is powered off", resourceName)
+	case "replication-failed":
+		return fmt.Sprintf("Replication of %s keeps failing", resourceName)
 	default:
 		return fmt.Sprintf("%s alert on %s", alertType, resourceName)
 	}
@@ -1378,6 +1381,8 @@ func generateImpact(alertType string) string {
 		return "Without recent backups, data lost to failure or corruption cannot be recovered to a known-good state."
 	case "snapshot", "snapshotAge", "snapshot-age":
 		return "Old snapshots lose restore value as they drift further from current data; recovery points become stale."
+	case "replication-failed":
+		return "The copy on the other node is out of date; if this node fails, anything written since the last good sync can be lost."
 	case "snapshotSize":
 		return "Large snapshots consume pool capacity and can block new writes when space is exhausted."
 	case "oom", "docker-container-oom-kill":

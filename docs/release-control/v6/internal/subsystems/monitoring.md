@@ -11398,6 +11398,13 @@ cancellation, replacement, retirement, late completion and ordinary recovery.
 controls to the real HTTP client. Synthetic proofs do not establish #2606's
 reported eleven-hour cause, native PVE recovery or published availability.
 
+After an inventory is published, `pollReplicationStatusOwned` hands that same
+inventory to `CheckReplicationJobs`, outside the monitor lock and inside the
+mock-mode fence. An empty inventory goes too, so a deleted job ends its alert. A
+failed, cancelled or replaced poll hands over nothing and leaves alerts alone.
+Retiring a duplicate cluster connection clears that connection's replication
+alerts. Proof: `TestReplicationPollRaisesAndClearsFailureAlert`.
+
 ### Non-destructive PVE backup access guidance
 
 Backup storage-list/content access warnings name the attempted endpoint and

@@ -622,6 +622,9 @@ replication jobs between Proxmox VE nodes from `/api/replication/jobs`, not
 PBS backups. A replication row does not establish backup coverage, restore
 readiness or guest thaw.
 
+A job that fails twice in a row opens a warning alert on its guest. See
+[Built-in provider health alerts](ALERTING.md#built-in-provider-health-alerts).
+
 Pulse reads the jobs from the Proxmox VE source node, so a job is only as fresh as
 that node's last reading:
 
