@@ -12335,3 +12335,13 @@ only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
 Proxmox guests join pools by the volumes behind their disks. A container names them in `ProxmoxData.Disks`;
 a VM names them in `ProxmoxData.DiskVolumes`, because its `Disks` are the filesystems its guest agent reports.
 `DiskVolumes` is internal (`json:"-"`) and each native VM observation replaces it. Proof: `storage_consumers_test.go`.
+
+### Docker inventory carries its own time and usage (1 January 2027)
+
+Containers, images, volumes, networks and Swarm objects take their last-seen time from the
+inventory, not from the host, which can keep reporting while its runtime does not answer.
+`DockerContainerUsageReported` is the one test of whether a host's reports carry container usage. A
+container that was only listed has no usage metrics, instead of zeros. `oomKilled` is part of the
+frontend container type and its details say when memory ran out.
+Proof: `TestApplyDockerReportWithoutInventoryLeavesContainersStale`,
+`TestApplyDockerReportSummaryHasNoContainerUsage`, `dockerContainerStatePresentation.test.ts`.

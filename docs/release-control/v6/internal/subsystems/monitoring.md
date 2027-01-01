@@ -12610,3 +12610,16 @@ Proof: `TestClusterPollHonoursEachGuestSwitch`.
 Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
 the exact figure and fall back to whole cores for older agents.
 Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
+
+### Docker and Podman readings say what was read (1 January 2027)
+
+- Image checks compare the image itself. A registry's ETag that is not a digest, or an index
+  republished with the same image, is not an update, and an image that is already current spends no
+  pull from the host's allowance.
+- A volume count that Docker did not give is unknown, sent as -1, not zero.
+- Pod, Compose and auto-update details of a Podman container are kept from the report.
+- Containers that were only listed write no usage history.
+- Containers and ports keep one order, and a container keeps its own name beside its links.
+
+Proof: `registry_etag_test.go`, `registry_same_image_test.go`, `daemon_compat_test.go`,
+`podman_compat_test.go`, and `docker_report_states_test.go`.

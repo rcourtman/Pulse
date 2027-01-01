@@ -2713,6 +2713,9 @@ func isZFSStorageType(storageType string) bool {
 
 func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHost) (Resource, ResourceIdentity) {
 	metrics := metricsFromDockerContainer(ct, host.CPUs)
+	if !DockerContainerUsageReported(host) {
+		metrics = &ResourceMetrics{}
+	}
 	stampResourceMetricRates(metrics, dockerInventoryObservedAt(host))
 	now := time.Now().UTC()
 	runtime := strings.TrimSpace(host.Runtime)
@@ -2846,7 +2849,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		Technology:   runtime,
 		Name:         ct.Name,
 		Status:       statusFromDockerState(ct.State),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    now,
 		Metrics:      metrics,
 		Capabilities: dockerContainerLifecycleCapabilities(ct, host, runtime, now),
@@ -3075,7 +3078,7 @@ func resourceFromDockerService(service models.DockerService, host models.DockerH
 		Technology:   "docker",
 		Name:         strings.TrimSpace(service.Name),
 		Status:       statusFromDockerService(service),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    now,
 		Docker:       docker,
 		Tags:         labelsToTags(docker.Labels),
@@ -3118,7 +3121,7 @@ func resourceFromDockerImage(image models.DockerImage, host models.DockerHost) (
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3152,7 +3155,7 @@ func resourceFromDockerVolume(volume models.DockerVolume, host models.DockerHost
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3196,7 +3199,7 @@ func resourceFromDockerNetwork(network models.DockerNetwork, host models.DockerH
 		Technology:   firstNonEmpty(strings.TrimSpace(host.Runtime), "docker"),
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3237,7 +3240,7 @@ func resourceFromDockerTask(task models.DockerTask, host models.DockerHost) (Res
 		Technology:   "docker",
 		Name:         name,
 		Status:       statusFromDockerTask(task),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 	}
@@ -3282,7 +3285,7 @@ func resourceFromDockerSwarmNode(node models.DockerNode, host models.DockerHost)
 		Technology:   "docker",
 		Name:         name,
 		Status:       statusFromDockerSwarmNode(node),
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3320,7 +3323,7 @@ func resourceFromDockerSecret(secret models.DockerSecret, host models.DockerHost
 		Technology:   "docker",
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
@@ -3357,7 +3360,7 @@ func resourceFromDockerConfig(config models.DockerConfig, host models.DockerHost
 		Technology:   "docker",
 		Name:         name,
 		Status:       StatusOnline,
-		LastSeen:     host.LastSeen,
+		LastSeen:     dockerInventoryObservedAt(host),
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),

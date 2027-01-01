@@ -131,6 +131,26 @@ func TestDockerConfigCredentials_DockerHubAlias(t *testing.T) {
 	}
 }
 
+// A browser "docker login" also stores its account tokens in config.json, under
+// paths below the index URL. Those are not registry passwords.
+func TestDockerConfigCredentials_DockerHubBrowserLogin(t *testing.T) {
+	t.Parallel()
+	entry := func(secret string) string {
+		return base64.StdEncoding.EncodeToString([]byte("hubuser:" + secret))
+	}
+	config := fmt.Sprintf(`{"auths":{
+		"https://index.docker.io/v1/access-token":{"auth":%q},
+		"https://index.docker.io/v1/refresh-token":{"auth":%q},
+		"https://index.docker.io/v1/":{"auth":%q}}}`, entry("access"), entry("refresh"), entry("pat"))
+	for range 50 { // Map order varies between lookups.
+		store := newTestCredentialStore(map[string]string{"/home/agent/.docker/config.json": config}, map[string]string{"HOME": "/home/agent"})
+		cred := store.Lookup(context.Background(), "registry-1.docker.io")
+		if cred == nil || cred.Secret != "pat" {
+			t.Fatalf("got %+v, want the registry login", cred)
+		}
+	}
+}
+
 func TestDockerConfigCredentials_PlaintextFieldsAndIdentityToken(t *testing.T) {
 	t.Parallel()
 	store := newTestCredentialStore(map[string]string{

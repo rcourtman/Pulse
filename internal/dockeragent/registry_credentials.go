@@ -339,7 +339,19 @@ func normalizeRegistryHost(registry string) string {
 }
 
 func configAuthForHost(auths map[string]dockerConfigAuth, host string) (dockerConfigAuth, bool) {
+	exact := host
+	if host == "index.docker.io" {
+		exact = dockerHubConfigKey
+	}
+	if entry, ok := auths[exact]; ok {
+		return entry, true
+	}
 	for key, entry := range auths {
+		// A browser "docker login" keeps its account tokens beside the
+		// registry login. The registry does not accept them as a password.
+		if key == dockerHubConfigKey+"access-token" || key == dockerHubConfigKey+"refresh-token" {
+			continue
+		}
 		if normalizeRegistryHost(key) == host {
 			return entry, true
 		}

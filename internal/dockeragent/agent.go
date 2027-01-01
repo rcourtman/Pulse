@@ -189,6 +189,9 @@ type Agent struct {
 	cpuMu               sync.Mutex // protects prevContainerCPU
 	storageUsageMu      sync.Mutex
 	storageUsageCache   dockerStorageUsageCache
+	lastImages          lastInventory[agentsdocker.Image]   // last complete lists; guarded by collectMu
+	lastVolumes         lastInventory[agentsdocker.Volume]  // guarded by collectMu
+	lastNetworks        lastInventory[agentsdocker.Network] // guarded by collectMu
 	inactiveInspectMu   sync.Mutex
 	inactiveInspects    map[string]inactiveContainerInspectCacheEntry
 	reportBuffer        *utils.Queue[agentsdocker.Report]

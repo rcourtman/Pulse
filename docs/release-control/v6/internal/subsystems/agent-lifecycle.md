@@ -14006,3 +14006,12 @@ inside its reporting lease as `online` when only its machine is in warning, for 
 risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
 enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
 Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.
+
+### A Docker upgrade between two reports reconnects (1 January 2027)
+
+The Docker client settles its API version once. `runtime_reconnect.go` now also reconnects when the
+daemon refuses that version as too old or too new, so an engine upgrade or rollback no longer stops
+reports until the agent restarts. When one of the image, volume or network lists fails, the agent
+repeats the last complete one for a limited time. Enrolment, commands and updates are unchanged.
+Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedListKeepsLastInventory`,
+`TestLastInventoryExpiresAndClears`.

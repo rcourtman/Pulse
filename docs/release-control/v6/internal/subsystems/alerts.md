@@ -7545,3 +7545,12 @@ Proof: `internal/ai/patrol_rounds_test.go`.
 Proof: `internal/alerts/silent_recovery_test.go`, `TestBackupAlertFromOverrideAlone`,
 `TestLoadAlertConfigWithoutActivationStateStaysActive`,
 `TestLoadAlertConfigKeepsChosenGuestIOThresholds`.
+
+### A Podman job that ends at once counts as finished (1 January 2027)
+
+Podman notes a start only after its start command returns, so an instant job can finish, on paper,
+before it started. `internal/alerts/docker.go` allows five seconds of that, and such a job no longer
+alerts as stopped. A Docker report without containers holds their open alerts as an awaited host
+does. No alert type or threshold is added.
+Proof: `TestDockerContainerStateLeavesInstantPodmanJobsAlone`,
+`TestApplyDockerReportWithoutInventoryHoldsContainerAlerts`.

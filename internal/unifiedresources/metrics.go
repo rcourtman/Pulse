@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/mockmode"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 func metricsFromProxmoxNode(node models.Node) *ResourceMetrics {
@@ -60,6 +61,15 @@ func metricsFromHost(host models.Host) *ResourceMetrics {
 	return metrics
 }
 
+// DockerContainerUsageReported reports whether the host's reports carry the
+// CPU, memory and I/O of its containers. A typed helper only lists them, so
+// their zeros are missing readings.
+func DockerContainerUsageReported(host models.DockerHost) bool {
+	return host.CollectionMode != agentsdocker.CollectionModeTypedHelperSummary
+}
+
+// dockerInventoryObservedAt is when the host's containers and other inventory
+// were last seen. A host can keep reporting while its runtime does not answer.
 func dockerInventoryObservedAt(host models.DockerHost) time.Time {
 	if !host.InventoryObservedAt.IsZero() {
 		return host.InventoryObservedAt

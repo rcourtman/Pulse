@@ -389,7 +389,8 @@ func TestAgentDockerInventoryCollector_MinimalCommandAndReport(t *testing.T) {
 			"CPUS\t2",
 			"MEMTOTAL\t1073741824",
 			"VERSION\t\"26.1.4\"",
-			"CONTAINER\t\"abcdef123456\"\t\"web\"\t\"nginx:latest\"\t\"running\"\t\"Up 2 hours\"\t\"0.0.0.0:8080->80/tcp, 443/tcp\"\t\"2 hours ago\"",
+			// The CLI joins the names of a container that "api" links to.
+			"CONTAINER\t\"abcdef123456\"\t\"api/www,web\"\t\"nginx:latest\"\t\"running\"\t\"Up 2 hours\"\t\"0.0.0.0:8080->80/tcp, 443/tcp\"\t\"2 hours ago\"",
 			"PS_OK",
 			"STAT\t\"abcdef123456\"\t\"web\"\t\"0.50%\"\t\"64MiB / 1GiB\"\t\"6.25%\"\t\"1.2kB / 3.4MB\"\t\"5MB / 6MB\"",
 			"",

@@ -1,6 +1,7 @@
 package dockeragent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -156,14 +157,17 @@ func (a *Agent) buildReport(parent context.Context) (agentsdocker.Report, error)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker images")
 	}
+	images = a.lastImages.keep(images, err)
 	volumes, err := a.collectVolumes(ctx, diskUsageResult.Volumes.Items)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker volumes")
 	}
+	volumes = a.lastVolumes.keep(volumes, err)
 	networks, err := a.collectNetworks(ctx)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker networks")
 	}
+	networks = a.lastNetworks.keep(networks, err)
 	if err := ctx.Err(); err != nil {
 		// A section that ran into the expired cycle deadline came back empty
 		// and is omitted below, which Pulse would read as "none left". Fail
@@ -254,6 +258,27 @@ func (a *Agent) buildReport(parent context.Context) (agentsdocker.Report, error)
 	}
 
 	return report, nil
+}
+
+// lastInventory is the most recent complete list of one kind of object. The
+// server reads a missing list as "none left", so one failed read must not
+// remove every image, volume or network on the host from Pulse.
+type lastInventory[T any] struct {
+	items  []T
+	readAt time.Time
+}
+
+// keep remembers a complete list. After a failed read it returns the last
+// complete one, for as long as the storage usage snapshot may be old.
+func (l *lastInventory[T]) keep(items []T, err error) []T {
+	if err == nil {
+		l.items, l.readAt = items, time.Now()
+		return items
+	}
+	if l.readAt.IsZero() || time.Since(l.readAt) > dockerStorageUsageRefreshInterval {
+		return nil
+	}
+	return l.items
 }
 
 func buildHostSecurityInfo(info systemtypes.Info) *agentsdocker.HostSecurityInfo {
@@ -443,7 +468,9 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 	volumes := make([]agentsdocker.Volume, 0, len(list))
 	for _, v := range list {
 		sizeBytes := int64(0)
-		refCount := int64(0)
+		// Docker's own value for a reference count that is not known. Without
+		// it, a volume the storage snapshot has not covered reads as unused.
+		refCount := int64(-1)
 		if v.UsageData != nil {
 			sizeBytes = v.UsageData.Size
 			refCount = v.UsageData.RefCount
@@ -466,6 +493,10 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 	return volumes, nil
 }
 
+// podmanDefaultNetworkID is the ID of Podman's default network: the SHA-256 of
+// its name, "podman".
+const podmanDefaultNetworkID = "2f259bab93aaaaa2542ba43ef33eb990d0999ee1b9924b557b7be53c0b7a1bb9"
+
 func (a *Agent) collectNetworks(ctx context.Context) ([]agentsdocker.Network, error) {
 	list, err := dockerCallWithRetry(ctx, dockerInventoryCallTimeout, func(callCtx context.Context) ([]networktypes.Summary, error) {
 		return a.docker.NetworkList(callCtx, dockerNetworkListOptions{})
@@ -476,11 +507,21 @@ func (a *Agent) collectNetworks(ctx context.Context) ([]agentsdocker.Network, er
 
 	networks := make([]agentsdocker.Network, 0, len(list))
 	for _, n := range list {
+		name := strings.TrimSpace(n.Name)
+		if a.runtime == RuntimePodman && name == "bridge" && strings.TrimSpace(n.ID) == podmanDefaultNetworkID {
+			// Podman's Docker API renames its default network in this list
+			// only. Containers still say "podman", so match them here.
+			name = "podman"
+		}
+		// Podman, and Docker before 28, leave EnableIPv4 out. An IPv4 subnet
+		// says the same.
+		enableIPv4 := n.EnableIPv4
 		subnets := make([]agentsdocker.NetworkSubnet, 0, len(n.IPAM.Config))
 		for _, config := range n.IPAM.Config {
 			subnet := ""
 			if config.Subnet.IsValid() {
 				subnet = config.Subnet.String()
+				enableIPv4 = enableIPv4 || config.Subnet.Addr().Is4()
 			}
 			gateway := ""
 			if config.Gateway.IsValid() {
@@ -493,11 +534,11 @@ func (a *Agent) collectNetworks(ctx context.Context) ([]agentsdocker.Network, er
 		}
 		networks = append(networks, agentsdocker.Network{
 			ID:         strings.TrimSpace(n.ID),
-			Name:       strings.TrimSpace(n.Name),
+			Name:       name,
 			Driver:     strings.TrimSpace(n.Driver),
 			Scope:      strings.TrimSpace(n.Scope),
 			CreatedAt:  n.Created,
-			EnableIPv4: n.EnableIPv4,
+			EnableIPv4: enableIPv4,
 			EnableIPv6: n.EnableIPv6,
 			Internal:   n.Internal,
 			Attachable: n.Attachable,
@@ -812,6 +853,17 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 			IP:          addrString(port.IP),
 		}
 	}
+	// Docker lists ports, networks and mounts in no fixed order. Sort them so
+	// a container's row does not reshuffle with every report.
+	sort.Slice(ports, func(i, j int) bool {
+		x, y := ports[i], ports[j]
+		return cmp.Or(
+			cmp.Compare(x.PrivatePort, y.PrivatePort),
+			cmp.Compare(x.Protocol, y.Protocol),
+			cmp.Compare(x.PublicPort, y.PublicPort),
+			cmp.Compare(x.IP, y.IP),
+		) < 0
+	})
 
 	labels := make(map[string]string, len(summary.Labels))
 	for k, v := range summary.Labels {
@@ -827,6 +879,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 				IPv6: addrString(cfg.GlobalIPv6Address),
 			})
 		}
+		sort.Slice(networks, func(i, j int) bool { return networks[i].Name < networks[j].Name })
 	}
 
 	var startedPtr, finishedPtr *time.Time
@@ -864,6 +917,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 				Driver:      mount.Driver,
 			})
 		}
+		sort.Slice(mounts, func(i, j int) bool { return mounts[i].Destination < mounts[j].Destination })
 	}
 	// Docker's --tmpfs mounts can exist only in HostConfig.Tmpfs. Preserve
 	// their configuration alongside inspected mounts without inventing usage.
@@ -997,11 +1051,13 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 				Str("container", container.Name).
 				Str("image", imageToCheck).
 				Msg("Skipping update check: local image digest unavailable")
-		} else if registry, _, _ := parseImageReference(imageToCheck); len(currentDigests) == 0 && registry != "" {
+		} else if registry, _, _ := parseImageReference(imageToCheck); (len(currentDigests) == 0 || a.runtime == RuntimePodman && registry == "localhost") && registry != "" {
 			// An image with no RepoDigests was built or loaded on this host and
 			// never pulled, so no registry holds it to compare against. Asking
 			// anyway reads as a failed check ("authentication required" from
 			// Docker Hub for an unknown repository); report it as local.
+			// Podman gives such an image a RepoDigest too, but files it under
+			// localhost/, which is its own prefix and not a registry.
 			container.UpdateStatus = &agentsdocker.UpdateStatus{
 				UpdateAvailable: false,
 				LastChecked:     time.Now(),
@@ -1021,9 +1077,12 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 			// the image is known by, and a tag's manifest digest is often not
 			// the first entry, so comparing only one digest reports a current
 			// image as outdated (#2110).
+			if manifest := inspect.ImageManifestDescriptor; manifest != nil && len(currentDigests) > 0 {
+				local.platformDigest = strings.TrimSpace(manifest.Digest.String())
+			}
 			var result *ImageUpdateResult
 			if checkCtx, checkCancel, ok := registryBudget.begin(ctx); ok {
-				result = a.registryChecker.CheckImageUpdate(checkCtx, imageToCheck, strings.Join(currentDigests, ","), arch, os, variant)
+				result = a.registryChecker.checkLocalImageUpdate(checkCtx, imageToCheck, local)
 				checkCancel()
 			} else {
 				a.logger.Debug().
@@ -1135,6 +1194,10 @@ func (a *Agent) clearStorageUsage() {
 
 func (a *Agent) clearDockerCollectionCaches() {
 	a.clearStorageUsage()
+
+	a.lastImages = lastInventory[agentsdocker.Image]{}
+	a.lastVolumes = lastInventory[agentsdocker.Volume]{}
+	a.lastNetworks = lastInventory[agentsdocker.Network]{}
 
 	a.inactiveInspectMu.Lock()
 	a.inactiveInspects = nil
@@ -1253,6 +1316,8 @@ func (a *Agent) inspectLocalImageDigests(ctx context.Context, imageID, imageName
 			}
 			return local, nil
 		}
+	} else {
+		local.configDigest = strings.TrimSpace(imageInspect.ID)
 	}
 
 	if len(imageInspect.RepoDigests) == 0 {
@@ -1387,7 +1452,30 @@ func decodeContainerStatsPayload(payload []byte) (containertypes.StatsResponse, 
 	if err := json.Unmarshal(payload, &stats); err != nil {
 		return containertypes.StatsResponse{}, err
 	}
+	normalizeWindowsStats(&stats)
 	return stats, nil
+}
+
+// normalizeWindowsStats moves what Docker reports for a Windows container into
+// the fields a Linux one uses. Windows counts CPU time in 100 ns units and has
+// its own memory and storage fields. Only Windows sets NumProcs.
+func normalizeWindowsStats(stats *containertypes.StatsResponse) {
+	if stats.NumProcs == 0 {
+		return
+	}
+	stats.CPUStats.CPUUsage.TotalUsage *= 100
+	if stats.CPUStats.OnlineCPUs == 0 {
+		stats.CPUStats.OnlineCPUs = stats.NumProcs
+	}
+	if stats.MemoryStats.Usage == 0 {
+		stats.MemoryStats.Usage = stats.MemoryStats.PrivateWorkingSet
+	}
+	if len(stats.BlkioStats.IoServiceBytesRecursive) == 0 {
+		stats.BlkioStats.IoServiceBytesRecursive = []containertypes.BlkioStatEntry{
+			{Op: "read", Value: stats.StorageStats.ReadSizeBytes},
+			{Op: "write", Value: stats.StorageStats.WriteSizeBytes},
+		}
+	}
 }
 
 func (a *Agent) calculateContainerCPUPercent(containerID string, stats containertypes.StatsResponse, startedAt time.Time) float64 {
@@ -1511,11 +1599,12 @@ func (a *Agent) calculateContainerCPUPercent(containerID string, stats container
 		return cpuPercent
 	}
 
-	// Fall back to time-based calculation
+	// Fall back to time-based calculation. Windows has no system counter, so
+	// its containers always come here. 100% is one core, as above.
 	if !prev.read.IsZero() && !current.read.IsZero() {
 		elapsed := current.read.Sub(prev.read).Seconds()
 		if elapsed > 0 {
-			denominator := elapsed * float64(onlineCPUs) * 1e9
+			denominator := elapsed * 1e9
 			if denominator > 0 {
 				cpuPercent := (totalDelta / denominator) * 100.0
 				result := safeFloat(cpuPercent)

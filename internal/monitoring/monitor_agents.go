@@ -3501,6 +3501,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			FinishedAt:         payload.FinishedAt,
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
+			Podman:             dockerPodmanFromReport(payload.Podman),
 		}
 		if featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
 			switch payload.NetworkUpdateBlock {
@@ -3880,6 +3881,10 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Str("dockerHost", host.Hostname).
 			Str("sequenceId", report.SequenceID).
 			Msg("Docker helper status processed without refreshing inventory-derived alerts or metrics")
+		if m.alertManager != nil {
+			// Nobody can see the containers, so nothing about them may close.
+			m.alertManager.HandleDockerHostAwaited(host)
+		}
 		m.refreshUnifiedResourceStoreAfterAgentReport()
 		return host, nil
 	}
@@ -3922,7 +3927,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// the host's own report, so a series keyed by it alone would also
 		// take the points of any other host that reports the same ID.
 		for i, container := range containers {
-			if container.ID == "" || !containerFollowed[i] {
+			if container.ID == "" || !containerFollowed[i] || !unifiedresources.DockerContainerUsageReported(host) {
 				continue
 			}
 			metricID := unifiedresources.DockerContainerMetricID(host.ID, container.ID)
@@ -7055,6 +7060,25 @@ func dockerHealthProbeFromReport(health string, probe *agentsdocker.ContainerHea
 		out.HTTPStatus = probe.HTTPStatus
 	}
 	return out
+}
+
+func dockerPodmanFromReport(podman *agentsdocker.PodmanContainer) *models.DockerPodmanContainer {
+	if podman == nil {
+		return nil
+	}
+	text := func(value string) string { return truncateReportedUTF8(value, maxReportedDockerTextBytes) }
+	return &models.DockerPodmanContainer{
+		PodName:           text(podman.PodName),
+		PodID:             text(podman.PodID),
+		Infra:             podman.Infra,
+		ComposeProject:    text(podman.ComposeProject),
+		ComposeService:    text(podman.ComposeService),
+		ComposeWorkdir:    text(podman.ComposeWorkdir),
+		ComposeConfigHash: text(podman.ComposeConfig),
+		AutoUpdatePolicy:  text(podman.AutoUpdatePolicy),
+		AutoUpdateRestart: text(podman.AutoUpdateRestart),
+		UserNamespace:     text(podman.UserNS),
+	}
 }
 
 // dockerFailureLogFromReport keeps a reported failure log only in the shape

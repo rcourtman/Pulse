@@ -2,9 +2,15 @@ package dockeragent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
@@ -17,6 +23,7 @@ import (
 	"github.com/moby/moby/client"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe"
+	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 type dockerFilters map[string]map[string]bool
@@ -194,6 +201,10 @@ func newMobyDockerClient(opts ...client.Opt) (dockerClient, error) {
 	return &mobyDockerClient{Client: cli}, nil
 }
 
+// gatewayWithPrefix matches an IPAM gateway written as an address and prefix
+// length, such as "fd00::1/64".
+var gatewayWithPrefix = regexp.MustCompile(`("Gateway"\s*:\s*"[0-9A-Fa-f:.]+)/[0-9]{1,3}"`)
+
 // Daemon PIDs are only meaningful for the enrolled local engine.
 func (m *mobyDockerClient) CheckGluetunPath(ctx context.Context, pid int, clients ...int) bool {
 	switch m.DaemonHost() {
@@ -219,6 +230,9 @@ func (m *mobyDockerClient) ContainerList(ctx context.Context, options dockerCont
 	})
 	if err != nil {
 		return nil, err
+	}
+	for i := range result.Items {
+		result.Items[i].Names = agentsdocker.OwnContainerNames(result.Items[i].Names)
 	}
 	return result.Items, nil
 }
@@ -375,10 +389,54 @@ func (m *mobyDockerClient) VolumeList(ctx context.Context, options dockerVolumeL
 
 func (m *mobyDockerClient) NetworkList(ctx context.Context, options dockerNetworkListOptions) ([]network.Summary, error) {
 	result, err := m.Client.NetworkList(ctx, client.NetworkListOptions{Filters: options.Filters.toClientFilters()})
+	if err != nil && len(options.Filters) == 0 && strings.Contains(err.Error(), "ParseAddr(") {
+		return m.networkListWithGatewayPrefixes(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return result.Items, nil
+}
+
+// networkListWithGatewayPrefixes reads GET /networks from Docker 27 and
+// earlier. Those daemons write the gateway of an automatically chosen IPv6
+// subnet with its prefix length. The client library reads a plain address
+// there and rejects the reply for every network on the host, so this asks
+// again over the client's own connection and drops the prefix length.
+func (m *mobyDockerClient) networkListWithGatewayPrefixes(ctx context.Context) ([]network.Summary, error) {
+	host, err := client.ParseHostURL(m.DaemonHost())
+	if err != nil {
+		return nil, err
+	}
+	basePath := ""
+	if host.Scheme == "tcp" {
+		basePath = strings.TrimSuffix(host.Path, "/")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+basePath+"/v"+m.ClientVersion()+"/networks", nil)
+	if err != nil {
+		return nil, err
+	}
+	dial := m.Dialer()
+	resp, err := (&http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+	}).RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("list networks: daemon answered %s", resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var networks []network.Summary
+	if err := json.Unmarshal(gatewayWithPrefix.ReplaceAll(data, []byte(`$1"`)), &networks); err != nil {
+		return nil, err
+	}
+	return networks, nil
 }
 
 func (m *mobyDockerClient) DiskUsage(ctx context.Context, options dockerDiskUsageOptions) (client.DiskUsageResult, error) {
