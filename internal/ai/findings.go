@@ -2094,6 +2094,11 @@ func (s *FindingsStore) Add(f *Finding) bool {
 	}
 	if exists {
 		wasResolved := existing.ResolvedAt != nil
+		// A manual rule keeps an issue from returning as well as from being new.
+		if wasResolved && s.isSuppressedInternal(existing.ResourceID, existing.Category) {
+			s.mu.Unlock()
+			return false
+		}
 		wasDismissed := existing.DismissedReason != "" || existing.Suppressed
 		if operatorStateProviderPresent || f.ResourceCriticality != "" {
 			existing.ResourceCriticality = normalizeResourceCriticality(f.ResourceCriticality)

@@ -42,6 +42,14 @@ The fields are optional, so older files load unchanged.
 `TestFindingKeepsEveryFieldAcrossARestart` fails for any new field that is
 neither saved nor listed there as worked out again.
 
+### A manual suppression rule also stops a resolved finding returning (1 January 2027)
+
+A rule used to block only findings that were new, so one raised before the
+rule came back after it was resolved. While a rule matches, a resolved finding
+stays resolved, with no regression counted and no message sent. Deleting the
+rule lets it return. A finding that is open when the rule is made stays open
+until it is resolved or dismissed.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
