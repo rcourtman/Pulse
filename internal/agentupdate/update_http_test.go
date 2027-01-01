@@ -596,6 +596,39 @@ func testStagingSpaceRecovery(t *testing.T, knownLength bool) {
 	})
 }
 
+// A quota or full btrfs metadata refuses the write although the volume reports
+// room, and the reported room changes with everything else on the machine.
+func TestRunLoopBacksOffWhenReportedSpaceCannotBeUsed(t *testing.T) {
+	originalUsage := stagingUsage
+	t.Cleanup(func() { stagingUsage = originalUsage })
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var free atomic.Uint64
+		free.Store(1 << 30)
+		stagingUsage = func(context.Context, string) (*disk.UsageStat, error) {
+			return &disk.UsageStat{Free: free.Add(4096)}, nil
+		}
+		u := newUpdaterForTest("http://127.0.0.1:7655")
+		u.cfg.CheckInterval = time.Hour
+		u.initialDelay = time.Second
+		u.client.Transport = roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"version":"6.0.1"}`))}, nil
+		})
+		var downloads atomic.Int32
+		u.performUpdateFn = func(context.Context, string) error {
+			downloads.Add(1)
+			return stagingWriteError("/staging", fullStagingVolumeError())
+		}
+		go u.RunLoop(ctx)
+		time.Sleep(59 * time.Minute)
+		synctest.Wait()
+		if n := downloads.Load(); n < 2 || n > 8 {
+			t.Fatalf("downloaded the agent %d times in an hour", n)
+		}
+	})
+}
+
 func TestInterruptedVersionResponseRetriesOnlyTheRead(t *testing.T) {
 	skipRetrySleep(t)
 	for _, tc := range []struct {
