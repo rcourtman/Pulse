@@ -5668,6 +5668,12 @@ unchanged. `internal/api/audit_handlers_test.go` pins both methods, duplicate
 aliases, preserved destinations, singleton compatibility and complete-body
 bounds. This proves configuration preservation, not external receiver delivery.
 
+The audit store keeps the accepted addresses in one `audit_config` value. A list
+holds them comma-separated, as every release reads it, unless one contains a
+comma itself: that list is saved as a JSON array, so each address survives a
+restart whole. Both forms are read. `pkg/audit/gap_webhook_settings_test.go`
+pins both.
+
 `isDirectLoopbackRequest` now also requires a local `Host` (`localhost`,
 `*.localhost` or a loopback literal), no reverse-proxy forwarding header and
 no browser request from another origin, and `GetClientIP` reads the right-most

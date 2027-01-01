@@ -2,6 +2,7 @@ package audit
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -897,8 +898,10 @@ func (l *SQLiteLogger) GetWebhookURLs() []string {
 // UpdateWebhookURLs updates the webhook configuration.
 func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 	// Save to config table
-	value := strings.Join(urls, ",")
-	var err error
+	value, err := encodeWebhookURLs(urls)
+	if err != nil {
+		return fmt.Errorf("failed to encode webhook URLs: %w", err)
+	}
 	err = withSQLiteRetry("update_webhook_urls", func() error {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -971,6 +974,31 @@ func (l *SQLiteLogger) loadWebhookURLs() []string {
 	err := l.db.QueryRow(`SELECT value FROM audit_config WHERE key = 'webhook_urls'`).Scan(&value)
 	if err != nil || value == "" {
 		return nil
+	}
+	return decodeWebhookURLs(value)
+}
+
+// encodeWebhookURLs keeps the comma-separated form that every version reads.
+// A comma is also valid inside a URL, so a list holding one is saved as a JSON
+// array, which no saved URL can be mistaken for: each starts with its scheme.
+func encodeWebhookURLs(urls []string) (string, error) {
+	for _, url := range urls {
+		if strings.Contains(url, ",") {
+			encoded, err := json.Marshal(urls)
+			return string(encoded), err
+		}
+	}
+	return strings.Join(urls, ","), nil
+}
+
+func decodeWebhookURLs(value string) []string {
+	if strings.HasPrefix(value, "[") {
+		var urls []string
+		if err := json.Unmarshal([]byte(value), &urls); err != nil {
+			log.Error().Err(err).Msg("Failed to read saved audit webhook URLs")
+			return nil
+		}
+		return urls
 	}
 	return strings.Split(value, ",")
 }
