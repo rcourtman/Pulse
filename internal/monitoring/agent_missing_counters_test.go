@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,5 +58,41 @@ func TestHostRatesDoNotSpikeWhenCountersReturn(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A bridge or bond port that has an address is listed with it but without
+// counters, because its traffic is counted on the bridge. When the bridge goes
+// away the port reports its count since boot, which is not one interval's traffic.
+func TestHostRatesDoNotSpikeWhenAPortLeavesItsBridge(t *testing.T) {
+	agent := newCounterClockAgent(time.Now().Add(-time.Hour))
+	m := newCounterClockHostMonitor(t)
+	var hostID string
+	for slot := range 6 {
+		r := agent.hostReport("stream-a", uint64(slot+1), slot, agent.collectedAt(slot))
+		r.Network[0].Addresses = []string{"fe80::1/64"}
+		if slot < 3 {
+			bridge := r.Network[0]
+			bridge.Name = "vmbr0"
+			r.Network[0].RXBytes, r.Network[0].TXBytes = 0, 0
+			r.Network = append(r.Network, bridge)
+		}
+		// Hundreds of container ports must not each take a rate series.
+		for _, name := range []string{"veth1", "veth2", "veth3"} {
+			r.Network = append(r.Network, agentshost.NetworkInterface{Name: name, Addresses: []string{"fe80::2/64"}})
+		}
+		hostID = applyCounterClockHost(t, m, r).ID
+	}
+	history := counterClockHistory(m, hostID)
+	for series, want := range map[string]float64{"agent netin": counterClockNetInPerSecond, "agent netout": counterClockNetOutPerSecond} {
+		// Slot 0 has no interval, and slot 3 is the port's first reading.
+		if got := history[series]; !slices.Equal(got, []float64{want, want, want, want}) {
+			t.Errorf("%s history = %.0f, want four points of %.0f", series, got, want)
+		}
+	}
+	for key := range m.rateTracker.history {
+		if strings.Contains(key, "veth") {
+			t.Errorf("rate series %q kept for a port without counters", key)
+		}
 	}
 }
