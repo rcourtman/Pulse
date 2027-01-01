@@ -7376,9 +7376,10 @@ the compile-time `resourceMetricsTargetResolver` pin on the monitor adapter
 hold this behavior.
 
 Both modes return statistics with units, retained point counts, first/latest
-observation timestamps and the largest gap between returned points. Means are
-unweighted means of retained values, which may themselves be retention
-aggregates. Extrema retain bucket minima/maxima. Neither the requested range
+observation timestamps and the largest gap between returned points. Means, in
+reports too, weigh each retained value by the time it covers, because a long
+window mixes daily buckets with minute values for the latest hours. A value may
+itself be a retention aggregate. Extrema retain bucket minima/maxima. Neither the requested range
 nor the first-to-last span proves continuous coverage. Empty metrics remain an
 empty evidence map. Store errors and unavailable evidence capabilities return
 errors, never a healthy verdict or heuristic fallback. Fleet reads fail visibly
