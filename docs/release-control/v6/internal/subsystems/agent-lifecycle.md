@@ -14073,8 +14073,10 @@ changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
 ### Metadata patches keep each other's fields (1 January 2027)
 
 Two patches of one guest, container or host at the same time both take effect:
-each reads the stored entry and saves it in one turn. Proof:
-`TestConcurrentMetadataPatchesKeepEachOthersFields`.
+each reads the stored entry and saves it in one turn. Renaming a Docker host
+takes the same turn. Proof:
+`TestConcurrentMetadataPatchesKeepEachOthersFields` and
+`TestDockerHostRenameAndMetadataPatchKeepEachOther`.
 
 ### Relay settings saves take turns (1 January 2027)
 
