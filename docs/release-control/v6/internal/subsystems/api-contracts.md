@@ -6732,6 +6732,13 @@ families keep their handler text until their callers stop reading it raw.
 Routes hidden in demo mode answer exactly as unknown paths do, and sign-in
 limits send `Retry-After`. Verified by `json_error_writer_test.go`.
 
+Audit reads refuse a query value they cannot apply. An unknown export `format`,
+a `verify` other than `true` or `false`, a `limit` that is not a positive integer
+and an unreadable `since` or `startTime` return `400` instead of an answer to a
+different question. Empty unified audit histories are `[]`, not `null`, and
+`GET /api/audit/` serves only that exact path, so a mistyped audit path is `404`
+rather than the whole log. Verified by `audit_query_strictness_test.go`.
+
 ## Current State
 
 ### Connections changed at the same time (1 January 2027)

@@ -1383,4 +1383,16 @@ describe('docsLinks', () => {
     expect(errors).toContain('`requiredScope`');
     expect(errors).toContain('`Retry-After`');
   });
+
+  it('documents that audit reads refuse values they cannot apply', () => {
+    const guide = shippedGuide('API.md');
+    for (const code of [
+      'invalid_format',
+      'invalid_verify',
+      'invalid_limit',
+      'invalid_start_time',
+    ]) {
+      expect(guide).toContain(`\`${code}\``);
+    }
+  });
 });

@@ -5938,6 +5938,10 @@ added in `internal/api/json_error_writer.go` keeps every status and leaves
 install scripts, downloads, reports and agent success responses unchanged, so an
 older agent needs no update.
 
+Agent action history read from `/api/audit/actions` keeps its fields and order.
+A history with no entries is `[]`, and an unreadable time window returns `400`
+instead of the unfiltered history.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.

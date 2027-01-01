@@ -1323,7 +1323,7 @@ hostname. Other types return HTTP 400.
 Returns the last cached network discovery result from the background discovery service. It does not scan.
 
 `POST /api/discover` (admin, `settings:write`)
-Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`; `use_cache: true` returns the cached result instead of scanning. A `subnet` that is not `auto` or a list of CIDR subnets returns `400`.
+Runs a manual network scan. JSON body: `{"subnet": "...", "use_cache": false}`. `subnet` defaults to `auto`, and `use_cache: true` returns the cached result instead of scanning. A `subnet` that is not `auto` or a list of CIDR subnets returns `400`.
 
 ### Test Notification
 `POST /api/test-notification` (admin, `settings:write`)
@@ -1338,7 +1338,7 @@ Broadcasts a WebSocket test event.
 Returns time-series data for CPU, Memory, and Storage.
 **Ranges**: `5m`, `15m`, `30m`, `1h` (default), `4h`, `8h`, `12h`, `24h`, `7d`, `30d`. Another value returns HTTP `400`, here and on the two endpoints below.
 
-- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (the Proxmox node's `proxmox.sourceId` from `/api/resources`, such as `lab-pve1`; any other value returns every workload), and `maxPoints` (default `180`, from `30` to `500`).
+- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (the Proxmox node's `proxmox.sourceId` from `/api/resources`, such as `lab-pve1`, while any other value returns every workload), and `maxPoints` (default `180`, from `30` to `500`).
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
@@ -2076,19 +2076,19 @@ Response:
 ### Export Audit Events
 `GET /api/audit/export?format=json&verify=true&event=login&startTime=2024-01-01T00:00:00Z&endTime=2024-01-31T23:59:59Z`
 
-Accepts `event`, `user`, `success`, `startTime`, `endTime`, `format` (`json` default or `csv`), and `verify=true`. Ignores list pagination (`limit`/`offset`). Rejects malformed query encoding (`invalid_query`), repeated query parameters (`ambiguous_query`), invalid filters, or selections above `10000` events (`400 export_too_large`). Returns `Content-Disposition: attachment; filename=audit-log-<timestamp>.<ext>` and `X-Event-Count`. JSON is lossless, while CSV prefixes text fields starting with leading spreadsheet formula or control characters with `'`. Returns HTTP 501 (`export_unavailable`) when persistent audit storage is unavailable.
+Accepts `event`, `user`, `success`, `startTime`, `endTime`, `format` (`json` default or `csv`), and `verify` (`true` or `false`, the default). Any other `format` or `verify` returns HTTP 400 (`invalid_format`, `invalid_verify`). Ignores list pagination (`limit`/`offset`). Rejects malformed query encoding (`invalid_query`), repeated query parameters (`ambiguous_query`), invalid filters, or selections above `10000` events (`400 export_too_large`). Returns `Content-Disposition: attachment; filename=audit-log-<timestamp>.<ext>` and `X-Event-Count`. JSON is lossless, while CSV prefixes text fields starting with leading spreadsheet formula or control characters with `'`. Returns HTTP 501 (`export_unavailable`) when persistent audit storage is unavailable.
 
 ### Audit Summary
 `GET /api/audit/summary?verify=true&event=login&startTime=2024-01-01T00:00:00Z&endTime=2024-01-31T23:59:59Z`
 
-Accepts `event`, `user`, `startTime`, `endTime`, and `verify=true` (adds `invalid_signature_count` for signed events whose signature fails verification). Ignores `success` and list pagination, enforces the same `10000`-event cap (`400 export_too_large`), and returns HTTP 501 (`summary_unavailable`) when persistent audit storage is unavailable.
+Accepts `event`, `user`, `startTime`, `endTime`, and `verify` (`true` adds `invalid_signature_count` for signed events whose signature fails verification, and a value other than `true` or `false` returns HTTP 400 `invalid_verify`). Ignores `success` and list pagination, enforces the same `10000`-event cap (`400 export_too_large`), and returns HTTP 501 (`summary_unavailable`) when persistent audit storage is unavailable.
 
 ### Unified Resource Audit History
 - `GET /api/audit/actions` (optional `resourceId`, `since`/`startTime` RFC3339, `limit` default `100`, cap `1000`): lists canonical unified-resource action audits.
 - `GET /api/audit/actions/{id}/events` (`id` matching `[a-zA-Z0-9_-]`, max 64 chars, optional `since`/`startTime`, `limit` default `100`, cap `1000`): lists lifecycle events for one action.
 - `GET /api/audit/exports` (optional `since`/`startTime`, `limit` default `100`, cap `1000`): lists unified-resource export audit records.
 
-These routes return HTTP 503 (`audit_unavailable`) when the unified resource audit store is unavailable. See [Audit Logging](AUDIT_LOGGING.md) for safe querying, storage paths, and signature recovery.
+A `limit` that is not a positive integer returns HTTP 400 (`invalid_limit`), and an unreadable `since` or `startTime` returns HTTP 400 (`invalid_start_time`). These routes return HTTP 503 (`audit_unavailable`) when the unified resource audit store is unavailable. See [Audit Logging](AUDIT_LOGGING.md) for safe querying, storage paths, and signature recovery.
 
 ### Bootstrap Token Validation (Public)
 `POST /api/security/validate-bootstrap-token`

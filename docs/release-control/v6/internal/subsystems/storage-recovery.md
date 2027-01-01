@@ -5008,6 +5008,9 @@ Recovery and storage routes keep their own handler error text. Only refusals
 made before their handlers run, such as an unserved method or a rate limit, use
 the JSON body from `internal/api/json_error_writer.go`.
 
+Storage and recovery action history uses the shared audit window. An unreadable
+`since` or `limit` returns `400`, and an empty history is `[]`.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner
