@@ -47,6 +47,10 @@ const (
 	// MetricsPersistenceAlertType reports that the persistent metrics store
 	// has stopped saving historical metrics or availability observations.
 	MetricsPersistenceAlertType = "metrics-persistence"
+
+	// AlertSettingsAlertType reports that the saved alert settings could not be
+	// loaded, so default thresholds apply and alerts are not sent.
+	AlertSettingsAlertType = "alert-settings"
 )
 
 // SystemAlertInput describes a system-scoped condition. Type is required and

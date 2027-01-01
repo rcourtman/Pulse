@@ -28,6 +28,7 @@ func (m *Monitor) runPeriodicMetricsPersistenceChecks(ctx context.Context, inter
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	m.evaluateAlertSettings()
 	for {
 		select {
 		case <-ctx.Done():
@@ -36,13 +37,14 @@ func (m *Monitor) runPeriodicMetricsPersistenceChecks(ctx context.Context, inter
 			if ctx.Err() != nil {
 				return
 			}
+			m.evaluateAlertSettings()
 			m.evaluateMetricsPersistence(now)
 		}
 	}
 }
 
 // evaluateMetricsPersistence raises or clears the metrics-persistence system
-// alert using the store's zero-SQL IngestionHealth snapshot. It runs regardless
+// alert when the store could not be opened at startup, and otherwise using the store's zero-SQL IngestionHealth snapshot. It runs regardless
 // of whether an external dead-man watchdog is configured and clears once
 // writes have recovered cleanly.
 func (m *Monitor) evaluateMetricsPersistence(now time.Time) {
@@ -51,7 +53,18 @@ func (m *Monitor) evaluateMetricsPersistence(now time.Time) {
 	}
 	store := m.GetMetricsStore()
 	alertManager := m.GetAlertManager()
-	if store == nil || alertManager == nil {
+	if alertManager == nil {
+		return
+	}
+	if store == nil {
+		if m.metricsStoreErr != nil {
+			alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
+				Type:        alerts.MetricsPersistenceAlertType,
+				Level:       alerts.AlertLevelWarning,
+				Message:     metricsStoreUnavailableMessage,
+				Fingerprint: "unavailable",
+			})
+		}
 		return
 	}
 
@@ -77,6 +90,33 @@ func (m *Monitor) evaluateMetricsPersistence(now time.Time) {
 			"consecutiveWriteErrors":    health.ConsecutiveWriteErrors,
 			"lastWriteError":            health.LastWriteError,
 		},
+	})
+}
+
+const metricsStoreUnavailableMessage = "Pulse could not open the metrics history (metrics.db). Charts show only what was collected since Pulse started, and nothing is saved. Check disk space, file ownership and the Pulse logs, then restart Pulse."
+
+const alertSettingsUnavailableMessage = "Pulse could not read the saved alert settings (alerts.json). Default thresholds apply and alerts are not sent. Restore the file from a backup and restart Pulse, or review the thresholds and turn alerts on again. A damaged file is kept next to the new one."
+
+// evaluateAlertSettings shows that the saved alert settings could not be
+// loaded. Nothing else does: alerts still appear, but none are sent. The defaults
+// are soon saved in place of a damaged file, so a restart alone does not end
+// this. Turning alerts on again does.
+func (m *Monitor) evaluateAlertSettings() {
+	alertManager := m.GetAlertManager()
+	if alertManager == nil {
+		return
+	}
+	lost := alertManager.GetConfig().ActivationState == alerts.ActivationPending &&
+		(m.alertConfigErr != nil || m.configPersist != nil && m.configPersist.AlertConfigWasSetAside())
+	if !lost {
+		alertManager.ClearSystemAlert(alerts.AlertSettingsAlertType)
+		return
+	}
+	alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
+		Type:        alerts.AlertSettingsAlertType,
+		Level:       alerts.AlertLevelWarning,
+		Message:     alertSettingsUnavailableMessage,
+		Fingerprint: "unavailable",
 	})
 }
 

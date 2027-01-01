@@ -1542,10 +1542,17 @@ func (c *ConfigPersistence) keepUnloadableAlertFileLocked() error {
 		return fmt.Errorf("existing alert configuration cannot be read, refusing to replace it: %w", err)
 	}
 	var loaded alerts.AlertConfig
-	if len(existing) == 0 || json.Unmarshal(existing, &loaded) == nil {
+	if json.Unmarshal(existing, &loaded) == nil {
 		return nil
 	}
 	return c.preserveCorruptConfigFileLocked(c.alertFile)
+}
+
+// AlertConfigWasSetAside reports whether a damaged alert settings file was kept
+// next to the one in use. The one in use then started from defaults.
+func (c *ConfigPersistence) AlertConfigWasSetAside() bool {
+	kept, err := filepath.Glob(c.alertFile + ".corrupt-*")
+	return err == nil && len(kept) > 0
 }
 
 // LoadAlertConfig loads alert configuration from file

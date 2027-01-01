@@ -1381,6 +1381,8 @@ type Monitor struct {
 	metricsHistory                 *MetricsHistory
 	reportedSeries                 reportedSeriesLimiter
 	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
+	metricsStoreErr                error          // why metricsStore could not be opened
+	alertConfigErr                 error          // why the saved alert settings could not be loaded
 	alertManager                   *alerts.Manager
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
 	broadcastActionRefusals        atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
@@ -2100,8 +2102,8 @@ func New(cfg *config.Config) (*Monitor, error) {
 		metricsStoreConfig.RetentionHourly = 90 * 24 * time.Hour
 		metricsStoreConfig.RetentionDaily = 90 * 24 * time.Hour
 	}
-	ms, err := metrics.NewStore(metricsStoreConfig)
-	if err != nil {
+	ms, metricsStoreErr := metrics.NewStore(metricsStoreConfig)
+	if err := metricsStoreErr; err != nil {
 		// Do not automatically delete the DB on error, as it causes data loss on transient errors (e.g. locks).
 		// If the DB is truly corrupted, the user should manually remove it.
 		log.Error().Err(err).Msg("failed to initialize persistent metrics store - continuing without metrics persistence")
@@ -2165,6 +2167,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		rateTracker:                NewRateTracker(),
 		metricsHistory:             NewMetricsHistory(1000, 24*time.Hour), // Keep up to 1000 points (~8h @ 30s)
 		metricsStore:               metricsStore,                          // Persistent SQLite storage
+		metricsStoreErr:            metricsStoreErr,
 		alertManager:               alerts.NewManagerWithDataDir(cfg.DataPath, alertManagerRestoreOptions(builtInMockMode)...),
 		mockModeAligned:            builtInMockMode,
 		mockModeSwitchesSeen:       switchesSeen,
@@ -2286,6 +2289,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		m.notificationMgr.SetInitialNotifyTarget(alertConfig.Schedule.InitialNotify)
 		m.notificationMgr.SetNotifyOnResolve(alertConfig.Schedule.NotifyOnResolve)
 	} else {
+		m.alertConfigErr = err
 		log.Warn().Err(err).Msg("failed to load alert configuration")
 	}
 	if intentPolicies, err := m.configPersist.LoadAlertIntentPolicies(); err == nil {

@@ -236,6 +236,7 @@ describe('alerts helpers', () => {
       expect(alertTypeDisplayLabel('notification-delivery')).toBe('Notification Delivery');
       expect(alertTypeDisplayLabel('backup-evaluation')).toBe('Backup Evaluation');
       expect(alertTypeDisplayLabel('metrics-persistence')).toBe('Metrics Persistence');
+      expect(alertTypeDisplayLabel('alert-settings')).toBe('Alert Settings');
     });
 
     it('title-cases unknown kebab-case types', () => {

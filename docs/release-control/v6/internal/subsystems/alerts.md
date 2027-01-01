@@ -5933,6 +5933,14 @@ when the first successful external report immediately resolves it, so recovery
 does not erase the outage record. The watchdog must never invent resource
 identity or become a second lifecycle for infrastructure alerts.
 
+`alert-settings` is raised when the saved alert settings could not be loaded.
+Default thresholds then apply and delivery waits for activation. Pulse soon saves
+those defaults itself, so the alert stands across restarts while a damaged
+`alerts.json.corrupt-*` copy is kept and activation is still pending. Turning
+alerts on again clears it. `metrics-persistence` also covers a metrics store that
+could not be opened at startup.
+Proof: `internal/monitoring/startup_storage_alerts_test.go`.
+
 ### Escalation targets are exact and critical repeats are bounded
 
 An escalation level may address credential-free logical destination IDs:

@@ -10,7 +10,7 @@ func TestCriticalAlertsBelongToAQuietHoursCategory(t *testing.T) {
 		"storage":     {"usage", "zfs-pool-state", "disk-health", "raid", "storage-topology", "backup-age", "snapshot-age"},
 		"offline": {"connectivity", "powered-off", "docker-host-offline", "docker-service-health", HostOfflineAlertType,
 			ExternalProbeUnavailableAlertType, RequestedAppAlertType},
-		"": {NotificationDeliveryAlertType, DeadManDeliveryAlertType, MetricsPersistenceAlertType},
+		"": {NotificationDeliveryAlertType, DeadManDeliveryAlertType, MetricsPersistenceAlertType, AlertSettingsAlertType},
 	} {
 		for _, kind := range types {
 			if got := quietHoursCategoryForAlert(&Alert{Type: kind, Level: AlertLevelCritical}); got != category {
