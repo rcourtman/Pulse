@@ -664,42 +664,44 @@ describe('Storage', () => {
 
   it('renders per-pool growth from the shared storage summary history contract', async () => {
     const gib = 1024 * 1024 * 1024;
+    // One clock reading: a tick between samples would push the first outside 24h.
+    const now = Date.now();
     const storageSummarySpy = vi.spyOn(ChartsAPI, 'getStorageSummaryCharts').mockResolvedValue({
       pools: {
         'pool:alpha': {
           name: 'Alpha-Store',
           usage: [
-            { timestamp: Date.now() - 86_400_000, value: 40 },
-            { timestamp: Date.now(), value: 44 },
+            { timestamp: now - 86_400_000, value: 40 },
+            { timestamp: now, value: 44 },
           ],
           used: [
-            { timestamp: Date.now() - 86_400_000, value: 100 * gib },
-            { timestamp: Date.now(), value: 140 * gib },
+            { timestamp: now - 86_400_000, value: 100 * gib },
+            { timestamp: now, value: 140 * gib },
           ],
           avail: [
-            { timestamp: Date.now() - 86_400_000, value: 150 * gib },
-            { timestamp: Date.now(), value: 110 * gib },
+            { timestamp: now - 86_400_000, value: 150 * gib },
+            { timestamp: now, value: 110 * gib },
           ],
         },
         'pool:beta': {
           name: 'Beta-Store',
           usage: [
-            { timestamp: Date.now() - 86_400_000, value: 72 },
-            { timestamp: Date.now(), value: 68 },
+            { timestamp: now - 86_400_000, value: 72 },
+            { timestamp: now, value: 68 },
           ],
           used: [
-            { timestamp: Date.now() - 86_400_000, value: 220 * gib },
-            { timestamp: Date.now(), value: 200 * gib },
+            { timestamp: now - 86_400_000, value: 220 * gib },
+            { timestamp: now, value: 200 * gib },
           ],
           avail: [
-            { timestamp: Date.now() - 86_400_000, value: 80 * gib },
-            { timestamp: Date.now(), value: 100 * gib },
+            { timestamp: now - 86_400_000, value: 80 * gib },
+            { timestamp: now, value: 100 * gib },
           ],
         },
       },
       disks: {},
       stats: {
-        oldestDataTimestamp: Date.now() - 86_400_000,
+        oldestDataTimestamp: now - 86_400_000,
       },
     });
 
