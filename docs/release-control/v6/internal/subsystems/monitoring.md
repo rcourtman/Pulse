@@ -418,6 +418,11 @@ checks equal queue counts before and after a scheduled time, selection of the
 oldest, claim exclusion and retry boundaries. `TestHandleSchedulerHealth_ReturnsQueuedOverdueAge`
 checks the same distinction through the HTTP response.
 
+`SchedulerHealth` copies the backup permission warnings in the same critical section as the
+other per-connection maps. Backup polls write them under `m.mu`, and Go stops the process
+when a map is read while it is being written. Proof:
+`TestSchedulerHealthIsSafeWithBackupPermissionWarnings`.
+
 Refreshing an already queued poll updates its cadence and metadata without
 repairing the heap when its effective deadline and priority stay the same.
 This shortens the queue critical section during periodic planning without

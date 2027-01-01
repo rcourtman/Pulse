@@ -13993,6 +13993,12 @@ reports, assignment and enrolment are unchanged.
 The lock that keeps a ping from being overwritten by a deadline judged at the same
 moment belongs to push checks alone; agent reports do not take it.
 
+### Scheduler health copies backup warnings under the lock (1 January 2027)
+
+`SchedulerHealth` in `internal/monitoring/monitor.go` copies the backup permission warnings of
+Proxmox connections under the monitor's lock. Agents have no such warnings, and the details
+listed for a connection are unchanged.
+
 ### Docker and Kubernetes reports can confirm an update (30 December 2026)
 
 When the host module is off, a newly collected Docker or Kubernetes report accepted by the

@@ -11,6 +11,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"math/rand"
 	"net/http"
@@ -3359,6 +3360,7 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 			breakerRefs[k] = v
 		}
 	}
+	backupWarnings := maps.Clone(m.backupPermissionWarnings)
 	m.mu.RUnlock()
 	for key, breaker := range breakerRefs {
 		instanceType := InstanceType("unknown")
@@ -3516,7 +3518,7 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 			// Collect any warnings for this instance
 			var warnings []string
 			if instType == "pve" {
-				if warning, ok := m.backupPermissionWarnings[instName]; ok {
+				if warning, ok := backupWarnings[instName]; ok {
 					warnings = append(warnings, warning)
 				}
 			}
