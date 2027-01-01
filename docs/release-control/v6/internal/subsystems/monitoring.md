@@ -9387,7 +9387,9 @@ name, provider-scoped flag, native aliases, TLS fingerprint and linked agent ID,
 the config-derived ones stamped the way `pollPVENode` stamps them. With the
 unified ID a node re-keys on every failed poll, and without its cluster
 identity a cluster member changes canonical ID for the length of an outage.
-A preserved node keeps its
+A preserved node also keeps its guest URL, CPU model, root disk usage, pending
+updates and temperature setting, and its CPU reading while the grace lasts
+(`TestUnreachableNodeKeepsItsLastKnownDetails`). It keeps its
 temperature only under the same carry rules and loses it when it goes
 offline. Node memory carry-over after a failed status read uses the poller's own
 validated `NodeMemorySnapshot`, not the read state, which holds the agent's
