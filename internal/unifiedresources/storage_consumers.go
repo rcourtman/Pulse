@@ -473,18 +473,29 @@ func isPBSDatastoreResource(resource *Resource) bool {
 		strings.EqualFold(strings.TrimSpace(resource.Storage.Topology), "datastore")
 }
 
-func matchStorageConsumers(resource *Resource, index storageConsumerIndex) map[string]int {
-	if len(resource.Proxmox.Disks) == 0 {
-		return nil
+// proxmoxGuestVolumes lists what backs a guest's disks. A container's disks name
+// their volumes. A VM's disks are the filesystems its guest agent reported, so
+// its volumes come from its Proxmox configuration.
+func proxmoxGuestVolumes(guest *ProxmoxData) []string {
+	if len(guest.DiskVolumes) > 0 {
+		return guest.DiskVolumes
 	}
+	volumes := make([]string, 0, len(guest.Disks))
+	for _, disk := range guest.Disks {
+		volumes = append(volumes, disk.Device)
+	}
+	return volumes
+}
+
+func matchStorageConsumers(resource *Resource, index storageConsumerIndex) map[string]int {
 	instance := strings.TrimSpace(resource.Proxmox.Instance)
 	if instance == "" {
 		return nil
 	}
 
 	var matches map[string]int
-	for _, disk := range resource.Proxmox.Disks {
-		device := strings.TrimSpace(disk.Device)
+	for _, device := range proxmoxGuestVolumes(resource.Proxmox) {
+		device = strings.TrimSpace(device)
 		if device == "" {
 			continue
 		}

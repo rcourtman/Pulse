@@ -396,6 +396,7 @@ type ProxmoxData struct {
 	AgentVersion                 string              `json:"agentVersion,omitempty"`
 	NetworkInterfaces            []NetworkInterface  `json:"networkInterfaces,omitempty"`
 	Accelerators                 []string            `json:"accelerators,omitempty"`
+	DiskVolumes                  []string            `json:"-"` // Proxmox volumes behind a VM's virtual disks; Disks holds its guest's own filesystems.
 	OSTemplate                   string              `json:"osTemplate,omitempty"`
 	HasDocker                    bool                `json:"hasDocker,omitempty"`
 	DockerCheckedAt              *time.Time          `json:"dockerCheckedAt,omitempty"`

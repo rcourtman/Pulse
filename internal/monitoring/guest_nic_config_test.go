@@ -304,7 +304,7 @@ func TestRunningVMNICConfigRefreshesAfterTTL(t *testing.T) {
 	key := guestMetadataCacheKey("pve", "node1", 100)
 	stale := time.Now().Add(-(vmNICConfigTTL + vmNICConfigTTLJitter + time.Second))
 	m.vmNICConfig.startedAt = stale
-	m.vmNICConfig.storeWithAccelerators(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, stale)
+	m.vmNICConfig.store(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, nil, stale)
 	client := &nicConfigClient{config: map[string]interface{}{"net0": "virtio=BC:24:11:00:00:01,bridge=vmbr0,tag=40"}}
 
 	got := m.runningVMNICConfig(context.Background(), client, "pve", "node1", 100)
@@ -320,7 +320,7 @@ func TestRunningVMNICConfigKeepsLastReadingWhenReadFails(t *testing.T) {
 	key := guestMetadataCacheKey("pve", "node1", 100)
 	stale := time.Now().Add(-(vmNICConfigTTL + vmNICConfigTTLJitter + time.Second))
 	m.vmNICConfig.startedAt = stale
-	m.vmNICConfig.storeWithAccelerators(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, stale)
+	m.vmNICConfig.store(key, []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0", VLAN: 30}}, nil, nil, stale)
 	client := &nicConfigClient{err: errors.New("permission denied")}
 
 	for i := 0; i < 3; i++ {
@@ -381,8 +381,8 @@ func TestVMNICConfigCacheForgetsGuestsNoLongerPolled(t *testing.T) {
 
 	var cache vmNICConfigCache
 	old := time.Now().Add(-2 * vmNICConfigRetention)
-	cache.storeWithAccelerators("gone", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, old)
-	cache.storeWithAccelerators("live", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, time.Now())
+	cache.store("gone", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, nil, old)
+	cache.store("live", []containerNetworkDetails{{Name: "net0", Bridge: "vmbr0"}}, nil, nil, time.Now())
 	if _, kept := cache.entries["gone"]; kept {
 		t.Fatal("an entry nothing has asked about must be dropped")
 	}
@@ -493,5 +493,42 @@ func TestContainerStatusNetworkCarriesPlacement(t *testing.T) {
 	}
 	if got := container.NetworkInterfaces[0]; got.Bridge != "vmbr0" || got.VLAN != 40 || !got.Firewall {
 		t.Fatalf("eth0 = %+v", got)
+	}
+}
+
+func TestParseProxmoxVMConfigDiskVolumes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config map[string]interface{}
+		want   []string
+	}{
+		{"no config", nil, nil},
+		{"disks on two storages", map[string]interface{}{
+			"virtio0": "fast:vm-100-disk-1,size=100G",
+			"scsi0":   "local-zfs:vm-100-disk-0,iothread=1,size=32G",
+			"scsihw":  "virtio-scsi-single",
+			"boot":    "order=scsi0",
+		}, []string{"fast:vm-100-disk-1", "local-zfs:vm-100-disk-0"}},
+		{"media and detached volumes are not disks", map[string]interface{}{
+			"ide0":    "local-lvm:vm-100-cloudinit,media=cdrom",
+			"ide2":    "local:iso/debian.iso,media=cdrom,size=600M",
+			"sata1":   "none,media=cdrom",
+			"unused0": "old:vm-100-disk-9",
+			"scsi0":   "file=nfs:100/vm-100-disk-0.qcow2,size=8G",
+		}, []string{"nfs:100/vm-100-disk-0.qcow2"}},
+		{"state volumes add only a storage no disk uses", map[string]interface{}{
+			"scsi0":     "local-zfs:vm-100-disk-0,size=32G",
+			"efidisk0":  "local-zfs:vm-100-disk-1,efitype=4m,size=1M",
+			"tpmstate0": "secure:vm-100-disk-0,size=4M,version=v2.0",
+		}, []string{"local-zfs:vm-100-disk-0", "secure:vm-100-disk-0"}},
+		{"passed-through disk keeps its path", map[string]interface{}{
+			"scsi1": "/dev/disk/by-id/ata-DISK,size=4T",
+		}, []string{"/dev/disk/by-id/ata-DISK"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := parseProxmoxVMConfigDiskVolumes(tc.config); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("volumes = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

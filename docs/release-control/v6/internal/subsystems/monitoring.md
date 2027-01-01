@@ -12565,6 +12565,10 @@ Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWo
 storage collection, and alert evaluation are unchanged.
 Proof: `internal/unifiedresources/views_test.go`, `internal/unifiedresources/storage_consumers_test.go`.
 
+A VM's disk volumes come from the same cached configuration read as its network placement and passthrough
+devices, never from a request of their own. CD-ROM, cloud-init and detached (`unusedN`) volumes are left out.
+Proof: `internal/monitoring/guest_nic_config_test.go`.
+
 ### Each Proxmox guest switch applies on its own (30 December 2026)
 
 With only VMs or only containers monitored, the cluster poll publishes and checks just that

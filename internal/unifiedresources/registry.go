@@ -5246,6 +5246,8 @@ func mergeProxmoxData(existing *ProxmoxData, incoming *ProxmoxData) *ProxmoxData
 		merged.GuestAgentEvidence = incoming.GuestAgentEvidence
 		merged.GuestAgentStatus = incoming.GuestAgentStatus
 		merged.GuestAgentExpected = incoming.GuestAgentExpected
+		// A disk moved off a pool must stop naming it.
+		merged.DiskVolumes = append([]string(nil), incoming.DiskVolumes...)
 	}
 	if incoming.CPUs != 0 {
 		merged.CPUs = incoming.CPUs

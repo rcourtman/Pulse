@@ -3,6 +3,7 @@ package unifiedresources
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -583,5 +584,55 @@ func TestRegistryRefreshStorageConsumers_VMwareDatastoreLinksAllVMsBeyondTopFive
 	slices.Sort(linked)
 	if !slices.Equal(linked, wantVMIDs) {
 		t.Fatalf("VMware stores_on edges = %v, want %v", linked, wantVMIDs)
+	}
+}
+
+// A VM's disks are the filesystems its guest agent reported, or none at all
+// without one. Only its configuration says which Proxmox storage it needs.
+func TestStorageConsumersLinkVMsThroughConfiguredVolumes(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	pool := func(node, name string) models.Storage {
+		return models.Storage{ID: "pve-" + node + "-" + name, Name: name, Node: node, Instance: "pve", Type: "zfspool", Content: "images", Enabled: true, Active: true, Total: 1000, Used: 200}
+	}
+	consumers := func(volumes ...string) map[string][]string {
+		state := models.NewState()
+		state.UpdateNodesForInstance("pve", []models.Node{
+			{ID: "pve-node1", Name: "node1", Instance: "pve", Status: "online", LastSeen: now},
+			{ID: "pve-node2", Name: "node2", Instance: "pve", Status: "online", LastSeen: now},
+		})
+		state.UpdateStorageForInstance("pve", []models.Storage{pool("node1", "fast"), pool("node1", "slow"), pool("node2", "fast")})
+		state.UpdateVMsForInstance("pve", []models.VM{
+			{ID: "pve:node1:100", VMID: 100, Name: "with-agent", Node: "node1", Instance: "pve", Type: "qemu", Status: "running", LastSeen: now,
+				Disks: []models.Disk{{Device: "/dev/sda1", Mountpoint: "/"}}, DiskVolumes: volumes},
+			{ID: "pve:node1:101", VMID: 101, Name: "no-agent", Node: "node1", Instance: "pve", Type: "qemu", Status: "stopped", LastSeen: now,
+				DiskVolumes: []string{"fast:vm-101-disk-0"}},
+		})
+		registry := NewRegistry(nil)
+		registry.IngestSnapshot(state.GetSnapshot())
+		got := map[string][]string{}
+		for _, resource := range registry.List() {
+			if resource.Type != ResourceTypeStorage {
+				continue
+			}
+			for _, consumer := range resource.Storage.TopConsumers {
+				key := resource.Proxmox.NodeName + "/" + resource.Name
+				got[key] = append(got[key], fmt.Sprintf("%s x%d", consumer.Name, consumer.DiskCount))
+			}
+		}
+		return got
+	}
+
+	for _, tc := range []struct {
+		volumes []string
+		want    map[string][]string
+	}{
+		{[]string{"fast:vm-100-disk-0", "fast:vm-100-disk-1", "slow:vm-100-disk-0"},
+			map[string][]string{"node1/fast": {"with-agent x2", "no-agent x1"}, "node1/slow": {"with-agent x1"}}},
+		{nil, map[string][]string{"node1/fast": {"no-agent x1"}}},
+	} {
+		if got := consumers(tc.volumes...); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("volumes %q: consumers = %v, want %v", tc.volumes, got, tc.want)
+		}
 	}
 }
