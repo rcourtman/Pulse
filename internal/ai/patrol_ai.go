@@ -2764,6 +2764,20 @@ func patrolResolvedAlertsInScope(snap patrolRuntimeState, scopedSet map[string]b
 	return alerts
 }
 
+// patrolUnreachablePlatforms names the TrueNAS and vSphere connections with an
+// active connection alert. They never enter ConnectionHealth, so without them
+// Patrol is told that everything is connected during their outage.
+func patrolUnreachablePlatforms(snap patrolRuntimeState) []string {
+	var names []string
+	for _, alert := range snap.ActiveAlerts {
+		if alert.Type == "connection-degraded" &&
+			(strings.HasPrefix(alert.ResourceID, "truenas:") || strings.HasPrefix(alert.ResourceID, "vmware:")) {
+			names = append(names, triageResourceName(alert.ResourceName, alert.ResourceID))
+		}
+	}
+	return names
+}
+
 func patrolConnectionHealthEntries(snap patrolRuntimeState, scopedSet map[string]bool) []patrolConnectionHealthEntry {
 	if len(snap.ConnectionHealth) == 0 {
 		return nil
@@ -3411,23 +3425,22 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 	}
 
 	// --- Connection Health ---
-	if entries := patrolConnectionHealthEntries(snap, runSet); len(entries) > 0 {
-		allConnected := true
-		var disconnected []string
+	entries := patrolConnectionHealthEntries(snap, runSet)
+	disconnected := patrolUnreachablePlatforms(snap)
+	if total := len(entries) + len(disconnected); total > 0 {
 		for _, entry := range entries {
 			if !entry.healthy {
-				allConnected = false
 				disconnected = append(disconnected, entry.resourceID)
 			}
 		}
 		sb.WriteString("# Connections\n")
-		if allConnected {
-			sb.WriteString(fmt.Sprintf("All %d instances connected.\n", len(entries)))
+		if len(disconnected) == 0 {
+			sb.WriteString(fmt.Sprintf("All %d instances connected.\n", total))
 		} else {
 			sort.Strings(disconnected)
 			sb.WriteString(seedf("Disconnected: %s\n", strings.Join(disconnected, ", ")))
 			sb.WriteString(fmt.Sprintf("Connected: %d/%d\n",
-				len(entries)-len(disconnected), len(entries)))
+				total-len(disconnected), total))
 		}
 		sb.WriteString("\n")
 	}

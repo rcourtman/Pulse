@@ -935,6 +935,13 @@ func TestSeedHealthAndAlerts_NoIssues(t *testing.T) {
 	if !strings.Contains(out, "All 2 instances connected") {
 		t.Fatalf("expected all connections summary, got: %s", out)
 	}
+
+	// A TrueNAS connection is only known to be down from its alert.
+	state.ActiveAlerts = []models.Alert{{ID: "a", ResourceID: "truenas:1", ResourceName: "homenas", Type: "connection-degraded", Level: "critical"}}
+	out = ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
+	if !strings.Contains(out, "Disconnected: homenas\nConnected: 2/3") {
+		t.Fatalf("expected the unreachable TrueNAS system, got: %s", out)
+	}
 }
 
 // Patrol's seed must not tell the model a node recovered when its alert only
