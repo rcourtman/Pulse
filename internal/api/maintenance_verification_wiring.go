@@ -47,16 +47,17 @@ func (r *Router) buildMaintenanceVerificationSentinel() *maintenancesentinel.Sen
 
 func (r *Router) maintenanceVerificationActiveAlerts(orgID, canonicalID string) []maintenancesentinel.AlertSummary {
 	mgr := r.resolveAlertManagerForOrg(orgID)
-	if mgr == nil {
+	if mgr == nil || r.resourceHandlers == nil {
 		return nil
 	}
-	canonicalID = unified.CanonicalResourceID(canonicalID)
+	// A window saved before the resource's ID changed still names the old one.
+	canonicalID = r.resourceHandlers.resolveOperatorStateCanonicalID(orgID, canonicalID)
 	if canonicalID == "" {
 		return nil
 	}
 	out := []maintenancesentinel.AlertSummary{}
 	for _, a := range mgr.GetActiveAlerts() {
-		if !alertMatchesResource(a, canonicalID) {
+		if mgr.AlertSubject(&a) != canonicalID && !alertMatchesResource(a, canonicalID) {
 			continue
 		}
 		out = append(out, maintenancesentinel.AlertSummary{
@@ -120,22 +121,22 @@ func (r *Router) maintenanceVerificationRecentActions(orgID, canonicalID string,
 
 func (r *Router) maintenanceVerificationMetricSamples(orgID, canonicalID string, windowEnd, now time.Time) ([]maintenancesentinel.MetricSample, bool) {
 	history := r.resolveMetricsHistoryForOrg(orgID)
-	if history == nil {
+	if history == nil || r.resourceHandlers == nil {
 		return nil, false
 	}
-	canonicalID = unified.CanonicalResourceID(canonicalID)
-	if canonicalID == "" {
+	// History is keyed by the source's own ID, which the registry derives
+	// from the resource's source mappings. Resources it has no cpu or memory
+	// series for (storage, for one) report no metric source.
+	registry, err := r.resourceHandlers.buildRegistry(orgID)
+	if err != nil || registry == nil {
 		return nil, false
 	}
-	// The metrics history is keyed by source IDs (e.g. "qemu/101",
-	// "node/pve") not canonical resource IDs. Strip the canonical
-	// `kind:` prefix so the lookup works for the common case (vm,
-	// container, node). Resources whose source-id form does not
-	// match this convention (storage, agents, docker hosts) won't
-	// have metric history available — the sentinel reports
-	// MetricSourceAvailable=false in that case, which is honest.
-	sourceID := canonicalToSourceID(canonicalID)
-	if sourceID == "" {
+	_, canonicalID, ok := registry.GetByReference(canonicalID)
+	if !ok {
+		return nil, false
+	}
+	target := registry.MetricsTarget(canonicalID)
+	if target == nil || target.ResourceID == "" {
 		return nil, false
 	}
 	since := now.Sub(windowEnd)
@@ -149,9 +150,9 @@ func (r *Router) maintenanceVerificationMetricSamples(orgID, canonicalID string,
 	anyData := false
 	for _, metric := range []string{"cpu", "memory"} {
 		// Try both guest and node lookups; whichever has data wins.
-		points := history.GetGuestMetrics(sourceID, metric, since)
+		points := history.GetGuestMetrics(guestHistoryKey(target), metric, since)
 		if len(points) == 0 {
-			points = history.GetNodeMetrics(sourceID, metric, since)
+			points = history.GetNodeMetrics(target.ResourceID, metric, since)
 		}
 		if len(points) > 0 {
 			anyData = true
@@ -264,26 +265,16 @@ func mapFindingSeverity(s ai.FindingSeverity) maintenancesentinel.Severity {
 	}
 }
 
-// canonicalToSourceID best-effort maps a canonical resource ID into
-// the legacy source-id form used by `monitoring.MetricsHistory`.
-// Canonical ids look like `vm:101`, `ct:200`, `node:pve`,
-// `docker-container:abc`, etc. The metrics history keys are
-// `qemu/101`, `lxc/200`, `node/pve`. Resources not covered here will
-// not surface metric history evidence on their report — the sentinel
-// honestly reports MetricSourceAvailable=false.
-func canonicalToSourceID(canonicalID string) string {
-	parts := strings.SplitN(canonicalID, ":", 2)
-	if len(parts) != 2 {
-		return ""
+// guestHistoryKey returns the key monitoring.MetricsHistory holds a metrics
+// target's guest series under. Hosts and app containers carry a type prefix.
+func guestHistoryKey(target *unified.MetricsTarget) string {
+	switch target.ResourceType {
+	case "agent":
+		return "agent:" + target.ResourceID
+	case "docker-host":
+		return "dockerHost:" + target.ResourceID
+	case "app-container":
+		return "docker:" + target.ResourceID
 	}
-	kind, id := parts[0], parts[1]
-	switch kind {
-	case "vm":
-		return "qemu/" + id
-	case "ct":
-		return "lxc/" + id
-	case "node":
-		return "node/" + id
-	}
-	return ""
+	return target.ResourceID
 }

@@ -10742,6 +10742,11 @@ record per occurrence. Restart therefore backfills recent missed recurrences
 without mutable scheduler state or duplicate reports; ancient windows remain
 out of scope. `internal/maintenancesentinel/sentinel_test.go` and
 `verification_test.go` are the focused proof.
+Evidence is read under the resource's own keys: the registry resolves the window's
+resource ID, its metrics target gives the history key, and `AlertSubject` names the
+machine an alert belongs to, including alerts on its filesystems. A resource without cpu
+or memory history still reports no metric source. Proof:
+`TestMaintenanceVerification_UsesHistoryAndAlertsOfInventoriedResources`.
 
 ### Agent privilege profile is descriptive model state
 
