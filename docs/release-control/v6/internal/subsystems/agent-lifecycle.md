@@ -2177,6 +2177,10 @@ not disable the local host, SMART, Ceph, or Proxmox reporting modules, alter
 agent enrollment or identity, or add remote command authority. The disabled
 path is pinned by `TestCollectClusterSensors_Disabled`; configuration parsing
 is pinned by `TestLoadConfigDisableClusterPeerSensorsFlag`.
+Every root key that exists is offered, and ssh's stderr shares the reading's
+output, so the agent parses from the first `{`: a complaint about one key must
+not discard a reading made with another
+(`TestCollectPeerSensors_StubSSHUsesTrustedKeyDespiteKeyWarning`).
 Pulse attributes peer readings to the agent that reported them. Peers are
 named by bare Proxmox node name, which a node of another connection can share,
 so monitoring keys its cluster sensor cache by reporting agent and node name.

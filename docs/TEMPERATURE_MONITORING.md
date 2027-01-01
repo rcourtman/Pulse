@@ -53,7 +53,8 @@ address, the keys offered, and the reason (`authentication refused`,
 `timed out`, or `connection failed`). Repeated failures for the same peer and
 reason are logged at debug level for the next hour, and the first successful
 read afterwards is logged once as recovered. Output returned by the peer is not
-written to the log.
+written to the log. A key that ssh cannot use, for example because its file
+permissions are too open, does not stop a reading made with the other key.
 
 To keep temperature collection strictly local to each host and stop inter-node
 SSH peer reads, pass `--disable-cluster-peer-sensors` or set
