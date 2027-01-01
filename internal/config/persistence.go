@@ -621,8 +621,12 @@ func (c *ConfigPersistence) writeConfigBackupLocked(path string, data []byte, pe
 // hold. A missing file means a concurrent loader already moved it aside; that
 // counts as preserved.
 func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
+	return preserveCorruptFile(c.fs, path)
+}
+
+func preserveCorruptFile(fs FileSystem, path string) error {
 	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := c.fs.Rename(path, preservedPath); err != nil {
+	if err := fs.Rename(path, preservedPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
