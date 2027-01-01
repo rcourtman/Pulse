@@ -601,7 +601,11 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 	effectiveControlLevel := tools.ControlLevelReadOnly
 	s.mu.RLock()
 	cfgSnapshot = s.cfg
-	baseExecutor = s.executor
+	// Copy the executor and take the rest here: saving settings or turning
+	// the Assistant off changes them while this turn runs.
+	baseExecutor = s.executor.Clone()
+	actionAuditStore := s.actionAuditStore
+	budgetChecker := s.budgetChecker
 	configuredProvider = s.provider
 	unifiedResourceProvider := s.unifiedResourceProvider
 	autonomousMode = s.autonomousMode
@@ -649,7 +653,7 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 		return nil
 	}
 
-	handoffActions = refreshHandoffActionStatus(handoffActions, s.orgID, s.actionAuditStore)
+	handoffActions = refreshHandoffActionStatus(handoffActions, s.orgID, actionAuditStore)
 	if len(handoffActions) > 0 {
 		if err := sessions.SetModelHandoffActions(session.ID, handoffActions); err != nil {
 			log.Warn().Err(err).Str("session_id", session.ID).Msg("[ChatService] Failed to persist refreshed handoff action status")
@@ -659,11 +663,11 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 	handoffResourceProvider := s.unifiedResourceProvider
 	s.mu.RUnlock()
 	handoffContext = mergeResourceContextHandoffDirective(handoffContext, handoffResources, handoffMetadata)
-	handoffContext = mergeHandoffResourceContextPack(handoffContext, handoffResources, handoffResourceProvider, s.actionAuditStore, time.Now())
+	handoffContext = mergeHandoffResourceContextPack(handoffContext, handoffResources, handoffResourceProvider, actionAuditStore, time.Now())
 	handoffContext = mergeHandoffResourcePolicyContext(handoffContext, handoffResources, handoffResourceProvider)
 	handoffContext = mergeHandoffResourceStateContext(handoffContext, handoffResources, handoffResourceProvider)
 	handoffContext = mergeHandoffResourceRelationshipContext(handoffContext, handoffResources, handoffResourceProvider)
-	handoffContext = mergeHandoffResourceTimelineContext(handoffContext, handoffResources, handoffResourceProvider, s.actionAuditStore, time.Now())
+	handoffContext = mergeHandoffResourceTimelineContext(handoffContext, handoffResources, handoffResourceProvider, actionAuditStore, time.Now())
 	handoffContext = mergeHandoffActionContext(handoffContext, handoffActions)
 	handoffContext = sanitizeHandoffContextForResourcePolicy(handoffContext, handoffResources, handoffResourceProvider)
 	injectHandoffContextIntoLatestUserMessage(messages, handoffContext)
@@ -860,7 +864,7 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 			executor = effectiveExecutor.Clone()
 			log.Debug().
 				Str("session_id", session.ID).
-				Int("resolved_resources", len(resolvedCtx.Resources)).
+				Int("resolved_resources", resolvedCtx.Stats().UniqueResources).
 				Msg("[ChatService] Cloned effective request executor for attempt")
 		}
 
@@ -879,8 +883,8 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 		loop.SetSuppressProviderErrorEvents(true)
 
 		loop.SetKnowledgeAccumulator(ka)
-		if s.budgetChecker != nil {
-			loop.SetBudgetChecker(s.budgetChecker)
+		if budgetChecker != nil {
+			loop.SetBudgetChecker(budgetChecker)
 		}
 		if attempt.Model != "" {
 			parts := strings.SplitN(attempt.Model, ":", 2)
@@ -2759,7 +2763,8 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 		return nil, fmt.Errorf("service not started")
 	}
 	sessions := s.sessions
-	baseExecutor := s.executor
+	baseExecutor := s.executor.Clone()
+	budgetChecker := s.budgetChecker
 	unifiedResourceProvider := s.unifiedResourceProvider
 	cfg := s.cfg
 	effectiveControlLevel := s.effectiveControlLevelLocked()
@@ -2857,8 +2862,8 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 	}
 
 	// Set mid-run budget checker if configured
-	if s.budgetChecker != nil {
-		tempLoop.SetBudgetChecker(s.budgetChecker)
+	if budgetChecker != nil {
+		tempLoop.SetBudgetChecker(budgetChecker)
 	}
 
 	// Build user message for this stateless Patrol run and its forensic trail.
@@ -2996,10 +3001,18 @@ func restrictPatrolProviderTools(providerTools []providers.Tool, allowedNames []
 
 // createProviderForModel creates a streaming provider for a specific model string (provider:model format).
 func (s *Service) createProviderForModel(modelStr string) (providers.StreamingProvider, error) {
+	s.mu.RLock()
+	cfg := s.cfg
+	s.mu.RUnlock()
+	return s.newProviderForModel(cfg, modelStr)
+}
+
+// newProviderForModel takes the config from its caller, which may hold s.mu.
+func (s *Service) newProviderForModel(cfg *config.AIConfig, modelStr string) (providers.StreamingProvider, error) {
 	if s.providerFactory != nil {
 		return s.providerFactory(modelStr)
 	}
-	if s.cfg == nil {
+	if cfg == nil {
 		return nil, fmt.Errorf("no Pulse Assistant config")
 	}
 
@@ -3010,7 +3023,7 @@ func (s *Service) createProviderForModel(modelStr string) (providers.StreamingPr
 	providerName := parts[0]
 	modelName := parts[1]
 
-	provider, err := providers.NewForProvider(s.cfg, providerName, modelName)
+	provider, err := providers.NewForProvider(cfg, providerName, modelName)
 	if err != nil {
 		return nil, err
 	}
@@ -3061,7 +3074,7 @@ func (s *Service) createPatrolProviderForModel(modelStr string) (providers.Strea
 // ListAvailableTools returns tool names available for the given prompt.
 func (s *Service) ListAvailableTools(ctx context.Context, prompt string) []string {
 	s.mu.RLock()
-	executor := s.executor
+	executor := s.executor.Clone()
 	effectiveControlLevel := s.effectiveControlLevelLocked()
 	s.mu.RUnlock()
 
@@ -3673,7 +3686,7 @@ func (s *Service) createProvider() (providers.StreamingProvider, error) {
 		if chatModel == "" {
 			return nil, fmt.Errorf("no chat model configured")
 		}
-		return s.createProviderForModel(chatModel)
+		return s.newProviderForModel(s.cfg, chatModel)
 	}
 
 	chatModel, err := modelresolution.ResolveConfiguredChatModelOffline(s.cfg)
@@ -3687,7 +3700,7 @@ func (s *Service) createProvider() (providers.StreamingProvider, error) {
 		s.cfg.ChatModel = chatModel
 	}
 
-	return s.createProviderForModel(chatModel)
+	return s.newProviderForModel(s.cfg, chatModel)
 }
 
 func chatModelForInjectedProviderFactory(cfg *config.AIConfig) string {
@@ -4416,7 +4429,7 @@ func (s *Service) ExecuteAssistantTool(ctx context.Context, toolName string, arg
 
 func (s *Service) executeAssistantRegistryToolDirect(ctx context.Context, toolName string, args map[string]interface{}, opts agentcapabilities.DirectToolExecutionOptions) (agentcapabilities.DirectToolExecutionOutcome, error) {
 	s.mu.RLock()
-	executor := s.executor
+	executor := s.executor.Clone()
 	s.mu.RUnlock()
 
 	if executor == nil {
