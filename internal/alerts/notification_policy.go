@@ -883,7 +883,7 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 		"diskTemperature", "disk_temperature", "custom-sensor":
 		return "performance"
 	case "usage", "disk-health", "disk-wearout", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "storage-incident", "backup-storage-incident", "backup-posture-incident",
-		"raid", "storage-topology", "backup-age", "snapshot-age":
+		"raid", "storage-topology", "backup-age", "snapshot-age", ReplicationFailedAlertType:
 		return "storage"
 	case "resource-incident":
 		if metadataStringValue(alert.Metadata, "incidentCategory") == unifiedresources.IncidentCategoryAvailability {
