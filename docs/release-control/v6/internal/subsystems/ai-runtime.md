@@ -78,6 +78,10 @@ budget check and configuration under the service lock, so settings saved during
 a turn apply to the next one. Proof:
 `internal/ai/chat/service_concurrency_test.go`.
 
+Patrol readiness reads a copy of the configuration, because a mode change or
+Emergency Stop edits the stored one in place. Proof:
+`internal/ai/patrol_concurrency_test.go`.
+
 ### Host filesystem observations in Patrol checks
 
 Patrol counts agent hosts in its scan briefing and reads their current per-mount usage from the unified host view. A mount at or above its configured threshold remains in the briefing even under a reduced model budget. The briefing identifies whether an active disk alert exists for that mount. Scoped filesystem checks stay with their subject. When no higher-priority finding or execution failure determines the result, the run records the measured usage as an observation. A fresh reading below the threshold can produce a healthy control.

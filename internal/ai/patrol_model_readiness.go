@@ -221,9 +221,8 @@ func (s *Service) CachedPatrolModelReadiness() (*PatrolModelReadinessResult, tim
 		return nil, time.Time{}
 	}
 
-	s.mu.RLock()
-	cfg := s.cfg
-	s.mu.RUnlock()
+	// A copy: a Patrol mode change edits the stored config in place.
+	cfg := s.GetConfig()
 	if cfg == nil {
 		return nil, time.Time{}
 	}
@@ -466,9 +465,8 @@ func (s *Service) RunPatrolModelReadiness(ctx context.Context, providerName, mod
 	started := time.Now()
 	result := emptyPatrolModelReadinessResult()
 
-	s.mu.RLock()
-	cfg := s.cfg
-	s.mu.RUnlock()
+	// A copy: a Patrol mode change edits the stored config in place.
+	cfg := s.GetConfig()
 	finish := func() PatrolModelReadinessResult {
 		result.DurationMs = time.Since(started).Milliseconds()
 		if cfg != nil && result.Provider != "" && result.Model != "" {
