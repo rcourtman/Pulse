@@ -627,3 +627,26 @@ func TestDockerConfigCredentials_FindsHomeWithoutEnvironment(t *testing.T) {
 		t.Fatalf("credential files = %v, want %s among them", paths, want)
 	}
 }
+
+func TestExecCredentialHelperReturnsWhenWrapperChildKeepsRunning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture is POSIX-only")
+	}
+	// docker-credential-gcloud is a shell script that runs gcloud as a child.
+	directory := t.TempDir()
+	script := "#!/bin/sh\nsleep 8\necho '{}'\n"
+	if err := os.WriteFile(filepath.Join(directory, "docker-credential-slowwrap"), []byte(script), 0o700); err != nil {
+		t.Fatalf("write helper: %v", err)
+	}
+	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	if _, err := (&dockerConfigCredentials{}).execCredentialHelper(ctx, "slowwrap", "https://gcr.io"); err == nil {
+		t.Fatal("expected a timed-out helper to fail")
+	}
+	if elapsed := time.Since(started); elapsed > 6*time.Second {
+		t.Fatalf("helper held the collection cycle for %s after its timeout", elapsed)
+	}
+}
