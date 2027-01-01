@@ -1447,6 +1447,9 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	if envInterval != "" {
 		if parsed, err := time.ParseDuration(envInterval); err == nil {
 			defaultInterval = parsed
+		} else if seconds, err := strconv.ParseUint(envInterval, 10, 31); err == nil {
+			// A number alone means seconds, as it does in settings from Pulse.
+			defaultInterval = time.Duration(seconds) * time.Second
 		}
 	}
 

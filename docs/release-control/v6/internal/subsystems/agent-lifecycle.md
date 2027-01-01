@@ -14044,3 +14044,9 @@ mode alone. Docker's library says no whenever it is compiled for Windows, so an
 agent there kept a hostname the daemon refuses or that belongs to the host.
 
 Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.
+
+### An agent interval without a unit is in seconds (1 January 2027)
+
+`PULSE_INTERVAL=60` means 60 seconds, as the interval in settings from Pulse does. It used to be
+ignored, which left the 30 second default. The `--interval` flag still needs a unit.
+Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.

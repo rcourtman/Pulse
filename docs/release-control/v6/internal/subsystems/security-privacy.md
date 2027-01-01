@@ -6666,3 +6666,9 @@ Proof: `internal/telemetry/availability_push_test.go`,
 update when the host module is off. Only the authenticated primary destination counts.
 Privileges, helper checks and the data sent for updates are unchanged.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
+
+### The agent's interval variable accepts seconds (1 January 2027)
+
+`cmd/pulse-agent/main.go` reads `PULSE_INTERVAL=60` as 60 seconds. What the agent collects, where it
+sends it and how it authenticates are unchanged.
+Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.
