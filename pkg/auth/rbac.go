@@ -2,9 +2,18 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
+)
+
+// Errors a role manager returns for a change that cannot be made, as opposed to
+// a storage failure. Callers match them with errors.Is.
+var (
+	ErrRoleNotFound     = errors.New("role not found")
+	ErrBuiltInRole      = errors.New("built-in role cannot be changed")
+	ErrRoleInheritsSelf = errors.New("circular role inheritance")
 )
 
 // Permission defines an access rule for an action on a resource.

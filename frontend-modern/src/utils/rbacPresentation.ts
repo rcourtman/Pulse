@@ -116,7 +116,14 @@ export function getRolesRequiredFieldsMessage(): string {
   return 'ID and Name are required';
 }
 
-export function getRolesSaveErrorMessage(): string {
+export function getRolesSaveErrorMessage(error?: unknown): string {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (code === 'role_exists') {
+    return 'Another role already uses this ID. Choose a different ID.';
+  }
+  if (code === 'invalid_role_id') {
+    return 'Use up to 64 letters, numbers, hyphens and underscores for the role ID.';
+  }
   return 'Failed to save role';
 }
 

@@ -120,7 +120,7 @@ func TestAdminDocsCustomRoleLifecycle(t *testing.T) {
 	legacy := httptest.NewRecorder()
 	h.HandleRoles(legacy, withUser(httptest.NewRequest(http.MethodPost, "/api/admin/roles",
 		strings.NewReader(`{"id":"operator","name":"Operator"}`)), "alice"))
-	if legacy.Code != http.StatusInternalServerError {
+	if legacy.Code != http.StatusConflict {
 		t.Fatalf("legacy built-in mutation was not rejected: %d", legacy.Code)
 	}
 

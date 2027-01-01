@@ -5926,6 +5926,10 @@ unchanged.
 unchanged. The route reads scheduler state only, so neither agent
 operations nor storage and backup recovery change.
 
+Role writes in `internal/api/access_control_handlers.go` now refuse an ID that is
+in use and say why a change was rejected. They touch no agent registration,
+token, install or profile route.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.
