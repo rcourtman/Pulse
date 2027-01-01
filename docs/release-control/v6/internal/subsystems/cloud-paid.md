@@ -2055,6 +2055,12 @@ or transport failures retain the last signed grant and surface non-secret
 synchronization health through `/api/license/status`. The global operator feed
 remains Relay-only. Real external Stripe-to-runtime proof remains release-gated.
 
+A license-server answer applies only to the installation that asked. When
+another key is activated while a status check or grant refresh is in flight,
+its grant, revocation or suspension is discarded, and the loops continue with
+the new installation. Stopping a loop waits for that loop alone, never for one
+started after it.
+
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,
 scheme-relative, backslash-authority, encoded-separator, and control-character

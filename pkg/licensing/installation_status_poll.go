@@ -28,7 +28,7 @@ var errNoActivationState = errors.New("no activation state")
 type installationStatusPollLoop struct {
 	mu                  sync.Mutex
 	cancel              context.CancelFunc
-	wg                  sync.WaitGroup
+	done                chan struct{} // closed when the latest goroutine exits
 	running             bool
 	interval            time.Duration
 	jitterPercent       float64
@@ -69,16 +69,20 @@ func (s *Service) StartInstallationStatusPoll(ctx context.Context) {
 	loop.cancel = cancel
 	loop.running = true
 	loop.nextCheckAt = time.Now()
-	loop.wg.Add(1)
+	done := make(chan struct{})
+	loop.done = done
 	loop.mu.Unlock()
 
 	go func() {
 		defer func() {
 			loop.mu.Lock()
-			loop.running = false
-			loop.nextCheckAt = time.Time{}
+			// A new loop may have been started while this one was stopping.
+			if loop.done == done {
+				loop.running = false
+				loop.nextCheckAt = time.Time{}
+			}
 			loop.mu.Unlock()
-			loop.wg.Done()
+			close(done)
 		}()
 		s.runInstallationStatusLoop(pollCtx, loop)
 	}()
@@ -95,19 +99,24 @@ func (s *Service) StopInstallationStatusPoll() {
 	}
 
 	loop.mu.Lock()
-	if !loop.running {
-		loop.mu.Unlock()
+	done := loop.done
+	if loop.running {
+		loop.cancel()
+		loop.running = false
+		loop.nextCheckAt = time.Time{}
+	}
+	loop.mu.Unlock()
+	if done == nil {
 		return
 	}
-	loop.cancel()
-	loop.mu.Unlock()
-	loop.wg.Wait()
+	<-done
 	log.Info().Msg("Installation status poll loop stopped")
 }
 
 func (s *Service) runInstallationStatusLoop(ctx context.Context, loop *installationStatusPollLoop) {
 	for {
 		loop.recordAttempt(time.Now())
+		asked := s.GetActivationState()
 		err := s.checkInstallationStatusOnce(ctx)
 		if errors.Is(err, errNoActivationState) || errors.Is(err, context.Canceled) {
 			return
@@ -116,13 +125,15 @@ func (s *Service) runInstallationStatusLoop(ctx context.Context, loop *installat
 			if isRevokedActivationError(err) {
 				loop.recordFailure()
 				log.Warn().Msg("Installation status rejected as revoked, clearing activation")
-				s.clearActivationState()
-				return
-			}
-			if isSuspendedActivationError(err) {
+				if s.clearActivationState(asked) {
+					return
+				}
+				// The rejected installation was replaced meanwhile; the retry
+				// below checks the new one.
+			} else if isSuspendedActivationError(err) {
 				loop.recordSuccess(time.Now())
 				log.Warn().Msg("Installation status reports suspended paid access, preserving activation for recovery")
-				s.suspendPaidEntitlements()
+				s.suspendPaidEntitlements(asked)
 			} else {
 				loop.recordFailure()
 				log.Warn().Err(err).Int("consecutive_failures", loop.failureCount()).Msg("Installation status check failed")
