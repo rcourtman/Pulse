@@ -156,12 +156,31 @@ func (a *Agent) collectProxmoxLXCFilesystemsForReport(ctx context.Context) *agen
 	return inventory
 }
 
+// proxmoxBackupServerOnly reports whether the host runs Proxmox Backup Server
+// without Proxmox VE. Backup Server has no containers to take inventory of.
+func (a *Agent) proxmoxBackupServerOnly() bool {
+	if a.cfg.ProxmoxType != "" {
+		return a.cfg.ProxmoxType == string(proxmoxProductPBS)
+	}
+	if a.collector == nil {
+		return false
+	}
+	if _, err := a.collector.LookPath("proxmox-backup-manager"); err != nil {
+		return false
+	}
+	if _, err := a.collector.LookPath("pvesh"); err == nil {
+		return false
+	}
+	_, err := resolvePctPath(a.collector.LookPath)
+	return err != nil
+}
+
 func (a *Agent) expectsProxmoxLXCFilesystems() bool {
 	if a == nil {
 		return false
 	}
 	if a.cfg.EnableProxmox {
-		return true
+		return !a.proxmoxBackupServerOnly()
 	}
 	if a.collector == nil || a.collector.GOOS() != "linux" {
 		return false
