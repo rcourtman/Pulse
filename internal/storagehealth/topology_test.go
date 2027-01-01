@@ -62,6 +62,10 @@ func TestRAIDRequiredMemberHealth(t *testing.T) {
 		{"spare under reshape stays warning", models.HostRAIDArray{State: "active", RequiredDevices: 4, TotalDevices: 5, ActiveDevices: 4, SpareDevices: 1, Operation: "reshape", RebuildPercent: 25}, RiskWarning, false, true},
 		{"degraded recovery stays critical", models.HostRAIDArray{State: "active", RequiredDevices: 4, TotalDevices: 4, ActiveDevices: 3, SpareDevices: 1, Operation: "recovery", RebuildPercent: 25}, RiskCritical, true, true},
 		{"scrub cannot mask deficit", models.HostRAIDArray{State: "active", RequiredDevices: 4, TotalDevices: 4, ActiveDevices: 3, SpareDevices: 1, Operation: "check", RebuildPercent: 25}, RiskCritical, true, false},
+		{"mdadm failed with complete counts", models.HostRAIDArray{Level: "raid1", State: "clean, failed", RequiredDevices: 1, TotalDevices: 1, ActiveDevices: 1, WorkingDevices: 1}, RiskCritical, false, false},
+		{"broken raid0", models.HostRAIDArray{Level: "raid0", State: "broken", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 2}, RiskCritical, false, false},
+		{"inactive array", models.HostRAIDArray{Level: "raid5", State: "inactive", TotalDevices: 2, WorkingDevices: 2}, RiskCritical, false, false},
+		{"inactive firmware container", models.HostRAIDArray{Level: "container", State: "inactive", TotalDevices: 2, WorkingDevices: 2}, RiskHealthy, false, false},
 		{"offline array stays critical", models.HostRAIDArray{State: "offline", RequiredDevices: 4, TotalDevices: 5, ActiveDevices: 4, SpareDevices: 1}, RiskCritical, false, false},
 	}
 	for _, tc := range tests {
@@ -195,6 +199,24 @@ func TestFilterVendorManagedSystemRAIDArrays(t *testing.T) {
 				{Device: "/dev/md2"},
 			},
 			wantDevices: []string{"/dev/md0", "/dev/md2"},
+		},
+		{
+			name: "vendor letters inside a host name do not match",
+			host: models.Host{
+				Hostname: "woodsman",
+				OSName:   "debian",
+			},
+			arrays:      []models.HostRAIDArray{{Device: "/dev/md0"}},
+			wantDevices: []string{"/dev/md0"},
+		},
+		{
+			name: "containerised agent on a NAS is matched by host name",
+			host: models.Host{
+				Hostname: "synology-1",
+				OSName:   "alpine",
+			},
+			arrays:      []models.HostRAIDArray{{Device: "/dev/md0"}, {Device: "/dev/md2"}},
+			wantDevices: []string{"/dev/md2"},
 		},
 	}
 

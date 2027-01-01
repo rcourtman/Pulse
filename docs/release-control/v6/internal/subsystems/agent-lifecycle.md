@@ -14036,3 +14036,9 @@ Proof: `TestReconnectAfterDaemonUpgradeRefusesOldAPIVersion`, `TestOneFailedList
 Enrolment, commands and updates are unchanged.
 Proof: `smartctl_attribute_names_test.go`, `TestCollectLibvirtInventoryReadsADomainNamedLikeAnID`,
 `TestFetchZFSDatasetsListsChildren`, `TestCollectKeepsTheWindowsLoadSamplerRunning`.
+
+### Linux and Synology arrays report how they failed (1 January 2027)
+
+`internal/hostagent/mdadm.go` reads Synology's E mark for a member with drive errors as a failed
+member, and gives a firmware RAID container the level `container`, because it is always inactive by
+design. Enrolment, commands and updates are unchanged. Proof: `mdadm_spare_test.go`.

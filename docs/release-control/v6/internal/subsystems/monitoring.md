@@ -12649,3 +12649,10 @@ Proof: `TestHostRatesDoNotSpikeWhenCountersReturn`,
 
 A report without a libvirt inventory keeps the last one, which goes stale by its own time, and
 writes no VM history. Proof: `TestApplyHostReportUnreadLibvirtWritesNoHistory`.
+
+### A RAID array that can't serve its data is unavailable (1 January 2027)
+
+`AssessHostRAIDArray` in `internal/storagehealth/topology.go` reads every comma-separated part of an
+md state, so "clean, FAILED" and "inactive" are critical. A firmware RAID container stays quiet. A
+short vendor name in a host name counts only as a word of its own, so md0 and md1 are watched on a
+host named woodsman. Proof: `internal/storagehealth/topology_test.go`.

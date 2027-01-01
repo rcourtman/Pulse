@@ -181,9 +181,10 @@ apply. Pulse does not alert on a job that is late but not failing. See
 
 For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
 alert when an array is degraded, has failed devices, is missing required active
-members, or enters a faulted, offline, removed, or unavailable state, and a
-warning alert while an array is rebuilding or reshaping. Routine checks and
-resyncs do not raise an alert, and vendor-managed internal system arrays
+members, or enters a failed, inactive, faulted, offline, removed, or
+unavailable state, and a warning alert while an array is rebuilding or
+reshaping. Routine checks and resyncs do not raise an alert, and
+vendor-managed internal system arrays
 (Synology `md0`/`md1` and QNAP `md9`/`md13`) are excluded. See
 [RAID array is degraded with a spare](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)
 when verifying required versus total device counts.
