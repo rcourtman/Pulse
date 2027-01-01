@@ -54,6 +54,14 @@ Browser remote access is off by default and requires explicit opt-in:
 
 Set up a Pulse sign-in before you use browser remote access. A remote browser always has to sign in, even where Pulse allows access from its own machine without one.
 
+## Before you update to a release candidate or stable version
+
+While Cloud Companion is in preview, only alpha and beta versions show its settings page. Updating to a release candidate or stable version hides the page, but it doesn't turn anything off. The watchdog and browser remote access keep running with the settings you saved.
+
+Before you update, turn off anything you don't want to keep and click **Save Cloud Companion settings**.
+
+If you have already updated, open **Settings → Security → Pulse Mobile** and turn off **Allow Pulse Mobile connections**. This stops the watchdog and browser remote access, and it also disconnects any paired phones. If the watchdog was on, you will get one outage alert after the grace window, because the relay can't tell that you turned it off on purpose.
+
 ## Plan availability and access
 
 Individual homelab monitoring in Pulse stays free with no host or container limits. Hosted Cloud Companion uses dedicated off-site relay infrastructure and requires the `relay` licence entitlement (available on standalone **Cloud Companion** and included with **Pulse Pro**, **Pulse Business**, continuing **Relay**, legacy **Pro+**, **Cloud**, **MSP**, and **Enterprise/custom** licences).
