@@ -15,6 +15,7 @@ import (
 // Keep the wire status separate from the existing diagnostic text. In
 // particular, a proxy's error body can quote a different HTTP status.
 type apiResponseError struct {
+	guestConfigMissing   bool
 	statusCode           int
 	guestCommandRejected bool
 	guestFailureReason   string

@@ -1901,6 +1901,12 @@ Any partial result returned with an error is discarded. Other guests in the
 same cycle still accept fresh or empty listings normally, and another instance's
 inventory is untouched. A later successful empty reply still establishes removal.
 
+A guest that left the inventory keeps its rows too, because it may only be
+unread. Each poll asks its last node for its snapshots, and only the node's
+answer that it holds no configuration for that guest (`IsGuestConfigMissing`)
+removes them, their alert and their Recovery points. Any other reply keeps them.
+`TestSnapshotsOfDeletedGuestGoOnceProxmoxConfirmsIt` pins this.
+
 `TestSnapshotCollectionFailureIsNotRemoval` exercises both guest kinds, repeated
 errors, partial replies, independent guest/instance membership and warning
 occurrence/acknowledgement continuity through the actual poller and served state.
