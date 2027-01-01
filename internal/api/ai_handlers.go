@@ -3830,6 +3830,7 @@ type legacyAssistantSSEWriter struct {
 	heartbeatDoneClosed   atomic.Bool
 	executionDone         chan struct{}
 	executionDoneClosed   atomic.Bool
+	background            sync.WaitGroup
 }
 
 func newLegacyAssistantSSEWriter(w http.ResponseWriter, flusher http.Flusher, rc *http.ResponseController, cancel context.CancelFunc, cancelOnDisconnect bool) *legacyAssistantSSEWriter {
@@ -3851,9 +3852,12 @@ func (s *legacyAssistantSSEWriter) start(ctx context.Context) {
 	s.startIdleProgress(ctx)
 }
 
+// stop ends the background writes and waits for one that has begun: writing to
+// a response after its handler returned can crash the server.
 func (s *legacyAssistantSSEWriter) stop() {
 	s.closeHeartbeat()
 	s.finishExecution()
+	s.background.Wait()
 }
 
 func (s *legacyAssistantSSEWriter) closeHeartbeat() {
@@ -3873,8 +3877,8 @@ func (s *legacyAssistantSSEWriter) disconnected() bool {
 }
 
 func (s *legacyAssistantSSEWriter) startHeartbeat(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
+	s.background.Go(func() {
+		ticker := time.NewTicker(chatStreamHeartbeatInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -3900,7 +3904,7 @@ func (s *legacyAssistantSSEWriter) startHeartbeat(ctx context.Context) {
 				return
 			}
 		}
-	}()
+	})
 }
 
 func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
@@ -3909,7 +3913,7 @@ func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
 		return
 	}
 
-	go func() {
+	s.background.Go(func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -3943,7 +3947,7 @@ func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
 				})
 			}
 		}
-	}()
+	})
 }
 
 func (s *legacyAssistantSSEWriter) markDisconnected() {

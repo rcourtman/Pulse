@@ -9786,6 +9786,13 @@ handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
 
+### Assistant streams end with their handler (1 January 2027)
+
+The keepalive and progress writers of an Assistant stream end before its request
+handler returns. A write after that reaches a response the server has already
+recycled and can stop the whole process. Proof:
+`TestAssistantStreamsWriteNothingAfterTheyEnd`.
+
 ### Watches follow a reloaded monitor (25 December 2026)
 
 A full reload, for example after a node was added, stops the monitor and builds a new

@@ -14090,6 +14090,13 @@ longer ends when the caller that started it leaves, so a closed page does not
 record reachable connections as failed for the next one. The run keeps its own
 30 second limit. Proof: `TestDiagnosticsOutliveTheCallerThatStartedThem`.
 
+### Assistant streams end with their handler (1 January 2027)
+
+The keepalive and progress writers of an Assistant stream end before its request
+handler returns. A write after that reaches a response the server has already
+recycled and can stop the whole process. Proof:
+`TestAssistantStreamsWriteNothingAfterTheyEnd`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent
