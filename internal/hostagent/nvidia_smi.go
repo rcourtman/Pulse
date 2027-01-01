@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	nvidiaSMIQueryTimeout = 5 * time.Second
-	bytesPerMiB           = 1024 * 1024
+	nvidiaSMIQueryTimeout      = 5 * time.Second
+	nvidiaSMIInfoROMExitStatus = 14
+	bytesPerMiB                = 1024 * 1024
 )
 
 var nvidiaSMIStatsArgs = []string{
@@ -73,6 +74,11 @@ func (a *Agent) queryNVIDIASMIStats(ctx context.Context) ([]agentshost.GPUSensor
 	defer cancel()
 
 	output, err := a.collector.CommandCombinedOutput(cmdCtx, path, nvidiaSMIStatsArgs...)
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == nvidiaSMIInfoROMExitStatus {
+		// A warning about the card's stored settings: keep any readings printed.
+		err = nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("execute nvidia-smi stats query: %w", err)
 	}
