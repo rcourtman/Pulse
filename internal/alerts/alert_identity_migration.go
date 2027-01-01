@@ -163,6 +163,10 @@ func migrateGuestOverrideKeys(config *AlertConfig, resources []unifiedresources.
 			resource.ID,
 			strings.Join([]string{ident.instance, ident.node, vmid}, ":"),
 			legacyGuestStableOverrideKey(ident.instance, ident.vmid),
+			// The key depends on whether the guest's node is named like its
+			// connection, so moving onto or off that node changes it.
+			stableGuestOverrideKey(ident.instance, ident.vmid),
+			strings.Join([]string{ident.instance, ident.instance, vmid}, ":"),
 		}
 		if ident.instance != ident.node {
 			aliases = append(aliases, legacyClusterGuestOverrideKey(ident.instance, ident.node, ident.vmid))
