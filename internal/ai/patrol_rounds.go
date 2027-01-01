@@ -578,12 +578,25 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 		add(PatrolRoundHealth, state, summary)
 	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
-		state, summary := p.patrolRoundDisk(resource, agents, now)
+		state, summary := p.patrolRoundDisk(*withoutOldAgentReport(&resource), withoutOldAgentReports(agents), now)
+		if state == PatrolRoundUnknown {
+			// A disk that was full when its agent went quiet still is, for all
+			// anybody knows. One that was fine may not be.
+			if old, problem := p.patrolRoundDisk(resource, agents, now); old == PatrolRoundAttention {
+				state, summary = old, problem
+			}
+		}
 		add(PatrolRoundDisk, state, summary)
 	}
 	if system {
-		updates := patrolRoundUpdates(resource, inside)
+		updates := patrolRoundUpdates(*withoutOldAgentReport(&resource), withoutOldAgentReport(inside))
+		silent := false
+		if updates == nil {
+			updates = patrolRoundUpdates(resource, inside)
+			silent = updates != nil
+		}
 		if on {
+			first := len(checks)
 			state, summary := p.rounds.securityUpdates(resource, updates, now)
 			add(PatrolRoundSecurity, state, summary)
 			if updates != nil {
@@ -592,6 +605,11 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 			}
 			if state, summary, asked := p.rounds.restart(resource.ID, updates, now); asked {
 				add(PatrolRoundRestart, state, summary)
+			}
+			for i := first; silent && i < len(checks); i++ {
+				if checks[i].State == PatrolRoundOK {
+					checks[i].State, checks[i].Summary = PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on it has stopped reporting."
+				}
 			}
 		}
 		if state, summary, known := patrolRoundSupport(resource, inside, updates, now); known {
@@ -616,6 +634,27 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 	}
 	patrolRoundWithoutNews(resource, inside, checks)
 	return checks
+}
+
+// withoutOldAgentReport drops the disks and updates an agent saw before it
+// stopped reporting. The machine can still be online when Proxmox says it runs,
+// but what its agent said last is no news about now.
+func withoutOldAgentReport(resource *unifiedresources.Resource) *unifiedresources.Resource {
+	if resource == nil || resource.Agent == nil || !resource.Agent.Stale {
+		return resource
+	}
+	current, agent := *resource, *resource.Agent
+	agent.Disks, agent.PackageUpdates = nil, nil
+	current.Agent = &agent
+	return &current
+}
+
+func withoutOldAgentReports(agents []*unifiedresources.Resource) []*unifiedresources.Resource {
+	current := make([]*unifiedresources.Resource, 0, len(agents))
+	for _, agent := range agents {
+		current = append(current, withoutOldAgentReport(agent))
+	}
+	return current
 }
 
 // patrolRoundWithoutNews stops the last thing Pulse heard from counting as fine
