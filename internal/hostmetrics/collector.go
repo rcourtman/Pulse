@@ -49,7 +49,7 @@ var (
 // Preserve either form of that override rather than replacing it with the
 // container process's namespace.
 func partitionsVisibleToAgent(ctx context.Context, all bool) ([]godisk.PartitionStat, error) {
-	return godisk.PartitionsWithContext(mountEnumerationContext(ctx), all)
+	return listPartitions(mountEnumerationContext(ctx), all)
 }
 
 func mountEnumerationContext(ctx context.Context) context.Context {
