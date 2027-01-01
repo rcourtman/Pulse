@@ -3444,7 +3444,8 @@ func (s *Store) runRollup() {
 // combinations at once, replacing the previous N+1 pattern (candidate discovery
 // query + per-candidate INSERT transaction).
 func (s *Store) rollupTier(fromTier, toTier Tier, bucketSize, minAge time.Duration) bool {
-	cutoff := time.Now().Add(-minAge).Unix()
+	now := time.Now()
+	cutoff := now.Add(-minAge).Unix()
 	bucketSecs := int64(bucketSize.Seconds())
 	if bucketSecs <= 0 {
 		return true
@@ -3461,6 +3462,15 @@ func (s *Store) rollupTier(fromTier, toTier Tier, bucketSize, minAge time.Durati
 			lastBucket = (maxTs / bucketSecs) * bucketSecs
 			_ = s.setMetaInt(metaKey, lastBucket)
 		}
+	}
+	if lastBucket > now.Unix() {
+		// The clock was ahead when this was saved, and has been corrected.
+		// Waiting for it to catch up would let retention delete every sample
+		// in between before it is summarised, so go on from the newest summary
+		// that lies in the past. The saved checkpoint stays until a window is
+		// processed: a clock that is wrong now, and behind, is put right soon.
+		maxTs, _ := s.maxTimestampBefore(toTier, cutoffBucket)
+		lastBucket = (maxTs / bucketSecs) * bucketSecs
 	}
 
 	if cutoffBucket <= lastBucket {
@@ -3675,6 +3685,10 @@ func (s *Store) setMetaInt(key string, value int64) error {
 }
 
 func (s *Store) getMaxTimestampForTier(tier Tier) (int64, bool) {
+	return s.maxTimestampBefore(tier, math.MaxInt64)
+}
+
+func (s *Store) maxTimestampBefore(tier Tier, before int64) (int64, bool) {
 	if s.baseMaintContext().Err() != nil {
 		return 0, false
 	}
@@ -3682,11 +3696,14 @@ func (s *Store) getMaxTimestampForTier(tier Tier) (int64, bool) {
 	defer cancel()
 
 	var maxTs sql.NullInt64
-	query := "SELECT MAX(timestamp) FROM metrics WHERE tier = ?1"
+	query := "SELECT MAX(timestamp) FROM metrics WHERE tier = ?1 AND timestamp < ?2"
+	params := []any{string(tier), before}
 	if s.metricsLayout() == metricsByTimeBlock {
-		query += " AND time_block = (SELECT MAX(time_block) FROM metrics WHERE tier = ?1)"
+		query += ` AND time_block = (SELECT time_block FROM metrics WHERE tier = ?1 AND time_block <= ?3
+			AND timestamp < ?2 ORDER BY time_block DESC LIMIT 1)`
+		params = append(params, metricBlock(tier, before))
 	}
-	if err := s.db.QueryRowContext(ctx, query, string(tier)).Scan(&maxTs); err != nil {
+	if err := s.db.QueryRowContext(ctx, query, params...).Scan(&maxTs); err != nil {
 		log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to read metrics max timestamp")
 		return 0, false
 	}
