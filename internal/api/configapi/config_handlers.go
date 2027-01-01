@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1083,21 +1084,36 @@ func (h *ConfigHandlers) maybeRefreshClusterInfo(ctx context.Context, instance c
 		clusterName = instance.Name
 	}
 
-	// A reload during detection can leave this organization's monitor unbuilt.
-	cfg := h.getConfig(ctx)
-	config.Mu.Lock()
-	current := findDetectedPVEInstance(cfg, &instance)
-	if current == nil || current.Disabled {
-		config.Mu.Unlock()
+	// A reload during detection can leave this organization's monitor unbuilt,
+	// and building it takes config.Mu, so resolve it before the edit.
+	cfg, persistence, monitor := h.getContextState(ctx)
+	stored := false
+	var saved config.NodesConfig
+	monitor.EditConfig(func() {
+		current := findDetectedPVEInstance(cfg, &instance)
+		if current == nil || current.Disabled {
+			return
+		}
+		stored = true
+		current.IsCluster = true
+		current.ClusterName = clusterName
+		current.ClusterEndpoints = clusterEndpoints
+		if persistence == nil {
+			return
+		}
+		// Polls keep reading the endpoint lists they copied after the locks are
+		// released, so normalize copies and save from copies.
+		normalizePVEInstancesFromCopies(cfg)
+		saved.PVEInstances = copyPVEInstances(cfg.PVEInstances)
+		saved.PBSInstances = slices.Clone(cfg.PBSInstances)
+		saved.PMGInstances = slices.Clone(cfg.PMGInstances)
+	})
+	if !stored {
 		log.Info().
 			Str("instance", instance.Name).
 			Msg("Discarded cluster validation retry for a connection that was removed, changed, or paused meanwhile")
 		return
 	}
-	current.IsCluster = true
-	current.ClusterName = clusterName
-	current.ClusterEndpoints = clusterEndpoints
-	config.Mu.Unlock()
 
 	log.Info().
 		Str("instance", instance.Name).
@@ -1105,15 +1121,36 @@ func (h *ConfigHandlers) maybeRefreshClusterInfo(ctx context.Context, instance c
 		Int("endpoints", len(clusterEndpoints)).
 		Msg("Updated cluster metadata after validation retry")
 
-	if h.getPersistence(ctx) != nil {
-		h.normalizePVEConfigState(ctx)
-		if err := h.getPersistence(ctx).SaveNodesConfig(h.getConfig(ctx).PVEInstances, h.getConfig(ctx).PBSInstances, h.getConfig(ctx).PMGInstances); err != nil {
+	if persistence != nil {
+		if err := persistence.SaveNodesConfig(saved.PVEInstances, saved.PBSInstances, saved.PMGInstances); err != nil {
 			log.Warn().
 				Err(err).
 				Str("instance", instance.Name).
 				Msg("Failed to persist cluster detection update")
 		}
 	}
+}
+
+func copyPVEInstances(instances []config.PVEInstance) []config.PVEInstance {
+	copies := make([]config.PVEInstance, len(instances))
+	for i := range instances {
+		copies[i] = instances[i].DeepCopy()
+	}
+	return copies
+}
+
+// normalizePVEInstancesFromCopies consolidates the connections and fills in
+// cluster node identities without changing an endpoint list a poll may hold.
+// The caller holds the locks that guard cfg.
+func normalizePVEInstancesFromCopies(cfg *config.Config) {
+	normalized, consolidated := config.ConsolidatePVEInstances(copyPVEInstances(cfg.PVEInstances))
+	config.EnsurePVEClusterNodeIdentities(normalized)
+	if consolidated {
+		cfg.PVEInstances = normalized
+		return
+	}
+	// Other handlers hold pointers into this list while they edit it.
+	copy(cfg.PVEInstances, normalized)
 }
 
 // NodeConfigRequest represents a request to add/update a node

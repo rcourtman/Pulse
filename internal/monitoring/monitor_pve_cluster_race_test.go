@@ -109,3 +109,47 @@ func TestClusterEndpointRefreshIsSafeWithOtherConnectionPolls(t *testing.T) {
 	require.NotEmpty(t, saved.PVEInstances[1].ClusterEndpoints[0].NodeIdentity)
 	require.Contains(t, m.pveClients, "a")
 }
+
+// Listing connections in settings can store a cluster it has just detected
+// while polls read that connection. Run with -race.
+func TestEditConfigIsSafeWithPollReaders(t *testing.T) {
+	m := &Monitor{config: &config.Config{PVEInstances: []config.PVEInstance{{Name: "a"}}}}
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for first := true; ; first = false {
+			instance := m.getInstanceConfig("a")
+			_ = m.pveNodeIdentityScope("a", instance)
+			if first {
+				close(started)
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for i := 0; i < 200; i++ {
+		m.EditConfig(func() {
+			require.False(t, config.Mu.TryRLock(), "requests can read during an edit")
+			instance := &m.config.PVEInstances[0]
+			instance.IsCluster = true
+			instance.ClusterName = "lab"
+			instance.ClusterEndpoints = []config.ClusterEndpoint{{NodeName: "pve1"}}
+		})
+	}
+	close(stop)
+	<-done
+
+	require.Equal(t, "lab", m.getInstanceConfig("a").ClusterName)
+	edited := false
+	(*Monitor)(nil).EditConfig(func() { edited = true })
+	require.True(t, edited)
+	require.True(t, config.Mu.TryLock(), "config.Mu is still held after an edit")
+	config.Mu.Unlock()
+}

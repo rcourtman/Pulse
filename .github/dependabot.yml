@@ -59,6 +59,7 @@ updates:
         exclude-patterns:
           - "modernc.org/*"
           - "github.com/crewjam/saml"
+          - "github.com/russellhaering/goxmldsig"
           - "k8s.io/*"
         update-types:
           - "minor"
@@ -80,11 +81,14 @@ updates:
       # accepts. v0.6.3 changed signed LogoutResponse, artifact-binding and
       # assertion selection behaviour that internal/api's SSO contract tests
       # pin (PR 6974), so its minor updates need their own migration proof
-      # and must not hold unrelated Go patches. go-security still covers it.
+      # and must not hold unrelated Go patches. goxmldsig checks the
+      # signatures on those messages, so it needs the same sign-in review
+      # (PR 8053 bundled it with a metrics patch). go-security covers both.
       go-saml:
         applies-to: "version-updates"
         patterns:
           - "github.com/crewjam/saml"
+          - "github.com/russellhaering/goxmldsig"
         update-types:
           - "minor"
           - "patch"
