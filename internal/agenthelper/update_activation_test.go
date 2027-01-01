@@ -753,3 +753,45 @@ func TestUpdateActivatorRestartFinishesInterruptedCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateStagingRemovesAbandonedAttempts(t *testing.T) {
+	provider, quarantine, target, _ := testUpdateActivator(t, func([]byte, string) error { return nil })
+	activator := provider.(*updateActivator)
+	activateForTest(t, provider, quarantine, "release-pending")
+	promoteUpdate := func(id string) {
+		promoteUpdate(t, provider, id, stageUpdate(t, quarantine, id, testELF(id)))
+	}
+	// The pending agent reports 1.1.0 here; let later artifacts count as newer.
+	activator.inspectVersion = func(_ context.Context, path string) (string, error) {
+		if path == target {
+			return "1.0.0", nil
+		}
+		return "1.1.0", nil
+	}
+	half := filepath.Join(activator.stagingDir, ".pulse-agent-stage-1")
+	if err := os.Mkdir(half, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	halfInstalled := filepath.Join(filepath.Dir(target), ".pulse-agent-active-1")
+	for _, path := range []string{filepath.Join(half, "pulse-agent"), halfInstalled} {
+		if err := os.WriteFile(path, testELF("half"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	promoteUpdate("release-refused")
+	promoteUpdate("release-retry")
+	var names []string
+	entries, err := os.ReadDir(activator.stagingDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if strings.Join(names, " ") != "release-pending release-retry" {
+		t.Fatalf("staging holds %v", names)
+	}
+	if _, err := os.Stat(halfInstalled); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("half-installed agent left behind: %v", err)
+	}
+}
