@@ -604,4 +604,66 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
     );
     expect(configReads.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('shows Verification Optional only for PBS providers with verificationExpected false, not PVE', async () => {
+    const respond = api.json.getMockImplementation()!;
+    api.json.mockImplementation((url: string, options?: RequestInit) => {
+      if (url.startsWith('/api/recovery/postures')) {
+        const baseProvider = protectionPosture(appVm.id).providerStates[0];
+        return Promise.resolve({
+          data: [
+            {
+              ...protectionPosture(appVm.id),
+              state: 'protected' as const,
+              reason: 'recent' as const,
+              verification: 'unverified' as const,
+              providerStates: [
+                {
+                  ...baseProvider,
+                  provider: 'proxmox-pbs',
+                  scope: 'pbs-s3',
+                  verificationExpected: false,
+                },
+                {
+                  ...baseProvider,
+                  provider: 'proxmox-pbs',
+                  scope: 'pbs-local',
+                  verificationExpected: true,
+                },
+                {
+                  ...baseProvider,
+                  provider: 'proxmox-pve',
+                  source: 'pve-backup-enumeration',
+                  scope: 'pve-main',
+                  verificationExpected: false,
+                },
+              ],
+            },
+          ],
+          policy: protectionPolicy,
+        });
+      }
+      return respond(url, options);
+    });
+
+    mountTable();
+    await waitFor(() => expect(screen.getByText('app-01')).toBeVisible());
+
+    fireEvent.click(screen.getByText('app-01').closest('tr')!);
+    const detail = await revealCoverageDetail(await screen.findByTestId('proxmox-coverage-detail'));
+
+    const optionalLabels = within(detail).getAllByText('Verification Optional');
+    expect(optionalLabels).toHaveLength(1);
+    const pbsOptionalRow = optionalLabels[0].closest('tr') ?? optionalLabels[0].parentElement!;
+    expect(pbsOptionalRow).toHaveTextContent('Scope pbs-s3');
+
+    const pveScope = within(detail).getByText('Scope pve-main');
+    expect(pveScope.closest('tr') ?? pveScope.parentElement!).not.toHaveTextContent(
+      'Verification Optional',
+    );
+    const pbsRequiredScope = within(detail).getByText('Scope pbs-local');
+    expect(pbsRequiredScope.closest('tr') ?? pbsRequiredScope.parentElement!).not.toHaveTextContent(
+      'Verification Optional',
+    );
+  });
 });

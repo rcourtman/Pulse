@@ -543,8 +543,10 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
     {
       label: 'Provider evidence',
       rows: compactDetailRows(
-        (row.protectionPosture?.providerStates ?? []).map((provider) =>
-          makeDetailRow(
+        (row.protectionPosture?.providerStates ?? []).map((provider) => {
+          const optionalVerification =
+            provider.provider === 'proxmox-pbs' && provider.verificationExpected === false;
+          return makeDetailRow(
             providerLabel(provider.provider),
             [
               `Scope ${provider.scope?.trim() || 'Unknown'}`,
@@ -552,7 +554,7 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
               `Reported outcome ${evidenceQualityLabel(provider.jobState)}`,
               `History ${evidenceQualityLabel(provider.historyCompleteness)}`,
               `Access ${evidenceQualityLabel(provider.permissions)}`,
-              ...(provider.verificationExpected === false ? ['Verification Optional'] : []),
+              ...(optionalVerification ? ['Verification Optional'] : []),
             ].join(' · '),
             {
               layout: 'stacked',
@@ -568,15 +570,15 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
                     <span>Reported outcome {evidenceQualityLabel(provider.jobState)}</span>
                     <span>History {evidenceQualityLabel(provider.historyCompleteness)}</span>
                     <span>Access {evidenceQualityLabel(provider.permissions)}</span>
-                    <Show when={provider.verificationExpected === false}>
+                    <Show when={optionalVerification}>
                       <span>Verification Optional</span>
                     </Show>
                   </span>
                 </span>
               ),
             },
-          ),
-        ),
+          );
+        }),
       ),
       footerContent: row.protectionPosture?.providerStates.length ? (
         <p class="whitespace-normal text-[11px] leading-snug text-muted wrap-anywhere">

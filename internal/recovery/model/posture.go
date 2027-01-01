@@ -269,7 +269,7 @@ type ProtectionProviderState struct {
 	LastSuccessAt        *time.Time                           `json:"lastSuccessAt,omitempty"`
 	LastVerifiedAt       *time.Time                           `json:"lastVerifiedAt,omitempty"`
 	EvidenceIDs          []string                             `json:"evidenceIds"`
-	VerificationExpected bool                                 `json:"verificationExpected,omitempty"`
+	VerificationExpected bool                                 `json:"verificationExpected"`
 	// UnreadScopes names what the provider's latest collection could not
 	// read. Only a partial or unavailable history carries it.
 	UnreadScopes []ProtectionUnreadScope `json:"unreadScopes,omitempty"`
@@ -445,7 +445,7 @@ type ProtectionProviderObservation struct {
 	JobState             Outcome                              `json:"jobState"`
 	HistoryCompleteness  ProtectionHistoryCompleteness        `json:"historyCompleteness"`
 	Permissions          operationaltrust.EvidencePermissions `json:"permissions"`
-	VerificationExpected bool                                 `json:"verificationExpected,omitempty"`
+	VerificationExpected bool                                 `json:"verificationExpected"`
 	ObservedAt           time.Time                            `json:"observedAt"`
 	IngestedAt           time.Time                            `json:"ingestedAt"`
 	Evidence             operationaltrust.EvidenceEnvelope    `json:"evidence"`
