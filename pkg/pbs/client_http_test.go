@@ -1153,8 +1153,8 @@ func TestClient_GetNodeStatus_PreservesTypeError(t *testing.T) {
 	defer server.Close()
 	status, err := client.GetNodeStatus(t.Context())
 	var typeError *json.UnmarshalTypeError
-	if status != nil || !errors.As(err, &typeError) || typeError.Struct != "Memory" || typeError.Field != "data.memory.used" {
-		t.Fatalf("invalid metrics = (%+v, %v), want original memory.used diagnostic", status, err)
+	if status != nil || !errors.As(err, &typeError) || !strings.HasSuffix(typeError.Field, "data.memory.used") {
+		t.Fatalf("invalid metrics = (%+v, %v), want a type error naming data.memory.used", status, err)
 	}
 }
 

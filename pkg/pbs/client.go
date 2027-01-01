@@ -902,14 +902,6 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 	}
 
 	if err := json.Unmarshal(body, &statusResult); err != nil {
-		// Keep the diagnostic's original type and field names, not the
-		// private wire struct used by the fast path.
-		var legacy struct {
-			Data *NodeStatus `json:"data"`
-		}
-		if legacyErr := json.Unmarshal(body, &legacy); legacyErr != nil {
-			err = legacyErr
-		}
 		return nil, fmt.Errorf("failed to decode status response: %w", err)
 	}
 

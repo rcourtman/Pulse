@@ -4726,6 +4726,10 @@ DER pinning; reject redirects and ambient proxies; and permit plaintext only
 for literal loopback hosts. Any new bearer-bearing collector transition must
 extend this client and its installer negative tests instead of adding a curl
 or generic insecure-transport path.
+The installer recognises an installed agent's support for a command by finding
+its name in the executable without running it. Dispatch therefore keeps every
+command name in the `collectorLifecycleCommands` runtime table; a name used only
+in comparisons may be inlined by the compiler and become undetectable.
 
 The authenticated runtime-display projection under shared `internal/api/` may
 carry the effective global `disableDockerUpdateActions` boolean so non-admin

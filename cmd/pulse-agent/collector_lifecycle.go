@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,10 +26,16 @@ const (
 	collectorUninstallCommand          = "collector-uninstall"
 )
 
+// install.sh finds these names in the executable's bytes. Keep them in a
+// table: the compiler may inline a name that is only compared, leaving no
+// searchable copy.
+var collectorLifecycleCommands = []string{
+	collectorReduceAuthorityCommand, collectorVerifyRegistrationCommand, collectorReadAgentIDCommand,
+	collectorReadTokenCommand, collectorDownloadInstallerCommand, collectorUninstallCommand,
+}
+
 func isCollectorLifecycleCommand(command string) bool {
-	return command == collectorReduceAuthorityCommand || command == collectorVerifyRegistrationCommand ||
-		command == collectorReadAgentIDCommand || command == collectorReadTokenCommand ||
-		command == collectorDownloadInstallerCommand || command == collectorUninstallCommand
+	return slices.Contains(collectorLifecycleCommands, command)
 }
 
 func runCollectorLifecycleCommand(ctx context.Context, command string, args []string, stdout, stderr io.Writer) error {
