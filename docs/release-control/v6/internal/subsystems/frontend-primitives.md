@@ -7853,6 +7853,10 @@ pages that need workspace tabs or count chips next to search should route that
 through the shared `searchLeading` slot instead of recreating a second local
 header strip above the control bar.
 
+A schedule row in `ReportingPanel.tsx` shows the backend's
+`last_report_data_message` whenever one is present, for every schedule kind, and
+does not decide from the kind whether the message matters.
+
 Pages that filter a list-of-resources surface (Workloads, Storage, and the
 Proxmox Backups tab) compose the chip-based
 `frontend-modern/src/components/shared/FilterBar/FilterBar.tsx` shell instead

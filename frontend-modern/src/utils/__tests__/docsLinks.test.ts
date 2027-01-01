@@ -1293,4 +1293,17 @@ describe('docsLinks', () => {
     expect(section).toContain('/docs/MSP.md#upgrading-to-a-new-release)');
     expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
   });
+
+  it('explains why report figures can change in v6.13.0', () => {
+    const notes = readFileSync(
+      path.join(repoRoot, 'docs', 'releases', 'RELEASE_NOTES_UNRELEASED.md'),
+      'utf8',
+    );
+    const section = notes
+      .split(/^### /m)
+      .find((part) => part.startsWith('Reports in v6.13.0 (Pro)\n'));
+    expect(section).toContain('Peaks in reports over several days may be higher.');
+    expect(section).toContain('A scheduled report missed by more than a day now shows as Failed.');
+    expect(shippedGuide('AI.md')).toContain('Older ones are marked **Failed**');
+  });
 });

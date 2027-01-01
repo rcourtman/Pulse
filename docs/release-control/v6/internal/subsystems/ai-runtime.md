@@ -7305,6 +7305,11 @@ deliberately not propagated through the multi-report path; a
 narrator) rather than 51 (one per resource plus a fleet-level
 summary).
 
+A fleet payload row for a resource without samples carries `no_metrics`, so the
+narrator can say that nothing was measured instead of describing an idle machine
+from zeros. In `docs/AI.md`, a Patrol weekly summary missed by more than a day is
+marked Failed and can be retried; it is no longer skipped without a trace.
+
 Both the single-resource and fleet narrator system prompts also
 encode an explicit detection-boundary invariant: Pulse Patrol is the
 canonical detection layer, and the report narrators must function as

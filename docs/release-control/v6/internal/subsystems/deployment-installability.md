@@ -5341,6 +5341,13 @@ highlight that is off until somebody turns it on. It says that the everyday chec
 themselves, that stable releases show them once AI is on and that beta versions can show
 them without AI, because `patrolWithoutAI` can be at another stage in each.
 
+### Unreleased notes: reports in v6.13.0 (1 January 2027)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells Pro users why figures in a report
+can differ from the same report made by an earlier version: peaks, alerts,
+availability and metrics without data. It also says what a missed schedule shows,
+and that due reports wait three minutes after a restart.
+
 ### The Windows token file is limited on every language (24 December 2026)
 
 `scripts/install.ps1` replaces the saved agent token file with a new one, limits it to

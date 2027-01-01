@@ -723,7 +723,8 @@ grant scheduling access. See [Plans and entitlements](PULSE_PRO.md).
    `Europe/London`. The summary is weekly, covers the last seven days, and is
    sent as HTML and plain text email. It is not a PDF/CSV attachment, a
    resource/tag-filtered report, or a saved disk copy. Missed scheduled runs
-   within 24 hours run automatically, while older missed runs are skipped.
+   within 24 hours run automatically. Older ones are marked **Failed** with the
+   date they were due, and **Retry** sends that summary.
 4. Set **Email recipients** deliberately. Blank uses the existing email
    notification recipients; if none are configured, delivery can fall back
    to the sender address. If neither recipients nor a sender address is
