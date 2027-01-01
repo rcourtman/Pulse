@@ -4,6 +4,7 @@ package dockeragent
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -88,6 +89,7 @@ type networkFixtureClient struct {
 	digest    string
 	failStart string
 	failPull  string
+	onStop    func()
 }
 
 // The fixture uses a BusyBox stand-in without a real VPN interface.
@@ -105,6 +107,12 @@ func (c *networkFixtureClient) ImageInspectWithRaw(ctx context.Context, ref stri
 	name, _, _ := strings.Cut(ref, ":")
 	in.RepoDigests = []string{name + "@" + c.digest}
 	return in, b, err
+}
+func (c *networkFixtureClient) ContainerStop(ctx context.Context, id string, o dockerContainerStopOptions) error {
+	if c.onStop != nil {
+		time.AfterFunc(time.Second, c.onStop)
+	}
+	return c.mobyDockerClient.ContainerStop(ctx, id, o)
 }
 func (c *networkFixtureClient) ContainerStart(ctx context.Context, id string, o dockerContainerStartOptions) error {
 	if c.failStart == id {
@@ -175,7 +183,7 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 	if os.Getenv("PULSE_RUN_DOCKER_INTEGRATION") != "1" || !strings.HasPrefix(os.Getenv("DOCKER_HOST"), "unix://") {
 		t.Skip("requires a disposable Docker daemon and cached BusyBox 1.35 and 1.36")
 	}
-	for _, mode := range []string{"upgrade", "pull-failed", "unhealthy", "client-exit", "recovery-failed"} {
+	for _, mode := range []string{"upgrade", "pull-failed", "unhealthy", "client-exit", "recovery-failed", "disconnected"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
@@ -254,6 +262,10 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 			if mode == "pull-failed" {
 				d.failPull = clientRef
 			}
+			if mode == "disconnected" {
+				// Still stopping long after the connection is gone.
+				cmd = "trap 'sleep 12; exit 0' TERM; sleep 300 & wait"
+			}
 			start(app, true, "--network", join, "--volume", volume+":/persist", clientRef, "sh", "-c", cmd)
 			cli("exec", app, "sh", "-c", "echo "+suffix+" > /persist/marker")
 			start(idle, false, "--network", join, "busybox:1.35", "sleep", "300")
@@ -289,6 +301,21 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 			}
 			cli("rm", extra)
 			dir := t.TempDir()
+			if mode == "disconnected" {
+				lost, disconnect := context.WithCancel(ctx)
+				d.onStop = disconnect
+				out, err := a.TypedNetworkUpdate(lost, req, dir)
+				if err != nil || !out.RolledBack {
+					t.Fatalf("outcome %+v, %v", out, err)
+				}
+				time.Sleep(10 * time.Second)
+				for _, m := range group.Members {
+					if got := cli("inspect", "-f", "{{.Id}} {{.State.Running}}", m.Name); got != fmt.Sprintf("%s %t", m.ID, m.Running) {
+						t.Fatalf("%s is %s after the rollback", m.Name, got)
+					}
+				}
+				return
+			}
 			out := reviewedNetworkDispatch(t, ctx, a, dir, req)
 			success := out.MutationCompleted && out.ReadbackRan && out.Error == ""
 			t.Logf("success=%t rollback=%t message=%s", success, out.RolledBack, out.Error)
