@@ -15,6 +15,20 @@
 
 ## Purpose
 
+### Appliance alerts name their source and close with it (1 January 2027)
+
+A TrueNAS alert's identity includes its source, so an open alert without one
+closes and opens once after the upgrade. Throughput limits are compared in MB/s, the
+unit the settings show. Disk temperature limits follow the drive type, SATA, SAS or NVMe.
+
+### Alert wording matches what was measured (1 January 2027)
+
+Mail Gateway queue alerts count recipients, because one mail to many people is
+counted once for each, and give message age as a minimum, because the gateway
+reports age in buckets. Limits, levels and alert identities are unchanged.
+Quarantine growth alerts show the limit that applies after both the percentage
+and the minimum are met. A percentage below 100 is never rounded up to 100.
+
 ### Overview alert rows keep the reason and Acknowledge in view (27 December 2026)
 
 `AlertOverviewAlertCard.tsx` shows the short reason and Acknowledge on the row,

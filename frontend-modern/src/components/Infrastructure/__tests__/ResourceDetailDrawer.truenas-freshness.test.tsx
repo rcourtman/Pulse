@@ -176,8 +176,6 @@ describe('ResourceDetailDrawer TrueNAS freshness', () => {
       sourceType: 'api',
       status: 'online',
       lastSeen: NOW_MS - 20 * 60_000,
-      cpu: { current: 11 },
-      memory: { total: 4 * 1024 ** 3, used: 1 * 1024 ** 3, free: 3 * 1024 ** 3, current: 25 },
       metricsTarget: { resourceType: 'vm', resourceId: 'system:truenas-main/vm:router' },
       truenas: {
         hostname: 'truenas-main',
@@ -188,10 +186,8 @@ describe('ResourceDetailDrawer TrueNAS freshness', () => {
 
     render(() => <ResourceDetailDrawer presentation="table-row" resource={staleVM} />);
     expect(screen.getByRole('img', { name: 'Stale data' })).toHaveClass('bg-amber-500');
-    const vmHistory = screen.getByTestId('truenas-history');
-    expect(vmHistory).toHaveAttribute('data-current-cpu', '');
-    expect(vmHistory).toHaveAttribute('data-deferred-cpu', '11');
-    expect(vmHistory).toHaveAttribute('data-deferred-memory', '25');
+    // TrueNAS gives no usage for a virtual machine, so there is nothing to chart.
+    expect(screen.queryByTestId('truenas-history')).toBeNull();
   });
 
   it('preserves live header status and current chart metrics on healthy TrueNAS apps', () => {

@@ -52,6 +52,7 @@ import {
 import type { Alert, PBSBackup } from '@/types/api';
 import type { Resource, ResourcePBSDatastore } from '@/types/resource';
 import { getPlatformAgentRecord } from '@/utils/agentResources';
+import { getClosedPBSDatastoreLabel } from '@/utils/pbsDatastoreState';
 import {
   formatStatusLabel,
   isConnectedHealthStatus,
@@ -166,8 +167,11 @@ const PBS_DATA_STALE_DETAIL = 'Stale. Capacity, forecasts and jobs are last repo
 const STALE_NOTE_CLASS = 'block text-[10px] font-medium text-amber-800 dark:text-amber-300';
 const STALE_JOB_NOTE = 'Last report';
 const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.';
-const unreadCapacityLabel = (state: string) =>
-  state === 'unavailable' ? 'Unavailable' : 'Unknown';
+const unreadCapacityLabel = (state: string, datastore?: ResourcePBSDatastore) =>
+  (state === 'closed' ? getClosedPBSDatastoreLabel(datastore?.status) : undefined) ??
+  (state === 'unavailable' ? 'Unavailable' : 'Unknown');
+const unreadCapacitySentence = (state: string, datastore?: ResourcePBSDatastore) =>
+  `${state === 'closed' ? 'Datastore' : 'Datastore capacity'} is ${unreadCapacityLabel(state, datastore).toLowerCase()}`;
 const datastoreByteUsage = (datastore: ResourcePBSDatastore) =>
   `${formatPlatformTableBytesValue(datastore.used, '0 B')} / ${formatPlatformTableBytesValue(datastore.total)}`;
 
@@ -360,6 +364,9 @@ function datastoreCapacity(
   if (connection === 'danger' || reportsUnavailableCapacity(datastore, status)) {
     return { state: 'unavailable' as const, percent: undefined };
   }
+  if (getClosedPBSDatastoreLabel(status)) {
+    return { state: 'closed' as const, percent: undefined };
+  }
   // Empty status is supported by older payloads; an unrecognised explicit
   // status must not be interpreted as current healthy capacity. A stale poll
   // keeps its last-reported capacity visible and qualifies it separately.
@@ -481,10 +488,15 @@ function BackupServerDetailRow(props: {
     const displayStatus =
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
-        : status.variant === 'success' &&
-            normalizedDatastoreStatus(props.row.datastore) === 'read_only'
-          ? { variant: 'warning' as const, label: 'Datastore is read-only' }
-          : status;
+        : status.variant === 'success' && state === 'closed'
+          ? {
+              variant: 'warning' as const,
+              label: unreadCapacitySentence(state, props.row.datastore),
+            }
+          : status.variant === 'success' &&
+              normalizedDatastoreStatus(props.row.datastore) === 'read_only'
+            ? { variant: 'warning' as const, label: 'Datastore is read-only' }
+            : status;
     return withPBSPollFreshness(displayStatus, props.row.pollStale, livePollStaleness()?.badge);
   });
   const capacityText = () => {
@@ -492,7 +504,7 @@ function BackupServerDetailRow(props: {
     if (!datastore) return 'No datastore data';
     const reading = capacity();
     if (reading.state !== 'available') {
-      return `${unreadCapacityLabel(reading.state)}. ${UNREAD_CAPACITY_NOTE}`;
+      return `${unreadCapacityLabel(reading.state, datastore)}. ${UNREAD_CAPACITY_NOTE}`;
     }
     // The available result already entails finite numeric used/total bytes.
     const free = formatPlatformTableBytesValue(datastoreFreeBytes(datastore), '0 B');
@@ -510,7 +522,7 @@ function BackupServerDetailRow(props: {
   };
   const capacityTone = (): DetailValueTone | undefined => {
     const reading = capacity();
-    if (reading.state === 'unavailable' || reading.state === 'unknown') return 'warning';
+    if (reading.state !== 'available' && reading.state !== 'absent') return 'warning';
     return props.usagePressure;
   };
 
@@ -562,7 +574,12 @@ function BackupServerDetailRow(props: {
                     },
                   ]
                 : []),
-              { label: 'Capacity', value: capacityText(), tone: capacityTone() },
+              {
+                label:
+                  props.row.datastore?.backendType === 's3' ? 'Local cache capacity' : 'Capacity',
+                value: capacityText(),
+                tone: capacityTone(),
+              },
               ...(props.forecast
                 ? [
                     {
@@ -1377,9 +1394,10 @@ export function ProxmoxBackupServersTable(props: {
                       ? fill
                       : null;
                   };
-                  const capacityLabel = () => unreadCapacityLabel(capacityEvidence().state);
+                  const capacityLabel = () =>
+                    unreadCapacityLabel(capacityEvidence().state, row.datastore);
                   const capacityNotice = () =>
-                    `Datastore capacity is ${capacityLabel().toLowerCase()}. ${UNREAD_CAPACITY_NOTE}`;
+                    `${unreadCapacitySentence(capacityEvidence().state, row.datastore)}. ${UNREAD_CAPACITY_NOTE}`;
                   const compactState = createMemo(() => {
                     const fill = compactForecast();
                     if (fill) {
@@ -1540,6 +1558,14 @@ export function ProxmoxBackupServersTable(props: {
                                     )}
                                   </Show>
                                 </div>
+                                <Show when={datastore().backendType === 's3'}>
+                                  <span
+                                    class="block text-[10px] text-muted"
+                                    title="PBS reports the disk that holds the local cache, not the S3 bucket."
+                                  >
+                                    Local cache
+                                  </span>
+                                </Show>
                                 <Show when={row.pollStale}>
                                   <span class={STALE_NOTE_CLASS}>
                                     {layoutMode() !== 'compact' && forecast()

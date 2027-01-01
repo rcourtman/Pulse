@@ -20,15 +20,26 @@ export const dedupe = <T>(values: T[]): T[] => Array.from(new Set(values));
 const normalizeIdentityPart = (value: string | undefined | null): string =>
   (value || '').trim().toLowerCase();
 
-export const scopeStorageIdentityByPveInstance = (
-  record: StorageRecord,
-  localKey: string,
-): string => {
-  // PVE node labels (including the shared "cluster" marker) are local to
-  // the producer's storage instance. Equal labels do not identify one pool.
-  const instance = record.details?.instance;
-  return record.source.platform === 'proxmox-pve' && typeof instance === 'string' && instance.trim()
-    ? JSON.stringify([localKey, instance.trim()])
+export const scopeStorageIdentityBySource = (record: StorageRecord, localKey: string): string => {
+  // Names are only unique inside the system that reports them: PVE node labels
+  // (including the shared "cluster" marker), and the pools or datastores of two
+  // NAS servers or vCenters. Equal names do not identify one pool.
+  const details = record.details;
+  let source: unknown;
+  switch (record.source.platform) {
+    case 'proxmox-pve':
+      source = details?.instance;
+      break;
+    case 'truenas':
+    case 'unraid':
+      source = details?.parentId;
+      break;
+    case 'vmware-vsphere':
+      source = details?.connectionId;
+      break;
+  }
+  return typeof source === 'string' && source.trim()
+    ? JSON.stringify([localKey, source.trim()])
     : localKey;
 };
 
@@ -51,7 +62,7 @@ export const canonicalStorageIdentityKey = (record: StorageRecord): string => {
     name || 'unknown-name',
     category,
   ].join('|');
-  return scopeStorageIdentityByPveInstance(record, localKey);
+  return scopeStorageIdentityBySource(record, localKey);
 };
 
 export const resolveStoragePlatformFamily = (platform: StorageBackupPlatform): PlatformFamily => {

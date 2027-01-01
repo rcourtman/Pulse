@@ -1223,6 +1223,34 @@ describe('truenasPageModel', () => {
     ).toEqual(['share-archive']);
   });
 
+  it("keeps the advice for a system's worst alert off its other alerts", () => {
+    // The published resource carries one label and one action, for its worst one.
+    const system = makeResource({
+      id: 'truenas-system',
+      type: 'agent',
+      incidentCount: 2,
+      incidentCode: 'truenas_cloudsynctaskfailed',
+      incidentSeverity: 'critical',
+      incidentLabel: 'Health Issue',
+      incidentCategory: 'health',
+      incidentAction: 'Investigate resource health immediately',
+      incidents: [
+        {
+          code: 'truenas_cloudsynctaskfailed',
+          severity: 'critical',
+          summary: 'Cloud sync task "b2" failed.',
+        },
+        { code: 'truenas_hasupdate', severity: 'info', summary: 'A system update is available.' },
+      ],
+    });
+    expect(
+      buildTrueNASIncidentRows([system]).map(({ summary, action }) => [summary, action]),
+    ).toEqual([
+      ['Cloud sync task "b2" failed.', 'Investigate resource health immediately'],
+      ['A system update is available.', 'Investigate in TrueNAS'],
+    ]);
+  });
+
   it('derives native TrueNAS alert rows from resource incidents', () => {
     const system = makeResource({
       id: 'truenas-system',

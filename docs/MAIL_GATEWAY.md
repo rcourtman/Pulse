@@ -47,10 +47,10 @@ requests:
 
 | Saved option | Reads it controls |
 | --- | --- |
-| Mail statistics & trends | Mail statistics, hourly mail counts and spam-score distribution. |
+| Mail statistics & trends | Mail statistics, hourly mail counts and spam-score distribution. Also the gateway's clock and time zone, to find its midnight. |
 | Queue health insights | Each collected cluster node's queue status. |
 | Quarantine totals | Both spam and virus quarantine counts. |
-| Domain-level statistics | Relay-domain inventory and domain statistics. |
+| Domain-level statistics | Relay-domain inventory and domain statistics. Also the gateway's clock and time zone. |
 
 Saving all four options off preserves that choice when settings are reopened.
 An older connection with no recorded scope keeps the legacy mail-statistics
@@ -88,11 +88,11 @@ similar name in another installation.
 
 | Reading | Meaning and limits |
 | --- | --- |
-| **Mail**, **Spam**, **Virus** | Collected counts, not a mail-delivery receipt or a configurable spam-rate threshold. The drawer labels its mail-statistics timeframe; compare the same window in PMG. |
+| **Mail**, **Spam**, **Virus** | Today so far on the gateway, like **Statistics** in PMG with today selected. The counts start again from 0 at midnight in the gateway's time zone. They are not a mail-delivery receipt or a configurable spam-rate threshold. |
 | **Queue**, **Deferred** | Reported backlog across collected nodes. Check [which nodes reported](#check-which-nodes-reported-queue-data) before treating it as the whole queue. |
 | **Quarantine** | Collected category totals, not a list of messages awaiting your review or permission to release them. |
 | Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name so offline and alerting gateways remain distinguishable without relying on colour or hover. In the detail drawer, only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline** and leaving unrecognised or qualified states neutral. Inspect any attention reason and the affected reading separately. |
-| Domain detail | Optional domain statistics; an absent section is not proof of zero traffic. The drawer shows only the top eight reported domains, not the entire domain inventory. |
+| Domain detail | Optional domain statistics for today so far. An absent section is not proof of zero traffic. The drawer shows only the top eight reported domains, not the entire domain inventory. |
 
 **Healthy is not complete collection.** The gateway can remain online after a
 mail-statistics, node-queue or quarantine read fails. Some missing fields can
@@ -124,8 +124,11 @@ when counting PMG polls that reached the gateway.
 
 ### Check which nodes reported queue data
 
-On builds with queue coverage labels, `≥6` in **Queue** means at least six
-messages, not exactly six. **Queue: 1 of 2 nodes reported** means one listed
+Queue counts are per recipient, as in PMG's own queue view: one message waiting
+for 50 people counts as 50. Queue thresholds and alerts use the same count.
+
+On builds with queue coverage labels, `≥6` in **Queue** means at least six,
+not exactly six. **Queue: 1 of 2 nodes reported** means one listed
 node contributed a reading. The other may have messages Pulse could not count.
 This applies to **Deferred** too. The fraction covers the nodes Pulse listed,
 not necessarily every node in the native PMG cluster.
@@ -133,8 +136,9 @@ not necessarily every node in the native PMG cluster.
 If none of the listed nodes reported queue data, the table shows dashes and
 **Queue not reported**. Expand the row and open **Mail** to see which nodes say
 **Not reported**. A node showing `0` instead did report an empty queue. The node
-details separate active, deferred, held and incoming messages and show the
-oldest-message age when available.
+details separate active, deferred, held and incoming mail and show the
+oldest-message age when available. PMG only reports age ranges, so that age, and
+the one in an alert, is a minimum.
 
 If you see a partial count, a missing count, or stale readings, check the
 affected nodes in PMG's own queue view before concluding that the backlog has
@@ -219,7 +223,7 @@ or permissions:
 | Connection refused or timed out | The saved scheme, host and port, and the network path from the Pulse server. Browser access is a different path; refusal is not a password verdict. |
 | Certificate validation error | The certificate name, expiry and trusted chain for that endpoint. Do not disable verification or change to HTTP. |
 | 401/403 | The configured account and its read permissions for the specific failed request, privately. Do not grant administrator access as a diagnostic shortcut. |
-| Gateway is present but statistics are missing | Clear view filters, check whether the connection is paused, and compare the particular dataset and time window with PMG. A successful test or version read does not establish dataset access. |
+| Gateway is present but statistics are missing | If the error names `pmg_time`, the account cannot read the gateway's clock. Pulse needs it to know when the gateway's day began, so give the account PMG's **Auditor** role. Otherwise, clear view filters, check whether the connection is paused, and compare the particular dataset and time window with PMG. A successful test or version read does not establish dataset access. |
 | **Readings stale** appears while the gateway responds | An independent availability check can pass while the PMG poll is quiet. Follow [When readings are stale](#when-readings-are-stale) and check PMG's own queue view without restarting or re-adding the connection. |
 | Cluster nodes or node queues are missing | Compare the gateway's existing cluster inventory and each affected node's native queue view. One reachable node does not prove every node was collected. |
 

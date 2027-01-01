@@ -382,13 +382,19 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
       const severity = /critical|failed|faulted|error/i.test(resource().status)
         ? 'critical'
         : 'warning';
+      const incidentSeverity = (message: string) =>
+        resource().incidents?.find(
+          (incident) =>
+            messageKey(incident.summary) === messageKey(message) &&
+            /^(critical|warning)$/.test(incident.severity),
+        )?.severity;
       items.unshift(
         ...[healthIssue.primary, ...healthIssue.details]
           .filter((message) => !isStated(message))
           .map((message, index) => ({
             id: `resource-health-issue-${index}`,
             message,
-            severity,
+            severity: incidentSeverity(message) ?? severity,
           })),
       );
     }
@@ -1106,7 +1112,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                       >
                                         {isPmgQueueUnreported(pmg())
                                           ? '—'
-                                          : formatInteger(pmg().queueTotal)}
+                                          : formatInteger(pmg().queueTotal ?? 0)}
                                       </div>
                                     </div>
                                     <div class="rounded-sm border border-rose-200 bg-surface px-2 py-1.5 dark:border-rose-700">

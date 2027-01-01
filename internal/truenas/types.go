@@ -26,8 +26,8 @@ type FixtureSnapshot struct {
 
 // UnreadInventory is one optional inventory read that failed.
 type UnreadInventory struct {
-	// Kind is services, apps, vms, smb-shares, nfs-shares, snapshots or
-	// replication.
+	// Kind is boot-pool, services, apps, vms, smb-shares, nfs-shares, snapshots
+	// or replication.
 	Kind string
 	// AccessDenied means TrueNAS refused the read. Otherwise the cause is not
 	// stated.
@@ -153,6 +153,8 @@ type PoolDiskMember struct {
 	WriteErrors    int64
 	ChecksumErrors int64
 	Message        string
+	// missingSerial is the serial in TrueNAS's record of a missing disk.
+	missingSerial string
 }
 
 // PoolVDev preserves the flattened native topology for mirrors, RAIDZ groups,
@@ -173,6 +175,7 @@ type PoolVDev struct {
 	ChecksumErrors int64
 	Missing        bool
 	Message        string
+	missingSerial  string
 }
 
 // PoolScan is the native pool.query/boot.get_state scrub or resilver state.
@@ -215,6 +218,8 @@ type Disk struct {
 	TemperatureAggregate DiskTemperatureAggregate
 	Transport            string
 	Rotational           bool
+	// RotationRate is the reported speed in RPM. 0 means none was reported.
+	RotationRate int
 }
 
 // DiskTemperatureAggregate stores recent aggregate disk-temperature history
@@ -315,6 +320,10 @@ type AppStats struct {
 	IntervalSeconds int
 	CollectedAt     time.Time
 	Interfaces      []AppInterfaceStats
+
+	// app.stats counts block I/O bytes, so a rate needs an earlier reading of
+	// the same counter. Until there is one, the rate is unknown, not zero.
+	diskReadRateUnknown, diskWriteRateUnknown bool
 }
 
 // AppInterfaceStats stores per-interface throughput from TrueNAS app.stats.
@@ -471,6 +480,8 @@ type ReplicationTask struct {
 	LastRun   *time.Time
 	LastState string // SUCCESS / FAILED / RUNNING / etc, best-effort
 	LastError string
+	// Warnings are what TrueNAS noted about a run that it counts as finished.
+	Warnings []string
 
 	// Best-effort last snapshot name/identifier if exposed by API.
 	LastSnapshot string

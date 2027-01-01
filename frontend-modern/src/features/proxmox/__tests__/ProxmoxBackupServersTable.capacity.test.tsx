@@ -153,6 +153,50 @@ describe('PBS datastore capacity evidence', () => {
     expect(detail.innerHTML).not.toContain('PRIVATE_PROVIDER_ERROR_SENTINEL');
   });
 
+  it.each([
+    ['not_mounted', 'Not mounted', 'Datastore is not mounted'],
+    ['maintenance', 'In maintenance', 'Datastore is in maintenance'],
+  ])('names a datastore PBS has closed as %s', async (status, label, sentence) => {
+    const closed = { total: 0, used: 0, available: 0, usagePercent: 0, status };
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable servers={[server(datastore(closed))]} layoutWidth={() => 1200} />
+    ));
+    const cell = usedCell(container);
+    await waitFor(() => expect(cell).toHaveTextContent(label));
+    expect(cell.querySelector('[title]')).toHaveAttribute(
+      'title',
+      `${sentence}. This does not mean the datastore is empty.`,
+    );
+    expandTank();
+    const detail = selectedTank();
+    expect(within(detail).getByRole('img', { name: sentence })).toHaveClass('bg-amber-500');
+    expect(detail).toHaveTextContent(`${label}. This does not mean the datastore is empty.`);
+  });
+
+  it.each([1200, 360])('says an S3 datastore shows only its local cache (%s px)', (width) => {
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable
+        servers={[server(datastore({ backendType: 's3' }))]}
+        layoutWidth={() => width}
+      />
+    ));
+    expect(usedCell(container)).toHaveTextContent('40.0%');
+    expect(usedCell(container)).toHaveTextContent('Local cache');
+    expandTank();
+    expect(within(selectedTank()).getByText('Local cache capacity')).toBeVisible();
+  });
+
+  it('does not call an ordinary datastore a local cache', () => {
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable
+        servers={[server(datastore({ backendType: 'filesystem' }))]}
+        layoutWidth={() => 1200}
+      />
+    ));
+    expandTank();
+    expect(container).not.toHaveTextContent(/local cache/i);
+  });
+
   it.each([NaN, -1, null, '0'])(
     'uses valid bytes even when optional percentage metadata is invalid (%s)',
     (usagePercent) => {

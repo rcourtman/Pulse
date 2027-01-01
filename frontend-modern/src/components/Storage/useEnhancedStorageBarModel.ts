@@ -14,17 +14,30 @@ type UseEnhancedStorageBarModelOptions = {
   used: Accessor<number>;
   total: Accessor<number>;
   free: Accessor<number>;
+  reportedPercent?: Accessor<number | null | undefined>;
+  localCache?: Accessor<boolean | undefined>;
   zfsPool: Accessor<ZFSPool | undefined>;
   thresholds?: Accessor<MetricDisplayThresholds | null | undefined>;
 };
 
 export const useEnhancedStorageBarModel = (options: UseEnhancedStorageBarModelOptions) => {
-  const usagePercent = createMemo(() => getStorageBarUsagePercent(options.used(), options.total()));
+  const usagePercent = createMemo(() =>
+    getStorageBarUsagePercent(options.used(), options.total(), options.reportedPercent?.()),
+  );
   const barColor = createMemo(() =>
     getMetricColorClass(usagePercent(), 'disk', options.thresholds?.()),
   );
-  const label = createMemo(() => getStorageBarLabel(options.used(), options.total()));
-  const compactLabel = createMemo(() => getStorageBarCompactLabel(options.used(), options.total()));
+  const label = createMemo(() =>
+    getStorageBarLabel(
+      options.used(),
+      options.total(),
+      options.reportedPercent?.(),
+      options.localCache?.(),
+    ),
+  );
+  const compactLabel = createMemo(() =>
+    getStorageBarCompactLabel(options.used(), options.total(), options.reportedPercent?.()),
+  );
   const tooltipRows = createMemo(() =>
     getStorageBarTooltipRows(options.used(), options.free(), options.total()),
   );

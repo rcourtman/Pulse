@@ -386,7 +386,7 @@ func TestFSInfo_Fields(t *testing.T) {
 	fs := FSInfo{
 		Total: 500000000000,
 		Used:  250000000000,
-		Free:  250000000000,
+		Avail: 250000000000,
 	}
 
 	if fs.Total != 500000000000 {
@@ -395,8 +395,8 @@ func TestFSInfo_Fields(t *testing.T) {
 	if fs.Used != 250000000000 {
 		t.Errorf("Used = %d, want 250000000000", fs.Used)
 	}
-	if fs.Free != 250000000000 {
-		t.Errorf("Free = %d, want 250000000000", fs.Free)
+	if fs.Avail != 250000000000 {
+		t.Errorf("Avail = %d, want 250000000000", fs.Avail)
 	}
 }
 

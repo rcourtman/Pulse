@@ -120,6 +120,12 @@ export function formatPercent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
+/** How full something is: never rounded up to 100% while some space is left. */
+export function formatFullPercent(value: number): string {
+  if (value >= 99.5 && value < 100) return `${(Math.floor(value * 10) / 10).toFixed(1)}%`;
+  return formatPercent(value);
+}
+
 /** Keep small observed CPU readings distinct from an actual zero. */
 export function formatCpuPercent(value: number): string {
   if (!Number.isFinite(value)) return '—';

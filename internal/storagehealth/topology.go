@@ -2,6 +2,7 @@ package storagehealth
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -404,6 +405,10 @@ func AssessPBSDatastore(datastore models.PBSDatastore) Assessment {
 	switch status {
 	case "OFFLINE", "UNAVAILABLE", "ERROR", "FAILED":
 		addReason("pbs_datastore_state", RiskCritical, fmt.Sprintf("PBS datastore %s is %s", name, status))
+	case "NOT_MOUNTED":
+		addReason("pbs_datastore_state", RiskWarning, fmt.Sprintf("PBS datastore %s is not mounted", name))
+	case "MAINTENANCE":
+		addReason("pbs_datastore_state", RiskWarning, fmt.Sprintf("PBS datastore %s is closed for maintenance", name))
 	case "DEGRADED", "WARN", "WARNING", "READ_ONLY":
 		addReason("pbs_datastore_state", RiskWarning, fmt.Sprintf("PBS datastore %s is %s", name, status))
 	}
@@ -420,15 +425,28 @@ func AssessPBSDatastore(datastore models.PBSDatastore) Assessment {
 	if usage <= 0 && datastore.Total > 0 {
 		usage = (float64(datastore.Used) / float64(datastore.Total)) * 100
 	}
+	subject := "PBS datastore " + name
+	if datastore.CapacityIsLocalCache() {
+		subject = "The local cache of S3 datastore " + name
+	}
 	switch {
 	case usage >= 95:
-		addReason("capacity_runway_low", RiskCritical, fmt.Sprintf("PBS datastore %s is %.0f%% full", name, usage))
+		addReason("capacity_runway_low", RiskCritical, fmt.Sprintf("%s is %s full", subject, fullPercentLabel(usage)))
 	case usage >= 90:
-		addReason("capacity_runway_low", RiskWarning, fmt.Sprintf("PBS datastore %s is %.0f%% full", name, usage))
+		addReason("capacity_runway_low", RiskWarning, fmt.Sprintf("%s is %s full", subject, fullPercentLabel(usage)))
 	}
 
 	sortReasons(&assessment)
 	return assessment
+}
+
+// fullPercentLabel rounds to a whole number, but never up to 100% while some
+// space is left.
+func fullPercentLabel(usage float64) string {
+	if usage >= 99.5 && usage < 100 {
+		return fmt.Sprintf("%.1f%%", math.Floor(usage*10)/10)
+	}
+	return fmt.Sprintf("%.0f%%", usage)
 }
 
 func SummarizeAssessments(assessments ...Assessment) Assessment {

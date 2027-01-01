@@ -17,6 +17,16 @@
 
 ## Purpose
 
+### Setup script turns on garbage collection monitoring (1 January 2027)
+
+A Backup Server added by the setup script monitors garbage collection jobs, like
+its other jobs. Saved connections keep their setting. No agent report or command changes.
+
+### Hourly Mail Gateway greylist count is optional (1 January 2027)
+
+`PMGMailCountPoint.Greylist` is omitted when a gateway does not report it. No
+agent report, command or enrollment field changes.
+
 ### Agent Proxmox setup and readings (26 December 2026)
 
 Backup Server setup grants the monitoring user and its token `RemoteAudit` on

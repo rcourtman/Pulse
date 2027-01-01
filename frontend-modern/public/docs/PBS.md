@@ -767,6 +767,8 @@ and labels them, rather than showing zeros:
 | **Last reading**, **Last reading & forecast** or **Last forecast** | The capacity or forecast is an old figure, kept from the last good read. | Treat it as history until fresh polls resume. |
 | **Last report** beside a job | The job result is from the last good read. | Check the job in PBS. |
 | **Unavailable** or **Unknown** capacity | PBS answered, but Pulse could not read that datastore. **This does not mean the datastore is empty.** Pulse gives no fill forecast until it can read the capacity again. | Check the token's `Audit` permission and the datastore's state in PBS. |
+| **Not mounted** or **In maintenance** capacity, and a warning that says so | PBS lists the datastore but refuses to read it: its removable disk is not mounted, or PBS has it in offline, unmount, S3 refresh or delete maintenance mode. Pulse keeps the backups it last read there and shows no capacity. | Nothing, if this is planned. Otherwise mount the disk or end the maintenance mode in PBS. Exclude the datastore in the connection settings to hide it. |
+| **Local cache** beside a capacity, or a warning that **the local cache of S3 datastore ...** is nearly full | For an S3 datastore, PBS reports the disk that holds its local cache, not the bucket. Pulse gives no fill forecast for it. This needs PBS 4.2 or later. Earlier versions do not say that a datastore uses S3. | Check the cache disk's size in PBS. Check the bucket's size with your S3 provider. |
 
 The first two labels show an age when Pulse knows it, such as
 `PBS data stale · <age>` or `PBS collection failed · <age>`. The age comes only

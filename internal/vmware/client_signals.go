@@ -37,7 +37,7 @@ type viJSONAlarmState struct {
 }
 
 type viJSONTaskInfo struct {
-	Name          *viJSONLocalizedMessage `json:"name"`
+	Name          string                  `json:"name"`
 	DescriptionID string                  `json:"descriptionId"`
 	State         string                  `json:"state"`
 	StartTime     *time.Time              `json:"startTime"`
@@ -343,6 +343,10 @@ func (c *Client) enrichInventorySnapshot(
 	return issues, nil
 }
 
+// collectManagedEntitySignals reads each signal on its own: an unreadable task
+// or event must not hide a red status or a triggered alarm that was read. The
+// first optional read failure is returned beside the signals that did load. Any
+// other failure ends the collection.
 func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessionID, managedType, managedObjectID, perfManagerMoID, eventManagerMoID string, cache *alarmNameCache, allowNotFound bool) (entitySignals, error) {
 	managedObjectID = strings.TrimSpace(managedObjectID)
 	if managedObjectID == "" {
@@ -350,44 +354,37 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	}
 
 	signals := entitySignals{}
-
-	overallStatus, err := c.collectOverallStatus(ctx, release, sessionID, managedType, managedObjectID)
-	if err != nil {
-		if !allowNotFound || !isVIJSONNotFound(err) {
+	var optionalErr error
+	for _, read := range []func() error{
+		func() (err error) {
+			signals.OverallStatus, err = c.collectOverallStatus(ctx, release, sessionID, managedType, managedObjectID)
+			return err
+		},
+		func() (err error) {
+			signals.Alarms, err = c.collectTriggeredAlarms(ctx, release, sessionID, managedType, managedObjectID, cache)
+			return err
+		},
+		func() (err error) {
+			signals.RecentTasks, err = c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
+			return err
+		},
+		func() (err error) {
+			signals.RecentEvents, err = c.collectRecentEvents(ctx, release, sessionID, eventManagerMoID, managedType, managedObjectID)
+			return err
+		},
+	} {
+		err := read()
+		if err == nil || (allowNotFound && isVIJSONNotFound(err)) {
+			continue
+		}
+		if !isOptionalReadError(err) {
 			return entitySignals{}, err
 		}
-	} else {
-		signals.OverallStatus = overallStatus
-	}
-
-	alarms, err := c.collectTriggeredAlarms(ctx, release, sessionID, managedType, managedObjectID, cache)
-	if err != nil {
-		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+		if optionalErr == nil {
+			optionalErr = err
 		}
-	} else {
-		signals.Alarms = alarms
 	}
-
-	tasks, err := c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
-	if err != nil {
-		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
-		}
-	} else {
-		signals.RecentTasks = tasks
-	}
-
-	events, err := c.collectRecentEvents(ctx, release, sessionID, eventManagerMoID, managedType, managedObjectID)
-	if err != nil {
-		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
-		}
-	} else {
-		signals.RecentEvents = events
-	}
-
-	return signals, nil
+	return signals, optionalErr
 }
 
 func (c *Client) collectOverallStatus(ctx context.Context, release, sessionID, managedType, managedObjectID string) (string, error) {
@@ -406,6 +403,7 @@ func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID,
 		return nil, err
 	}
 	alarms := make([]InventoryAlarm, 0, len(states))
+	var nameErr error
 	for _, state := range states {
 		alarmID := strings.TrimSpace(state.Alarm.Value)
 		alarmName := alarmID
@@ -413,7 +411,11 @@ func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID,
 			if resolvedName, err := c.resolveAlarmName(ctx, release, sessionID, alarmID, cache); err == nil && resolvedName != "" {
 				alarmName = resolvedName
 			} else if err != nil && !isVIJSONNotFound(err) {
-				return nil, err
+				if !isOptionalReadError(err) {
+					return nil, err
+				}
+				// The alarm is still active, so keep it under its ID.
+				nameErr = err
 			}
 		}
 		var triggeredAt time.Time
@@ -436,7 +438,7 @@ func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID,
 		}
 		return vmwareSortKey(alarms[i].Alarm, alarms[i].Name) < vmwareSortKey(alarms[j].Alarm, alarms[j].Name)
 	})
-	return alarms, nil
+	return alarms, nameErr
 }
 
 func (c *Client) collectRecentTasks(ctx context.Context, release, sessionID, managedType, managedObjectID string) ([]InventoryTask, error) {
@@ -454,6 +456,7 @@ func (c *Client) collectRecentTasks(ctx context.Context, release, sessionID, man
 		limit = 3
 	}
 	tasks := make([]InventoryTask, 0, limit)
+	var infoErr error
 	for _, ref := range refs[:limit] {
 		taskID := strings.TrimSpace(ref.Value)
 		if taskID == "" {
@@ -464,7 +467,11 @@ func (c *Client) collectRecentTasks(ctx context.Context, release, sessionID, man
 			if isVIJSONNotFound(err) {
 				continue
 			}
-			return nil, err
+			if !isOptionalReadError(err) {
+				return nil, err
+			}
+			infoErr = err
+			continue
 		}
 		tasks = append(tasks, info)
 	}
@@ -476,7 +483,7 @@ func (c *Client) collectRecentTasks(ctx context.Context, release, sessionID, man
 		}
 		return vmwareSortKey(tasks[i].Task, tasks[i].Name) < vmwareSortKey(tasks[j].Task, tasks[j].Name)
 	})
-	return tasks, nil
+	return tasks, infoErr
 }
 
 func (c *Client) collectTaskInfo(ctx context.Context, release, sessionID, taskID string) (InventoryTask, error) {
@@ -488,7 +495,7 @@ func (c *Client) collectTaskInfo(ctx context.Context, release, sessionID, taskID
 
 	task := InventoryTask{
 		Task:          taskID,
-		Name:          strings.TrimSpace(localizedMessageText(payload.Name)),
+		Name:          strings.TrimSpace(payload.Name),
 		State:         strings.TrimSpace(payload.State),
 		DescriptionID: strings.TrimSpace(payload.DescriptionID),
 	}

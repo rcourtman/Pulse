@@ -5136,6 +5136,14 @@ func (rr *ResourceRegistry) mergeInto(existing *Resource, incoming Resource, sou
 	existing.ParentID = rr.resolveCanonicalParentID(existing)
 
 	existing.Status = statusWithNodeReadiness(existing, chooseStatus(existing.Status, incoming.Status, source, existing.Sources))
+	// SMART can pass on a disk that ZFS has faulted, so an agent's healthy
+	// verdict does not outrank what TrueNAS says about the same disk.
+	if mergedPhysicalDisk && existing.Status == StatusOnline && hasDataSource(existing.Sources, SourceTrueNAS) {
+		if risk := existing.PhysicalDisk.Risk; risk != nil &&
+			(risk.Level == storagehealth.RiskWarning || risk.Level == storagehealth.RiskCritical) {
+			existing.Status = StatusWarning
+		}
+	}
 	existing.Metrics = mergeMetrics(existing, existing.Metrics, incoming.Metrics, source, now, existing.SourceStatus, rr.ingestStaleThresholds)
 	existing.Metrics = clearUnavailableSourceMemoryMetric(existing.Metrics, &incoming, source)
 

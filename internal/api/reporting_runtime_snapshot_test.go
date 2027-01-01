@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -278,4 +279,31 @@ func newReportingHandlersWithInventoryForTest(t *testing.T, orgID string, resour
 		orgID: newReportingMonitorForTest(t, state, nil),
 	})
 	return NewReportingHandlers(mtm, nil)
+}
+
+// A PBS datastore can hold blocks back for root, which PBS counts in the total
+// but not in what is available.
+func TestReportsShowPBSAvailableSpaceForDatastores(t *testing.T) {
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{PBSInstances: []models.PBSInstance{{
+		ID: "pbs-1", Name: "pbs", Status: "online", LastSeen: time.Now(),
+		Datastores: []models.PBSDatastore{{Name: "tank", Status: "available", Total: 1000, Used: 760, Free: 190, Usage: 80}},
+	}}})
+	resources := registry.List()
+	handler := NewReportingHandlers(newReportingMTMForTest(t, newReportingMonitorForTest(t, models.NewState(), resources)), nil)
+	snapshot, ok := handler.getRuntimeStateSnapshot(context.Background(), "default")
+	if !ok {
+		t.Fatal("no report snapshot")
+	}
+	if len(snapshot.Storage) != 1 || snapshot.Storage[0].Available != 190 || snapshot.Storage[0].UsagePerc != 80 {
+		t.Errorf("node report storage = %+v, want 190 available and 80%%", snapshot.Storage)
+	}
+	for _, resource := range resources {
+		if resource.Type != unifiedresources.ResourceTypeStorage {
+			continue
+		}
+		if got := reportStorageInfo(resource); got.Available != 190 || got.UsagePerc != 80 {
+			t.Errorf("storage report = %+v, want 190 available and 80%%", got)
+		}
+	}
 }

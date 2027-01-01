@@ -15,6 +15,16 @@
 
 ## Purpose
 
+### Native history reads are batched (1 January 2027)
+
+Opening a TrueNAS device chart reads native graphs in batches of at most 16 and
+skips the read when the Pulse store covers the range. Row changes read fields already present.
+
+### Reading corrections keep row work constant (1 January 2027)
+
+The Mail Gateway type changes and the storage percentage corrections read fields
+already on the row. They add no request, poll or per-row lookup.
+
 ### The guest inventory notice opens for its list (27 December 2026)
 
 `WorkloadsSurface` shows the guest inventory notice as one line. Its list of

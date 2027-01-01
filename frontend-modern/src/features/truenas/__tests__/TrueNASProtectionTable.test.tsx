@@ -297,6 +297,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
+// A snapshot starts and completes at once; a replication has no known start.
+const bothTimes = (raw: string) => ({
+  kind: 'snapshot',
+  mode: 'snapshot',
+  startedAt: raw,
+  completedAt: raw,
+});
+
 describe('TrueNAS protection timestamp admission', () => {
   it.each([
     '2026-09-31T01:15:00Z',
@@ -308,7 +316,7 @@ describe('TrueNAS protection timestamp admission', () => {
   ])(
     'keeps a malformed reported date unknown in the row and both detail fields: %s',
     async (raw) => {
-      mount([point('malformed', { startedAt: raw, completedAt: raw, outcome: 'failed' })]);
+      mount([point('malformed', { ...bothTimes(raw), outcome: 'failed' })]);
       await vi.waitFor(() => expect(row('malformed')).not.toBeNull());
       expect(completion('malformed')).toHaveTextContent(/^Unknown$/);
       expect(row('malformed')).toHaveAttribute('data-truenas-protection-outcome', 'failed');
@@ -330,7 +338,7 @@ describe('TrueNAS protection timestamp admission', () => {
     '2026-09-30T01:15:00Z',
     '2026-09-29T23:15:00-02:00',
   ])('preserves valid explicit instants through the real transport normalizer: %s', async (raw) => {
-    mount([point('valid', { startedAt: raw, completedAt: raw })]);
+    mount([point('valid', bothTimes(raw))]);
     await vi.waitFor(() => expect(row('valid')).not.toBeNull());
     expect(completion('valid')).not.toHaveTextContent(/Unknown|^\s*-\s*$/);
     await fireEvent.click(within(row('valid')).getByRole('button', { name: /details/i }));

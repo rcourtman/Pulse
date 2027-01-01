@@ -130,3 +130,29 @@ func TestPMGNodeQueueRecoveryRequiresAnObservation(t *testing.T) {
 		t.Errorf("complete recovery resolved %d alerts; want 4", got)
 	}
 }
+
+// PMG's queue counts come from Postfix qshape, which counts every recipient of
+// a message, and its ages are the lower edge of an age range.
+func TestPMGQueueAlertsNameRecipientsAndMinimumAges(t *testing.T) {
+	t.Parallel()
+	m := newPMGNodeQueueManager(t)
+	m.CheckPMG(pmgNodeQueueSample("gateway", &models.PMGQueueStatus{Total: 240, Active: 185, Deferred: 40, Hold: 15, OldestAge: 40 * 60}))
+
+	got := make(map[string]string)
+	for _, alert := range m.GetActiveAlerts() {
+		got[alert.ID] = alert.Message
+	}
+	want := map[string]string{
+		"gateway::gateway-queue-total":          "PMG gateway has mail queued for 240 recipients (threshold: 200)",
+		"gateway::gateway-queue-deferred":       "PMG gateway has deferred mail for 40 recipients (threshold: 30)",
+		"gateway::gateway-queue-hold":           "PMG gateway has held mail for 15 recipients (threshold: 10)",
+		"gateway::gateway-oldest-message":       "PMG gateway has messages queued for at least 40 minutes (threshold: 30 minutes)",
+		"gateway::gateway-relay-queue-total":    "PMG node relay on gateway has mail queued for 240 recipients (threshold: 160)",
+		"gateway::gateway-relay-queue-deferred": "PMG node relay on gateway has deferred mail for 40 recipients (threshold: 24)",
+		"gateway::gateway-relay-queue-hold":     "PMG node relay on gateway has held mail for 15 recipients (threshold: 6)",
+		"gateway::gateway-relay-oldest-message": "PMG node relay on gateway has messages queued for at least 40 minutes (threshold: 18 min, node-specific)",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("queue alert messages:\n got %q\nwant %q", got, want)
+	}
+}

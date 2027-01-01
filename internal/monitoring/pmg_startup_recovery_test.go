@@ -165,6 +165,9 @@ func TestPMGStartupRecoveryKeepsTrustAndFirstPollBoundary(t *testing.T) {
 			fmt.Fprint(w, `{"data":{"version":"8.3.1","release":"1"}}`)
 		case "/api2/json/config/cluster/status":
 			fmt.Fprint(w, `{"data":[{"cid":1,"name":"mail-gw-01","type":"master","ip":"10.0.0.10"}]}`)
+		case "/api2/json/nodes/localhost/time":
+			now := time.Now().Unix()
+			fmt.Fprintf(w, `{"data":{"timezone":"UTC","time":%d,"localtime":%d}}`, now, now)
 		case "/api2/json/statistics/mail":
 			fmt.Fprint(w, `{"data":{"count":100,"count_in":60,"count_out":40,"spamcount_in":5,"spamcount_out":1,"viruscount_in":1,"viruscount_out":0,"bounces_in":2,"bounces_out":0,"bytes_in":12345,"bytes_out":54321,"glcount":4,"junk_in":3,"avptime":0.4,"rbl_rejects":2,"pregreet_rejects":1}}`)
 		case "/api2/json/statistics/mailcount":

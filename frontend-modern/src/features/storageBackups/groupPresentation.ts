@@ -1,4 +1,4 @@
-import { formatPercent } from '@/utils/format';
+import { formatFullPercent } from '@/utils/format';
 import {
   getGroupedTableRowCellClass,
   getInteractiveGroupedTableRowClass,
@@ -92,7 +92,7 @@ export const buildStorageGroupRowPresentation = (
     reading,
     staleCount,
     staleSummary,
-    usagePercentLabel: formatPercent(group.stats.usagePercent),
+    usagePercentLabel: formatFullPercent(group.stats.usagePercent),
     poolCountLabel: getStorageGroupPoolCountLabel(group.items.length),
     healthCounts: getStorageGroupHealthCountPresentation(group.stats.byHealth),
   };

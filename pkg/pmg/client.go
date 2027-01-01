@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -124,7 +125,6 @@ type MailCountEntry struct {
 	BouncesOut     flexibleFloat `json:"bounces_out"`
 	RBLRejects     flexibleFloat `json:"rbl_rejects"`
 	PregreetReject flexibleFloat `json:"pregreet_rejects"`
-	GreylistCount  flexibleFloat `json:"glcount"`
 }
 
 type SpamScore struct {
@@ -147,6 +147,49 @@ type ClusterStatusEntry struct {
 	InSync    *flexibleInt    `json:"insync"` // 0 once the last database sync is over 3 minutes old
 	Uptime    flexibleInt     `json:"uptime"`
 	LoadAvg   []flexibleFloat `json:"loadavg"` // 1, 5 and 15 minutes
+	CPU       *flexibleFloat  `json:"cpu"`     // 0 to 1; null until PMG has two readings to compare
+	Memory    *NodeCapacity   `json:"memory"`
+	RootFS    *NodeCapacity   `json:"rootfs"`
+}
+
+// NodeCapacity is a node's memory or root filesystem, in bytes.
+type NodeCapacity struct {
+	Used  flexibleInt `json:"used"`
+	Total flexibleInt `json:"total"`
+}
+
+// valid reports whether used and total can be shown as a percentage.
+func (c *NodeCapacity) valid() bool {
+	return c != nil && c.Total.Int64() > 0 && c.Used.Int64() >= 0 && c.Used.Int64() <= c.Total.Int64()
+}
+
+// CPUUsage is the share of the member's CPUs in use, or nil if PMG sent none.
+func (e ClusterStatusEntry) CPUUsage() *float64 {
+	if e.CPU == nil {
+		return nil
+	}
+	usage := e.CPU.Float64()
+	if math.IsNaN(usage) || usage < 0 || usage > 1 {
+		return nil
+	}
+	return &usage
+}
+
+// MemoryBytes returns the member's used and total memory, or zeros if PMG sent none.
+func (e ClusterStatusEntry) MemoryBytes() (used, total int64) {
+	if !e.Memory.valid() {
+		return 0, 0
+	}
+	return e.Memory.Used.Int64(), e.Memory.Total.Int64()
+}
+
+// RootDiskBytes returns the used and total space of the member's root
+// filesystem, or zeros if PMG sent none.
+func (e ClusterStatusEntry) RootDiskBytes() (used, total int64) {
+	if !e.RootFS.valid() {
+		return 0, 0
+	}
+	return e.RootFS.Used.Int64(), e.RootFS.Total.Int64()
 }
 
 // Status is the member's condition as PMG reports it. Type is only its role
@@ -643,11 +686,47 @@ func (c *Client) GetVersion(ctx context.Context) (*VersionInfo, error) {
 	return resp.Data, nil
 }
 
-func (c *Client) GetMailStatistics(ctx context.Context, timeframe string) (*MailStatistics, error) {
-	// PMG API does not accept timeframe parameter - it returns current day statistics
-	// The timeframe parameter is ignored to maintain API compatibility
+// GetToday returns the start and end of the gateway's current day for the
+// statistics reads, as PMG's own statistics page requests it. Without a range
+// PMG uses the last 24 hours, but rounds both ends down to local midnight, so
+// it answers with yesterday.
+func (c *Client) GetToday(ctx context.Context) (start, end int64, err error) {
+	var resp apiResponse[struct {
+		Time      flexibleInt `json:"time"`
+		LocalTime flexibleInt `json:"localtime"`
+	}]
+	if err := c.getJSON(ctx, "/nodes/localhost/time", nil, &resp); err != nil {
+		return 0, 0, err
+	}
+	now, local := resp.Data.Time.Int64(), resp.Data.LocalTime.Int64()
+	if now <= 0 || local <= 0 {
+		return 0, 0, fmt.Errorf("PMG GetToday response missing time")
+	}
+	// PMG applies its current UTC offset to the whole range, so midnight must
+	// use that offset too, even when the clocks changed since. It reads the two
+	// clocks one after the other, so they can straddle a second.
+	offset := int64((time.Duration(local-now) * time.Second).Round(time.Minute) / time.Second)
+	const day = 24 * 60 * 60
+	start = (now+offset)/day*day - offset
+	return start, start + day, nil
+}
+
+// statisticsRange leaves out a zero start or end, so PMG applies its default.
+func statisticsRange(startTimeUnix, endTimeUnix int64) url.Values {
+	params := url.Values{}
+	if startTimeUnix > 0 {
+		params.Set("starttime", fmt.Sprintf("%d", startTimeUnix))
+	}
+	if endTimeUnix > 0 {
+		params.Set("endtime", fmt.Sprintf("%d", endTimeUnix))
+	}
+	return params
+}
+
+// GetMailStatistics returns the gateway's mail totals for a time range.
+func (c *Client) GetMailStatistics(ctx context.Context, startTimeUnix, endTimeUnix int64) (*MailStatistics, error) {
 	var resp apiResponse[*MailStatistics]
-	if err := c.getJSON(ctx, "/statistics/mail", nil, &resp); err != nil {
+	if err := c.getJSON(ctx, "/statistics/mail", statisticsRange(startTimeUnix, endTimeUnix), &resp); err != nil {
 		return nil, err
 	}
 	if resp.Data == nil {
@@ -669,9 +748,10 @@ func (c *Client) GetMailCount(ctx context.Context, timespanSeconds int) ([]MailC
 	return resp.Data, nil
 }
 
-func (c *Client) GetSpamScores(ctx context.Context) ([]SpamScore, error) {
+// GetSpamScores returns how many mails had each spam score in a time range.
+func (c *Client) GetSpamScores(ctx context.Context, startTimeUnix, endTimeUnix int64) ([]SpamScore, error) {
 	var resp apiResponse[[]SpamScore]
-	if err := c.getJSON(ctx, "/statistics/spamscores", nil, &resp); err != nil {
+	if err := c.getJSON(ctx, "/statistics/spamscores", statisticsRange(startTimeUnix, endTimeUnix), &resp); err != nil {
 		return nil, err
 	}
 	return resp.Data, nil
@@ -775,16 +855,8 @@ func (c *Client) ListRelayDomains(ctx context.Context) ([]RelayDomainEntry, erro
 
 // GetDomainStatistics returns per-domain statistics for a time range.
 func (c *Client) GetDomainStatistics(ctx context.Context, startTimeUnix, endTimeUnix int64) ([]DomainStatisticsEntry, error) {
-	params := url.Values{}
-	if startTimeUnix > 0 {
-		params.Set("starttime", fmt.Sprintf("%d", startTimeUnix))
-	}
-	if endTimeUnix > 0 {
-		params.Set("endtime", fmt.Sprintf("%d", endTimeUnix))
-	}
-
 	var resp apiResponse[[]DomainStatisticsEntry]
-	if err := c.getJSON(ctx, "/statistics/domains", params, &resp); err != nil {
+	if err := c.getJSON(ctx, "/statistics/domains", statisticsRange(startTimeUnix, endTimeUnix), &resp); err != nil {
 		return nil, err
 	}
 	return resp.Data, nil

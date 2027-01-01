@@ -23,6 +23,24 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Appliance resources carry free space and history (1 January 2027)
+
+A disk metric carries the platform's own free space when it can be less than total
+minus used. Backup Server and Mail Gateway resources carry CPU, memory and root
+disk. vSphere alarms are read on their own, so a recent task or another failed read
+no longer hides them.
+
+### TrueNAS and service details read as their source means them (1 January 2027)
+
+A TrueNAS VM's CPU count is sockets times cores times threads. An omitted
+`browsable` flag on an SMB share means hidden. A queued or held replication has no
+completion time, and the one time TrueNAS gives for a finished run is its end.
+Drawer health reasons take the severity of their own incident. A Backup Server job
+that never ran has no last run, and an unread queue differs from an empty one.
+Map and last known percentages prefer the reported percentage.
+A Backup Server datastore carries the free space the server reports, which can be
+less than its total minus its used space.
+
 ### Proxmox resource fields for absent and native states (26 December 2026)
 
 `Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1

@@ -336,6 +336,16 @@ describe('getMetricAlertPresentation', () => {
     ).toBe('Clears after 5 minutes at 75°C or lower, 4 minutes so far.');
   });
 
+  it('does not call a nearly full disk 100% full', () => {
+    const summary = (value: number) =>
+      getMetricAlertPresentation(
+        minipcAlert({ phase: 'breaching', value, trigger: 85, recovery: 80, unit: '%' }),
+        NOW,
+      )?.summary;
+    expect(summary(99.6)).toContain('99.6%, above the 85% alert level');
+    expect(summary(100)).toContain('100%, above');
+  });
+
   it('names the alert level while the reading is still over it', () => {
     const presentation = getMetricAlertPresentation(
       minipcAlert({ phase: 'breaching', value: 82 }),

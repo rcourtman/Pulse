@@ -136,7 +136,11 @@ vi.mock('@/features/platformPage/sharedPlatformPage', () => ({
       data-tabs={props.tabs.map((tab) => tab.id).join(',')}
     />
   ),
-  PlatformTableEmptyState: () => <div data-testid="platform-table-empty-state" />,
+  PlatformTableEmptyState: (props: { title: string; description: string }) => (
+    <div data-testid="platform-table-empty-state">
+      {props.title}. {props.description}
+    </div>
+  ),
   PlatformTableLoadingState: () => <div data-testid="platform-table-loading-state" />,
 }));
 
@@ -1300,6 +1304,22 @@ describe('ProxmoxPageSurface contract', () => {
       'overview,updates',
     );
     expect(screen.getByTestId('platform-table-loading-state')).toBeInTheDocument();
+  });
+
+  it('points to the other tabs when only a Backup Server is connected', () => {
+    mockUseUnifiedResources.mockReturnValue({
+      resources: () => [],
+      facets: () => ({ byType: { pbs: 1, storage: 3 } }),
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+
+    renderSurface();
+
+    expect(screen.getByTestId('platform-table-empty-state')).toHaveTextContent(
+      'No Proxmox VE nodes or guests. What Pulse reads from your other Proxmox systems is under Storage and Backups.',
+    );
   });
 
   it('hydrates a direct link while counts are unknown, then gates it on actual capabilities', async () => {

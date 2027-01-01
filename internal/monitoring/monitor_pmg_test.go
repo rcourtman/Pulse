@@ -41,8 +41,12 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"data":[{"cid":1,"name":"mail-gateway","type":"master","ip":"10.0.0.1"}]}`)
 
+		case "/api2/json/nodes/localhost/time":
+			now := time.Now().Unix()
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"data":{"timezone":"UTC","time":%d,"localtime":%d}}`, now, now)
+
 		case "/api2/json/statistics/mail":
-			// PMG API does not accept timeframe parameter
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"data":{"count":100,"count_in":60,"count_out":40,"spamcount_in":5,"spamcount_out":2,"viruscount_in":1,"viruscount_out":0,"bounces_in":3,"bounces_out":1,"bytes_in":12345,"bytes_out":54321,"glcount":7,"junk_in":4,"avptime":0.5,"rbl_rejects":2,"pregreet_rejects":1}}`)
 
@@ -354,6 +358,11 @@ func TestPollPMGInstanceReadsHourlyMailCounts(t *testing.T) {
 			t.Fatalf("hourly point = %+v, want %d mails and 1 spam", point, mailPerHour)
 		}
 	}
+	// PMG counts greylisted mail inside spamcount_in here and never on its own,
+	// so an hour must not claim that none was greylisted.
+	if data, err := json.Marshal(points[0]); err != nil || strings.Contains(string(data), "greylist") {
+		t.Fatalf("hourly point reports an unread greylist count: %s (%v)", data, err)
+	}
 	// Anomaly alerts judge the newest point, so it must be the last full hour.
 	if want := time.Now().Truncate(time.Hour).Add(-time.Hour); points[23].Timestamp.Unix() != want.Unix() {
 		t.Fatalf("newest point starts %s, want %s", points[23].Timestamp, want)
@@ -401,9 +410,14 @@ func (f *pmgScopeFixture) ListBackups(_ context.Context, node string) ([]pmg.Bac
 	err := f.read("backup/"+node, `[{"filename":"fixture.tgz","timestamp":1700000000,"size":123}]`, &v)
 	return v, err
 }
-func (f *pmgScopeFixture) GetMailStatistics(_ context.Context, frame string) (*pmg.MailStatistics, error) {
-	if frame != "" {
-		return nil, errors.New("unexpected timeframe")
+func (f *pmgScopeFixture) GetToday(context.Context) (int64, int64, error) {
+	var v struct{ Start, End int64 }
+	err := f.read("time", `{"start":1699920000,"end":1700006400}`, &v)
+	return v.Start, v.End, err
+}
+func (f *pmgScopeFixture) GetMailStatistics(_ context.Context, start, end int64) (*pmg.MailStatistics, error) {
+	if start != 1699920000 || end != 1700006400 {
+		return nil, errors.New("wrong mail statistics window")
 	}
 	var v pmg.MailStatistics
 	err := f.read("mail", `{"count":123,"avptime":0.5}`, &v)
@@ -417,7 +431,10 @@ func (f *pmgScopeFixture) GetMailCount(_ context.Context, span int) ([]pmg.MailC
 	err := f.read("count", `[{"time":1700000000,"count":123}]`, &v)
 	return v, err
 }
-func (f *pmgScopeFixture) GetSpamScores(context.Context) ([]pmg.SpamScore, error) {
+func (f *pmgScopeFixture) GetSpamScores(_ context.Context, start, end int64) ([]pmg.SpamScore, error) {
+	if start != 1699920000 || end != 1700006400 {
+		return nil, errors.New("wrong spam score window")
+	}
 	var v []pmg.SpamScore
 	err := f.read("scores", `[{"level":"low","count":4}]`, &v)
 	return v, err
@@ -433,7 +450,7 @@ func (f *pmgScopeFixture) ListRelayDomains(context.Context) ([]pmg.RelayDomainEn
 	return v, err
 }
 func (f *pmgScopeFixture) GetDomainStatistics(_ context.Context, start, end int64) ([]pmg.DomainStatisticsEntry, error) {
-	if end-start != 86400 {
+	if start != 1699920000 || end != 1700006400 {
 		return nil, errors.New("wrong domain window")
 	}
 	var v []pmg.DomainStatisticsEntry
@@ -460,6 +477,9 @@ func TestPMGCollectionScope(t *testing.T) {
 			f := &pmgScopeFixture{calls: map[string]int{}}
 			m.pollPMGInstance(context.Background(), "gateway", f)
 			want := map[string]int{"version": 1, "cluster": 1, "backup/one": 1, "backup/two": 1}
+			if cfg.MonitorMailStats || cfg.MonitorDomainStats {
+				want["time"] = 1
+			}
 			if cfg.MonitorMailStats {
 				want["mail"] = 1
 				want["count"] = 1
@@ -512,7 +532,7 @@ func TestPMGCollectionLegacyDefault(t *testing.T) {
 	m := pmgScopeMonitor(config.PMGInstance{})
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	m.pollPMGInstance(context.Background(), "gateway", f)
-	want := map[string]int{"version": 1, "cluster": 1, "backup/one": 1, "backup/two": 1, "mail": 1, "count": 1, "scores": 1}
+	want := map[string]int{"version": 1, "cluster": 1, "backup/one": 1, "backup/two": 1, "time": 1, "mail": 1, "count": 1, "scores": 1}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Fatalf("legacy requests=%v want=%v", f.calls, want)
 	}
@@ -581,7 +601,7 @@ func TestPMGCollectionInFlightSnapshot(t *testing.T) {
 }
 func TestPMGCollectionFailureEvidence(t *testing.T) {
 	t.Parallel()
-	for _, op := range []string{"version", "cluster", "backup/one", "backup/two", "mail", "count", "scores", "queue/one", "queue/two", "quarantine/spam", "quarantine/virus", "domains", "domain-stats"} {
+	for _, op := range []string{"version", "cluster", "backup/one", "backup/two", "time", "mail", "count", "scores", "queue/one", "queue/two", "quarantine/spam", "quarantine/virus", "domains", "domain-stats"} {
 		t.Run(op, func(t *testing.T) {
 			m := pmgScopeMonitor(allPMGScope())
 			f := &pmgScopeFixture{calls: map[string]int{}}
@@ -611,7 +631,7 @@ func TestPMGCollectionFailureEvidence(t *testing.T) {
 			if (op == "quarantine/spam" || op == "quarantine/virus") && v.Quarantine != nil {
 				t.Fatal("partial quarantine reported as zero/complete")
 			}
-			if op == "mail" && v.MailStats != nil {
+			if (op == "mail" || op == "time") && v.MailStats != nil {
 				t.Fatal("failed stats published")
 			}
 			if op == "queue/one" && v.Nodes[0].QueueStatus != nil {

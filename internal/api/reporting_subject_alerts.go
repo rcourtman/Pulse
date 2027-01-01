@@ -307,7 +307,9 @@ func reportStorageInfo(r unifiedresources.Resource) reporting.StorageInfo {
 		if r.Metrics.Disk.Used != nil {
 			used = *r.Metrics.Disk.Used
 		}
-		if total > 0 {
+		if free := r.Metrics.Disk.Free; free != nil {
+			available = *free
+		} else if total > 0 {
 			available = total - used
 		}
 		usagePerc = r.Metrics.Disk.Percent

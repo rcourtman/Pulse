@@ -1006,7 +1006,14 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 			}
 		}
 	}
-	nativeResults := m.nativeGuestMetricHistory(context.Background(), sqlResourceType, duration, nil)
+	// A native read can be costly for the appliance, so only make one when the
+	// store leaves a requested series short.
+	var nativeResults map[string]map[string][]MetricPoint
+	if slices.ContainsFunc(needFallback, func(id string) bool {
+		return !hasSufficientChartMapCoverageForMetrics(storeResults[id], duration, requestedMetricTypes)
+	}) {
+		nativeResults = m.nativeGuestMetricHistory(context.Background(), sqlResourceType, duration, nil)
+	}
 
 	// Phase 3: Merge fallback data per metric type.
 	// result[id] is already owned (set from filterChartMetricMap output above);

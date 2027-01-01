@@ -1418,6 +1418,34 @@ func TestResourceFromPBSDatastoreReadsStorageStatusVocabulary(t *testing.T) {
 	}
 }
 
+// A closed datastore is only a warning, so its status cannot say why it has no
+// capacity. The state carries PBS's reason for the pages.
+func TestResourceFromPBSDatastoreNamesWhyItIsClosed(t *testing.T) {
+	t.Parallel()
+	instance := models.PBSInstance{ID: "pbs-1", Name: "pbs-main", LastSeen: time.Now().UTC()}
+	for status, want := range map[string]string{
+		"not_mounted": "not_mounted",
+		"maintenance": "maintenance",
+		"available":   "",
+		"read_only":   "",
+	} {
+		resource, _ := resourceFromPBSDatastore(instance, models.PBSDatastore{Name: "archive", Status: status})
+		payload, err := json.Marshal(resource.Storage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var storage struct {
+			DatastoreState string `json:"datastoreState"`
+		}
+		if err := json.Unmarshal(payload, &storage); err != nil {
+			t.Fatal(err)
+		}
+		if storage.DatastoreState != want {
+			t.Errorf("status %q: datastoreState = %q, want %q", status, storage.DatastoreState, want)
+		}
+	}
+}
+
 func TestResourceFromPBSInstanceRollsUpDatastoreRisk(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()

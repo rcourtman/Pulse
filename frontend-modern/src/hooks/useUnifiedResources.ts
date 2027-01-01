@@ -417,6 +417,8 @@ type APIResource = {
     nodes?: string[];
     pool?: string;
     path?: string;
+    datastoreState?: string;
+    backendType?: string;
     zfsPool?: unknown;
     zfsPoolState?: string;
     zfsReadErrors?: number;

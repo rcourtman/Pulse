@@ -373,6 +373,15 @@ export function ProxmoxPageSurface() {
   const hasPageContent = createMemo(
     () => model().resources.length > 0 || emptyBackupInspection() !== undefined,
   );
+  // Overview lists Proxmox VE only, so a connected Backup Server or Mail
+  // Gateway leaves it empty. Name the tabs that do hold something.
+  const otherTabs = () => {
+    if (activeTab() !== 'overview') return '';
+    const labels = visibleTabs()
+      .filter((tab) => tab.id !== 'overview' && tab.id !== 'updates')
+      .map((tab) => tab.label);
+    return [labels.slice(0, -1).join(', '), labels.at(-1)].filter(Boolean).join(' and ');
+  };
   // The small PBS read usually lands before the guest list. Until the guests
   // are read, every backup would show as unmatched and nothing as protected.
   const awaitingBackupGuests = () =>
@@ -480,8 +489,12 @@ export function ProxmoxPageSurface() {
             fallback={
               <PlatformTableEmptyState
                 icon={proxmoxIcon()}
-                title="No Proxmox resources"
-                description="Connect Proxmox VE, Proxmox Backup Server or Proxmox Mail Gateway to see it here."
+                title={otherTabs() ? 'No Proxmox VE nodes or guests' : 'No Proxmox resources'}
+                description={
+                  otherTabs()
+                    ? `What Pulse reads from your other Proxmox systems is under ${otherTabs()}.`
+                    : 'Connect Proxmox VE, Proxmox Backup Server or Proxmox Mail Gateway to see it here.'
+                }
                 actions={<PlatformConnectAction step="pick" label="Add a Proxmox system" />}
               />
             }

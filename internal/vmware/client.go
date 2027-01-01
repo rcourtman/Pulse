@@ -299,12 +299,27 @@ func (c *Client) collectInventoryBaseWithSession(ctx context.Context) (*Inventor
 		vms = nil
 	}
 
-	var datastores []InventoryDatastore
-	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/datastore", "datastore inventory", &datastores); err != nil {
+	// vCenter leaves free_space out when it does not know it, which is not the
+	// same as a full datastore.
+	var datastorePayload []struct {
+		InventoryDatastore
+		FreeSpace *int64 `json:"free_space"`
+	}
+	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/datastore", "datastore inventory", &datastorePayload); err != nil {
 		if !c.scope.skipDatastores {
 			return nil, "", err
 		}
-		datastores = nil
+		datastorePayload = nil
+	}
+	datastores := make([]InventoryDatastore, 0, len(datastorePayload))
+	for _, entry := range datastorePayload {
+		datastore := entry.InventoryDatastore
+		if entry.FreeSpace == nil {
+			datastore.FreeSpaceUnknown = true
+		} else {
+			datastore.FreeSpace = *entry.FreeSpace
+		}
+		datastores = append(datastores, datastore)
 	}
 
 	var networks []InventoryNetwork

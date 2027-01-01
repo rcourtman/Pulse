@@ -1,7 +1,7 @@
 import type { NormalizedHealth, StorageRecord } from '@/features/storageBackups/models';
 import type { ZFSPool } from '@/types/api';
 import { getSourcePlatformLabel } from '@/utils/sourcePlatforms';
-import { scopeStorageIdentityByPveInstance } from './storageAdapterCore';
+import { scopeStorageIdentityBySource } from './storageAdapterCore';
 
 interface StorageRecordStats {
   totalBytes: number;
@@ -59,6 +59,10 @@ export const getStorageRecordStatus = (record: StorageRecord): string => {
   if (record.health === 'critical') return 'critical';
   return 'unknown';
 };
+
+/** An S3 PBS datastore reports its local cache disk, not the bucket. */
+export const storageRecordCapacityIsLocalCache = (record: StorageRecord): boolean =>
+  (record.details as Record<string, unknown> | undefined)?.capacityIsLocalCache === true;
 
 export const getStorageRecordPlatformLabel = (record: StorageRecord): string =>
   record.platformLabel?.trim() || getSourcePlatformLabel(record.source.platform);
@@ -134,7 +138,7 @@ export const getStorageRecordStats = (items: StorageRecord[]): StorageRecordStat
 
       const isShared = getStorageRecordShared(record) === true;
       if (isShared) {
-        const sharedKey = scopeStorageIdentityByPveInstance(
+        const sharedKey = scopeStorageIdentityBySource(
           record,
           `${record.source.platform}|${record.name}`,
         );

@@ -141,6 +141,17 @@ func TestHandleAutoRegisterAppliesSetupTokenSettingsToNewPBS(t *testing.T) {
 	}
 }
 
+// The setup script sends no choices of its own. It must collect what adding the
+// server in Settings collects, garbage collection included.
+func TestHandleAutoRegisterMonitorsEveryPBSJobByDefault(t *testing.T) {
+	h, cfg := newSetupSettingsHandler(t)
+	registerWithSettings(t, h, "pbs", nil)
+	got := cfg.PBSInstances[0]
+	if !got.MonitorBackups || !got.MonitorDatastores || !got.MonitorSyncJobs || !got.MonitorVerifyJobs || !got.MonitorPruneJobs || !got.MonitorGarbageJobs {
+		t.Fatalf("instance = %+v, want every collector on", got)
+	}
+}
+
 func TestHandleAutoRegisterSettingsNeverChangeASavedConnection(t *testing.T) {
 	h, cfg := newSetupSettingsHandler(t)
 	cfg.PVEInstances = []config.PVEInstance{{

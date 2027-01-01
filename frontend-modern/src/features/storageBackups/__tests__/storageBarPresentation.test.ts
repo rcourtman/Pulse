@@ -44,6 +44,9 @@ describe('storageBarPresentation', () => {
     expect(getStorageBarUsagePercent(40, 100)).toBe(40);
     expect(getStorageBarLabel(40, 100)).toBe('40% (40 B/100 B)');
     expect(getStorageBarCompactLabel(40, 100)).toBe('40%');
+    expect(getStorageBarCompactLabel(996, 1000)).toBe('99.6%');
+    expect(getStorageBarCompactLabel(99999, 100000)).toBe('99.9%');
+    expect(getStorageBarCompactLabel(1000, 1000)).toBe('100%');
     expect(getStorageBarTooltipTitle()).toBe('Storage Details');
     expect(getStorageBarTooltipRowClass()).toBe('flex justify-between gap-3 py-0.5 ');
     expect(getStorageBarTooltipRowClass(true)).toBe(

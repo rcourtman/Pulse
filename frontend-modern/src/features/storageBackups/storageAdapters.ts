@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getClosedPBSDatastoreLabel } from '@/utils/pbsDatastoreState';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import type { StorageRecord, StorageAdapter, StorageAdapterContext } from './models';
 import {
@@ -210,7 +211,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       ? storageMeta.arrayState
       : resource.storage?.enabled === false && resource.status === 'unknown'
         ? 'disabled'
-        : resource.status;
+        : (getClosedPBSDatastoreLabel(resource.storage?.datastoreState) ?? resource.status);
   const topologyLabel = getResourceStorageTopologyLabel(
     resource,
     storageType,
@@ -310,6 +311,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       status: statusLabel,
       parentId: resource.parentId,
       parentName: resource.parentName,
+      connectionId: resource.vmware?.connectionId,
       node: proxmoxNativeNode || (platformData.node as string | undefined) || storageNodes[0],
       instance:
         resource.proxmox?.instance ||
@@ -331,6 +333,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       rebuildInProgress: resource.storage?.rebuildInProgress,
       platform: storagePlatform,
       topology: storageTopology,
+      capacityIsLocalCache: resource.storage?.backendType === 's3' || undefined,
       content,
       contentTypes: storageMeta?.contentTypes,
       aliasIds: resource.storage?.aliasIds?.length ? resource.storage.aliasIds : undefined,

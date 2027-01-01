@@ -158,7 +158,8 @@ type vcenterVMHardwareDiskInfo struct {
 }
 
 type viJSONVirtualMachineRuntimeInfo struct {
-	Host *viJSONReference `json:"host"`
+	Host            *viJSONReference `json:"host"`
+	ConnectionState string           `json:"connectionState"`
 }
 
 type viJSONDatastoreSummary struct {
@@ -475,13 +476,14 @@ func (c *Client) enrichVMTopology(
 		mergePlacement(&placement, parentPlacement)
 	}
 
-	runtimeHostRef, err := c.collectVMRuntimeHostReference(ctx, release, sessionID, vm.VM)
+	runtime, err := c.collectVMRuntime(ctx, release, sessionID, vm.VM)
 	if issue, ok := classifyInventoryEnrichmentIssue("topology", "vm", vm.VM, err); ok {
 		recordIssue(issue)
 	} else if err != nil && !isVIJSONNotFound(err) {
 		return vm, nil, err
 	}
-	if runtimeHostRef != nil {
+	vm.ConnectionState = strings.TrimSpace(runtime.ConnectionState)
+	if runtimeHostRef := cloneVIJSONReference(runtime.Host); runtimeHostRef != nil {
 		vm.RuntimeHostID = strings.TrimSpace(runtimeHostRef.Value)
 		vm.RuntimeHostName = firstNonEmptyTrimmed(hostNamesByID[vm.RuntimeHostID], vm.RuntimeHostID)
 		hostPlacement, err := cache.resolvePlacement(ctx, c, release, sessionID, *runtimeHostRef)
@@ -1009,22 +1011,22 @@ func (c *Client) collectVMHardwareDisks(
 	return disks, nil
 }
 
-func (c *Client) collectVMRuntimeHostReference(
+func (c *Client) collectVMRuntime(
 	ctx context.Context,
 	release string,
 	sessionID string,
 	vmID string,
-) (*viJSONReference, error) {
+) (viJSONVirtualMachineRuntimeInfo, error) {
 	vmID = strings.TrimSpace(vmID)
-	if vmID == "" {
-		return nil, nil
-	}
 	var runtime viJSONVirtualMachineRuntimeInfo
+	if vmID == "" {
+		return runtime, nil
+	}
 	path := fmt.Sprintf("/sdk/vim25/%s/VirtualMachine/%s/runtime", release, vmID)
 	if err := c.getVIJSONJSON(ctx, sessionID, path, "vm runtime placement", &runtime); err != nil {
-		return nil, err
+		return viJSONVirtualMachineRuntimeInfo{}, err
 	}
-	return cloneVIJSONReference(runtime.Host), nil
+	return runtime, nil
 }
 
 func (c *Client) collectDatastoreSummary(

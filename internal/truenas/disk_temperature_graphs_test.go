@@ -194,3 +194,53 @@ func TestDiskTemperaturesKeepBareGraphNames(t *testing.T) {
 	assertDiskTemperatures(t, client, []string{"sda"}, map[string]int{"sda": 36})
 	assertCalls(t, appliance, "reporting.get_data")
 }
+
+// A disk in standby has no temperature, so its rows hold a time and a null.
+// The time must not be read as degrees.
+func TestStandbyDiskTemperatureIsNotReadFromTheTimeColumn(t *testing.T) {
+	const at = int64(1796913189)
+	for name, tc := range map[string]struct {
+		mean any
+		data []any
+		want int
+	}{
+		"null mean":        {map[string]any{"temperature_value": nil}, []any{[]any{at - 1, nil}, []any{at, nil}}, 0},
+		"empty mean":       {map[string]any{}, []any{[]any{at, nil}}, 0},
+		"zero mean":        {map[string]any{"temperature_value": 0.0}, []any{[]any{at, 0.0}}, 0},
+		"no summary":       {nil, []any{[]any{at, nil}}, 0},
+		"rows, no summary": {nil, []any{[]any{at - 2, 33.0}, []any{at - 1, 34.0}, []any{at, nil}}, 34},
+		"summary":          {map[string]any{"temperature_value": 35.0}, []any{[]any{at, 36.0}}, 35},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
+				auth := readRPCRequest(t, conn)
+				writeRPCResult(t, conn, auth.ID, true)
+				for {
+					var request trueNASRPCRequest
+					if conn.ReadJSON(&request) != nil {
+						return
+					}
+					if request.Method != "reporting.get_data" {
+						writeRPCResult(t, conn, request.ID, []any{map[string]any{"name": "disktemp", "identifiers": []string{"sda"}}})
+						continue
+					}
+					writeRPCResult(t, conn, request.ID, []any{map[string]any{
+						"name": "disktemp", "identifier": "sda", "legend": []string{"time", "temperature_value"},
+						"data": tc.data, "start": at - 300, "end": at,
+						"aggregations": map[string]any{"min": tc.mean, "mean": tc.mean, "max": tc.mean},
+					}})
+				}
+			})
+			t.Cleanup(server.Close)
+			client := mustClientForServer(t, server.URL, ClientConfig{APIKey: "fixture-key"})
+			t.Cleanup(client.Close)
+			got, err := client.getDiskTemperaturesFromReporting(context.Background(), []string{"sda"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got["sda"] != tc.want {
+				t.Fatalf("temperature = %d, want %d", got["sda"], tc.want)
+			}
+		})
+	}
+}

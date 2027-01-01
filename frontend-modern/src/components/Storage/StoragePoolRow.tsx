@@ -28,6 +28,7 @@ import {
   STORAGE_POOL_ROW_USAGE_WRAP_CLASS,
 } from '@/features/storageBackups/storagePoolRowPresentation';
 import type { StorageCapacityDeltaPresentation } from '@/features/storageBackups/storageCapacityDeltaPresentation';
+import { storageRecordCapacityIsLocalCache } from '@/features/storageBackups/recordPresentation';
 import { getStorageRecordAlertResourceIds } from '@/features/storageBackups/storageAlertState';
 import type { PhysicalDiskAlertResourceIdResolver } from '@/features/storageBackups/diskPresentation';
 import type { Resource } from '@/types/resource';
@@ -265,6 +266,8 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                   used={row().usedBytes}
                   total={Math.max(row().totalBytes, 0)}
                   free={Math.max(row().freeBytes, 0)}
+                  reportedPercent={props.record.capacity.usagePercent}
+                  localCache={storageRecordCapacityIsLocalCache(props.record)}
                   zfsPool={row().zfsPool || undefined}
                   reading={isStale() ? 'last-known' : 'current'}
                   staleDetail={row().staleDetail || undefined}

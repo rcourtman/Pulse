@@ -7,6 +7,8 @@ import {
   getStoragePoolStateIndicator,
   getStoragePoolStateTextClass,
 } from '@/features/storageBackups/rowPresentation';
+import { buildStoragePoolDetailConfigRows } from '@/features/storageBackups/storagePoolDetailPresentation';
+import { getStoragePoolDrawerFacts } from '@/features/storageBackups/storagePoolDrawerPresentation';
 import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
@@ -383,6 +385,72 @@ describe('storageAdapters', () => {
     },
   );
 
+  it.each(['truenas', 'unraid'] as const)(
+    'keeps the pools of two %s servers that share a name',
+    (platformType) => {
+      const pool = (id: string, parentId: string, status: ResourceStatus, used: number) =>
+        makeResourceStorage({
+          id,
+          name: 'tank',
+          displayName: 'tank',
+          platformType,
+          platformId: 'tank',
+          parentId,
+          parentName: 'nas',
+          status,
+          disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+          storage: { type: 'zfs-pool', platform: platformType, topology: 'pool' },
+          platformData: {},
+        });
+
+      const records = buildStorageRecords({
+        state: baseState(),
+        resources: [
+          pool('storage-a', 'agent-a', 'online', 200),
+          pool('storage-b', 'agent-b', 'offline', 700),
+        ],
+      });
+
+      expect(records).toMatchObject([
+        { id: 'storage-a', health: 'healthy', capacity: { usedBytes: 200 } },
+        { id: 'storage-b', health: 'offline', capacity: { usedBytes: 700 } },
+      ]);
+      expect(getStorageRecordStats(records)).toMatchObject({ totalBytes: 2000, usedBytes: 900 });
+    },
+  );
+
+  it('counts shared datastores with the same name in two vCenters once each', () => {
+    const datastore = (id: string, connectionId: string, host: string, used: number) =>
+      makeResourceStorage({
+        id,
+        name: 'nfs-backup',
+        displayName: 'nfs-backup',
+        platformType: 'vmware-vsphere',
+        platformId: 'nfs-backup',
+        disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+        storage: {
+          type: 'nfs',
+          platform: 'vmware-vsphere',
+          topology: 'datastore',
+          shared: true,
+          nodes: [host],
+        },
+        vmware: { entityType: 'datastore', connectionId, managedObjectId: 'datastore-11' },
+        platformData: {},
+      });
+
+    const records = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        datastore('storage-a', 'vc-1', 'esxi-01.london.example', 200),
+        datastore('storage-b', 'vc-2', 'esxi-01.paris.example', 700),
+      ],
+    });
+
+    expect(records).toHaveLength(2);
+    expect(getStorageRecordStats(records)).toMatchObject({ totalBytes: 2000, usedBytes: 900 });
+  });
+
   it('keeps records separate when canonical identities differ', () => {
     const resources: Resource[] = [
       makeResourceStorage({
@@ -606,6 +674,53 @@ describe('storageAdapters', () => {
     expect(records[0].protectedWorkloadCount).toBe(3);
     expect(records[0].details?.platformLabel).toBe('PBS');
     expect(records[0].details?.protectionReduced).toBe(true);
+  });
+
+  it.each([
+    ['not_mounted', 'Not mounted'],
+    ['maintenance', 'In maintenance'],
+  ])('names a PBS datastore closed as %s', (datastoreState, label) => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          id: 'pbs-datastore-1',
+          name: 'archive',
+          platformType: 'proxmox-pbs',
+          status: 'warning' as ResourceStatus,
+          disk: undefined,
+          storage: { type: 'pbs-datastore', platform: 'pbs', datastoreState },
+        }),
+      ],
+    });
+
+    expect(getStoragePoolStateIndicator(record)).toEqual({ variant: 'warning', label });
+    expect(getStoragePoolStateTextClass(record)).toContain('amber');
+    expect(buildStoragePoolDetailConfigRows(record)).toContainEqual({
+      label: 'Status',
+      value: label,
+    });
+    // It stays among the warnings when the page is filtered.
+    expect(record.health).toBe('warning');
+  });
+
+  it('says the capacity of an S3 PBS datastore is its local cache', () => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          platformType: 'proxmox-pbs',
+          disk: { current: 40, used: 400, free: 600, total: 1000 },
+          storage: { type: 'pbs-datastore', platform: 'pbs', backendType: 's3' },
+        }),
+      ],
+    });
+
+    expect(buildStoragePoolDetailConfigRows(record)).toContainEqual({
+      label: 'Capacity',
+      value: 'Local cache, not the S3 bucket',
+    });
+    expect(getStoragePoolDrawerFacts(record)).toContain('400 B of 1000 B local cache used');
   });
 
   it('prefers the owning node over raw resource ids for unnamed backup repositories', () => {

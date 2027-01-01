@@ -9,7 +9,9 @@ range** beside its charts. Proxmox guests and nodes, Docker hosts and resource
 drawers (including PBS) show stored charts there instead of a separate History
 tab. If your installed version still has a **History** tab, use that tab; do not
 upgrade or restart just to follow this guide. A resource without a supported
-history target may have no chart.
+history target may have no chart. A Backup Server or Mail Gateway charts its CPU,
+memory and root disk. For a Mail Gateway cluster, that is the average CPU and the
+combined memory and disk of the nodes that answered.
 
 **On a phone**, drawers can show only **Utilization** and panels with active
 alerts. Use the **Show …** button below the charts to reveal the others, for

@@ -237,35 +237,36 @@ func hasReportingLegends(legends, required []string) bool {
 	return true
 }
 
-// RRD CPU state rates are not necessarily percentages (the supplied states sum
-// above 100). Normalize the complete state vector; an all-zero bucket is not
-// 100% busy. Explicit usage=0 and a measured all-idle vector remain real zeros.
+// CORE stacks the CPU states for drawing: each one carries the ones before it,
+// in the order of coreCPUStates. So nice is all busy time and idle is the total.
+// An all-zero bucket is not 100% busy. Explicit usage=0 and a measured all-idle
+// vector remain real zeros.
 func reportingCPUPercent(values map[string]float64, legends []string) (float64, bool) {
 	if !hasReportingLegends(legends, coreCPUStates) {
 		return parseSystemCPUPercent(values)
 	}
-	var total, idle float64
+	var busy, total float64
 	for _, state := range coreCPUStates {
 		value, ok := pickReportingValue(values, state)
-		if !ok || value < 0 {
+		if !ok || value < total {
 			return 0, false
 		}
-		total += value
-		if state == "idle" {
-			idle = value
-		}
+		busy, total = total, value
 	}
 	if total <= 0 || math.IsInf(total, 0) {
 		return 0, false
 	}
-	return (total - idle) / total * 100, true
+	return busy / total * 100, true
 }
 
 // Five zero memory classes cannot describe physical RAM. Keep this native RRD
 // empty-bucket sentinel distinct from a real zero-free reading with used pages.
 func reportingMemoryRowValid(values map[string]float64, legends []string) bool {
 	if !hasReportingLegends(legends, coreMemoryClasses) {
-		return true
+		// SCALE 25.04 and later graph only the available memory and fill a gap
+		// in the series with 0, which would read as all memory in use.
+		available, ok := pickReportingValue(values, "available")
+		return !ok || available > 0 || len(values) != 1
 	}
 	var total float64
 	for _, class := range coreMemoryClasses {
@@ -422,6 +423,10 @@ func bindLegacyReportingResponses(graphs []map[string]any, responses []trueNASRe
 		name := readStringAny(graph, "name")
 		identifier := readStringAny(graph, "identifier")
 		response, ok := byKey[name+"\x00"+identifier]
+		if !ok && identifier == "" {
+			// SCALE names a graph that has no device after the graph itself.
+			response, ok = byKey[name+"\x00"+name]
+		}
 		if !ok {
 			response = trueNASReportingGetDataResponse{Name: name, Identifier: identifier}
 		}

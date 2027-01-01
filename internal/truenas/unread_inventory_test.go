@@ -16,6 +16,7 @@ func TestFetchSnapshotNamesInventoryItCouldNotRead(t *testing.T) {
 	routes["/api/v2.0/zfs/snapshot"] = apiResponse{body: `[]`}
 	routes["/api/v2.0/vm"] = apiResponse{status: http.StatusForbidden, body: `{}`}
 	routes["/api/v2.0/sharing/nfs"] = apiResponse{status: http.StatusInternalServerError, body: `{}`}
+	routes["/api/v2.0/boot/get_state"] = apiResponse{status: http.StatusForbidden, body: `{}`}
 	routes["/api/v2.0/replication"] = apiResponse{status: http.StatusGatewayTimeout, body: `{}`}
 	// TrueNAS releases without apps have no such endpoint. That is not a failure.
 	delete(routes, "/api/v2.0/app")
@@ -32,6 +33,7 @@ func TestFetchSnapshotNamesInventoryItCouldNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []UnreadInventory{
+		{Kind: "boot-pool", AccessDenied: true},
 		{Kind: "vms", AccessDenied: true},
 		{Kind: "nfs-shares"},
 		{Kind: "replication"},
@@ -48,6 +50,7 @@ func TestFetchSnapshotNamesInventoryItCouldNotRead(t *testing.T) {
 	t.Cleanup(func() { SetFeatureEnabled(previous) })
 	system := FixtureRecords(*copyFixtureSnapshot(snapshot))[0].Resource
 	projected := []unifiedresources.TrueNASUnread{
+		{Kind: "boot-pool", AccessDenied: true},
 		{Kind: "vms", AccessDenied: true},
 		{Kind: "nfs-shares"},
 		{Kind: "replication"},

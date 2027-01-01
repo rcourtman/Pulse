@@ -1,6 +1,7 @@
 import { shortenZfsReason } from './storageRowAlertPresentation';
 import type { StorageRecord } from './models';
 import { getServerNow } from '@/utils/relativeTimeClock';
+import { isClosedPBSDatastoreLabel } from '@/utils/pbsDatastoreState';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
   getStorageRecordIssueSummary,
@@ -15,6 +16,10 @@ const titleize = (value: string): string =>
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
     .join(' ');
+
+// A closed PBS datastore already carries its own words.
+const formatStateLabel = (value: string): string =>
+  isClosedPBSDatastoreLabel(value) ? value : titleize(value);
 
 const getRecordDetails = (record: StorageRecord): Record<string, unknown> =>
   (record.details || {}) as Record<string, unknown>;
@@ -57,7 +62,7 @@ const WARNING_STATE_LABELS = new Set(['warning', 'warn', 'degraded']);
 const toneForStateLabel = (label: string): StoragePoolStateTone => {
   const normalized = label.trim().toLowerCase();
   if (DANGER_STATE_LABELS.has(normalized)) return 'danger';
-  if (WARNING_STATE_LABELS.has(normalized)) return 'warning';
+  if (WARNING_STATE_LABELS.has(normalized) || isClosedPBSDatastoreLabel(label)) return 'warning';
   return !normalized || ['—', 'unknown', 'disabled'].includes(normalized) ? 'unknown' : 'ok';
 };
 
@@ -154,7 +159,7 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
   if (record.freshness === 'stale') {
     const explicit = raw || (record.statusLabel || '').trim();
     if (explicit) {
-      const label = titleize(explicit);
+      const label = formatStateLabel(explicit);
       const tone = toneForStateLabel(label);
       if (tone === 'danger' || tone === 'warning') return label;
     } else if (record.health === 'critical' || record.health === 'offline') {
@@ -163,7 +168,7 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
     return 'Stale';
   }
   const label = raw || getStorageRecordStatus(record);
-  return label ? titleize(label) : '—';
+  return label ? formatStateLabel(label) : '—';
 }
 
 export function getStoragePoolStaleAge(

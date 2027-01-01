@@ -339,6 +339,7 @@ type pbsNamespacePollFixture struct {
 	rootEmpty        atomic.Bool
 	backupAt         atomic.Int64
 	childReads       atomic.Int32
+	closed           atomic.Pointer[string] // refuses every datastore read, as PBS does
 	ids              []string
 }
 
@@ -377,6 +378,10 @@ func newPBSNamespacePollFixture(t *testing.T, kinds ...string) *pbsNamespacePoll
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var data any = []any{}
+		if reason := f.closed.Load(); reason != nil && strings.HasPrefix(r.URL.Path, "/api2/json/admin/datastore/") {
+			http.Error(w, *reason, http.StatusBadRequest)
+			return
+		}
 		switch r.URL.Path {
 		case "/api2/json/version":
 			if status := f.versionStatus.Load(); status != 0 {

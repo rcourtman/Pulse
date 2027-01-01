@@ -17,6 +17,35 @@
 
 ## Purpose
 
+### Appliance readings that change history or alerts (1 January 2027)
+
+TrueNAS 23.10 to 24.10 CPU and memory, CORE CPU and the ZFS cache come from the
+units those versions report, and memory right after a restart is not full. Native
+disk and network graphs are read in batches of at most 16, and not at all when the
+Pulse store already covers the range. A TrueNAS alert about an item that has gone
+closes, unless the item's pool is offline. Suspended and damaged pools are not healthy.
+
+A Backup Server datastore that is unmounted or in maintenance on purpose is a
+warning, keeps its last-read backups and shows no capacity. A failed verification
+is not a last backup. An S3 datastore's capacity is its local cache. Mail Gateway
+counts cover today in the gateway's own time zone. Its CPU, memory and root disk,
+and the Backup Server's root disk, have history.
+
+### TrueNAS, Backup Server and Mail Gateway readings (1 January 2027)
+
+TrueNAS REST replies may be up to 32 MiB, like JSON-RPC ones, because every
+snapshot and dataset carries all its properties. CORE's live memory socket keeps
+4 MiB. A disk temperature row without a value is absent, never its time column.
+A hot spare that is active in the same pool reads `INUSE`. Disk speed is the one
+TrueNAS reports, and absent when it reports none. Scan amounts are examined bytes
+and bytes to process, which TrueNAS names the other way round. App disk rates are
+absent until two readings can be compared, and a gap in native memory history is
+not full memory. A share without a reported dataset belongs to the deepest
+collected dataset that holds its path.
+
+`PMGMailCountPoint.Greylist` is omitted for live gateways, whose hourly spam
+count already includes it. `AssessPBSDatastore` never says 100% full below 100%.
+
 ### Proxmox readings follow what each version really sends (26 December 2026)
 
 A field Proxmox leaves out is an absent reading, never a zero. A node listed

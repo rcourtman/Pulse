@@ -223,6 +223,61 @@ describe('resourceDetailDrawerServiceModel', () => {
     });
   });
 
+  it('counts PBS jobs from the jobs the server reports', () => {
+    const job = (id: string, family: string, extra = {}) => ({
+      id,
+      family,
+      confidence: 'config-only',
+      evidenceScope: 'configured-job',
+      schedule: 'daily',
+      ...extra,
+    });
+    const pbs = {
+      datastoreCount: 2,
+      jobHealthEvidence: [
+        job('v-1', 'verify'),
+        job('v-2', 'verify', { enabled: false }),
+        job('s-1', 'sync'),
+        job('main', 'garbage'),
+        job('spare', 'garbage', { schedule: '' }),
+        job('backup:vm/100', 'backup', { evidenceScope: 'observed-task' }),
+        job('prune:partial', 'prune', { evidenceScope: 'partial-read' }),
+      ],
+    };
+    expect(getPbsJobTotal(pbs)).toBe(4);
+    expect(buildPbsVisibleJobBreakdown(pbs)).toEqual([
+      { label: 'Sync', value: 1 },
+      { label: 'Verify', value: 2 },
+      { label: 'Garbage', value: 1 },
+    ]);
+    expect(
+      getServiceDetailsSummary({ resourceType: 'pbs', docker: undefined, pbs, pmg: undefined }),
+    ).toBe('2 datastores · 4 jobs');
+  });
+
+  // Go sends a time that was never set as year 1.
+  it('does not give a PBS job that never ran a last run date', () => {
+    const job = {
+      id: 'verify-weekly',
+      family: 'verify',
+      confidence: 'config-only',
+      evidenceScope: 'configured-job',
+      'next-run': 1776717000,
+      freshness: {
+        observedAt: '2026-04-20T21:30:00Z',
+        lastRunEndTime: '0001-01-01T00:00:00Z',
+        nextRun: '2026-04-20T20:30:00Z',
+      },
+    };
+    const label = (freshness: object) =>
+      buildPbsJobHealthEvidenceModel({
+        jobHealthEvidence: [{ ...job, freshness: { ...job.freshness, ...freshness } }],
+      }).entries[0].freshnessLabel;
+
+    expect(label({})).toBe('Next run 2026-04-20T20:30:00Z');
+    expect(label({ nextRun: '0001-01-01T00:00:00Z' })).toBe('Next run 2026-04-20T20:30:00Z');
+  });
+
   it('keeps PMG backlog and breakdown visibility canonical', () => {
     const pmg = {
       queueTotal: 519,
@@ -253,7 +308,7 @@ describe('resourceDetailDrawerServiceModel', () => {
         pbs: undefined,
         pmg,
       }),
-    ).toBe('519 queued messages · 16 delayed messages');
+    ).toBe('519 queued recipients · 16 delayed recipients');
   });
 
   it('does not call a PMG queue empty when no node reported one', () => {
@@ -264,7 +319,7 @@ describe('resourceDetailDrawerServiceModel', () => {
 
     expect(summarize({ nodeCount: 1, nodes: [{}] })).toBe('Mail queue not reported');
     expect(summarize({ nodeCount: 1, nodes: [{ queueStatus: { total: 0 } }] })).toBe(
-      '0 queued messages · 0 delayed messages',
+      '0 queued recipients · 0 delayed recipients',
     );
   });
 

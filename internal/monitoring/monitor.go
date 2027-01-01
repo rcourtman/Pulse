@@ -1490,11 +1490,13 @@ type Monitor struct {
 	nodeLastOnline            map[string]time.Time           // Track last time each node was seen online (for grace period)
 	nodePendingUpdatesCache   map[string]pendingUpdatesCache // Cache pending updates per node (checked every 30 min)
 	pveMembershipMisses       map[string]int                 // Consecutive authoritative membership absences by instance/node
-	resourceStore             ResourceStoreInterface         // Optional unified resource store for polling optimization
-	resourceWiringMu          sync.Mutex                     // Serializes dependency changes and their attachment effects, not provider/alert callbacks
-	resourceWiringGeneration  atomic.Uint64                  // Store/provider binding captured by a refresh
-	resourcePublishMu         sync.Mutex                     // Serializes full publications after provider collection
-	readRefreshMu             sync.Mutex                     // Guards non-blocking background warm read refreshes
+	trueNASAbsencesMu         sync.Mutex
+	trueNASAbsences           map[string]trueNASAbsence // Polls in a row that left out the TrueNAS resource of an open alert
+	resourceStore             ResourceStoreInterface    // Optional unified resource store for polling optimization
+	resourceWiringMu          sync.Mutex                // Serializes dependency changes and their attachment effects, not provider/alert callbacks
+	resourceWiringGeneration  atomic.Uint64             // Store/provider binding captured by a refresh
+	resourcePublishMu         sync.Mutex                // Serializes full publications after provider collection
+	readRefreshMu             sync.Mutex                // Guards non-blocking background warm read refreshes
 	readRefreshStopped        bool
 	readRefreshInFlight       bool
 	readRefreshWG             sync.WaitGroup
@@ -3880,7 +3882,7 @@ func storageFromReadStateView(view *unifiedresources.StoragePoolView) models.Sto
 	nodeIDs := storageNodeIDsFromReadState(view.Instance(), nodes)
 	total := view.DiskTotal()
 	used := view.DiskUsed()
-	free := total - used
+	free := view.DiskFree()
 	if free < 0 {
 		free = 0
 	}
@@ -7110,6 +7112,9 @@ func (m *Monitor) syncUnifiedStorageMetrics(store ResourceStoreInterface, sinks 
 		}
 		if total > 0 {
 			free = total - used
+			if disk.Free != nil {
+				free = *disk.Free
+			}
 			if usage == 0 && used > 0 {
 				usage = (float64(used) / float64(total)) * 100
 			}
