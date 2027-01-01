@@ -776,6 +776,8 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 	healthFilter, _ := args["health"].(string)
 	typeFilter, _ := args["disk_type"].(string)
 	limit := intArg(args, "limit", 100)
+	offset := intArg(args, "offset", 0)
+	instanceFilter = strings.TrimSpace(instanceFilter)
 
 	// Prefer unified resources when available
 	if e.unifiedResourceProvider != nil {
@@ -785,7 +787,6 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 		}
 
 		var disks []PhysicalDiskSummary
-		totalCount := 0
 
 		for _, r := range resources {
 			pd := r.PhysicalDisk
@@ -797,16 +798,11 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 
 			// Apply filters
 			if instanceFilter != "" {
-				// Instance is encoded in the resource ID as "{instance}-{node}-..."
-				// Skip if no match found in tags or ID
-				matched := false
-				for _, tag := range r.Tags {
-					if strings.EqualFold(tag, instanceFilter) {
-						matched = true
-						break
-					}
+				instance := ""
+				if r.Proxmox != nil {
+					instance = r.Proxmox.Instance
 				}
-				if !matched && !strings.HasPrefix(r.ID, instanceFilter) {
+				if !strings.EqualFold(strings.TrimSpace(instance), instanceFilter) && !containsFold(r.Tags, instanceFilter) {
 					continue
 				}
 			}
@@ -820,22 +816,15 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 				continue
 			}
 
-			totalCount++
-			if len(disks) >= limit {
-				continue
-			}
-
 			disks = append(disks, physicalDiskSummaryFromResource(r))
 		}
-
-		if disks == nil {
-			disks = []PhysicalDiskSummary{}
-		}
+		// A fixed order, so that pages do not repeat or miss a disk.
+		sort.Slice(disks, func(i, j int) bool { return disks[i].ID < disks[j].ID })
 
 		response := EmptyPhysicalDisksResponse()
-		response.Disks = disks
+		response.Disks = append([]PhysicalDiskSummary{}, pageOf(disks, limit, offset)...)
 		response.Total = len(resources)
-		response.Filtered = totalCount
+		response.Filtered = len(disks)
 		return NewJSONResult(response.NormalizeCollections()), nil
 	}
 

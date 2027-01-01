@@ -56,6 +56,10 @@ until it is resolved or dismissed.
 the advertised `limit` (default 100) and `offset`. Its `total` is the number
 of alerts that match the filters.
 
+`pulse_metrics` `type=disks` matches `instance` against the Proxmox connection
+a disk was read from, ignoring case, or one of its tags. Disks are ordered by
+ID before `limit` and `offset` apply.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
