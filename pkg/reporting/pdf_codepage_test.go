@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-pdf/fpdf"
 )
 
 // Free-form report strings arrive as UTF-8 but fpdf core fonts read cp1252
@@ -123,4 +125,34 @@ func decodeWinAnsi(s string) string {
 		b.WriteRune(rune(c))
 	}
 	return b.String()
+}
+
+func TestCP1252TranslatorUsesPlainSpellings(t *testing.T) {
+	tr := cp1252Translator(fpdf.New("P", "mm", "A4", ""))
+	for text, want := range map[string]string{
+		"Müller.":                  "M\xfcller.",
+		"Łódź, Brno a Plzeň":       "L\xf3dz, Brno a Plzen",
+		"e\u0301":                  "\xe9",
+		"CPU ≥ 90 % → act":         "CPU >= 90 % -> act",
+		"read\u2011only 5\u202fGB": "read-only 5 GB",
+		"a — “b” €":                "a \x97 \x93b\x94 \x80",
+		"Сервер":                   "......",
+	} {
+		if got := tr(text); got != want {
+			t.Errorf("%q = %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestReportHeaderBrandNameKeepsAccentedLetters(t *testing.T) {
+	tr := cp1252Translator(fpdf.New("P", "mm", "A4", ""))
+	brand := &ReportBrand{DisplayName: tr("Müller & Søn šœžÿ ÷ß")}
+	if got, want := reportHeaderBrandName(brand, ""), tr("MÜLLER & SØN ŠŒŽŸ ÷ß"); got != want {
+		t.Fatalf("header brand = %q, want %q", got, want)
+	}
+	// Extension reports pass UTF-8 and translate it afterwards.
+	brand.DisplayName = "Müller & Søn"
+	if got := ReportHeaderBrandName(brand, ""); got != "MÜLLER & SØN" {
+		t.Fatalf("exported header brand = %q", got)
+	}
 }

@@ -192,6 +192,12 @@ describe('rbacPresentation', () => {
     expect(getRolesDeleteErrorMessage()).toBe('Failed to delete role');
     expect(getRolesRequiredFieldsMessage()).toBe('ID and Name are required');
     expect(getRolesSaveErrorMessage()).toBe('Failed to save role');
+    expect(getRolesSaveErrorMessage({ status: 409, code: 'role_exists' })).toBe(
+      'Another role already uses this ID. Choose a different ID.',
+    );
+    expect(getRolesSaveErrorMessage({ status: 400, code: 'invalid_role_id' })).toBe(
+      'Use up to 64 letters, numbers, hyphens and underscores for the role ID.',
+    );
     expect(getUserAssignmentsLoadErrorMessage()).toBe('Failed to load user assignments');
     expect(getUserAssignmentsUpdateErrorMessage()).toBe('Failed to update user roles');
     expect(

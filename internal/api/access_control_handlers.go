@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -101,6 +102,58 @@ func writeRBACStoreError(w http.ResponseWriter, err error) {
 	)
 }
 
+// validateRoleForSave checks the fields a saved role cannot do without, and
+// writes a 400 when one is missing or unusable. A role saved without an ID
+// could never be edited or deleted, and a misspelled deny effect would be
+// stored but never deny anything.
+func validateRoleForSave(w http.ResponseWriter, role *auth.Role) bool {
+	if !validRoleID.MatchString(role.ID) {
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_role_id", "Role ID is required, and can use up to 64 letters, numbers, hyphens and underscores", nil)
+		return false
+	}
+	role.Name = strings.TrimSpace(role.Name)
+	if role.Name == "" {
+		writeErrorResponse(w, http.StatusBadRequest, "missing_role_name", "Role name is required", nil)
+		return false
+	}
+	for _, permission := range role.Permissions {
+		if permission.Action == "" || permission.Resource == "" {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_permission", "Every permission needs an action and a resource", nil)
+			return false
+		}
+		if effect := permission.GetEffect(); effect != auth.EffectAllow && effect != auth.EffectDeny {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_permission", `A permission's effect must be "allow" or "deny"`, nil)
+			return false
+		}
+	}
+	return true
+}
+
+func roleExists(manager auth.Manager, roleID string) (bool, error) {
+	if errorAware, ok := manager.(auth.ErrorAwareRoleReader); ok {
+		_, exists, err := errorAware.GetRoleWithError(roleID)
+		return exists, err
+	}
+	_, exists := manager.GetRole(roleID)
+	return exists, nil
+}
+
+// writeRoleChangeError separates a change that can never work, which the caller
+// has to correct, from a storage failure that may have worked or can be retried.
+func writeRoleChangeError(w http.ResponseWriter, err error, code, message string) {
+	switch {
+	case errors.Is(err, auth.ErrBuiltInRole):
+		writeErrorResponse(w, http.StatusConflict, "built_in_role", "Built-in roles can't be changed or deleted", nil)
+	case errors.Is(err, auth.ErrRoleNotFound):
+		writeErrorResponse(w, http.StatusBadRequest, "unknown_role", "A role named in this request does not exist", nil)
+	case errors.Is(err, auth.ErrRoleInheritsSelf):
+		writeErrorResponse(w, http.StatusBadRequest, "role_inheritance_cycle", "A role can't inherit from itself, directly or through another role", nil)
+	default:
+		log.Error().Err(err).Msg(message)
+		writeErrorResponse(w, http.StatusInternalServerError, code, message, nil)
+	}
+}
+
 // HandleRoles handles list, create, update, and delete actions for roles.
 func (h *RBACHandlers) HandleRoles(w http.ResponseWriter, r *http.Request) {
 	manager, err := h.getManager(r.Context())
@@ -175,15 +228,25 @@ func (h *RBACHandlers) HandleRoles(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Validate role ID in body
-		if role.ID != "" && !validRoleID.MatchString(role.ID) {
-			writeErrorResponse(w, http.StatusBadRequest, "invalid_role_id", "Invalid role ID format", nil)
+		if !validateRoleForSave(w, &role) {
+			return
+		}
+
+		// Creating a role must never replace another one: everyone who holds
+		// that role would silently get the new permissions.
+		exists, err := roleExists(manager, role.ID)
+		if err != nil {
+			writeRBACStoreError(w, err)
+			return
+		}
+		if exists {
+			writeErrorResponse(w, http.StatusConflict, "role_exists", fmt.Sprintf("Role %s already exists. Choose a different ID, or update that role with PUT.", role.ID), nil)
 			return
 		}
 
 		if err := manager.SaveRole(role); err != nil {
 			LogAuditEventForTenant(GetOrgID(r.Context()), "role_create_failed", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, fmt.Sprintf("Failed to create role %s", role.ID))
-			writeErrorResponse(w, http.StatusInternalServerError, "save_failed", "Failed to save role", nil)
+			writeRoleChangeError(w, err, "save_failed", "Failed to save role")
 			return
 		}
 
@@ -203,15 +266,13 @@ func (h *RBACHandlers) HandleRoles(w http.ResponseWriter, r *http.Request) {
 			role.ID = roleID
 		}
 
-		// Validate role ID
-		if role.ID != "" && !validRoleID.MatchString(role.ID) {
-			writeErrorResponse(w, http.StatusBadRequest, "invalid_role_id", "Invalid role ID format", nil)
+		if !validateRoleForSave(w, &role) {
 			return
 		}
 
 		if err := manager.SaveRole(role); err != nil {
 			LogAuditEventForTenant(GetOrgID(r.Context()), "role_update_failed", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, fmt.Sprintf("Failed to update role %s", role.ID))
-			writeErrorResponse(w, http.StatusInternalServerError, "save_failed", "Failed to save role", nil)
+			writeRoleChangeError(w, err, "save_failed", "Failed to save role")
 			return
 		}
 
@@ -228,7 +289,7 @@ func (h *RBACHandlers) HandleRoles(w http.ResponseWriter, r *http.Request) {
 
 		if err := manager.DeleteRole(roleID); err != nil {
 			LogAuditEventForTenant(GetOrgID(r.Context()), "role_delete_failed", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, fmt.Sprintf("Failed to delete role %s", roleID))
-			writeErrorResponse(w, http.StatusInternalServerError, "delete_failed", "Failed to delete role", nil)
+			writeRoleChangeError(w, err, "delete_failed", "Failed to delete role")
 			return
 		}
 
@@ -425,7 +486,7 @@ func (h *RBACHandlers) HandleUserRoleActions(w http.ResponseWriter, r *http.Requ
 
 		if err := manager.UpdateUserRoles(username, req.RoleIDs); err != nil {
 			LogAuditEventForTenant(GetOrgID(r.Context()), "user_roles_update_failed", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, fmt.Sprintf("Failed to update roles for user %s", username))
-			writeErrorResponse(w, http.StatusInternalServerError, "update_failed", "Failed to update user roles", nil)
+			writeRoleChangeError(w, err, "update_failed", "Failed to update user roles")
 			return
 		}
 

@@ -571,6 +571,14 @@ func storagePoolSummaryFromResource(r unifiedresources.Resource) StoragePoolSumm
 		node = r.Proxmox.NodeName
 		instance = r.Proxmox.Instance
 	}
+	if node == "" {
+		// Two systems can both have a pool called "tank".
+		node = canonicalStorageHost(r)
+		if r.Storage != nil && r.Storage.Topology == "dataset" && len(r.Identity.Hostnames) > 0 {
+			// A dataset's parent is its pool.
+			node = strings.TrimSpace(r.Identity.Hostnames[0])
+		}
+	}
 	if r.Metrics != nil && r.Metrics.Disk != nil {
 		if r.Metrics.Disk.Used != nil {
 			usedBytes = *r.Metrics.Disk.Used
@@ -609,7 +617,21 @@ func storagePoolSummaryFromResource(r unifiedresources.Resource) StoragePoolSumm
 		name = id
 	}
 
+	problem := ""
+	var zfs *ZFSPoolSummary
+	if r.Storage != nil {
+		problem = strings.TrimSpace(r.Storage.RiskSummary)
+		if pool := r.Storage.ZFSPool; pool != nil {
+			zfs = &ZFSPoolSummary{
+				Name: pool.Name, State: pool.State, Scan: pool.Scan,
+				ReadErrors: pool.ReadErrors, WriteErrors: pool.WriteErrors, ChecksumErrors: pool.ChecksumErrors,
+			}
+		}
+	}
+
 	return StoragePoolSummary{
+		Problem:      problem,
+		ZFS:          zfs,
 		ID:           id,
 		Name:         name,
 		Node:         node,

@@ -17,6 +17,11 @@
       "reason": "Evaluate the rehearsal backend package-timeout runtime change together with the follow-up commit that records its deployment-installability contract section as one completion unit. The completion tree passes the canonical completion guard for the combined changed files."
     },
     {
+      "incomplete_commit": "ba1bb2fda306afde7deec26a4e530ad7eb3cc418",
+      "completion_commit": "26dc5aae5e60bbd8b46dced0e5c98a14d21ed98b",
+      "reason": "Evaluate the per-destination audit webhook queues together with the follow-up commit that records them in the security-privacy contract, as one completion unit. No contract or proof gate is waived."
+    },
+    {
       "incomplete_commit": "248ada3cc662bf0529bbf9586bdfaee6aee2467c",
       "completion_commit": "f08b96b968444be221204e6bb062fecb7a9b3cc4",
       "reason": "Evaluate the Anthropic stable-system-prefix prompt-cache repair together with the follow-up commit that records its transport contract in docs/release-control/v6/internal/subsystems/ai-runtime.md, as one reviewed completion unit."
@@ -45,6 +50,11 @@
       "incomplete_commit": "564c235e3200a80d8781a187cf6f84a91557ab38",
       "completion_commit": "bb25e3ec03a49cb821ef2ee310878bd2743ed850",
       "reason": "Evaluate the auto-update RETURN-trap disarm runtime change together with the follow-up commit that records its deployment-installability contract section and the registry-accepted deployment-script-runtime proof in scripts/installtests/pulse_auto_update_test.go, as one reviewed completion unit."
+    },
+    {
+      "incomplete_commit": "d2bc1adfbfc3819a6d5a4aea3c5efbbe8200fccc",
+      "completion_commit": "2beeec5206df5b1e8305fd611da9e92a773ce585",
+      "reason": "Evaluate the role save checks and error codes together with the follow-up commit that records them in the api-contracts, organization-settings, security-privacy, agent-lifecycle and storage-recovery contracts and proves the API guide, as one completion unit. No contract or proof gate is waived."
     },
     {
       "incomplete_commit": "9b004cc787aaa1b68b9caa7832aa013235bd1700",

@@ -4983,6 +4983,10 @@ unchanged.
 unchanged. The route reads scheduler state only, so neither agent
 operations nor storage and backup recovery change.
 
+Role writes in `internal/api/access_control_handlers.go` now refuse an ID that is
+in use and say why a change was rejected. Roles and assignments keep their stored
+form, and recovery of role administration is unchanged.
+
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a
 same-origin or non-browser request opens no storage, backup or restore path, and

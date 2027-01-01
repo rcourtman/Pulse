@@ -553,13 +553,16 @@ func (m *SQLiteManager) SaveRoleWithContext(role Role, username string) error {
 	var isBuiltIn int
 	err := m.db.QueryRow("SELECT is_built_in FROM rbac_roles WHERE id = ?", role.ID).Scan(&isBuiltIn)
 	if err == nil && isBuiltIn == 1 {
-		return fmt.Errorf("cannot modify built-in role: %s", role.ID)
+		return fmt.Errorf("%w: %s", ErrBuiltInRole, role.ID)
 	}
 
 	// Check for circular inheritance
 	if role.ParentID != "" {
 		if err := m.checkCircularInheritanceUnsafe(role.ID, role.ParentID); err != nil {
 			return err
+		}
+		if _, ok := m.getRoleUnsafe(role.ParentID); !ok {
+			return fmt.Errorf("%w: %s", ErrRoleNotFound, role.ParentID)
 		}
 	}
 
@@ -684,7 +687,7 @@ func (m *SQLiteManager) DeleteRoleWithContext(id string, username string) error 
 		return err
 	}
 	if isBuiltIn == 1 {
-		return fmt.Errorf("cannot delete built-in role: %s", id)
+		return fmt.Errorf("%w: %s", ErrBuiltInRole, id)
 	}
 
 	// Get old value for changelog
@@ -862,7 +865,7 @@ func (m *SQLiteManager) AssignRole(username string, roleID string) error {
 		return err
 	}
 	if count == 0 {
-		return fmt.Errorf("role not found: %s", roleID)
+		return fmt.Errorf("%w: %s", ErrRoleNotFound, roleID)
 	}
 
 	now := time.Now().Unix()
@@ -915,7 +918,7 @@ func (m *SQLiteManager) replaceUserRoles(username string, roleIDs []string, byUs
 			return err
 		}
 		if count == 0 {
-			return fmt.Errorf("role not found: %s", roleID)
+			return fmt.Errorf("%w: %s", ErrRoleNotFound, roleID)
 		}
 	}
 
@@ -1304,7 +1307,7 @@ func (m *SQLiteManager) checkCircularInheritanceUnsafe(roleID, parentID string) 
 	current := parentID
 	for depth := 0; depth < maxDepth && current != ""; depth++ {
 		if visited[current] {
-			return fmt.Errorf("circular inheritance detected: %s -> %s creates a cycle", roleID, parentID)
+			return fmt.Errorf("%w: %s -> %s creates a cycle", ErrRoleInheritsSelf, roleID, parentID)
 		}
 		visited[current] = true
 
