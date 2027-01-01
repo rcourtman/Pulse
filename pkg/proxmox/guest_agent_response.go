@@ -18,6 +18,7 @@ type apiResponseError struct {
 	statusCode           int
 	guestCommandRejected bool
 	guestFailureReason   string
+	reason               string // from the status line, see APIErrorReason
 	cause                error
 }
 

@@ -11102,6 +11102,12 @@ what Proxmox could not reach, leaves the connection `unreachable` rather than
 repeated credential failures. When another cluster endpoint is configured, a
 595 to 599 on `/nodes` hands the read to it.
 
+Proxmox states why a request failed in the HTTP status line. Pulse adds those
+words to the shown poll error only, after `monitoring.ProxmoxReasonMarker`.
+They never reach the error text that callers classify, and the connection state
+and the headline are decided from the text before the marker, because Proxmox
+may quote another server's status or refused login.
+
 ### Monitoring supplies fail-open shared-system alert identity
 
 Host-agent availability evaluation may attach alerts-owned shared-system

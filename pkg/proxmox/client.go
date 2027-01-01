@@ -824,6 +824,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 			statusCode:           resp.StatusCode,
 			guestCommandRejected: resp.StatusCode == http.StatusInternalServerError && guestFailureReason != "",
 			guestFailureReason:   guestFailureReason,
+			reason:               statusLineReason(resp),
 			cause:                apiErr,
 		}
 	}

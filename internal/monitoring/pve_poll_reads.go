@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,7 +37,22 @@ func notePVEReadFailure(ctx context.Context, operation, instance, node string, e
 	}
 	reads.mu.Lock()
 	defer reads.mu.Unlock()
-	reads.err = stderrors.Join(reads.err, errors.NewMonitorError(errors.ErrorTypeAPI, operation, instance, err).WithNode(node))
+	failure := errors.NewMonitorError(errors.ErrorTypeAPI, operation, instance, err).WithNode(node)
+	reads.err = stderrors.Join(reads.err, stderrors.New(withProxmoxReason(failure.Error(), err)))
+}
+
+// ProxmoxReasonMarker separates a shown poll error from the words Proxmox used
+// for it. Those words may quote any status or credential problem, for example
+// of a backup server, so they must not decide what the error is.
+const ProxmoxReasonMarker = " - Proxmox said: "
+
+// withProxmoxReason adds Proxmox's own reason to an error text for display.
+func withProxmoxReason(message string, err error) string {
+	reason := proxmox.APIErrorReason(err)
+	if reason == "" {
+		return message
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(message, `{"data":null}`), ": ") + ProxmoxReasonMarker + reason
 }
 
 func (r *pvePollReads) failure() error {

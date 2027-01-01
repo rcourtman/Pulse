@@ -113,6 +113,11 @@ func TestDeriveConnectionState_AuthErrorPatternBoundaries(t *testing.T) {
 			wantState: ConnectionStateUnreachable,
 		},
 		{
+			name:      "Proxmox quotes another server's refusal",
+			message:   "poll_nodes failed on lab: API error 500 - Proxmox said: pbs: error fetching datastores - 401 Unauthorized",
+			wantState: ConnectionStateUnreachable,
+		},
+		{
 			name:      "http 401 error",
 			message:   "API error 401 (Unauthorized): Invalid credentials or token",
 			wantState: ConnectionStateUnauthorized,

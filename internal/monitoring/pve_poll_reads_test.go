@@ -107,3 +107,40 @@ func TestPVEPollSaysWhenTheLoginCannotSeeGuests(t *testing.T) {
 		})
 	}
 }
+
+// The reason is added to what people read, never to the text that decides what
+// kind of failure it was.
+func TestPVEPollErrorShowsProxmoxsOwnReason(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		_, _ = conn.Write([]byte("HTTP/1.1 500 cluster not ready - no quorum?\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"data\":null}"))
+	}))
+	t.Cleanup(server.Close)
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: server.URL, TokenName: "pulse@pve!monitor", TokenValue: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newTestPVEMonitor("lab")
+	t.Cleanup(m.alertManager.Stop)
+	t.Cleanup(m.notificationMgr.Stop)
+	m.config.PVEInstances = []config.PVEInstance{{Name: "lab", Host: server.URL}}
+	m.pollStatusMap = map[string]*pollStatus{}
+	m.replacePVEClient("lab", client)
+	m.pollPVEInstance(t.Context(), "lab", client)
+	want := "poll_nodes failed on lab: API error 500 - Proxmox said: cluster not ready - no quorum?"
+	if got := m.pollStatusMap[schedulerKey(InstanceTypePVE, "lab")].LastErrorMessage; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+	ctx, reads := withPVEPollReads(t.Context())
+	_, err = client.GetVMs(t.Context(), "pve1")
+	notePVEReadFailure(ctx, "pve_virtual_machines", "lab", "pve1", err)
+	want = "pve_virtual_machines failed on lab/pve1: API error 500 - Proxmox said: cluster not ready - no quorum?"
+	if got := reads.failure().Error(); got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}

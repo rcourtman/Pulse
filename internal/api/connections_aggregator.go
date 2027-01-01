@@ -1479,8 +1479,11 @@ func deriveConnectionState(enabled bool, h monitoring.InstanceHealth, now time.T
 		return ConnectionStateDegraded, lastError.Message, lastSeen, lastError
 	}
 
-	if lastError != nil && connectionAuthErrorPattern.MatchString(lastError.Message) {
-		return ConnectionStateUnauthorized, lastError.Message, lastSeen, lastError
+	if lastError != nil {
+		own, _, _ := strings.Cut(lastError.Message, monitoring.ProxmoxReasonMarker)
+		if connectionAuthErrorPattern.MatchString(own) {
+			return ConnectionStateUnauthorized, lastError.Message, lastSeen, lastError
+		}
 	}
 
 	// PollStatus.LastError is a current outstanding failure, not historical

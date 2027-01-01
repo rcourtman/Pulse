@@ -3130,7 +3130,7 @@ func (m *Monitor) recordTaskOutcome(instanceType InstanceType, instance string, 
 	var errorMessage string
 	switch {
 	case pollErr != nil:
-		errorMessage = pollErr.Error()
+		errorMessage = withProxmoxReason(pollErr.Error(), pollErr)
 	case readErr != nil:
 		errorMessage = readErr.Error()
 	}
