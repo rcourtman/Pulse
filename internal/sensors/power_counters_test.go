@@ -63,3 +63,21 @@ func TestCollectRAPLCountsEverySocketAndOnlyCores(t *testing.T) {
 		t.Fatalf("package/core/DRAM = %v/%v/%v W, want 140/50/9", data.PackageWatts, data.CoreWatts, data.DRAMWatts)
 	}
 }
+
+// Everything in /sys/class/hwmon is a link to the device's directory.
+func TestFindAMDEnergyHwmonFollowsSysfsLinks(t *testing.T) {
+	original := hwmonBasePath
+	hwmonBasePath = t.TempDir()
+	t.Cleanup(func() { hwmonBasePath = original })
+	device := t.TempDir()
+	if err := os.WriteFile(filepath.Join(device, "name"), []byte("amd_energy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(hwmonBasePath, "hwmon3")
+	if err := os.Symlink(device, link); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findAMDEnergyHwmon(); err != nil || got != link {
+		t.Fatalf("hwmon = %q, %v, want %q", got, err, link)
+	}
+}

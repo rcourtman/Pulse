@@ -389,10 +389,6 @@ func findAMDEnergyHwmon() (string, error) {
 	}
 
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
 		hwmonDir := filepath.Join(hwmonBasePath, entry.Name())
 		namePath := filepath.Join(hwmonDir, "name")
 
