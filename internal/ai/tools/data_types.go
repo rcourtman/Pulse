@@ -1145,6 +1145,7 @@ type StoragePoolSummary struct {
 	FreeGB       float64         `json:"free_gb"`
 	Content      string          `json:"content"`
 	Shared       bool            `json:"shared"`
+	Problem      string          `json:"problem,omitempty"`
 	ZFS          *ZFSPoolSummary `json:"zfs,omitempty"`
 }
 

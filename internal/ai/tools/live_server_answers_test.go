@@ -160,3 +160,24 @@ func TestSearchPutsTheNamedResourceFirstAndIgnoresHashes(t *testing.T) {
 		t.Errorf("search by short container ID = %+v, want web", got)
 	}
 }
+
+func TestListedPoolSaysWhichSystemItIsOnAndWhatIsWrong(t *testing.T) {
+	got := storagePoolSummaryFromResource(unifiedresources.Resource{
+		ID: "storage-1", Name: "tank", ParentName: "homenas", Status: unifiedresources.StatusWarning,
+		Storage: &unifiedresources.StorageMeta{
+			Type: "zfs-pool", Enabled: true, Active: true, IsZFS: true, RiskSummary: "ZFS pool tank is DEGRADED",
+			ZFSPool: &models.ZFSPool{Name: "tank", State: "DEGRADED", ReadErrors: 3},
+		},
+	})
+	if got.Node != "homenas" || got.Problem != "ZFS pool tank is DEGRADED" || got.ZFS == nil || got.ZFS.State != "DEGRADED" || got.ZFS.ReadErrors != 3 {
+		t.Fatalf("degraded pool listed as %+v", got)
+	}
+
+	dataset := storagePoolSummaryFromResource(unifiedresources.Resource{
+		Name: "media", ParentName: "tank", Identity: unifiedresources.ResourceIdentity{Hostnames: []string{"homenas", "media"}},
+		Storage: &unifiedresources.StorageMeta{Topology: "dataset"},
+	})
+	if dataset.Node != "homenas" {
+		t.Fatalf("dataset node = %q, want its system", dataset.Node)
+	}
+}

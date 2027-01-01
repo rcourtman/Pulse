@@ -2845,8 +2845,13 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					if n.pendingUpdates > 0 {
 						updates = fmt.Sprintf("%d", n.pendingUpdates)
 					}
-					sb.WriteString(seedf("| %s | %s | %s | %.0f%% | %.0f%% | %.0f%% | %s | %s | %s |\n",
-						n.name, patrolSeedID(n.id), n.status, n.cpu, n.mem, n.disk, load, uptime, updates))
+					cpu, mem, disk := fmt.Sprintf("%.0f%%", n.cpu), fmt.Sprintf("%.0f%%", n.mem), fmt.Sprintf("%.0f%%", n.disk)
+					if strings.EqualFold(n.status, "offline") && n.cpu == 0 && n.mem == 0 && n.disk == 0 {
+						// Nothing was read, which is not the same as idle and empty.
+						cpu, mem, disk, uptime = "unknown", "unknown", "unknown", "—"
+					}
+					sb.WriteString(seedf("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+						n.name, patrolSeedID(n.id), n.status, cpu, mem, disk, load, uptime, updates))
 				}
 				sb.WriteString("\n")
 			}
