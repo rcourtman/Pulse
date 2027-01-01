@@ -128,6 +128,39 @@ function openThresholds(saved: Record<string, RawOverrideConfig>) {
 }
 
 describe('editing one row of the alert thresholds', () => {
+  // The alerts switch sits in the row being edited. Guards against Save putting
+  // the switch back: alerts the user turned on would never arrive.
+  it('keeps alerts turned on in the open row when its limits are saved', () => {
+    const page = openThresholds({ 'guest:pve:101': { disabled: true } });
+    page.openRow(WEB);
+    page.type({ cpu: 95 });
+    page.toggleDisabled(WEB);
+    page.saveEdit(WEB);
+    expect(page.saved()).toEqual({ 'guest:pve:101': { cpu: { trigger: 95, clear: 90 } } });
+  });
+
+  it('keeps alerts turned off in the open row when its limits are saved', () => {
+    const page = openThresholds({});
+    page.openRow(WEB);
+    page.type({ cpu: 95 });
+    page.toggleDisabled(WEB);
+    page.saveEdit(WEB);
+    expect(page.saved()).toEqual({
+      'guest:pve:101': { disabled: true, cpu: { trigger: 95, clear: 90 } },
+    });
+  });
+
+  it('keeps an offline level chosen in the open row when its limits are saved', () => {
+    const page = openThresholds({ 'guest:pve:101': { disableConnectivity: true } });
+    page.openRow(WEB);
+    page.type({ cpu: 95 });
+    page.setOfflineState(WEB, 'critical');
+    page.saveEdit(WEB);
+    expect(page.saved()).toEqual({
+      'guest:pve:101': { poweredOffSeverity: 'critical', cpu: { trigger: 95, clear: 90 } },
+    });
+  });
+
   // Guards against an edit reaching other machines, or dropping what the row
   // stores beside its limits.
   it('changes only the edited limit of the edited resource', () => {
@@ -195,5 +228,21 @@ describe('editing one row of the alert thresholds', () => {
       'guest:pve:102': db,
     });
     expect(page.unsaved()).toBe(true);
+  });
+
+  // A machine's SMART limits are plain numbers. Written as a trigger and clear
+  // pair, the server refuses the whole settings save.
+  it('keeps SMART limits of a machine as numbers when another limit is edited', () => {
+    const page = openThresholds({ 'agent-1': { smartLifeWarning: 25 } });
+    page.openRow('agent-1');
+    page.type({ cpu: 95 });
+    page.saveEdit('agent-1');
+    expect(page.saved()).toEqual({
+      'agent:agent-1': { cpu: { trigger: 95, clear: 90 }, smartLifeWarning: 25 },
+    });
+
+    page.handleBulkEdit(['agent-1'], ['CPU %']);
+    page.handleSaveBulkEdit({ cpu: 96 });
+    expect(page.saved()['agent:agent-1']?.smartLifeWarning).toBe(25);
   });
 });
