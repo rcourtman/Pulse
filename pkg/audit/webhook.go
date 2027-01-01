@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -77,11 +78,9 @@ func NewWebhookDelivery(urls []string) *WebhookDelivery {
 
 // Start begins the delivery worker goroutines.
 func (w *WebhookDelivery) Start() {
-	for i := 0; i < webhookWorkerCount; i++ {
-		w.wg.Add(1)
-		go w.worker()
-	}
-	log.Debug().Int("workers", webhookWorkerCount).Msg("Audit webhook delivery started")
+	w.wg.Add(1)
+	go w.dispatch()
+	log.Debug().Int("workersPerDestination", webhookWorkerCount).Msg("Audit webhook delivery started")
 }
 
 // Stop gracefully stops the delivery workers within webhookShutdownDrainTimeout.
@@ -133,44 +132,85 @@ func (w *WebhookDelivery) GetURLs() []string {
 	return urls
 }
 
-func (w *WebhookDelivery) worker() {
+// dispatch hands each event to every destination's own queue. A receiver that is
+// down holds its workers for minutes per event while they retry, so sharing them
+// would hold back, and in the end drop, the events for receivers that work.
+// Only this goroutine writes to or closes the destination queues.
+func (w *WebhookDelivery) dispatch() {
 	defer w.wg.Done()
-	ctx := nonNilContext(w.ctx)
+	destinations := make(map[string]chan Event)
+	defer func() {
+		for _, queue := range destinations {
+			close(queue)
+		}
+	}()
 	for {
 		select {
 		case <-w.stopChan:
-			w.drainQueue(ctx)
-			return
+			for {
+				select {
+				case event := <-w.queue:
+					w.sendToDestinations(destinations, event)
+				default:
+					return
+				}
+			}
 		case event := <-w.queue:
-			w.deliverToAll(ctx, event)
+			w.sendToDestinations(destinations, event)
 		}
 	}
 }
 
-func (w *WebhookDelivery) drainQueue(ctx context.Context) {
-	for ctx.Err() == nil {
+func (w *WebhookDelivery) sendToDestinations(destinations map[string]chan Event, event Event) {
+	urls := w.GetURLs()
+	for rawURL, queue := range destinations {
+		if !slices.Contains(urls, rawURL) {
+			close(queue)
+			delete(destinations, rawURL)
+		}
+	}
+	for _, rawURL := range urls {
+		queue, ok := destinations[rawURL]
+		if !ok {
+			queue = make(chan Event, webhookQueueSize)
+			destinations[rawURL] = queue
+			for range webhookWorkerCount {
+				w.wg.Add(1)
+				go w.deliverQueued(rawURL, queue)
+			}
+		}
 		select {
-		case <-ctx.Done():
-		case event := <-w.queue:
-			w.deliverToAll(ctx, event)
+		case queue <- event:
 		default:
-			return
+			log.Warn().Str("url", securityutil.RedactWebhookURLForLogs(rawURL)).Str("event_id", event.ID).Str("event_type", event.EventType).Msg("Audit webhook destination queue full, dropping event")
 		}
-	}
-	if remaining := len(w.queue); remaining > 0 {
-		log.Warn().Int("remaining", remaining).Msg("Audit webhook shutdown timeout, dropping remaining events")
 	}
 }
 
-func (w *WebhookDelivery) deliverToAll(ctx context.Context, event Event) {
-	ctx = nonNilContext(ctx)
-	for _, rawURL := range w.GetURLs() {
+// deliverQueued delivers one destination's events until its queue is closed. It
+// drops what is left when the destination has been removed or shutdown has run
+// out of time.
+func (w *WebhookDelivery) deliverQueued(rawURL string, queue <-chan Event) {
+	defer w.wg.Done()
+	ctx := nonNilContext(w.ctx)
+	dropped := 0
+	for event := range queue {
 		if ctx.Err() != nil {
-			return
+			dropped++
+			continue
 		}
-		if err := w.deliverWithRetry(ctx, rawURL, event); err != nil {
-			log.Error().Err(err).Str("url", securityutil.RedactWebhookURLForLogs(rawURL)).Str("event_id", event.ID).Msg("Failed to deliver audit webhook after retries")
+		if slices.Contains(w.GetURLs(), rawURL) {
+			w.deliverTo(ctx, rawURL, event)
 		}
+	}
+	if dropped > 0 {
+		log.Warn().Str("url", securityutil.RedactWebhookURLForLogs(rawURL)).Int("remaining", dropped).Msg("Audit webhook shutdown timeout, dropping remaining events")
+	}
+}
+
+func (w *WebhookDelivery) deliverTo(ctx context.Context, rawURL string, event Event) {
+	if err := w.deliverWithRetry(ctx, rawURL, event); err != nil {
+		log.Error().Err(err).Str("url", securityutil.RedactWebhookURLForLogs(rawURL)).Str("event_id", event.ID).Msg("Failed to deliver audit webhook after retries")
 	}
 }
 

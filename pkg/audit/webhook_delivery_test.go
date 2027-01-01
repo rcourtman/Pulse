@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -292,4 +293,54 @@ func TestWebhookDeliveryStopIdempotent(t *testing.T) {
 
 	delivery.Stop()
 	delivery.Stop()
+}
+
+func TestWebhookDeliveryHangingReceiverDoesNotHoldBackOthers(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	origDrainTimeout := webhookShutdownDrainTimeout
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	webhookShutdownDrainTimeout = 80 * time.Millisecond
+	t.Cleanup(func() {
+		resolveWebhookIPs = origResolver
+		webhookShutdownDrainTimeout = origDrainTimeout
+	})
+
+	const events = 50
+	received := make(chan string, events*2)
+	delivery := NewWebhookDelivery([]string{"https://down.example.com/audit", "https://up.example.com/audit"})
+	delivery.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Hostname() == "down.example.com" {
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}
+		received <- req.URL.Hostname()
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})}
+	delivery.Start()
+	defer delivery.Stop()
+
+	expect := func(host string, count int) {
+		t.Helper()
+		for i := range count {
+			select {
+			case got := <-received:
+				if got != host {
+					t.Fatalf("event went to %s, want %s", got, host)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s received %d of %d events while another receiver hung", host, i, count)
+			}
+		}
+	}
+	for i := range events {
+		delivery.Enqueue(Event{ID: fmt.Sprintf("evt-%d", i), EventType: "login", Timestamp: time.Now()})
+	}
+	expect("up.example.com", events)
+
+	// A changed list takes effect for later events while the old receiver still hangs.
+	delivery.UpdateURLs([]string{"https://new.example.com/audit"})
+	delivery.Enqueue(Event{ID: "evt-new", EventType: "login", Timestamp: time.Now()})
+	expect("new.example.com", 1)
 }
