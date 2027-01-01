@@ -608,6 +608,9 @@ func formatRatio(ratio float64) string {
 	if ratio < 5 {
 		return "3x"
 	}
+	if ratio >= 100 { // also an idle baseline, where the ratio is infinite
+		return "over 100x"
+	}
 	return "~" + strconv.Itoa(int(ratio)) + "x"
 }
 
