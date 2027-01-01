@@ -14360,6 +14360,10 @@ watchdog is unchanged. Instance-authority and self-hosted private imports still
 restore it (`TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy`,
 `TestTenantImportRefusesPrivateWatchdogWithoutPersisting`).
 
+Watchdog saves run one at a time, from reading the saved URL to storing the
+result. A save that sends the sentinel therefore keeps a URL that another save
+stored meanwhile (`TestUnchangedWatchdogSaveKeepsURLSavedMeanwhile`).
+
 ### Scheduler health is a monitoring read
 
 `GET /api/monitoring/scheduler/health` names each connection with its URL,

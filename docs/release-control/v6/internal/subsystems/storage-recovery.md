@@ -5621,6 +5621,9 @@ alert TTL cleanup. It still writes `alerts.json` through the existing
 and snapshot alert settings under the same replace-what-was-sent rule as every
 other key. `internal/api/alerting/alerts_test.go` pins the handler.
 
+External watchdog saves in the same package also run one at a time. The stored
+file and its format are unchanged.
+
 ### Container diagnostics shares private bootstrap transport (1 October 2026)
 
 Recovery-adjacent diagnostics now reuse the canonical complete installer
