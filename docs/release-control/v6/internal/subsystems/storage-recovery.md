@@ -11550,3 +11550,9 @@ Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
 filters, and the alert configuration update refuses values that never take effect.
 Recovery stores, backup archives and restore paths are unchanged.
 Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+The storage summary and storage incidents take the resource list's filter rules, so a misspelled filter is a
+400 instead of a count of all storage. Their totals and incident rules are unchanged.
+Proof: `TestListQueryRejectsValuesItCannotHonor`.

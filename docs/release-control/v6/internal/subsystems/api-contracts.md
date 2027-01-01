@@ -16926,3 +16926,12 @@ window, or enabled quiet hours with an unreadable time, time zone or day. Only c
 checked. In `GET /api/alerts/history`, `limit` and `offset` count the alerts that match the other
 filters. An unreadable `limit`, `offset` or `severity` returns `400`.
 Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+`listQueryProblem` in `internal/api/resourceapi/resources.go` returns 400 for a `type`, `source`,
+`excludeSource`, `status`, `sort` or `order` value outside the documented lists, on the resource list, storage
+summary and storage incidents. A page past the end is an empty page at any page number. `children`, `metrics`
+and `facets` resolve the references the detail route resolves, answer 404 for anything else, and send empty
+collections as arrays. `PUT` operator state refuses a JSON `null`.
+Proof: `resources_query_values_test.go` and `TestHandleResourceOperatorState_PutNullKeepsSavedState`.

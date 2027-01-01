@@ -12335,3 +12335,9 @@ only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
 Proxmox guests join pools by the volumes behind their disks. A container names them in `ProxmoxData.Disks`;
 a VM names them in `ProxmoxData.DiskVolumes`, because its `Disks` are the filesystems its guest agent reports.
 `DiskVolumes` is internal (`json:"-"`) and each native VM observation replaces it. Proof: `storage_consumers_test.go`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+List filters, sorting and page bounds in `internal/api/resourceapi/resources.go` never widen an answer: an
+unrecognized value is a 400, and an exact row ID wins over an alias when `children`, `metrics` or `facets`
+name their resource. Registry identity and merge rules are unchanged. Proof: `resources_query_values_test.go`.

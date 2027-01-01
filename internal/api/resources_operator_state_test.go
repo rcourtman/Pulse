@@ -659,3 +659,25 @@ func TestOperatorStateRemediationPolicyRequiresActionReviewForProxySessions(t *t
 		t.Fatalf("admin DELETE: %d want 204: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestHandleResourceOperatorState_PutNullKeepsSavedState(t *testing.T) {
+	h := newOperatorStateHandlers(t)
+	request := func(method, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.HandleResourceOperatorState(rec, httptest.NewRequest(method, "/api/resources/vm:101/operator-state", bytes.NewReader([]byte(body))))
+		return rec
+	}
+	if rec := request(http.MethodPut, `{"monitoringMode":"muted","note":"keep"}`); rec.Code != http.StatusOK {
+		t.Fatalf("save state: %d %s", rec.Code, rec.Body)
+	}
+	if rec := request(http.MethodPut, "null"); rec.Code != http.StatusBadRequest {
+		t.Errorf("PUT null = %d, want 400", rec.Code)
+	}
+	var state struct{ MonitoringMode, Note string }
+	if err := json.Unmarshal(request(http.MethodGet, "").Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.MonitoringMode != "muted" || state.Note != "keep" {
+		t.Errorf("state after PUT null = %+v", state)
+	}
+}

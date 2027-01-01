@@ -14101,3 +14101,8 @@ update targets are unchanged. Proof: `TestStateStatsReportTheRunningVersion`.
 filters, and the alert configuration update refuses values that never take effect.
 Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
 Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.
+
+### Resource queries refuse values they cannot honor (1 January 2027)
+
+Resource reads in `internal/api/resourceapi/resources.go` and operator state writes refuse values they cannot
+honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `resources_query_values_test.go`.
