@@ -96,3 +96,26 @@ func TestHostRatesDoNotSpikeWhenAPortLeavesItsBridge(t *testing.T) {
 		}
 	}
 }
+
+// Removing a disk from the agent's exclusions puts it in the next reports with
+// its count since boot, which must not enter the host's total as one interval.
+func TestHostDiskRatesDoNotSpikeWhenADiskJoinsTheReport(t *testing.T) {
+	agent := newCounterClockAgent(time.Now().Add(-time.Hour))
+	m := newCounterClockHostMonitor(t)
+	var hostID string
+	for slot := range 5 {
+		r := agent.hostReport("stream-a", uint64(slot+1), slot, agent.collectedAt(slot))
+		if slot >= 2 {
+			joined := r.DiskIO[0]
+			joined.Device = "sdb"
+			r.DiskIO = append(r.DiskIO, joined)
+		}
+		hostID = applyCounterClockHost(t, m, r).ID
+	}
+	history := counterClockHistory(m, hostID)
+	for series, want := range map[string]float64{"agent diskread": counterClockReadPerSecond, "agent diskwrite": counterClockWritePerSecond} {
+		if got := history[series]; !slices.Equal(got, []float64{want, want, 2 * want, 2 * want}) {
+			t.Errorf("%s history = %.0f, want %.0f and twice that from the joined disk's second reading", series, got, want)
+		}
+	}
+}
