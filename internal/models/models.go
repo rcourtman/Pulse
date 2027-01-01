@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -5911,6 +5912,36 @@ func (s *State) GetHosts() []Host {
 	defer s.mu.RUnlock()
 
 	return cloneHosts(s.Hosts)
+}
+
+// AppendHostIdentities appends one record per generic host to dst, in the same
+// order as GetHosts, carrying only what agent identity resolution compares:
+// ID, hostname, machine and token IDs, report IP, network interfaces, last report
+// time and interval, and any identity conflict. Every other field is zero.
+// Accepting a report compares it with every other host, so copying each host's
+// disks, sensors and guests there made one report cost the whole fleet (#2199).
+// The interfaces and conflict are shared with the state, which replaces them
+// rather than changing them in place. Callers must only read them.
+func (s *State) AppendHostIdentities(dst []Host) []Host {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	dst = slices.Grow(dst, len(s.Hosts))
+	for i := range s.Hosts {
+		host := &s.Hosts[i]
+		dst = append(dst, Host{
+			ID:                host.ID,
+			Hostname:          host.Hostname,
+			MachineID:         host.MachineID,
+			TokenID:           host.TokenID,
+			ReportIP:          host.ReportIP,
+			NetworkInterfaces: host.NetworkInterfaces,
+			LastSeen:          host.LastSeen,
+			IntervalSeconds:   host.IntervalSeconds,
+			IdentityConflict:  host.IdentityConflict,
+		})
+	}
+	return dst
 }
 
 // RemoveHost removes a host by ID and returns the removed entry.

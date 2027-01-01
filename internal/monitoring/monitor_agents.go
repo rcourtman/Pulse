@@ -4455,7 +4455,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		baseIdentifier = strings.TrimSpace(persisted.HostID)
 	}
 
-	existingHostModels := m.state.GetHosts()
+	existingHosts := m.state.AppendHostIdentities(nil)
 
 	reportMachineID := strings.TrimSpace(report.Host.MachineID)
 	identifier := baseIdentifier
@@ -4469,7 +4469,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			m.hostTokenBindings = make(map[string]string)
 		}
 		boundID := lookupHostTokenBinding(m.hostTokenBindings, tokenID, hostname, reportMachineID)
-		if boundID != "" && hostTokenBindingMachineConflict(existingHostModels, boundID, reportMachineID) {
+		if boundID != "" && hostTokenBindingMachineConflict(existingHosts, boundID, reportMachineID) {
 			// The binding resolves to a record that provably belongs to a
 			// different machine: a second standalone site reusing the same
 			// short hostname and shared install token (#1753). Fall through to
@@ -4494,7 +4494,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			// workload modules still report under (#1667). A clone seen
 			// reporting beside that record keeps its own ID when the other
 			// machine is switched off.
-			if stale, ok := m.renamedHostRecord(existingHostModels, boundID, baseIdentifier, tokenID, reportMachineID, hostname, receivedAt); ok {
+			if stale, ok := m.renamedHostRecord(existingHosts, boundID, baseIdentifier, tokenID, reportMachineID, hostname, receivedAt); ok {
 				m.removeSupersededHostRecord(stale.ID, stale.ID, "Superseded stale pre-rename host record to heal forked identity")
 				m.removeSupersededHostRecord(boundID, stale.ID, "Retired forked host identity after rename heal")
 				m.mu.Lock()
@@ -4504,18 +4504,18 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			}
 		} else {
 			bindingID := baseIdentifier
-			reusedStaleID := staleHostIdentityForReenrollment(report, tokenRecord, existingHostModels)
+			reusedStaleID := staleHostIdentityForReenrollment(report, tokenRecord, existingHosts)
 			if reusedStaleID != "" {
 				bindingID = reusedStaleID
 			}
 			heldLive := false
 			if reusedStaleID == "" {
-				if ownID, ok := m.establishedForkID(existingHostModels, bindingID, tokenID, reportMachineID, hostname); ok {
+				if ownID, ok := m.establishedForkID(existingHosts, bindingID, tokenID, reportMachineID, hostname); ok {
 					bindingID = ownID
 					heldLive = true
 				}
 			}
-			for _, candidate := range existingHostModels {
+			for _, candidate := range existingHosts {
 				if heldLive || strings.TrimSpace(candidate.ID) != bindingID {
 					continue
 				}
@@ -4530,7 +4530,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				// A colliding record that stopped reporting under its old
 				// hostname is a rename, not a clone: supersede it and keep
 				// the base identity instead of forking (#1667).
-				if stale, ok := hostRenameHealSource(existingHostModels, bindingID, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok &&
+				if stale, ok := hostRenameHealSource(existingHosts, bindingID, tokenID, strings.TrimSpace(report.Host.MachineID), hostname, receivedAt); ok &&
 					!m.removedCloneBlocks(tokenID, reportMachineID) {
 					m.removeSupersededHostRecord(stale.ID, bindingID, "Superseded stale pre-rename host record instead of forking identity")
 					break
@@ -4558,7 +4558,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 				m.hostTokenBindings = make(map[string]string)
 			}
 			existing := lookupHostTokenBinding(m.hostTokenBindings, tokenID, hostname, reportMachineID)
-			if existing != "" && hostTokenBindingMachineConflict(existingHostModels, existing, reportMachineID) {
+			if existing != "" && hostTokenBindingMachineConflict(existingHosts, existing, reportMachineID) {
 				existing = ""
 			}
 			if existing != "" {
@@ -4666,9 +4666,9 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	defer unlockHostReport()
 
 	// Identity resolution happens before taking the per-host lock. Refresh the
-	// host models after waiting so comparisons use the latest accepted report,
-	// not the pre-wait snapshot.
-	existingHostModels = m.state.GetHosts()
+	// hosts after waiting so comparisons use the latest accepted report, not the
+	// pre-wait snapshot.
+	existingHosts = m.state.AppendHostIdentities(existingHosts[:0])
 
 	reportOrder, accepted := m.reserveHostReportOrder(identifier, report, receivedAt)
 	if !accepted {
@@ -4858,12 +4858,10 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		}
 	}
 
+	previousHost, hasPreviousHost := m.hostByID(identifier)
 	var previousHostModel *models.Host
-	for i := range existingHostModels {
-		if existingHostModels[i].ID == identifier {
-			previousHostModel = &existingHostModels[i]
-			break
-		}
+	if hasPreviousHost {
+		previousHostModel = &previousHost
 	}
 	libvirtData := m.normalizeAgentLibvirtInventory(
 		report.Libvirt,
@@ -4874,7 +4872,6 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	)
 	xcpngData := normalizeAgentXCPNGInventory(report.XCPNG, previousHostModel, observedAt)
 
-	previousHost, _ := m.hostByID(identifier)
 	agentUpdate := mergeAgentUpdateStatus(
 		cloneModelAgentUpdateStatus(previousHost.AgentUpdate),
 		convertAgentUpdateStatus(report.Agent.Update),
@@ -5158,7 +5155,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		}
 	}
 	m.state.SetConnectionHealth(hostConnectionPrefix+host.ID, true)
-	m.supersedeStaleHostAgentDuplicates(host, tokenRecord, existingHostModels)
+	m.supersedeStaleHostAgentDuplicates(host, tokenRecord, existingHosts)
 
 	// Update the linked PVE node to point back to this host agent
 	if host.LinkedNodeID != "" {
