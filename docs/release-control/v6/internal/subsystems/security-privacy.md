@@ -3026,6 +3026,12 @@ evaluation and stored roles are unchanged.
     operator already holds. Regression coverage:
     `TestStartupWatchdogLogsPhaseAndStack` in `pkg/server/service_health_test.go`.
 
+17. Keep every rotated log file until its age limit. When an earlier rotation
+    already has the same timestamp, `internal/logging/logging.go` numbers the new
+    file instead of renaming onto the old one. Regression coverage:
+    `TestRollingFileWriter_RotateKeepsEarlierFileWithSameTimestamp` in
+    `internal/logging/logging_test.go`.
+
 ## Current State
 
 ### Setup keys (27 December 2026)
