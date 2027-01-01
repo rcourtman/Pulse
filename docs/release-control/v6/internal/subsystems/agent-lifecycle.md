@@ -1631,6 +1631,21 @@ machine identity, reporting and linked Pulse-agent readings are unchanged.
 and omission from both model and frontend JSON.
 
 
+### Guest agent readings choice unchanged for Pulse agents (29 December 2026)
+
+`disableGuestAgentReads` on PVE connections
+(`internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`, `Pulse#2439`) stops requests to the
+QEMU guest agent inside VMs. It does not alter Pulse agent enrollment, identity,
+credentials, reports or command lifecycles. The guided setup command does not
+accept this field. Verified by `TestDisabledGuestAgentReadsSendNothingToTheGuest`
+including linked agent disks.
+
+The PVE editor keeps the QEMU agent opt-out out of both guided setup
+modes. Manual connection saves carry the preference without changing
+the Pulse Agent install command or its coverage. Verified by
+`useNodeModalState.guidedSetup.test.ts` and `nodeModalPresentation.test.ts`.
+
 ### QGA disk provenance stays outside the agent report contract
 
 The shared VM model carries an internal filesystem source/time observation for

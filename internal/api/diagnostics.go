@@ -1900,7 +1900,15 @@ func (r *Router) checkPVENodes(ctx context.Context, client *proxmox.Client, node
 		nodeDiag.ClusterInfo = &ClusterInfo{Nodes: 1}
 	}
 
-	nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, nodes)
+	if node.DisableGuestAgentReads {
+		nodeDiag.VMDiskCheck = &VMDiskCheckResult{
+			TestResult:      "Not tested: guest agent readings are turned off for this connection",
+			Recommendations: []string{},
+			Permissions:     []string{},
+		}
+	} else {
+		nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, nodes)
+	}
 	nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node, nodes)
 }
 

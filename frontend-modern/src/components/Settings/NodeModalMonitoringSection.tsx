@@ -36,10 +36,10 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
       ? minutes
       : undefined;
   });
-  // The setup token does not carry this choice, so offer it once saving applies it.
-  const agentOnlyAvailable = () => state.guidedSetupMode() === null;
+  // The setup token does not carry these choices, so offer them once saving applies them.
+  const savedChoicesAvailable = () => state.guidedSetupMode() === null;
   const physicalDiskHelp = () => {
-    if (!agentOnlyAvailable()) {
+    if (!savedChoicesAvailable()) {
       return 'This will spin up idle HDDs. Leave disabled if you rely on drive standby.';
     }
     return state.formData().monitorPhysicalDisks && state.formData().physicalDiskAgentOnly
@@ -192,7 +192,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
       </Show>
 
       <Show when={modalProps.nodeType === 'pve' && !agentSetup()}>
-        <section aria-label="Collection scope" class="space-y-3">
+        <section aria-label="Collection scope" class="space-y-2">
           <SectionHeader
             title="Collection scope"
             size="sm"
@@ -200,10 +200,9 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             titleClass="text-base-content"
           />
           <p class="text-sm text-muted">
-            Choose which resources Pulse collects from this Proxmox VE connection. Guest details
-            depend on guest-agent availability and permissions. Some readings can be unavailable or
-            temporarily deferred. Disable collectors you do not need to reduce API load or trim
-            workload noise.
+            Guest details depend on guest-agent availability and permissions. Some readings can be
+            unavailable or temporarily deferred. Skip unused collectors to reduce API load and
+            noise.
           </p>
           <InlineNotice tone="warning" role="note" aria-label="Guest-agent backup precaution">
             <span id={`${descriptionId}-backup-precaution`}>
@@ -222,7 +221,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               aria-describedby={`${descriptionId}-vms-help ${descriptionId}-backup-precaution`}
               checked={state.formData().monitorVMs}
               onChange={(event) => state.updateField('monitorVMs', event.currentTarget.checked)}
-              class={formCheckbox + ' mt-0.5'}
+              class={formCheckbox + ' mt-0.5 shrink-0'}
             />
             <div>
               <div id={`${descriptionId}-vms-label`}>Virtual machines</div>
@@ -233,6 +232,30 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             </div>
           </label>
 
+          <Show when={savedChoicesAvailable()}>
+            <label class="flex items-start gap-2 text-sm text-base-content">
+              <input
+                type="checkbox"
+                aria-labelledby={`${descriptionId}-guest-agent-label`}
+                aria-describedby={`${descriptionId}-guest-agent-help`}
+                checked={state.formData().disableGuestAgentReads}
+                onChange={(event) =>
+                  state.updateField('disableGuestAgentReads', event.currentTarget.checked)
+                }
+                class={formCheckbox + ' mt-0.5 shrink-0'}
+              />
+              <div>
+                <div id={`${descriptionId}-guest-agent-label`}>Turn off guest agent readings</div>
+                <p id={`${descriptionId}-guest-agent-help`} class="text-xs text-muted mt-1">
+                  Stops QEMU guest agent requests from monitoring and Diagnostics for every VM on
+                  this connection after reload. Work in progress can finish. Without a Pulse Agent,
+                  disk usage, IP addresses and OS details may be unavailable and memory may include
+                  cache.
+                </p>
+              </div>
+            </label>
+          </Show>
+
           <label class="flex items-start gap-2 text-sm text-base-content">
             <input
               type="checkbox"
@@ -242,11 +265,13 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               onChange={(event) =>
                 state.updateField('monitorContainers', event.currentTarget.checked)
               }
-              class={formCheckbox + ' mt-0.5'}
+              class={formCheckbox + ' mt-0.5 shrink-0'}
             />
             <div>
-              <div id={`${descriptionId}-containers-label`}>Containers</div>
-              <p id={`${descriptionId}-containers-help`} class="text-xs text-muted mt-1">
+              <div id={`${descriptionId}-containers-label`} class="inline mr-2">
+                Containers
+              </div>
+              <p id={`${descriptionId}-containers-help`} class="inline text-xs text-muted">
                 LXC container state and resource usage.
               </p>
             </div>
@@ -259,11 +284,13 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               aria-describedby={`${descriptionId}-storage-help`}
               checked={state.formData().monitorStorage}
               onChange={(event) => state.updateField('monitorStorage', event.currentTarget.checked)}
-              class={formCheckbox + ' mt-0.5'}
+              class={formCheckbox + ' mt-0.5 shrink-0'}
             />
             <div>
-              <div id={`${descriptionId}-storage-label`}>Storage</div>
-              <p id={`${descriptionId}-storage-help`} class="text-xs text-muted mt-1">
+              <div id={`${descriptionId}-storage-label`} class="inline mr-2">
+                Storage
+              </div>
+              <p id={`${descriptionId}-storage-help`} class="inline text-xs text-muted">
                 Per-storage capacity, status, and content type breakdown.
               </p>
             </div>
@@ -276,11 +303,13 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               aria-describedby={`${descriptionId}-backups-help`}
               checked={state.formData().monitorBackups}
               onChange={(event) => state.updateField('monitorBackups', event.currentTarget.checked)}
-              class={formCheckbox + ' mt-0.5'}
+              class={formCheckbox + ' mt-0.5 shrink-0'}
             />
             <div>
-              <div id={`${descriptionId}-backups-label`}>Backups</div>
-              <p id={`${descriptionId}-backups-help`} class="text-xs text-muted mt-1">
+              <div id={`${descriptionId}-backups-label`} class="inline mr-2">
+                Backups
+              </div>
+              <p id={`${descriptionId}-backups-help`} class="inline text-xs text-muted">
                 vzdump schedules and recent backup activity.
               </p>
             </div>
@@ -420,7 +449,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                     </Show>
                   </FormSelect>
                 </div>
-                <Show when={agentOnlyAvailable()}>
+                <Show when={savedChoicesAvailable()}>
                   <label class="mt-3 flex items-start gap-2 text-sm text-base-content">
                     <input
                       type="checkbox"

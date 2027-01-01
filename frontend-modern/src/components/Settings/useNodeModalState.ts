@@ -468,6 +468,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
             includeNodes?: string[];
             excludeNodes?: string[];
             physicalDiskAgentOnly?: boolean;
+            disableGuestAgentReads?: boolean;
           })
         : undefined;
 
@@ -525,6 +526,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
               .physicalDiskPollingMinutes ?? 5)
           : 5,
       physicalDiskAgentOnly: pveConfig?.physicalDiskAgentOnly === true,
+      disableGuestAgentReads: pveConfig?.disableGuestAgentReads === true,
       includeNodes: pveConfig?.includeNodes?.join(', ') ?? '',
       excludeNodes: pveConfig?.excludeNodes?.join(', ') ?? '',
       monitorDatastores: pbsConfig?.monitorDatastores ?? true,
@@ -621,9 +623,15 @@ export const useNodeModalState = (props: NodeModalProps) => {
     }
 
     Object.assign(nodeData, buildNodeModalMonitoringPayload(props.nodeType, data));
-    // Saved connections only: the setup token does not carry this choice.
+    // Saved connections only: the setup token does not carry these choices.
     if (props.nodeType === 'pve') {
-      Object.assign(nodeData, { physicalDiskAgentOnly: data.physicalDiskAgentOnly });
+      Object.assign(nodeData, {
+        physicalDiskAgentOnly: data.physicalDiskAgentOnly,
+        // An unrelated edit in a stale form must never resume reads.
+        ...(!isEditingExistingNode() || data.guestAgentReadsEdited
+          ? { disableGuestAgentReads: data.disableGuestAgentReads }
+          : {}),
+      });
     }
 
     if ((props.nodeType === 'pve' || props.nodeType === 'pbs') && isEditingExistingNode()) {
@@ -686,7 +694,11 @@ export const useNodeModalState = (props: NodeModalProps) => {
       return;
     }
 
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+      ...(field === 'disableGuestAgentReads' ? { guestAgentReadsEdited: true } : {}),
+    }));
     const bootstrap = quickSetupBootstrap();
     if (bootstrap && guidedSetupMode() === 'auto') {
       const { type } = bootstrap.response;

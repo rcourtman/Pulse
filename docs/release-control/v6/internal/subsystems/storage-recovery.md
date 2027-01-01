@@ -11457,3 +11457,10 @@ at each event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatro
 Persisted recovery-store schemas, checkpoints, and backup recovery posture are unchanged.
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### Guest agent readings choice in saved connections (29 December 2026)
+
+`disableGuestAgentReads` is an optional boolean inside `nodes.enc`
+(`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
+migration is needed. Backup archives and restore paths are unchanged. Verified by
+`TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.

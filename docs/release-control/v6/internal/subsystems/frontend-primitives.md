@@ -13126,3 +13126,11 @@ refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptA
 `storage.topConsumers` summary (falling back to `topConsumers` when `consumerIds` is absent or empty) so
 PBS datastores and storage pools link every attributed guest on the Map. No shared primitive changed.
 Proof: `infrastructureMapModel.test.ts`.
+
+### Guest agent readings choice in Collection scope (29 December 2026)
+
+`NodeModalMonitoringSection.tsx` offers **Turn off guest agent readings** in
+Collection scope on PVE connections (`Pulse#2439`). It remains available when VM collection is off because Diagnostics runs independently. Guided setup omits it. Its help states
+what is lost. The guest drawer shows guest agent readings as **Turned off** and names
+the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
+`GuestDrawerOverview.agent-state.test.tsx`.
