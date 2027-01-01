@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,16 @@ func (s *Store) loadKnowledgeFromPath(path string) (*GuestKnowledge, bool, error
 		return nil, false, fmt.Errorf("failed to parse knowledge file: %w", err)
 	}
 
+	// Older versions could give two notes the same ID, and deleting by it
+	// removed the wrong one.
+	seen := make(map[string]bool, len(knowledge.Notes))
+	for i, note := range knowledge.Notes {
+		if seen[note.ID] {
+			knowledge.Notes[i].ID = unusedNoteID(knowledge.Notes, note.Category)
+		}
+		seen[knowledge.Notes[i].ID] = true
+	}
+
 	return &knowledge, migratedPlaintext, nil
 }
 
@@ -281,6 +292,17 @@ func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 
 // SaveNote adds or updates a note for a guest
 func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content string) error {
+	return s.saveNote(guestID, guestName, guestType, category, title, content, false)
+}
+
+// AddNote adds a note beside the ones a resource already has, for callers with
+// no title of their own to tell notes apart. A note that is already there word
+// for word is not added again. The resource's stored name and type are kept.
+func (s *Store) AddNote(resourceID, category, title, content string) error {
+	return s.saveNote(resourceID, "", "", category, title, content, true)
+}
+
+func (s *Store) saveNote(guestID, guestName, guestType, category, title, content string, keepOthers bool) error {
 	guestID = normalizeGuestID(guestID)
 	if isUnsupportedGuestID(guestID) {
 		return fmt.Errorf("unsupported guest ID %q", guestID)
@@ -330,6 +352,15 @@ func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content
 	} else {
 		knowledge.GuestType = normalizeGuestType(knowledge.GuestType)
 	}
+	if keepOthers {
+		// The first thing known about this resource.
+		if knowledge.GuestName == "" {
+			knowledge.GuestName = guestID
+		}
+		if knowledge.GuestType == "" {
+			knowledge.GuestType = "resource"
+		}
+	}
 	knowledge.GuestID = guestID
 
 	now := time.Now()
@@ -337,7 +368,7 @@ func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content
 	// Check if note with same title exists in category
 	found := false
 	for i, note := range knowledge.Notes {
-		if note.Category == category && note.Title == title {
+		if note.Category == category && note.Title == title && (!keepOthers || note.Content == content) {
 			// Update existing note
 			knowledge.Notes[i].Content = content
 			knowledge.Notes[i].UpdatedAt = now
@@ -349,7 +380,7 @@ func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content
 	if !found {
 		// Add new note
 		note := Note{
-			ID:        fmt.Sprintf("%s-%d", category, len(knowledge.Notes)+1),
+			ID:        unusedNoteID(knowledge.Notes, category),
 			Category:  category,
 			Title:     title,
 			Content:   content,
@@ -363,6 +394,16 @@ func (s *Store) SaveNote(guestID, guestName, guestType, category, title, content
 
 	// Save to disk (encrypted)
 	return s.saveToFile(guestID, knowledge)
+}
+
+// unusedNoteID returns an ID for a new note that none of notes has.
+func unusedNoteID(notes []Note, category string) string {
+	for n := len(notes) + 1; ; n++ {
+		id := fmt.Sprintf("%s-%d", category, n)
+		if !slices.ContainsFunc(notes, func(note Note) bool { return note.ID == id }) {
+			return id
+		}
+	}
 }
 
 // DeleteNote removes a note

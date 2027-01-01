@@ -29,6 +29,14 @@ that same result. Successful reads retain their content and execution provenance
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
 
+### Remembered notes are kept side by side (1 January 2027)
+
+`pulse_knowledge` `remember` has no title, so each different note is added
+beside the earlier ones through `Store.AddNote`. The same text in the same
+category is stored once. The resource keeps its stored name and type. Every
+note of a resource has its own ID, and files that hold a repeated ID are
+corrected when they are loaded, so a delete removes the note that was chosen.
+
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.

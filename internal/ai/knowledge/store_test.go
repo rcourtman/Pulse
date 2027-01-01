@@ -356,3 +356,80 @@ func TestSaveNoteReplacesTheFileWhole(t *testing.T) {
 		t.Fatalf("saving a note rewrote the existing file in place (err=%v)", err)
 	}
 }
+
+func TestDeleteNoteAfterAnEarlierDeleteRemovesTheRightNote(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idOf := func(title string) string {
+		t.Helper()
+		guest, err := store.GetKnowledge("vm-100")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, note := range guest.Notes {
+			if note.Title == title {
+				return note.ID
+			}
+		}
+		t.Fatalf("no note %s", title)
+		return ""
+	}
+	save := func(title string) {
+		t.Helper()
+		if err := store.SaveNote("vm-100", "web", "vm", "config", title, title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(title string) {
+		t.Helper()
+		if err := store.DeleteNote("vm-100", idOf(title)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("A")
+	save("B")
+	save("C")
+	remove("A")
+	save("D")
+	remove("D")
+
+	guest, err := store.GetKnowledge("vm-100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(guest.Notes) != 2 || guest.Notes[0].Title != "B" || guest.Notes[1].Title != "C" {
+		t.Fatalf("notes after deleting A and D = %+v, want B and C", guest.Notes)
+	}
+}
+
+// Files written before note IDs were unique can hold the same ID twice.
+func TestLoadGivesNotesSharingAnIDTheirOwn(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.saveToFile("vm-100", &GuestKnowledge{GuestID: "vm-100", Notes: []Note{
+		{ID: "config-2", Category: "config", Title: "B"},
+		{ID: "config-3", Category: "config", Title: "C"},
+		{ID: "config-3", Category: "config", Title: "D"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	guest, err := store.GetKnowledge("vm-100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if guest.Notes[1].ID != "config-3" || guest.Notes[2].ID == "config-3" {
+		t.Fatalf("note IDs = %+v, want the second config-3 renamed", guest.Notes)
+	}
+	if err := store.DeleteNote("vm-100", guest.Notes[2].ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(guest.Notes) != 2 || guest.Notes[1].Title != "C" {
+		t.Fatalf("notes after deleting D = %+v, want B and C", guest.Notes)
+	}
+}
