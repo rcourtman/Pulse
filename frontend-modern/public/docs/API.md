@@ -1650,6 +1650,11 @@ it, use the snooze and unsnooze endpoints below.
   of `0` to turn it off. `overrides`, other maps and all lists are replaced
   whole, so send every entry you want to keep. A name Pulse does not know, such
   as `guestDefaults.memroy`, returns `400` and saves nothing.
+  So does changing a setting to a value that could never take effect: a usage
+  `trigger` over `100`, an unknown `activationState`, a negative `cooldown`,
+  `maxAlertsHour` or `grouping.window`, or enabled `quietHours` with a `start`
+  or `end` that is not `HH:MM`, an unknown `timezone`, or a day other than
+  `monday` to `sunday` in lower case.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
@@ -1718,6 +1723,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/history/durability` (`monitoring:read`) - reports alert event-history completeness separately from retained rows (`healthy` and `durability`). Read access never acknowledges a gap.
 - `POST /api/alerts/history/durability/acknowledgement` (`monitoring:write`) - strict JSON body up to 4 KiB (`{ "revision": <uint64>, "reason": "<1-1024 bytes>" }`) for the exact inspected gap revision. Records acceptance of missing history facts without claiming recovery or reconstructing events, and returns `409` if history changed or obligations remain unsettled.
 - `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence
+  - Newest first. Optional `limit` (default `100`, at most `10000`, `0` for all), `offset`, `severity` (`info`, `warning`, `critical` or `all`), `resourceId`, and RFC 3339 `startTime` and `endTime`. `limit` and `offset` count the alerts that match the other parameters. A value that cannot be read returns `400`.
 - `DELETE /api/alerts/history`
 - `GET /api/alerts/incidents`
 - `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`). Signs the note with the authenticated caller and ignores any client-supplied `user` field.

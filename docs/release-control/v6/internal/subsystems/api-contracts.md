@@ -16917,3 +16917,12 @@ Adding, updating or testing an availability check with a negative `pollIntervalS
 `timeoutMillis`, `failureThreshold` or `push.intervalSeconds` returns `400` `validation_error`.
 These became defaults before. Zero and omitted values still mean the default.
 Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`PUT /api/alerts/config` returns `400` and saves nothing when it changes a usage trigger to more
+than 100, or sets an unknown `activationState`, a negative cooldown, hourly limit or grouping
+window, or enabled quiet hours with an unreadable time, time zone or day. Only changed values are
+checked. In `GET /api/alerts/history`, `limit` and `offset` count the alerts that match the other
+filters. An unreadable `limit`, `offset` or `severity` returns `400`.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.

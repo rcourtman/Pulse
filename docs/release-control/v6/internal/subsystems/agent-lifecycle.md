@@ -14094,3 +14094,10 @@ Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
 
 `internal/monitoring/monitor.go` reports the server's own release in the state stats. Agent versions, liveness and
 update targets are unchanged. Proof: `TestStateStatsReportTheRunningVersion`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`GetAlertHistory` in `internal/api/alerting/alerts.go` applies `limit` and `offset` after its other
+filters, and the alert configuration update refuses values that never take effect.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.

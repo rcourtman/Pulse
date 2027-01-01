@@ -740,7 +740,7 @@ func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
 		{ID: "warning", Level: alerts.AlertLevelWarning},
 		{ID: "critical", Level: alerts.AlertLevelCritical},
 	}
-	mockManager.On("GetAlertHistory", 10).Return(history).Once()
+	mockManager.On("GetAlertHistory", 0).Return(history).Once()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/alerts/history?limit=10&severity=info", nil)
 	w := httptest.NewRecorder()
@@ -753,6 +753,55 @@ func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
 		assert.Equal(t, "info", response[0].ID)
 	}
 	mockManager.AssertExpectations(t)
+}
+
+// limit and offset page through the matching alerts, not through the alerts
+// that happen to be newest.
+func TestGetAlertHistoryLimitCountsMatchingAlerts(t *testing.T) {
+	t.Parallel()
+	mockMonitor := new(MockAlertMonitor)
+	mockManager := new(MockAlertManager)
+	mockMonitor.On("GetAlertManager").Return(mockManager)
+	h := NewAlertHandlers(nil, mockMonitor, nil)
+
+	newest := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	history := make([]alerts.Alert, 12)
+	for i := range history {
+		history[i] = alerts.Alert{ID: fmt.Sprint(i), Level: alerts.AlertLevelWarning, ResourceID: "vm-1", StartTime: newest.Add(-time.Duration(i) * time.Hour)}
+		if i%4 == 3 {
+			history[i].Level, history[i].ResourceID = alerts.AlertLevelCritical, "vm-2"
+		}
+	}
+	for _, limit := range []int{0, 1, 2, 3} {
+		end := len(history)
+		if limit > 0 {
+			end = limit
+		}
+		mockManager.On("GetAlertHistory", limit).Return(history[:end])
+	}
+	for query, want := range map[string][]string{
+		"limit=2":                                     {"0", "1"},
+		"limit=2&severity=critical":                   {"3", "7"},
+		"limit=2&offset=1&severity=critical":          {"7", "11"},
+		"limit=2&resourceId=vm-2":                     {"3", "7"},
+		"limit=2&endTime=2026-06-01T07:00:00Z":        {"5", "6"},
+		"limit=1&endTime=2026-06-01T07:00:00%2B00:00": {"5"},
+	} {
+		w := httptest.NewRecorder()
+		h.GetAlertHistory(w, httptest.NewRequest(http.MethodGet, "/api/alerts/history?"+query, nil))
+		var response []alerts.Alert
+		assert.NoError(t, json.NewDecoder(w.Body).Decode(&response), query)
+		ids := []string{}
+		for _, alert := range response {
+			ids = append(ids, alert.ID)
+		}
+		assert.Equal(t, want, ids, query)
+	}
+	for _, query := range []string{"limit=abc", "offset=abc", "severity=bogus"} {
+		w := httptest.NewRecorder()
+		h.GetAlertHistory(w, httptest.NewRequest(http.MethodGet, "/api/alerts/history?"+query, nil))
+		assert.Equal(t, http.StatusBadRequest, w.Code, query)
+	}
 }
 
 func TestClearAlertHistory(t *testing.T) {

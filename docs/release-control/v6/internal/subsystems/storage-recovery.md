@@ -11543,3 +11543,10 @@ Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookRe
 in a submitted availability check. Saved checks load as before.
 Recovery stores, backup archives and restore paths are unchanged.
 Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### Alert settings that cannot work are refused (1 January 2027)
+
+`GetAlertHistory` in `internal/api/alerting/alerts.go` applies `limit` and `offset` after its other
+filters, and the alert configuration update refuses values that never take effect.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLimitCountsMatchingAlerts`.

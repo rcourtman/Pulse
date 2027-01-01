@@ -42,8 +42,17 @@ func TestConfigNormalizationDoesNotBlockUnrelatedAlerts(t *testing.T) {
 			},
 		},
 		{
+			name: "partial update", message: "Invalid hysteresis: clear >= trigger, auto-fixing", level: zerolog.WarnLevel,
+			partial: `{"agentDefaults":{"memory":{"trigger":80,"clear":95}}}`,
+			repaired: func(c AlertConfig) bool {
+				return c.AgentDefaults.Memory.Trigger == 80 && c.AgentDefaults.Memory.Clear == 75
+			},
+		},
+		{
 			name: "quiet hours timezone", message: "Invalid timezone in quiet hours config, disabling quiet hours", level: zerolog.ErrorLevel,
-			partial: `{"schedule":{"quietHours":{"enabled":true,"start":"22:00","end":"06:00","timezone":"Invalid/Fixture"}}}`,
+			update: func(c *AlertConfig) {
+				c.Schedule.QuietHours = QuietHours{Enabled: true, Start: "22:00", End: "06:00", Timezone: "Invalid/Fixture"}
+			},
 			repaired: func(c AlertConfig) bool {
 				return !c.Schedule.QuietHours.Enabled && c.Schedule.QuietHours.Timezone == "Invalid/Fixture"
 			},

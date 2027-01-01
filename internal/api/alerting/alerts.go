@@ -765,7 +765,8 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 		l, err := strconv.Atoi(limitStr)
 		switch {
 		case err != nil:
-			log.Warn().Str("limit", limitStr).Msg("Invalid limit parameter, using default")
+			http.Error(w, "limit must be a number", http.StatusBadRequest)
+			return
 		case l < 0:
 			http.Error(w, "limit must be non-negative", http.StatusBadRequest)
 			return
@@ -781,15 +782,16 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 
 	offset := 0
 	if offsetStr := query.Get("offset"); offsetStr != "" {
-		if o, err := strconv.Atoi(offsetStr); err == nil {
-			if o < 0 {
-				http.Error(w, "offset must be non-negative", http.StatusBadRequest)
-				return
-			}
-			offset = o
-		} else {
-			log.Warn().Str("offset", offsetStr).Msg("Invalid offset parameter, ignoring")
+		o, err := strconv.Atoi(offsetStr)
+		if err != nil {
+			http.Error(w, "offset must be a number", http.StatusBadRequest)
+			return
 		}
+		if o < 0 {
+			http.Error(w, "offset must be non-negative", http.StatusBadRequest)
+			return
+		}
+		offset = o
 	}
 
 	var startTime *time.Time
@@ -823,8 +825,8 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 		severity = ""
 	case "info", "warning", "critical":
 	default:
-		log.Warn().Str("severity", severity).Msg("Invalid severity filter, ignoring")
-		severity = ""
+		http.Error(w, "severity must be info, warning, critical or all", http.StatusBadRequest)
+		return
 	}
 
 	resourceID := strings.TrimSpace(query.Get("resourceId"))
@@ -852,6 +854,11 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 	fetchLimit := limit
 	if fetchLimit > 0 && offset > 0 {
 		fetchLimit += offset
+	}
+	if endTime != nil || severity != "" || resourceID != "" {
+		// The limit counts matching alerts, so every alert has to be read
+		// before the ones that do not match are dropped.
+		fetchLimit = 0
 	}
 
 	if mockEnabled {

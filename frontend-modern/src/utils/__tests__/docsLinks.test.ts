@@ -1305,6 +1305,12 @@ describe('docsLinks', () => {
     const reference = shippedGuide('API.md');
     expect(reference).toContain('omitted `enabled` turns the webhook off.');
     expect(reference).toContain('so `{"enabled": false}` only turns email off.');
+    expect(reference).toContain(
+      'So does changing a setting to a value that could never take effect',
+    );
+    expect(reference).toContain(
+      '`limit` and `offset` count the alerts that match the other parameters.',
+    );
   });
 
   it('tells providers how to update their control plane for v6.13.0', () => {
