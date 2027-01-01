@@ -33,6 +33,9 @@ COMPLETION = importlib.util.module_from_spec(COMPLETION_SPEC)
 COMPLETION_SPEC.loader.exec_module(COMPLETION)
 RECEIPT = "frontend-modern/browser-verification/2026-10-14-proof.json"
 JOBS = ("tier-selection", "test-images", "e2e", "agent-registration")
+# The classifier starts many short processes. This only stops a hang; a busy host
+# has taken over ten seconds for a call that normally takes well under one.
+CLASSIFY_TIMEOUT_SECONDS = 60
 
 
 def test_case_names(module):
@@ -392,8 +395,9 @@ class GitTreeScopeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as output_dir:
             output = Path(output_dir) / "outputs"
             result = subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True,
-                                    text=True, timeout=10, env={**os.environ, "GITHUB_OUTPUT": str(output),
-                                                               "GOVERNANCE_TARGET_BRANCH": target_branch})
+                                    text=True, timeout=CLASSIFY_TIMEOUT_SECONDS,
+                                    env={**os.environ, "GITHUB_OUTPUT": str(output),
+                                         "GOVERNANCE_TARGET_BRANCH": target_branch})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
 
