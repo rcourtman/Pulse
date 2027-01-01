@@ -116,8 +116,11 @@ type Agent struct {
 	agentVersion string
 	// podsTruncated records that the latest pod list was cut off at the limit.
 	podsTruncated bool
-	interval      time.Duration
-	pulseURL      string
+	// lastLists holds the last list read of each kind that a report can go
+	// without.
+	lastLists map[string]any
+	interval  time.Duration
+	pulseURL  string
 
 	clusterID      string
 	clusterName    string
@@ -657,103 +660,103 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		return agentsk8s.Report{}, fmt.Errorf("collect deployments: %w", err)
 	}
 
-	replicaSets, err := a.collectReplicaSets(ctx)
+	replicaSets, err := readOrKeepLast(ctx, a, "replicaSets", a.collectReplicaSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes replicasets unavailable, continuing without replicaset inventory")
 	}
-	namespaces, err := a.collectNamespaces(ctx)
+	namespaces, err := readOrKeepLast(ctx, a, "namespaces", a.collectNamespaces)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes namespaces unavailable, continuing without namespace inventory")
 	}
-	services, err := a.collectServices(ctx)
+	services, err := readOrKeepLast(ctx, a, "services", a.collectServices)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes services unavailable, continuing without service inventory")
 	}
-	statefulSets, err := a.collectStatefulSets(ctx)
+	statefulSets, err := readOrKeepLast(ctx, a, "statefulSets", a.collectStatefulSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes statefulsets unavailable, continuing without statefulset inventory")
 	}
-	daemonSets, err := a.collectDaemonSets(ctx)
+	daemonSets, err := readOrKeepLast(ctx, a, "daemonSets", a.collectDaemonSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes daemonsets unavailable, continuing without daemonset inventory")
 	}
-	jobs, err := a.collectJobs(ctx)
+	jobs, err := readOrKeepLast(ctx, a, "jobs", a.collectJobs)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes jobs unavailable, continuing without job inventory")
 	}
-	cronJobs, err := a.collectCronJobs(ctx)
+	cronJobs, err := readOrKeepLast(ctx, a, "cronJobs", a.collectCronJobs)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes cronjobs unavailable, continuing without cronjob inventory")
 	}
-	horizontalPodAutoscalers, err := a.collectHorizontalPodAutoscalers(ctx)
+	horizontalPodAutoscalers, err := readOrKeepLast(ctx, a, "horizontalPodAutoscalers", a.collectHorizontalPodAutoscalers)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes horizontalpodautoscalers unavailable, continuing without autoscaling inventory")
 	}
-	ingresses, err := a.collectIngresses(ctx)
+	ingresses, err := readOrKeepLast(ctx, a, "ingresses", a.collectIngresses)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes ingresses unavailable, continuing without ingress inventory")
 	}
-	endpointSlices, err := a.collectEndpointSlices(ctx)
+	endpointSlices, err := readOrKeepLast(ctx, a, "endpointSlices", a.collectEndpointSlices)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes endpointslices unavailable, continuing without endpointslice inventory")
 	}
-	networkPolicies, err := a.collectNetworkPolicies(ctx)
+	networkPolicies, err := readOrKeepLast(ctx, a, "networkPolicies", a.collectNetworkPolicies)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes network policies unavailable, continuing without network policy inventory")
 	}
-	podDisruptionBudgets, err := a.collectPodDisruptionBudgets(ctx)
+	podDisruptionBudgets, err := readOrKeepLast(ctx, a, "podDisruptionBudgets", a.collectPodDisruptionBudgets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes poddisruptionbudgets unavailable, continuing without disruption budget inventory")
 	}
-	persistentVolumes, err := a.collectPersistentVolumes(ctx)
+	persistentVolumes, err := readOrKeepLast(ctx, a, "persistentVolumes", a.collectPersistentVolumes)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volumes unavailable, continuing without persistent volume inventory")
 	}
-	persistentVolumeClaims, err := a.collectPersistentVolumeClaims(ctx)
+	persistentVolumeClaims, err := readOrKeepLast(ctx, a, "persistentVolumeClaims", a.collectPersistentVolumeClaims)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volume claims unavailable, continuing without persistent volume claim inventory")
 	}
-	storageClasses, err := a.collectStorageClasses(ctx)
+	storageClasses, err := readOrKeepLast(ctx, a, "storageClasses", a.collectStorageClasses)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes storage classes unavailable, continuing without storage class inventory")
 	}
-	configMaps, err := a.collectConfigMaps(ctx)
+	configMaps, err := readOrKeepLast(ctx, a, "configMaps", a.collectConfigMaps)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes configmaps unavailable, continuing without configmap inventory")
 	}
-	secrets, err := a.collectSecrets(ctx)
+	secrets, err := readOrKeepLast(ctx, a, "secrets", a.collectSecrets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes secrets unavailable, continuing without secret metadata inventory")
 	}
-	serviceAccounts, err := a.collectServiceAccounts(ctx)
+	serviceAccounts, err := readOrKeepLast(ctx, a, "serviceAccounts", a.collectServiceAccounts)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes serviceaccounts unavailable, continuing without serviceaccount inventory")
 	}
-	roles, err := a.collectRoles(ctx)
+	roles, err := readOrKeepLast(ctx, a, "roles", a.collectRoles)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes roles unavailable, continuing without role inventory")
 	}
-	clusterRoles, err := a.collectClusterRoles(ctx)
+	clusterRoles, err := readOrKeepLast(ctx, a, "clusterRoles", a.collectClusterRoles)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes clusterroles unavailable, continuing without clusterrole inventory")
 	}
-	roleBindings, err := a.collectRoleBindings(ctx)
+	roleBindings, err := readOrKeepLast(ctx, a, "roleBindings", a.collectRoleBindings)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes rolebindings unavailable, continuing without rolebinding inventory")
 	}
-	clusterRoleBindings, err := a.collectClusterRoleBindings(ctx)
+	clusterRoleBindings, err := readOrKeepLast(ctx, a, "clusterRoleBindings", a.collectClusterRoleBindings)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes clusterrolebindings unavailable, continuing without clusterrolebinding inventory")
 	}
-	resourceQuotas, err := a.collectResourceQuotas(ctx)
+	resourceQuotas, err := readOrKeepLast(ctx, a, "resourceQuotas", a.collectResourceQuotas)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes resourcequotas unavailable, continuing without quota inventory")
 	}
-	limitRanges, err := a.collectLimitRanges(ctx)
+	limitRanges, err := readOrKeepLast(ctx, a, "limitRanges", a.collectLimitRanges)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes limitranges unavailable, continuing without limit range inventory")
 	}
-	events, err := a.collectEvents(ctx)
+	events, err := readOrKeepLast(ctx, a, "events", a.collectEvents)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes events unavailable, continuing without event inventory")
 	}
@@ -816,6 +819,29 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		Recovery:                 recoveryReport,
 		Timestamp:                time.Now().UTC(),
 	}, nil
+}
+
+// readOrKeepLast lists one kind of object. When the API server does not answer,
+// it returns the last list together with the error, because Pulse takes an
+// object that is missing from a report as deleted. An agent that may not read
+// the kind, or a cluster without it, has no list to keep.
+func readOrKeepLast[T any](ctx context.Context, a *Agent, kind string, collect func(context.Context) ([]T, error)) ([]T, error) {
+	items, err := collect(ctx)
+	if err == nil {
+		if a.lastLists == nil {
+			a.lastLists = make(map[string]any)
+		}
+		a.lastLists[kind] = items
+		return items, nil
+	}
+	if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) || apierrors.IsUnauthorized(err) {
+		delete(a.lastLists, kind)
+		return items, err
+	}
+	if last, ok := a.lastLists[kind].([]T); ok {
+		return last, err
+	}
+	return items, err
 }
 
 func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport, error) {
