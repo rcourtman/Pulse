@@ -897,6 +897,32 @@ func TestHandleWorkloadCharts_UnknownNodeFilterFallsBackToGlobalScope(t *testing
 	}
 }
 
+// "24h" used to be read as 24 minutes, which left out a reading of 50 minutes ago.
+func TestHandleStorageChartsReadsNamedRanges(t *testing.T) {
+	monitor, state, metricsHistory := newTestMonitor(t)
+	state.Storage = []models.Storage{{ID: "store-1", Name: "Store One"}}
+	metricsHistory.AddStorageMetric("store-1", "usage", 40, time.Now().Add(-50*time.Minute))
+	metricsHistory.AddStorageMetric("store-1", "usage", 42, time.Now().Add(-5*time.Minute))
+	syncTestResourceStore(t, monitor, state)
+	service := NewService(fixedMonitorResolver{monitor: monitor})
+	for given, want := range map[string]int{"24h": 2, "1440": 2, "30m": 1, "30": 1, "": 2, "nonsense": 2} {
+		rec := httptest.NewRecorder()
+		service.HandleStorageCharts(rec, httptest.NewRequest(http.MethodGet, "/api/storage-charts?range="+given, nil))
+		var response StorageChartsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		if len(response.Pools) != 1 {
+			t.Fatalf("range=%s: %d pools, want 1", given, len(response.Pools))
+		}
+		for _, pool := range response.Pools {
+			if len(pool.Usage) != want {
+				t.Errorf("range=%s returned %d readings, want %d", given, len(pool.Usage), want)
+			}
+		}
+	}
+}
+
 func TestHandleStorageCharts_Success(t *testing.T) {
 	monitor, state, metricsHistory := newTestMonitor(t)
 	state.Storage = []models.Storage{{ID: "store-1", Name: "Store One"}}
