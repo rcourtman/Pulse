@@ -59,6 +59,10 @@ type Store struct {
 	maxDays     int
 	persistence Persistence
 
+	// saveMu is held from taking a snapshot until it is written, so a slow
+	// save cannot land on top of a newer one. Taken before mu.
+	saveMu sync.Mutex
+
 	// Debounced persistence to avoid frequent disk writes.
 	saveTimer     *time.Timer
 	saveTimerDone chan struct{}
@@ -362,14 +366,19 @@ func (s *Store) Flush() error {
 	s.mu.Lock()
 	timerDone := s.stopSaveTimerLocked()
 	s.savePending = false
-	events := make([]UsageEvent, len(s.events))
-	copy(events, s.events)
-	p := s.persistence
 	s.mu.Unlock()
 
 	if timerDone != nil {
 		<-timerDone
 	}
+
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.RLock()
+	events := make([]UsageEvent, len(s.events))
+	copy(events, s.events)
+	p := s.persistence
+	s.mu.RUnlock()
 	if p != nil {
 		return p.SaveUsageHistory(events)
 	}
@@ -414,9 +423,11 @@ func (s *Store) scheduleSaveLocked() {
 	s.saveTimerDone = done
 	s.saveTimer = time.AfterFunc(s.saveDebounce, func() {
 		defer close(done)
+		s.saveMu.Lock()
 		s.mu.Lock()
 		if !s.savePending {
 			s.mu.Unlock()
+			s.saveMu.Unlock()
 			return
 		}
 		s.savePending = false
@@ -426,8 +437,14 @@ func (s *Store) scheduleSaveLocked() {
 		onErr := s.onSaveError
 		s.mu.Unlock()
 
+		var err error
 		if p != nil {
-			if err := p.SaveUsageHistory(events); err != nil {
+			err = p.SaveUsageHistory(events)
+		}
+		s.saveMu.Unlock()
+
+		if p != nil {
+			if err != nil {
 				log.Error().Err(err).Msg("failed to save AI usage history")
 				s.mu.Lock()
 				s.lastSaveError = err
