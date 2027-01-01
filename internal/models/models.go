@@ -6437,6 +6437,18 @@ func (s *State) PBSInstanceByID(instanceID string) (PBSInstance, bool) {
 	return PBSInstance{}, false
 }
 
+// PMGInstanceByID returns a copy of the last stored reading of a PMG instance.
+func (s *State) PMGInstanceByID(instanceID string) (PMGInstance, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, instance := range s.PMGInstances {
+		if instance.ID == instanceID {
+			return clonePMGInstance(instance), true
+		}
+	}
+	return PMGInstance{}, false
+}
+
 // RemovePBSInstance removes the PBS instance with the given connection name.
 func (s *State) RemovePBSInstance(name string) {
 	s.mu.Lock()
