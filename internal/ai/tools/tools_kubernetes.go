@@ -434,7 +434,7 @@ func (e *PulseToolExecutor) executeGetKubernetesDeployments(_ context.Context, a
 			continue
 		}
 		if len(deployments) >= limit {
-			break
+			continue
 		}
 
 		currentFilteredIndex++

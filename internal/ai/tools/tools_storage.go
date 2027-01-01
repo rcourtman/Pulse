@@ -1128,7 +1128,7 @@ func (e *PulseToolExecutor) executeListSnapshots(ctx context.Context, args map[s
 	}
 
 	if e.recoveryPointsProvider != nil {
-		const pageLimit = 200
+		const pageLimit = recovery.MaxListPageLimit
 		const maxPages = 20
 
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -1212,7 +1212,7 @@ func (e *PulseToolExecutor) executeListSnapshots(ctx context.Context, args map[s
 				matchedIndex++
 			}
 
-			if len(snapshots) >= limit && matchedIndex >= offset+limit {
+			if len(points) < pageLimit {
 				break
 			}
 		}
@@ -1419,6 +1419,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 	resourceIDFilter, _ := args["resource_id"].(string)
 	statusFilter, _ := args["status"].(string)
 	limit := intArg(args, "limit", 50)
+	offset := intArg(args, "offset", 0)
 
 	// Build VM name map
 	vmNames := make(map[int]string)
@@ -1462,7 +1463,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 		}
 
 		filteredCount++
-		if len(tasks) >= limit {
+		if filteredCount <= offset || len(tasks) >= limit {
 			return
 		}
 
@@ -1493,7 +1494,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 		})
 	}
 	if e.recoveryPointsProvider != nil {
-		const pageLimit = 200
+		const pageLimit = recovery.MaxListPageLimit
 		const maxPages = 20
 
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -1526,7 +1527,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 				collectTaskPoint(p)
 			}
 
-			if len(tasks) >= limit {
+			if len(points) < pageLimit {
 				break
 			}
 		}

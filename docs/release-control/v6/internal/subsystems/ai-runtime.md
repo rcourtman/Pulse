@@ -60,6 +60,10 @@ of alerts that match the filters.
 a disk was read from, ignoring case, or one of its tags. Disks are ordered by
 ID before `limit` and `offset` apply.
 
+`pulse_storage` `backup_tasks` and `snapshots` read the newest 10,000 recovery
+points and count every match among them, whatever the page size. `backup_tasks`
+honours `offset`. `pulse_kubernetes` `deployments` counts every match too.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
