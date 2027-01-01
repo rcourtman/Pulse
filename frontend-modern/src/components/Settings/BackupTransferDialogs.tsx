@@ -5,7 +5,7 @@ import { SectionHeader } from '@/components/shared/SectionHeader';
 import { controlClass, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import { getAPITokenManagementLocationMessage } from '@/utils/apiTokenPresentation';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { CONFIGURATION_TRANSFER_DOC_URL } from '@/utils/docsLinks';
 
 interface BackupTransferDialogsProps {
   exportPassphrase: Accessor<string>;
@@ -130,10 +130,7 @@ export const BackupTransferDialogs: Component<BackupTransferDialogsProps> = (pro
                     and API-token records, but not history, availability checks, AI and Patrol
                     settings, TrueNAS/vSphere connections or agent enrolment state. Local login
                     credentials and sessions are not included. Check the{' '}
-                    <ExternalTextLink
-                      href={getShippedDocUrl('MIGRATION.md')}
-                      variant="inlineInherit"
-                    >
+                    <ExternalTextLink href={CONFIGURATION_TRANSFER_DOC_URL} variant="inlineInherit">
                       migration guide
                     </ExternalTextLink>{' '}
                     before relying on this for recovery. Keep your backup passphrase for restoring.
@@ -311,10 +308,7 @@ export const BackupTransferDialogs: Component<BackupTransferDialogsProps> = (pro
                     <strong>Warning:</strong> Import replaces the included settings and API-token
                     records, not the whole installation. Back up the destination first. History and
                     excluded settings are not restored. Check the{' '}
-                    <ExternalTextLink
-                      href={getShippedDocUrl('MIGRATION.md')}
-                      variant="inlineInherit"
-                    >
+                    <ExternalTextLink href={CONFIGURATION_TRANSFER_DOC_URL} variant="inlineInherit">
                       migration guide
                     </ExternalTextLink>{' '}
                     before retiring the old server.

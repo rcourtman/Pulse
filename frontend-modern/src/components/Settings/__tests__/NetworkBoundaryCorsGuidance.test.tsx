@@ -38,6 +38,19 @@ function setup(overridden = false) {
 
 afterEach(cleanup);
 
+describe('Pulse URL guidance', () => {
+  it('says where alert links get their address when the URL is empty', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Pulse URL' }));
+    const help = screen.getByRole('dialog', { name: 'Pulse URL' });
+    expect(help).toHaveTextContent('agent commands use the address you have open');
+    expect(help).toHaveTextContent(
+      'Alert links use one address that Pulse finds when it starts or, in Docker, when an administrator first uses Pulse.',
+    );
+    expect(help).not.toHaveTextContent('from each request');
+  });
+});
+
 describe('CORS settings guidance', () => {
   it('associates exact-origin and credential limits with the labelled control', () => {
     const { input, setAllowedOrigins, setHasUnsavedChanges } = setup();

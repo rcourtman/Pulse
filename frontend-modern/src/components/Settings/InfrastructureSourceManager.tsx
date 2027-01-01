@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-solid';
 import { Button } from '@/components/shared/Button';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import SettingsPanel from '@/components/shared/SettingsPanel';
@@ -54,6 +55,7 @@ import {
   type InfrastructureOnboardingConnectionType,
   type InfrastructureSourcePickerRouteStep,
 } from '@/utils/infrastructureOnboardingPresentation';
+import { CERTIFICATE_HELP_DOC_URL } from '@/utils/docsLinks';
 import { getAgentHostProfileFamily } from '@/utils/platformSupportManifest';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { ClusterAgentDeployDialog } from './ClusterAgentDeployDialog';
@@ -1433,9 +1435,18 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                           <Show when={row.lastErrorMessage}>
                                             <div
                                               role="alert"
-                                              class={`mt-1 ${rowErrorBannerClass(row)}`}
+                                              class={`mt-1 whitespace-normal ${rowErrorBannerClass(row)}`}
                                             >
                                               {row.lastErrorMessage}
+                                              <Show when={row.lastErrorIsCertificate}>
+                                                {' '}
+                                                <ExternalTextLink
+                                                  href={CERTIFICATE_HELP_DOC_URL}
+                                                  variant="inlineInherit"
+                                                >
+                                                  How to fix certificate errors
+                                                </ExternalTextLink>
+                                              </Show>
                                             </div>
                                           </Show>
                                         </TableCell>
@@ -1955,6 +1966,15 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                 <Show when={row.lastErrorMessage}>
                                   <div role="alert" class={`mt-2 ${rowErrorBannerClass(row)}`}>
                                     {row.lastErrorMessage}
+                                    <Show when={row.lastErrorIsCertificate}>
+                                      {' '}
+                                      <ExternalTextLink
+                                        href={CERTIFICATE_HELP_DOC_URL}
+                                        variant="inlineInherit"
+                                      >
+                                        How to fix certificate errors
+                                      </ExternalTextLink>
+                                    </Show>
                                   </div>
                                 </Show>
 

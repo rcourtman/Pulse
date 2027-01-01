@@ -4,6 +4,7 @@ import { useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import {
   formatConnectionErrorMessage,
   formatPartialReadErrorMessage,
+  isCertificateConnectionError,
 } from '@/utils/connectionErrorPresentation';
 import { AGENT_WAITING_FOR_FIRST_REPORT_LABEL } from '@/utils/agentResources';
 import {
@@ -85,6 +86,8 @@ const PLATFORM_API_TYPES: ReadonlySet<ConnectionType> = new Set([
   'vmware',
   'truenas',
 ]);
+
+const PROXMOX_CONNECTION_TYPES: ReadonlySet<ConnectionType> = new Set(['pve', 'pbs', 'pmg']);
 
 const EDITABLE_CONNECTION_TYPES: readonly ConnectionType[] = [
   'pve',
@@ -410,9 +413,14 @@ const buildRow = (
   // Run raw backend error chains through the user-facing presenter so the
   // connection table doesn't surface implementation strings like 'context
   // deadline exceeded' or 'Client.Timeout exceeded while awaiting headers'.
-  const lastError = primaryConnection.lastError?.message
-    ? primaryConnection.lastError
-    : attachedConnections.find((connection) => connection.lastError?.message)?.lastError;
+  const failedConnection = primaryConnection.lastError?.message
+    ? primaryConnection
+    : attachedConnections.find((connection) => connection.lastError?.message);
+  const lastError = failedConnection?.lastError;
+  const lastErrorIsCertificate =
+    failedConnection !== undefined &&
+    PROXMOX_CONNECTION_TYPES.has(failedConnection.type) &&
+    isCertificateConnectionError(lastError?.message);
   const partialRead = lastError?.category === 'partial';
   const lastErrorMessage =
     (partialRead
@@ -489,6 +497,7 @@ const buildRow = (
       : connectionLastActivityText(primaryConnection),
     lastErrorMessage,
     lastErrorTone,
+    lastErrorIsCertificate,
     fleetSignals,
     fleetHighlights,
     problem:

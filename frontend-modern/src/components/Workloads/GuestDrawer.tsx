@@ -19,7 +19,7 @@ import {
 } from './guestDrawerModel';
 import { getCanonicalWorkloadId } from '@/utils/workloads';
 import { InlineNotice } from '@/components/shared/InlineNotice';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { BACKUP_SAFETY_DOC_URL } from '@/utils/docsLinks';
 import { useGuestDrawerState } from './useGuestDrawerState';
 import {
   createHistoryWindowControl,
@@ -192,7 +192,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
             tone="warning"
             role="status"
             data-testid="guest-read-precaution"
-            actionHref={getShippedDocUrl('VM_DISK_MONITORING.md')}
+            actionHref={BACKUP_SAFETY_DOC_URL}
             actionLabel="Backup safety guidance"
           >
             <p>{message()}</p>

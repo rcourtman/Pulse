@@ -230,6 +230,22 @@ export const UpdateHistorySection: Component = () => {
                             </div>
                           )}
                         </Show>
+                        <Show when={isFailed && !entry.rollback_blocked_reason}>
+                          <p class="px-3 pb-2.5 text-xs">
+                            <a
+                              class="text-blue-600 underline dark:text-blue-400"
+                              href={`${getShippedDocUrl('AUTO_UPDATE.md')}${
+                                failure?.category === 'disk_space'
+                                  ? '#free-up-space-for-an-update'
+                                  : '#update-failed'
+                              }`}
+                            >
+                              {failure?.category === 'disk_space'
+                                ? 'How to free up space'
+                                : 'What to do after a failed update'}
+                            </a>
+                          </p>
+                        </Show>
                       </li>
                     );
                   }}

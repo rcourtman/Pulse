@@ -567,7 +567,7 @@ describe('docsLinks', () => {
     expect(PROXY_AUTH_DOC_URL).toBe('/docs/PROXY_AUTH');
     expect(SECURITY_DOC_URL).toBe('/docs/SECURITY');
     expect(TERMS_DOC_URL).toBe('/docs/TERMS');
-    expect(API_TOKEN_SCOPES_DOC_URL).toBe('/docs/CONFIGURATION');
+    expect(API_TOKEN_SCOPES_DOC_URL).toBe('/docs/CONFIGURATION#token-scopes');
   });
 
   it('keeps shipped docs content synced with repo docs', () => {

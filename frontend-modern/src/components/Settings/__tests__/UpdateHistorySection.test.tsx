@@ -155,6 +155,25 @@ describe('UpdateHistorySection', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('helper process exited unexpectedly')).toBeInTheDocument();
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to free up space' })).toHaveAttribute(
+      'href',
+      '/docs/AUTO_UPDATE#free-up-space-for-an-update',
+    );
+    const failedLinks = screen.getAllByRole('link', { name: 'What to do after a failed update' });
+    expect(failedLinks).toHaveLength(2);
+    for (const link of failedLinks) {
+      expect(link).toHaveAttribute('href', '/docs/AUTO_UPDATE#update-failed');
+    }
+  });
+
+  it('links a failed update without a recorded cause, and never a successful one', async () => {
+    mockListUpdateHistory.mockResolvedValue([
+      baseEntry,
+      { ...baseEntry, event_id: '01JZNOCAUSE', status: 'failed', backup_path: undefined },
+    ]);
+    render(() => <UpdateHistorySection />);
+    expect(await screen.findAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/docs/AUTO_UPDATE#update-failed');
   });
 
   it('keeps the recovery advice beside the incompatible backup and offers only safe rollbacks', async () => {

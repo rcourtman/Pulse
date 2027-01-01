@@ -23,14 +23,6 @@ const UI_SOURCE_PREFILTER =
 const FORBIDDEN_GITHUB_HOST = 'github.com';
 const FORBIDDEN_GITHUB_TREE_PATH_PREFIX = '/rcourtman/pulse/blob/main/';
 
-// Pre-existing relative repository links in files currently claimed by open
-// pull requests (#5072, #5099, #5086). Remove each entry once those PRs land
-// and update the docs; no new relative non-doc links may be introduced.
-const PREEXISTING_REPO_RELATIVE_LINKS = new Set([
-  'CODE_SIGNING_POLICY.md -> ../.github/workflows/signpath-test-signing.yml',
-  'PRIVACY.md -> ../internal/telemetry/telemetry.go',
-]);
-
 function normalizeDocPath(raw) {
   let value = (raw ?? '').trim();
   value = value.replace(/^\/+/, '');
@@ -848,11 +840,6 @@ export function auditShippedDocsLinks(docsDir = DEFAULT_DOCS_DIR, options = {}) 
             `${relative}: broken anchor "${href}" (no heading id "${fragment.id}" in ${renderedByDoc.get(resolved.docKey).relative})`,
           );
         }
-        continue;
-      }
-
-      const baselineKey = `${relative} -> ${href}`;
-      if (PREEXISTING_REPO_RELATIVE_LINKS.has(baselineKey)) {
         continue;
       }
 

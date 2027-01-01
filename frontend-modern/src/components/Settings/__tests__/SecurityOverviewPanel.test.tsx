@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@solidjs/testing-library';
 import { SecurityOverviewPanel } from '../SecurityOverviewPanel';
 
 describe('SecurityOverviewPanel', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('shows calm hardening guidance for private authenticated setups', () => {
     render(() => (
       <SecurityOverviewPanel
@@ -29,8 +31,31 @@ describe('SecurityOverviewPanel', () => {
       'href',
       '/settings/security/api',
     );
-    expect(screen.getByText('Open security guide')).toHaveAttribute('href', '/docs/SECURITY');
+    expect(screen.getByText('Open HTTPS guide')).toHaveAttribute(
+      'href',
+      '/docs/CONFIGURATION#-https--tls',
+    );
     expect(screen.getAllByText('Recommended')).toHaveLength(2);
+  });
+
+  it('explains the proxy setup when the page is HTTPS but Pulse sees HTTP', () => {
+    vi.stubGlobal('location', { ...window.location, protocol: 'https:' });
+    render(() => (
+      <SecurityOverviewPanel
+        securityStatus={() => ({
+          hasAuthentication: true,
+          apiTokenConfigured: true,
+          exportProtected: true,
+          hasHTTPS: false,
+          requiresAuth: true,
+        })}
+        securityStatusLoading={() => false}
+      />
+    ));
+    expect(screen.getByText('Open HTTPS guide')).toHaveAttribute(
+      'href',
+      '/docs/REVERSE_PROXY#https-http-only-in-security-posture',
+    );
   });
 
   it('shows critical hardening priorities for exposed setups', () => {

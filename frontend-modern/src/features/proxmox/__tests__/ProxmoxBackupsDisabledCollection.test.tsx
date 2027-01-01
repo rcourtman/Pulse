@@ -194,7 +194,7 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
     const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
     expect(banner).toHaveTextContent('Backup collection is turned off for PBS connection pbs-dr.');
     expect(banner).toHaveTextContent('Open Infrastructure settings');
-    expect(banner).not.toHaveTextContent('Open General settings');
+    expect(banner).not.toHaveTextContent('Open Recovery settings');
 
     // Coverage strip must not display a green protected verdict while collection is off.
     expect(document.querySelector('[data-backup-verdict]')).toHaveAttribute(
@@ -272,7 +272,7 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
 
     const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
     expect(banner).toHaveTextContent('Backup polling is turned off.');
-    expect(banner).not.toHaveTextContent('Open General settings');
+    expect(banner).not.toHaveTextContent('Open Recovery settings');
     expect(banner).not.toHaveTextContent('Open Infrastructure settings');
 
     const byDateTab = screen.getByRole('link', { name: 'By date' });
@@ -281,6 +281,13 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
 
     expect(document.body).toHaveTextContent(
       'Pulse is not polling Proxmox VE or PBS backups. Missing restore points do not mean no backups exist.',
+    );
+
+    // An account that can change the switch is sent to the page that has it.
+    syncSessionPresentationPolicy(makeSessionPolicy({ readOnly: false, settingsAllowed: true }));
+    expect(await screen.findByRole('link', { name: 'Open Recovery settings' })).toHaveAttribute(
+      'href',
+      '/settings/system-recovery',
     );
   });
 });

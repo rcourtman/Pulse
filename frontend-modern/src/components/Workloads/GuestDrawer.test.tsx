@@ -344,7 +344,7 @@ describe('GuestDrawer', () => {
     expect(precaution()).toHaveTextContent('filesystems covered by the backup');
     expect(
       within(precaution()).getByRole('link', { name: 'Backup safety guidance' }),
-    ).toHaveAttribute('href', '/docs/VM_DISK_MONITORING');
+    ).toHaveAttribute('href', '/docs/VM_DISK_MONITORING#backup-safety');
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(precaution()).toBeVisible();
     setGuest({

@@ -728,7 +728,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             <div>
               <div>Queue health insights</div>
               <p class="text-xs text-muted mt-1">
-                Track Postfix queue depth and rejection trends to spot delivery bottlenecks.
+                Read how many messages wait in each node's Postfix queue, to spot delivery delays.
               </p>
             </div>
           </label>
@@ -745,7 +745,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
             <div>
               <div>Quarantine totals</div>
               <p class="text-xs text-muted mt-1">
-                Mirror PMG quarantine sizes for spam, virus, and attachment buckets.
+                Count the spam and virus messages held in quarantine.
               </p>
             </div>
           </label>

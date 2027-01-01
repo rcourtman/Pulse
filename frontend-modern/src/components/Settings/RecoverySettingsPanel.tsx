@@ -4,7 +4,7 @@ import SettingsPanel from '@/components/shared/SettingsPanel';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { CONFIGURATION_TRANSFER_DOC_URL } from '@/utils/docsLinks';
 import {
   BACKUP_INTERVAL_MAX_MINUTES,
   BACKUP_INTERVAL_OPTIONS,
@@ -217,9 +217,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
         <p class="mb-4 text-sm text-muted">
           History, availability checks, AI and Patrol settings, TrueNAS/vSphere connections, local
           login credentials and agent enrolment state are not included. See the{' '}
-          <ExternalTextLink href={getShippedDocUrl('MIGRATION.md')}>
-            migration guide
-          </ExternalTextLink>
+          <ExternalTextLink href={CONFIGURATION_TRANSFER_DOC_URL}>migration guide</ExternalTextLink>
           .
         </p>
 

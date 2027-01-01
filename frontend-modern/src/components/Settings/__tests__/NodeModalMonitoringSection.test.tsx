@@ -148,6 +148,16 @@ describe('NodeModalMonitoringSection collection safety', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('describes what the PMG queue and quarantine choices read', () => {
+    renderMonitoring('pmg');
+    const queues = screen.getByRole('checkbox', { name: /^Queue health insights/ });
+    expect(queues.closest('label')).toHaveTextContent("messages wait in each node's Postfix queue");
+    expect(queues.closest('label')).not.toHaveTextContent('rejection');
+    const quarantine = screen.getByRole('checkbox', { name: /^Quarantine totals/ });
+    expect(quarantine.closest('label')).toHaveTextContent('spam and virus messages');
+    expect(quarantine.closest('label')).not.toHaveTextContent('attachment');
+  });
+
   it('gives VM collection a concise name and the full independent-recovery precaution', () => {
     const { fetch } = renderMonitoring();
     const vms = screen.getByRole('checkbox', { name: 'Virtual machines' });

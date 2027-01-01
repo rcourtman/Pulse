@@ -540,6 +540,46 @@ describe('InfrastructureWorkspace', () => {
 
     const banner = await screen.findByText('Connection refused.');
     expect(banner.getAttribute('class')).toContain('bg-rose-50');
+    expect(within(banner).queryByRole('link')).toBeNull();
+  });
+
+  it('links the certificate guide from a certificate error', async () => {
+    const provider = connectionFixture({ state: 'unreachable' });
+    connectionState.rows = [
+      {
+        id: provider.id,
+        ownerType: provider.type,
+        name: provider.name,
+        subtitle: 'via platform API',
+        source: 'api',
+        host: provider.address,
+        coverageLabels: ['VMs'],
+        statusLabel: 'Unreachable',
+        statusClassName: 'bg-rose-100',
+        agentUpdateCount: 0,
+        lastActivityText: '1m ago',
+        lastErrorMessage: 'TLS certificate not trusted.',
+        lastErrorTone: 'critical',
+        lastErrorIsCertificate: true,
+        ...emptyFleetRow,
+        enabled: true,
+        canEdit: true,
+        canPause: false,
+        canRemove: true,
+        isAgent: false,
+        isCluster: false,
+        attachedConnections: [],
+        members: [],
+        connection: provider,
+      },
+    ];
+    renderWorkspace();
+
+    const banner = await screen.findByText(/^TLS certificate not trusted\./);
+    expect(within(banner).getByRole('link')).toHaveAttribute(
+      'href',
+      '/docs/TROUBLESHOOTING#proxmox-or-pbs-certificate-validation-failed',
+    );
   });
 
   it('renders the source manager landing without empty platform sections', async () => {

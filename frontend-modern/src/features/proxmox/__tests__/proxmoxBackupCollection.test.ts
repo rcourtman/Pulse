@@ -27,7 +27,7 @@ describe('proxmoxBackupCollection', () => {
       body: 'Pulse is not polling Proxmox VE or PBS backups, so protection counts and restore points may be empty or out of date.',
       shortCue: 'Polling off',
       coverageProtectedLabel: 'Protected at last read',
-      showGeneralSettingsLink: true,
+      showRecoverySettingsLink: true,
       showInfrastructureSettingsLink: false,
     });
     expect(getPBSBackupCollectionOffPresentation('pbs-main', state)).toMatchObject({
@@ -56,7 +56,7 @@ describe('proxmoxBackupCollection', () => {
     expect(notice?.body).toContain('PBS connection pbs-cold (Datastore monitoring off)');
     expect(notice?.body).toContain('PBS connection pbs-dr (Backup snapshots off)');
     expect(notice?.body).toContain('Proxmox VE connection pve-lab (Backup monitoring off)');
-    expect(notice?.showGeneralSettingsLink).toBe(false);
+    expect(notice?.showRecoverySettingsLink).toBe(false);
     expect(notice?.showInfrastructureSettingsLink).toBe(true);
 
     expect(getPBSBackupCollectionOffPresentation('pbs-main', state)).toBeNull();
@@ -83,10 +83,10 @@ describe('proxmoxBackupCollection', () => {
     const notice = describeDisabledBackupCollection(state);
     expect(notice?.headline).toBe('Backup polling is turned off.');
     expect(notice?.body).toContain('PBS connection pbs-dr (Backup snapshots off)');
-    expect(notice?.showGeneralSettingsLink).toBe(true);
+    expect(notice?.showRecoverySettingsLink).toBe(true);
     expect(notice?.showInfrastructureSettingsLink).toBe(true);
     expect(getPBSBackupCollectionOffPresentation('pbs-dr', state)?.detail).toContain(
-      'Global backup polling is also turned off',
+      'Global backup polling is also turned off in Settings → System → Recovery.',
     );
   });
 });

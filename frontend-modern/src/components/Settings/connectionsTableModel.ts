@@ -1064,6 +1064,8 @@ export interface InfrastructureSystemRow {
   // A partial read (some readings failed on a reachable source) is a warning,
   // not an outage.
   lastErrorTone?: 'warning' | 'critical';
+  /** A Proxmox, PBS or PMG certificate error, which the troubleshooting guide covers. */
+  lastErrorIsCertificate?: boolean;
   fleetSignals: FleetGovernanceSignal[];
   fleetHighlights: FleetGovernanceSignal[];
   problem?: InfrastructureRowProblem;

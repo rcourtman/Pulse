@@ -7,7 +7,11 @@ import {
   SettingsSkeletonBlock,
   SettingsSkeletonCard,
 } from '@/components/shared/SettingsLoadingSkeleton';
-import { PROXY_AUTH_DOC_URL, SECURITY_DOC_URL } from '@/utils/docsLinks';
+import {
+  HTTPS_BEHIND_PROXY_DOC_URL,
+  HTTPS_SETUP_DOC_URL,
+  PROXY_AUTH_DOC_URL,
+} from '@/utils/docsLinks';
 import { SecurityPostureSummary } from './SecurityPostureSummary';
 import { settingsTabPath } from './settingsNavigationModel';
 import Shield from 'lucide-solid/icons/shield';
@@ -95,9 +99,14 @@ export const SecurityOverviewPanel: Component<SecurityOverviewPanelProps> = (pro
           external: false,
         } as const;
       case 'configure-https':
+        // An HTTPS page means a proxy already encrypts the browser's side and
+        // only Pulse has not been told, so setting up HTTPS is not the answer.
         return {
-          href: SECURITY_DOC_URL,
-          label: 'Open security guide',
+          href:
+            window.location.protocol === 'https:'
+              ? HTTPS_BEHIND_PROXY_DOC_URL
+              : HTTPS_SETUP_DOC_URL,
+          label: 'Open HTTPS guide',
           external: true,
         } as const;
     }

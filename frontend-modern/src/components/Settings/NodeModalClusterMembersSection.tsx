@@ -3,9 +3,12 @@ import { ChevronDown, ChevronRight } from 'lucide-solid';
 import type { ClusterEndpoint } from '@/types/nodes';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { controlClass, formHelpText } from '@/components/shared/Form';
+import { isCertificateConnectionError } from '@/utils/connectionErrorPresentation';
+import { CERTIFICATE_HELP_DOC_URL } from '@/utils/docsLinks';
 import { isPVENodeAllowedByFilter, parsePVENodeFilterList } from '@/utils/nodeModalPresentation';
 
 interface NodeModalClusterMembersSectionProps {
@@ -394,6 +397,20 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
                                 aria-atomic="true"
                               >
                                 {state.testResult()?.message}
+                                <Show
+                                  when={
+                                    state.testResult()?.status === 'error' &&
+                                    isCertificateConnectionError(state.testResult()?.message)
+                                  }
+                                >
+                                  {' '}
+                                  <ExternalTextLink
+                                    href={CERTIFICATE_HELP_DOC_URL}
+                                    variant="inlineInherit"
+                                  >
+                                    How to fix certificate errors
+                                  </ExternalTextLink>
+                                </Show>
                               </InlineNotice>
                             </div>
                           </Show>

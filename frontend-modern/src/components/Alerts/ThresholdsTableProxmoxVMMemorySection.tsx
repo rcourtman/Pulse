@@ -4,6 +4,7 @@ import { Card } from '@/components/shared/Card';
 import { HelpNote } from '@/components/shared/HelpNote';
 import Toggle from '@/components/shared/Toggle';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+import { GUEST_MEMORY_HELP_DOC_URL } from '@/utils/docsLinks';
 
 const NAMES_SHOWN = 3;
 
@@ -40,6 +41,7 @@ export function ThresholdsTableProxmoxVMMemorySection(props: ThresholdsTableSect
             <HelpNote
               class="mt-1 text-xs text-muted"
               title="VM memory alerts"
+              docUrl={GUEST_MEMORY_HELP_DOC_URL}
               more="Proxmox may count cached memory as used, so a high reading can be harmless. For alerts without cache, set up the QEMU guest agent on a Linux VM or install a Pulse agent in it."
             >
               <Show
