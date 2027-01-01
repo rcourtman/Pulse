@@ -14059,3 +14059,10 @@ logs, Compose sources and the Docker action bridge, so those features did nothin
 skips enrollment and Proxmox setup, and reports image layer sizes. A monitoring-only service still
 refuses commands.
 Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.
+
+### Windows services detect Docker too (1 January 2027)
+
+`cmd/pulse-agent/main.go` looks for a container runtime before it hands the settings to the Windows
+service, which used to start without the check. `scripts/install.ps1` writes `--enable-docker=false`
+when Docker was turned off by parameter or variable, and keeps it from the installed service.
+Proof: `TestWindowsServiceGetsTheDetectedDocker`, `TestInstallPS1KeepsServiceOptOuts`.

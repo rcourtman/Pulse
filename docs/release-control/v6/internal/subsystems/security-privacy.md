@@ -6680,3 +6680,10 @@ logs, live logs and Compose sources follow the operator's own settings there. Ea
 it was turned on for that agent. The command authority profile reaches the host and Docker modules,
 and a monitoring-only service refuses commands that the server asks for.
 Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.
+
+### Docker detection on Windows services (1 January 2027)
+
+A Windows service now reports containers when it finds Docker or Podman, as agents elsewhere do. An
+explicit `--enable-docker=false` still wins over detection and over settings from the server. Its
+command authority does not change.
+Proof: `TestWindowsServiceGetsTheDetectedDocker`.

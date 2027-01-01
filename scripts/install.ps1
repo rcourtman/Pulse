@@ -1611,7 +1611,11 @@ $ServiceArgs = @(
 )
 if (-not [string]::IsNullOrWhiteSpace($Token)) { $ServiceArgs += @("--token-file", "`"$TokenFilePath`"") }
 if ($EnableHost) { $ServiceArgs += "--enable-host" } else { $ServiceArgs += "--enable-host=false" }
+# Without either flag the agent turns Docker monitoring on when it finds Docker,
+# so a refusal given here or on the installed service has to reach it.
 if ($EnableDocker) { $ServiceArgs += "--enable-docker" }
+elseif ($PSBoundParameters.ContainsKey('EnableDocker') -or -not [string]::IsNullOrWhiteSpace($env:PULSE_ENABLE_DOCKER) -or
+    $ExistingServicePath -match '(?i)(?:^|\s)--?enable-docker=false(?:\s|$)') { $ServiceArgs += "--enable-docker=false" }
 if ($EnableKubernetes) { $ServiceArgs += "--enable-kubernetes" }
 if ($EnableProxmox) { $ServiceArgs += "--enable-proxmox" }
 if (-not [string]::IsNullOrWhiteSpace($NormalizedProxmoxType)) { $ServiceArgs += @("--proxmox-type", "`"$NormalizedProxmoxType`"") }

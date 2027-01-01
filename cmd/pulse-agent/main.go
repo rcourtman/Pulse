@@ -596,18 +596,8 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 		}
 	}
 
-	// 3. Check if running as Windows service
-	ranAsService, err := runAsWindowsServiceFunc(cfg, logger)
-	if err != nil {
-		return fmt.Errorf("Windows service failed: %w", err)
-	}
-	if ranAsService {
-		return nil
-	}
-
-	g, ctx := errgroup.WithContext(ctx)
-
-	// Resolve automatic runtime selection before publishing startup and
+	// Resolve automatic runtime selection before the Windows service takes over
+	// with its own copy of the settings, and before publishing startup and
 	// readiness state so the process never claims a module set it did not
 	// actually attempt to start. Require a reachable container runtime endpoint
 	// rather than a CLI binary alone, so appliances like TrueNAS SCALE that ship
@@ -621,6 +611,17 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			logger.Debug().Msg("No reachable Docker/Podman runtime detected, skipping Docker monitoring")
 		}
 	}
+
+	// 3. Check if running as Windows service
+	ranAsService, err := runAsWindowsServiceFunc(cfg, logger)
+	if err != nil {
+		return fmt.Errorf("Windows service failed: %w", err)
+	}
+	if ranAsService {
+		return nil
+	}
+
+	g, ctx := errgroup.WithContext(ctx)
 
 	logger.Info().
 		Str("version", Version).

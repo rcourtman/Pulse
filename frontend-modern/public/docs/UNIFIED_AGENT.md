@@ -272,7 +272,8 @@ Remove-Item Env:PULSE_TOKEN -ErrorAction SilentlyContinue
 
 To monitor Docker as well, add `-EnableDocker $true -EnableHost $true`. With
 `-EnableDocker $true` alone, the installer turns the Windows host's own metrics
-off.
+off. When neither is given, the agent monitors Docker or Podman if it finds the
+command at startup. Add `-EnableDocker $false` to keep it off.
 
 Keep the setup directory private and remove the bootstrap copy when no longer
 needed, not the installed service's token. Verify a fresh report and the

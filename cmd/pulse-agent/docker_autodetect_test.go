@@ -14,6 +14,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/dockeragent"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog"
 )
 
 func TestDefaultProbeUnixSocket(t *testing.T) {
@@ -400,4 +401,38 @@ func TestDockerAutoDetectRequiresReachableRuntime(t *testing.T) {
 			t.Fatalf("expected explicit disable to suppress Docker module even when socket is reachable, calls=%d", got)
 		}
 	})
+}
+
+// The Windows service gets its settings before the foreground runtime starts.
+func TestWindowsServiceGetsTheDetectedDocker(t *testing.T) {
+	origGOOS, origLook, origService := runtimeGOOS, lookPath, runAsWindowsServiceFunc
+	t.Cleanup(func() { runtimeGOOS, lookPath, runAsWindowsServiceFunc = origGOOS, origLook, origService })
+	runtimeGOOS = "windows"
+	lookPath = func(name string) (string, error) {
+		if name == "docker" {
+			return `C:\Program Files\Docker\docker.exe`, nil
+		}
+		return "", os.ErrNotExist
+	}
+	for _, tc := range []struct {
+		name, flag string
+		want       bool
+	}{
+		{name: "found", flag: "-enable-host", want: true},
+		{name: "turned off by the operator", flag: "-enable-docker=false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *Config
+			runAsWindowsServiceFunc = func(cfg Config, _ zerolog.Logger) (bool, error) {
+				got = &cfg
+				return true, nil
+			}
+			if err := run(context.Background(), []string{"-state-dir", t.TempDir(), "-token", "T", tc.flag}, func(string) string { return "" }); err != nil {
+				t.Fatal(err)
+			}
+			if got == nil || got.EnableDocker != tc.want {
+				t.Errorf("service config = %+v, want Docker monitoring %t", got, tc.want)
+			}
+		})
+	}
 }

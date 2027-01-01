@@ -10947,6 +10947,13 @@ Retention considers a folder only when its name is the managed prefix followed b
 updater's own timestamp. Other `backup-…` folders in the data directory belong to the user.
 Proof: `TestPruneRetainedUpdateBackupsLeavesUserFoldersAlone`.
 
+### The Windows installer passes on a refusal of Docker monitoring (1 January 2027)
+
+The agent turns Docker monitoring on when it finds Docker. `scripts/install.ps1` therefore writes
+`--enable-docker=false` to the service when `-EnableDocker $false` or `PULSE_ENABLE_DOCKER=false` is
+given, and keeps it from the installed service when neither is.
+Proof: `TestInstallPS1KeepsServiceOptOuts`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry
