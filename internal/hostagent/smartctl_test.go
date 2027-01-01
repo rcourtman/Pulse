@@ -949,3 +949,26 @@ func TestParseSMARTHealthTextSCSI(t *testing.T) {
 		}
 	}
 }
+
+// smartctl 7.4 renamed the SAS SSD endurance field (scsiPrintSSMedia).
+func TestParseSMARTOutputReadsSASEnduranceOfEachVersion(t *testing.T) {
+	for version, field := range map[string]string{
+		"7.0 to 7.3": `"scsi_percentage_used_endurance_indicator": 93`,
+		"7.4":        `"endurance_used": {"current_percent": 93}`,
+	} {
+		t.Run(version, func(t *testing.T) {
+			disk, err := parseSMARTOutput([]byte(`{
+				"device": {"name": "/dev/sdb", "type": "scsi", "protocol": "SCSI"},
+				"scsi_transport_protocol": {"name": "SAS (SPL-4)", "value": 6},
+				"smart_status": {"passed": true},
+				"temperature": {"current": 34},
+				`+field+`}`), smartctlTarget{Path: "/dev/sdb"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if disk.Attributes == nil || disk.Attributes.PercentageUsed == nil || *disk.Attributes.PercentageUsed != 93 {
+				t.Fatalf("attributes = %+v, want 93%% used", disk.Attributes)
+			}
+		})
+	}
+}
