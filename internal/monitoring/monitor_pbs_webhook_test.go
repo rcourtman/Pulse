@@ -76,12 +76,15 @@ func testPBSPartialMetricsWebhookLifecycle(t *testing.T, recoveryMode pbsHealthT
 	monitor.wireExternalAlertCallbacks(nil)
 	client := newPBSHealthTestClient(t, instance.Host)
 	poll := func() { monitor.pollPBSInstance(context.Background(), instance.Name, client) }
+	// Each wait below ends with the delivery. The queue writes several rows to
+	// disk for one, which a busy disk can hold for seconds.
+	const deliveryHangGuard = time.Minute
 	receive := func() payload {
 		t.Helper()
 		select {
 		case p := <-received:
 			return p
-		case <-time.After(5 * time.Second):
+		case <-time.After(deliveryHangGuard):
 			t.Fatal("webhook not received")
 			return payload{}
 		}
@@ -90,7 +93,7 @@ func testPBSPartialMetricsWebhookLifecycle(t *testing.T, recoveryMode pbsHealthT
 	// recovery eligibility is recorded after the receiver responds successfully.
 	waitSent := func(want int) {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(deliveryHangGuard)
 		for time.Now().Before(deadline) {
 			entries, err := nm.GetDeliveryLog(time.Time{}, 20)
 			if err != nil {
