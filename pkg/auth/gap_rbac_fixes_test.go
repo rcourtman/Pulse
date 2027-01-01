@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -30,5 +31,18 @@ func TestInheritanceLoopIsRefusedAtAnyDepth(t *testing.T) {
 				t.Error("alice lost access inherited from the first role")
 			}
 		})
+	}
+}
+
+// Guards: a script or form that names a role twice gets a server error and the
+// user's roles are not saved.
+func TestRepeatedRoleIsAssignedOnce(t *testing.T) {
+	s := openRBACGapStore(t)
+	s.must(s.UpdateUserRoles("alice", []string{RoleViewer, RoleAuditor, RoleViewer}))
+	s.reopen()
+	assignment, ok := s.GetUserAssignment("alice")
+	slices.Sort(assignment.RoleIDs)
+	if want := []string{RoleAuditor, RoleViewer}; !ok || !slices.Equal(assignment.RoleIDs, want) {
+		t.Errorf("roles = %v, want %v", assignment.RoleIDs, want)
 	}
 }

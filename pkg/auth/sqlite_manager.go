@@ -950,10 +950,10 @@ func (m *SQLiteManager) replaceUserRoles(username string, roleIDs []string, byUs
 		return err
 	}
 
-	// Insert new assignments
+	// Insert new assignments. A role named twice is still one assignment.
 	for _, roleID := range roleIDs {
 		_, err = tx.Exec(`
-			INSERT INTO rbac_user_assignments (username, role_id, updated_at)
+			INSERT OR IGNORE INTO rbac_user_assignments (username, role_id, updated_at)
 			VALUES (?, ?, ?)
 		`, username, roleID, now)
 		if err != nil {
