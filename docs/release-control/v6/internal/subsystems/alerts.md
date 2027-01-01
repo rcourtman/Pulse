@@ -7341,6 +7341,12 @@ lock, as lifecycle and stateful evaluation do. A reading that was being
 evaluated when alerts were turned off therefore opens no alert
 (`disable_during_evaluation_test.go`).
 
+The hourly tracking cleanup also drops what the reducer remembers about closed
+incidents (`reducer.State.PruneClosed`): acknowledgements after 24 hours, and
+resolved occurrences once they are older than the 30-day history, so the same
+occurrence can still reopen its history row
+(`reducer_record_retention_test.go`).
+
 ### The Alerts page holds Actions (23 December 2026)
 
 `pages/Alerts.tsx` lists Actions beside Overview and History and draws its

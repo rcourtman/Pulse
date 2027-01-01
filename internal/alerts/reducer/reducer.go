@@ -313,6 +313,26 @@ func (s *State) PruneStalePending(cutoff time.Time) int {
 	return removed
 }
 
+// PruneClosed drops what is remembered about closed incidents: resolved
+// occurrences from before resolvedBefore and their acknowledgements from before
+// ackedBefore. A resource that is gone never fires again to use them up.
+func (s *State) PruneClosed(resolvedBefore, ackedBefore time.Time) int {
+	removed := 0
+	for key, record := range s.resolved {
+		if record.ResolvedAt.Before(resolvedBefore) {
+			delete(s.resolved, key)
+			removed++
+		}
+	}
+	for key, record := range s.acks {
+		if !record.InactiveAt.IsZero() && record.InactiveAt.Before(ackedBefore) {
+			delete(s.acks, key)
+			removed++
+		}
+	}
+	return removed
+}
+
 // PendingCount reports how many incidents are in a pending (not yet
 // activated) confirmation or delay run.
 func (s *State) PendingCount() int {

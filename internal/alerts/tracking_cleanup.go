@@ -33,6 +33,8 @@ func (m *Manager) cleanupStaleMaps() {
 	cleaned := 0
 
 	cleaned += m.core.PruneStalePending(now.Add(-staleThreshold))
+	// A detector can reopen the same occurrence while the history still has it.
+	cleaned += m.core.PruneClosed(now.AddDate(0, 0, -MaxHistoryDays), now.Add(-staleThreshold))
 	// A native sensor's or disk temperature's link identity is kept only while its run is pending.
 	for resourceID := range m.hostNativeSensorPendingCtx {
 		if !m.hostNativeSensorPendingNoLock(resourceID) {
