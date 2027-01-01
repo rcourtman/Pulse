@@ -464,6 +464,10 @@ v6.12.0, Update History explains why that installation needs its matching
 data and keys. Earlier builds may still offer the button. Do not use it
 to return to v5.
 
+From `v6.13.0`, **Automatic Updates** does not reinstall a version you rolled
+back from. It waits for a newer release. You can still install the same version
+yourself.
+
 **Update History is not a full-state recovery tool.** Its restore scope depends
 on the installed updater. Older updaters may replace `data/`, `config/` and
 `.env` under the installation directory, but omit active data stored elsewhere.

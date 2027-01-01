@@ -369,6 +369,13 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 		_ = saveProAutoUpdateState(statePath, state)
 		return nil
 	}
+	if m.userRolledBackFrom(targetVersion) {
+		log.Info().
+			Str("version", targetVersion).
+			Msg("Skipping Pulse Pro update version that was rolled back until a newer release ships")
+		_ = saveProAutoUpdateState(statePath, state)
+		return nil
+	}
 
 	// Record the attempt before it starts. If Pulse is killed during it, for
 	// example for lack of memory, the restarted process must not begin the same
@@ -428,6 +435,20 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 		return applyErr
 	}
 	return nil
+}
+
+// userRolledBackFrom reports whether Update History holds a finished rollback
+// that left this version. The community updater script applies the same rule.
+func (m *Manager) userRolledBackFrom(version string) bool {
+	if m.history == nil {
+		return false
+	}
+	for _, entry := range m.history.ListEntries(HistoryFilter{Action: "rollback", Status: StatusSuccess}) {
+		if strings.TrimPrefix(strings.TrimSpace(entry.VersionFrom), "v") == version {
+			return true
+		}
+	}
+	return false
 }
 
 // shouldSuppressFailedProVersion reports whether a failure says something about
