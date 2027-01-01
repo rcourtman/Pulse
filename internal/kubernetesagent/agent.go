@@ -458,7 +458,7 @@ func (a *Agent) discoverClusterMetadata(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("discover cluster server version: %w", err)
 	}
-	if version != nil {
+	if version != nil && strings.TrimSpace(version.GitVersion) != "" {
 		a.clusterVersion = strings.TrimSpace(version.GitVersion)
 	}
 	return nil
@@ -630,6 +630,11 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 	nodes, err := a.collectNodes(ctx)
 	if err != nil {
 		return agentsk8s.Report{}, fmt.Errorf("collect nodes: %w", err)
+	}
+
+	// The control plane can be upgraded, or first answer, while the agent runs.
+	if err := a.discoverClusterMetadata(ctx); err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes version unavailable, keeping the last known one")
 	}
 
 	pods, err := a.collectPods(ctx)
