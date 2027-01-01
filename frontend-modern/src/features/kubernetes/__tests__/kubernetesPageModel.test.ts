@@ -512,6 +512,21 @@ describe('kubernetesPageModel', () => {
       ).toEqual({ variant: 'danger', label: 'NotReady' });
     });
 
+    it.each(['online', 'warning'] as const)(
+      'says a node is NotReady when its own agent keeps the machine %s',
+      (status) => {
+        const node = makeResource({
+          id: 'not-ready-with-agent',
+          type: 'agent',
+          status,
+          // What the API sends: nodeName, and no ready because it is false.
+          kubernetes: { nodeName: 'worker-3', unschedulable: true },
+        });
+        expect(mapKubernetesNodeStatus(node)).toEqual({ variant: 'danger', label: 'NotReady' });
+        expect(getKubernetesNodesNeedingAttention({ nodes: [node] } as never)).toEqual([node]);
+      },
+    );
+
     it('returns danger when ready is false even if status reports online', () => {
       expect(
         mapKubernetesNodeStatus(
@@ -1072,6 +1087,19 @@ describe('kubernetesPageModel', () => {
         'pod-healthy',
       ]);
       expect(filterKubernetesResources(warningRows, '', 'offline')).toEqual([]);
+    });
+
+    it('filters nodes by the status their row shows when an agent keeps them online', () => {
+      const nodes = [
+        { id: 'not-ready', kubernetes: { nodeName: 'not-ready' } },
+        { id: 'cordoned', kubernetes: { nodeName: 'cordoned', ready: true, unschedulable: true } },
+        { id: 'ready', kubernetes: { nodeName: 'ready', ready: true } },
+      ].map((node) => makeResource({ ...node, type: 'agent', status: 'online' }));
+      const ids = (status: 'online' | 'degraded' | 'offline') =>
+        filterKubernetesResources(nodes, '', status).map((r) => r.id);
+      expect(ids('offline')).toEqual(['not-ready']);
+      expect(ids('degraded')).toEqual(['not-ready', 'cordoned']);
+      expect(ids('online')).toEqual(['ready']);
     });
 
     it('lists every workload the attention count includes', () => {

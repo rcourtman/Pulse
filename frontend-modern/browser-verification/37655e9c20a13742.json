@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "f64c28433c9a59f0d1ab7896b053e2d174565545",
+  "verified_at": "2027-01-01T03:31:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "0f80305ed341b9ded6e086673d12bad61a4f123f2031a137dcd3e4b525b996f3"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A server without demo data that received reports from four machines and their Kubernetes cluster. Every machine's own agent answers. Kubernetes says one node is not ready and one is cordoned. Light and dark themes at both widths."
+  ],
+  "interactions": [
+    "Compared the unmodified and changed builds on both pages. The not-ready node changes from Ready to NotReady, comes first in Nodes needing attention and on Nodes, and the cluster counts 2 of 4 healthy instead of 3.",
+    "At 1366px, used the Healthy, Attention and Offline filters on Nodes. They list 2, 2 and 1 nodes, matching the rows, where the unmodified build listed 4, 0 and 0. No page errors or horizontal overflow at either width."
+  ]
+}
