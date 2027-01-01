@@ -165,7 +165,7 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 		// re-enabling a policy between reports must not reuse stale grace or
 		// confirmation counts.
 		pendingChanged := m.reevaluateHostDiskTemperaturePendingNoLock()
-		pendingChanged = m.reevaluateHostNativeSensorPendingNoLock() || pendingChanged
+		pendingChanged = m.reevaluateHostOwnLimitPendingNoLock() || pendingChanged
 		if m.dropDisabledPendingRunsNoLock() || pendingChanged {
 			m.saveActiveAlertsAsync("policy disabled pending runs")
 		}
@@ -309,7 +309,7 @@ func alertPolicyFamilySwitchKey(resourceType string) string {
 	switch keys[0] {
 	case "guest", "oci-container":
 		return "vm"
-	case hostDiskAlertResourceType, hostStorageAlertResourceType, hostSensorAlertResourceType:
+	case hostDiskAlertResourceType, hostStorageAlertResourceType, hostSensorAlertResourceType, hostGPUAlertResourceType:
 		return "agent"
 	default:
 		return keys[0]
@@ -364,7 +364,7 @@ var canonicalPendingMetricNames = map[string]string{
 	"diskread": "diskRead", "diskwrite": "diskWrite",
 	"networkin": "networkIn", "networkout": "networkOut",
 	"temperature": "temperature", "disktemperature": "diskTemperature", "disk_temperature": "diskTemperature",
-	"usage": "usage",
+	"usage": "usage", "gpu": "gpu",
 }
 
 func (m *Manager) anyOverrideMatchingNoLock(prefix string, match func(ThresholdConfig) bool) bool {
@@ -395,7 +395,7 @@ func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string
 			if thresholds.Disabled || (isOffline && thresholds.DisableConnectivity) {
 				return true
 			}
-			if metric != "" && metric != "diskTemperature" && !isHostNativeSensorResourceID(resourceID) {
+			if metric != "" && metric != "diskTemperature" && hostOwnLimitMetrics(resourceID) == nil {
 				if metric == "disk" && isHostFilesystemResourceID(resourceID) {
 					return !m.hostDiskUsageEnabledNoLock(resourceID, thresholds)
 				}
@@ -1216,6 +1216,7 @@ func (m *Manager) applyThresholdOverride(base ThresholdConfig, override Threshol
 	copyThreshold(&result.NetworkOut, override.NetworkOut)
 	copyThreshold(&result.Temperature, override.Temperature)
 	copyThreshold(&result.DiskTemperature, override.DiskTemperature)
+	copyThreshold(&result.GPU, override.GPU)
 	copyPtr(&result.SMARTHealthFailure, override.SMARTHealthFailure)
 	copyPtr(&result.SMARTReallocated, override.SMARTReallocated)
 	copyPtr(&result.SMARTPending, override.SMARTPending)

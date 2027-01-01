@@ -26,7 +26,7 @@ func pendingCollectionFixture(hosts int, mode string) *Manager {
 		hostTracker: hostTracker{
 			hostDiskTempPendingContexts: make(map[string]hostDiskTempContext),
 			hostDiskTempAbsences:        make(map[string]int),
-			hostNativeSensorPendingCtx:  make(map[string]hostNativeSensorContext),
+			hostOwnLimitPendingCtx:      make(map[string]hostOwnLimitContext),
 		},
 		config:   AlertConfig{Overrides: make(map[string]ThresholdConfig)},
 		stopping: true, // no persistence worker in this in-memory fixture
@@ -83,10 +83,10 @@ func TestHostPendingResourceCollectionIsolation(t *testing.T) {
 			intentOnly := HostNativeSensorResourceID(hostID, "intent/temp3")
 			m.intentPending[intentOnly] = IntentPendingState{ResourceID: intentOnly, Signal: MetricAlertIntentSignal("temperature")}
 			want[coreOnly], want[intentOnly] = struct{}{}, struct{}{}
-			if got := m.hostNativeSensorTrackedResourcesNoLock(hostID); !reflect.DeepEqual(got, want) {
+			if got := m.hostOwnLimitTrackedResourcesNoLock(hostID); !reflect.DeepEqual(got, want) {
 				t.Fatalf("native sensor resources = %v, want %v", got, want)
 			}
-			if got := m.hostNativeSensorTrackedResourcesNoLock("host-000"); len(got) != 0 {
+			if got := m.hostOwnLimitTrackedResourcesNoLock("host-000"); len(got) != 0 {
 				t.Fatalf("namesake prefix collected another host's sensors: %v", got)
 			}
 
@@ -117,7 +117,7 @@ func BenchmarkHostPendingResourceCollection(b *testing.B) {
 					b.ReportAllocs()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
-						pendingCollectionResult = m.hostNativeSensorTrackedResourcesNoLock("host-0000")
+						pendingCollectionResult = m.hostOwnLimitTrackedResourcesNoLock("host-0000")
 					}
 				})
 				b.Run("disk-temperature-gap", func(b *testing.B) {
@@ -258,7 +258,7 @@ func TestHostPendingResourceCollectionAllocationsStayHostLocal(t *testing.T) {
 					filesystems := map[string]struct{}{hostResourceID(host.ID) + "/disk:root": {}}
 					return testing.AllocsPerRun(10, func() {
 						if path == "native-sensors" {
-							pendingCollectionResult = m.hostNativeSensorTrackedResourcesNoLock("host-0000")
+							pendingCollectionResult = m.hostOwnLimitTrackedResourcesNoLock("host-0000")
 						} else if path == "filesystem-gap" {
 							m.reconcileHostFilesystemObservationGaps(host, filesystems)
 						} else if path == "fleet-copy-control" {

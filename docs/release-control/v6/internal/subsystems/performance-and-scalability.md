@@ -3671,7 +3671,8 @@ and drag scroll-lock lifecycle lives in
 `frontend-modern/src/components/Workloads/useThresholdSliderState.ts`.
 Future slider runtime changes must extend through those owners instead of
 reintroducing mixed drag state, type-color formatting, and presentation logic
-into the shell.
+into the shell. The `gpu` type, used for a machine GPU's utilization limit,
+shares the `cpu` colors and percent range.
 The dashboard stacked disk bar now follows that same pattern: the shell stays
 in `frontend-modern/src/components/Workloads/StackedDiskBar.tsx`, while
 disk-capacity math, segment and tooltip derivation, max-disk labeling, and

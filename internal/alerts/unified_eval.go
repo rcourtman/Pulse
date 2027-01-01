@@ -462,7 +462,7 @@ func unifiedStorageUsageResourceType(typeKey string) bool {
 // The critical threshold for these must stay below 100 or escalation will never fire.
 func isPercentageMetric(metricType string) bool {
 	switch metricType {
-	case "cpu", "memory", "disk", "usage":
+	case "cpu", "memory", "disk", "usage", "gpu":
 		return true
 	default:
 		return false

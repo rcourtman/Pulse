@@ -15,6 +15,7 @@ export interface AlertThresholds {
   networkOut?: HysteresisThreshold;
   temperature?: HysteresisThreshold;
   diskTemperature?: HysteresisThreshold;
+  gpu?: HysteresisThreshold;
   smartHealthFailure?: number;
   smartReallocated?: number;
   smartPending?: number;

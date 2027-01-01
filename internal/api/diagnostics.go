@@ -1820,6 +1820,7 @@ func summarizeAlertOverride(key string, th alertconfig.ThresholdConfig) AlertsOv
 	addThreshold("usage", th.Usage)
 	addThreshold("temperature", th.Temperature)
 	addThreshold("diskTemperature", th.DiskTemperature)
+	addThreshold("gpu", th.GPU)
 
 	if len(thresholds) > 0 {
 		out.Thresholds = thresholds

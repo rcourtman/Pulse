@@ -79,8 +79,8 @@ for the JSON payload. Clear the template to use **Default JSON** again.
 
 **Convenience fields:**
 - `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}` (value and threshold with the
-  alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
-  `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
+  alert type's unit. Pulse appends `%` for `cpu`, `gpu`, `memory`, `disk`,
+  `usage`, `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
   It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
   and `°C` for `temperature` and `diskTemperature`. It appends `days` for
   `backup-age`, `minutes` for `message-age`, and `days` or `GiB` for

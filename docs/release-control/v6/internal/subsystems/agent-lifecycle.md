@@ -4947,7 +4947,8 @@ those checks without them. Administrator sessions keep the complete read.
    same adjacent boundary: lifecycle consumers may read
    `assistantRuntimeConnected`, but they must not reinterpret it as MCP
    transport state, agent registration, install progress, or command-agent
-   readiness.
+   readiness. The same holds for the alert limits diagnostics lists, such as a
+   machine GPU's `gpu` (utilization) override: they say nothing about the agent.
    Profile-suggestion availability errors consumed through
    `frontend-modern/src/api/agentProfiles.ts` are shared Pulse Intelligence
    availability guidance, not lifecycle registration state; the client must

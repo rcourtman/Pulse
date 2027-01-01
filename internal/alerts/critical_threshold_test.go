@@ -22,6 +22,7 @@ func TestComputeCriticalThreshold_PercentageMetric(t *testing.T) {
 		{name: "memory high trigger capped", trigger: 93, metricType: "memory", want: 99},
 		{name: "disk high trigger capped", trigger: 91, metricType: "disk", want: 99},
 		{name: "usage high trigger capped", trigger: 97, metricType: "usage", want: 99},
+		{name: "gpu high trigger capped", trigger: 95, metricType: "gpu", want: 99},
 		{name: "temperature not capped", trigger: 95, metricType: "temperature", want: 105},
 		{name: "diskRead not capped", trigger: 100, metricType: "diskRead", want: 110},
 		{name: "networkIn not capped", trigger: 50, metricType: "networkIn", want: 60},

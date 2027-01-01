@@ -109,6 +109,7 @@ const PLATFORM_PAGE_PATHS: Record<PrimaryPlatformNavId, string> = {
 // Units of the threshold metrics, matching the evaluator's metric status unit.
 const THRESHOLD_UNIT_BY_ALERT_TYPE: Record<string, string> = {
   cpu: '%',
+  gpu: '%',
   memory: '%',
   disk: '%',
   'disk-usage': '%',

@@ -74,6 +74,7 @@ type ThresholdConfig struct {
 	Usage               *HysteresisThreshold `json:"usage,omitempty"`              // For storage devices
 	Temperature         *HysteresisThreshold `json:"temperature,omitempty"`        // For node CPU temperature
 	DiskTemperature     *HysteresisThreshold `json:"diskTemperature,omitempty"`    // For host SMART temperatures
+	GPU                 *HysteresisThreshold `json:"gpu,omitempty"`                // For GPU utilization
 	SMARTHealthFailure  *int                 `json:"smartHealthFailure,omitempty"` // 1 alerts on failed SMART health, 0 disables
 	SMARTReallocated    *int64               `json:"smartReallocated,omitempty"`   // Reallocated-sector count; 0 disables
 	SMARTPending        *int64               `json:"smartPending,omitempty"`       // Pending-sector count; 0 disables

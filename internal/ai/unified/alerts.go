@@ -332,6 +332,7 @@ func DefaultAlertToFindingConfig() AlertToFindingConfig {
 		DefaultCategory: CategoryPerformance,
 		TypeCategoryMap: map[string]UnifiedCategory{
 			"cpu":                           CategoryPerformance,
+			"gpu":                           CategoryPerformance,
 			"memory":                        CategoryPerformance,
 			"disk":                          CategoryCapacity,
 			"diskRead":                      CategoryPerformance,
@@ -1324,6 +1325,8 @@ func generateTitle(alertType, resourceName string, value, threshold float64) str
 	switch alertType {
 	case "cpu":
 		return fmt.Sprintf("High CPU usage on %s (%.0f%%)", resourceName, value)
+	case "gpu":
+		return fmt.Sprintf("High GPU utilization on %s (%.0f%%)", resourceName, value)
 	case "memory":
 		return fmt.Sprintf("High memory usage on %s (%.0f%%)", resourceName, value)
 	case "disk":
@@ -1351,6 +1354,8 @@ func generateImpact(alertType string) string {
 	switch alertType {
 	case "cpu":
 		return "Workloads on this resource slow down or queue requests; sustained pressure can stall services and propagate latency to dependent workloads."
+	case "gpu":
+		return "Work sent to this GPU queues or slows down while it stays saturated."
 	case "memory", "docker-container-memory-limit":
 		return "Memory pressure can trigger OOM kills or swap thrashing, terminating processes or stalling the host until pressure clears."
 	case "disk":

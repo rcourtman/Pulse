@@ -289,6 +289,8 @@ export function alertTypeDisplayLabel(type: string): string {
     // Standard metric types
     case 'cpu':
       return 'CPU';
+    case 'gpu':
+      return 'GPU';
     case 'memory':
       return 'Memory';
     case 'disk':

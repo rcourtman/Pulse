@@ -911,7 +911,7 @@ func (m *Manager) ClearActiveAlerts() {
 	m.packageChecks = nil
 	hasCoreState := m.core != nil && (m.core.PendingCount() > 0 || m.core.FiringCount() > 0)
 	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && !hasCoreState &&
-		len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 &&
+		len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostOwnLimitPendingCtx) == 0 &&
 		len(m.hostDiskTempAbsences) == 0 && len(m.hostSMARTRiskAbsences) == 0 && len(m.hostRAIDAbsences) == 0 && len(m.hostUnraidAbsences) == 0 &&
 		len(m.kubernetesAbsences) == 0 && len(m.storageActivity) == 0 &&
 		len(m.unifiedIncidentConfirmations) == 0 && len(m.unifiedIncidentFirstSeen) == 0 && len(m.unifiedIncidentRecoveries) == 0 &&
@@ -936,7 +936,7 @@ func (m *Manager) ClearActiveAlerts() {
 		m.core.Reset()
 	}
 	clear(m.hostDiskTempPendingContexts)
-	clear(m.hostNativeSensorPendingCtx)
+	clear(m.hostOwnLimitPendingCtx)
 	clear(m.hostDiskTempAbsences)
 	clear(m.hostSMARTRiskAbsences)
 	clear(m.hostRAIDAbsences)

@@ -560,7 +560,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "Adaptive Card v1.4 envelope (`\"type\": \"message\"` with `\"contentType\": \"application/vnd.microsoft.card.adaptive\"`)",
             "The built-in Adaptive Card template does not render `{{.Mention}}`, so customize the payload template if you need mentions. Its `Current Value` and `Threshold` facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.",
             "renders optional `{{.Mention}}` in `text`, shows `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
-            "Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.",
+            "Pulse appends `%` for `cpu`, `gpu`, `memory`, `disk`, `usage`, `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.",
             "It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`, and `°C` for `temperature` and `diskTemperature`. It appends `days` for `backup-age`, `minutes` for `message-age`, and `days` or `GiB` for `snapshot-age`. Other alert types such as offline and restart-loop carry no unit. Every built-in service template renders these fields.",
         ):
             with self.subTest(phrase=phrase):

@@ -5,7 +5,7 @@ import { getActionableAgentIdFromResource, isTrueNASSystemResource } from '@/uti
 import { isAppContainerDiscoveryResourceType } from '@/utils/discoveryTarget';
 import { pmgInstanceFromResource } from '@/utils/resourceStateAdapters';
 
-import { parseAgentSensorResourceId } from './agentSensorIdentity';
+import { parseAgentGPUResourceId, parseAgentSensorResourceId } from './agentSensorIdentity';
 import {
   extractTriggerValues,
   getAlertResourceDisplayLabel,
@@ -673,6 +673,21 @@ export const buildProjectedOverrides = ({
         type: 'agentSensor',
         resourceType: 'Machine Sensor',
         node: agent ? getAlertResourceDisplayLabel(agent) : sensorKey.hostId,
+        disabled: thresholds.disabled || false,
+        thresholds: extractTriggerValues(thresholds),
+      });
+      return;
+    }
+
+    const gpuKey = parseAgentGPUResourceId(key);
+    if (gpuKey) {
+      const agent = agentMap.get(gpuKey.hostId);
+      upsertProjectedOverride({
+        id: key,
+        name: `GPU ${gpuKey.gpuId}`,
+        type: 'agentGPU',
+        resourceType: 'Machine GPU',
+        node: agent ? getAlertResourceDisplayLabel(agent) : gpuKey.hostId,
         disabled: thresholds.disabled || false,
         thresholds: extractTriggerValues(thresholds),
       });

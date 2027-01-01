@@ -23,6 +23,7 @@ interface SimpleThresholds {
   networkOut?: number;
   temperature?: number; // For nodes only
   diskTemperature?: number; // For Pulse agents
+  gpu?: number; // GPU utilization
   [key: string]: number | undefined; // Add index signature for compatibility
 }
 

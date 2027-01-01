@@ -437,7 +437,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                           type={
                             isAlertResourceTemperatureMetric(metric)
                               ? 'temperature'
-                              : (metric as 'cpu' | 'memory' | 'disk')
+                              : (metric as 'cpu' | 'gpu' | 'memory' | 'disk')
                           }
                           min={bounds.min}
                           max={bounds.max}

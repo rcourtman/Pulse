@@ -10451,6 +10451,9 @@ contract. The same diagnostics boundary also keeps the first-party Assistant
 surface out of MCP transport vocabulary: `AIChatDiagnostic` may report native
 Assistant runtime availability through `assistantRuntimeConnected`, but
 `mcpConnected` and `mcpToolCount` must stay out of `/api/diagnostics`.
+The alert overrides it lists include `gpu`, the utilization limit of a machine
+GPU. `docs/API.md` documents that field and the `agent:<agent ID>/gpu:<hex>`
+override key it is saved under through `PUT /api/alerts/config`.
 That same admin-analytics boundary now retires the local commercial metrics
 routes from the normal customer product API: `/api/upgrade-metrics/events`,
 `/api/upgrade-metrics/stats`, `/api/upgrade-metrics/health`,

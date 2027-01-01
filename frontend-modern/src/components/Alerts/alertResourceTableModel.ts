@@ -57,6 +57,7 @@ const COLUMN_TOOLTIP_LOOKUP: Record<string, string> = {
 
 export const ALERT_RESOURCE_TABLE_SLIDER_METRICS = new Set([
   'cpu',
+  'gpu',
   'memory',
   'disk',
   'temperature',
@@ -174,6 +175,7 @@ export function normalizeAlertResourceMetricKey(column: string): string {
     ['net in mb/s', 'networkIn'],
     ['net out mb/s', 'networkOut'],
     ['usage %', 'usage'],
+    ['gpu %', 'gpu'],
     ['temp °c', 'temperature'],
     ['temperature °c', 'temperature'],
     ['temperature', 'temperature'],
@@ -249,7 +251,9 @@ export function getAlertResourceMetricBounds(metric: string): { min: number; max
   if (['diskRead', 'diskWrite', 'networkIn', 'networkOut'].includes(metric)) {
     return { min: 0.01, max: 10000 };
   }
-  if (['cpu', 'memory', 'disk', 'usage', 'memoryWarnPct', 'memoryCriticalPct'].includes(metric)) {
+  if (
+    ['cpu', 'gpu', 'memory', 'disk', 'usage', 'memoryWarnPct', 'memoryCriticalPct'].includes(metric)
+  ) {
     return { min: 1, max: 100 };
   }
   if (['warningSizeGiB', 'criticalSizeGiB'].includes(metric)) {
@@ -422,7 +426,7 @@ export function getAlertResourceMetricDelayOverride(
 // Matches defaultMetricStabilityDelay in internal/alerts/metric_runtime.go: while
 // a type keeps the factory delay, these readings wait five minutes instead.
 const STEADY_METRIC_DELAY_SECONDS = 300;
-const STEADY_METRICS = new Set(['cpu', 'memory', 'temperature', 'disktemperature']);
+const STEADY_METRICS = new Set(['cpu', 'gpu', 'memory', 'temperature', 'disktemperature']);
 
 /** The delay the server applies to a metric when its field is left empty. */
 export function getAlertResourceMetricDefaultDelay(
@@ -465,6 +469,7 @@ export function getAlertResourcePreferredIntentSignal(
   columns: readonly string[],
   resourceType: string | undefined,
 ): AlertIntentSignal {
+  if (resourceType === 'agentGPU') return 'metric.temperature';
   for (const metric of ['cpu', 'memory', 'disk', 'temperature'] as const) {
     if (
       columns.some((column) => normalizeAlertResourceMetricKey(column) === metric) &&
@@ -512,6 +517,9 @@ export function alertResourceSupportsMetric(
   }
   if (resourceType === 'agentSensor') {
     return metric === 'temperature';
+  }
+  if (resourceType === 'agentGPU') {
+    return ['temperature', 'gpu', 'memory'].includes(metric);
   }
   if (resourceType === 'kubernetesNamespace') {
     return false;

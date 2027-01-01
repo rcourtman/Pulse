@@ -338,6 +338,22 @@ func TestResourceAlertSpecValidateAllowsAgentDiskMigrationBridgeType(t *testing.
 	}
 }
 
+func TestResourceAlertSpecValidateAllowsAgentGPUMigrationBridgeType(t *testing.T) {
+	t.Parallel()
+
+	spec := ResourceAlertSpec{
+		ID:              "agent:host1/gpu:30::metric-threshold:gpu",
+		ResourceID:      "agent:host1/gpu:30",
+		ResourceType:    unifiedresources.ResourceType("agent-gpu"),
+		Kind:            AlertSpecKindMetricThreshold,
+		Severity:        AlertSeverityWarning,
+		MetricThreshold: &MetricThresholdSpec{Metric: "gpu", Direction: ThresholdDirectionAbove, Trigger: 90},
+	}
+	if err := spec.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
 func TestResourceAlertSpecValidateAllowsAgentSensorMigrationBridgeType(t *testing.T) {
 	t.Parallel()
 

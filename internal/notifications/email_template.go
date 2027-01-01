@@ -79,6 +79,8 @@ func alertTypeDisplay(alertType string) string {
 	switch strings.ToLower(strings.TrimSpace(alertType)) {
 	case "cpu":
 		return "CPU"
+	case "gpu":
+		return "GPU"
 	case "memory":
 		return "Memory"
 	case "disk":
@@ -784,7 +786,7 @@ func metricUnit(metricType string) string {
 		return " MB/s"
 	case "temperature", "disktemperature", "disk_temperature", alerts.RequestedTemperatureAlertType:
 		return "°C"
-	case "cpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health",
+	case "cpu", "gpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health",
 		alerts.RequestedDiskAlertType, alerts.RequestedCPUAlertType, alerts.RequestedMemoryAlertType:
 		return "%"
 	case "backup-age":

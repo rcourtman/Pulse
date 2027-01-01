@@ -64,6 +64,9 @@ func CanonicalResourceTypeKeys(resourceType string) []string {
 	case "agent-sensor":
 		keys = addUnique(keys, "agent-sensor")
 		keys = addUnique(keys, "agent")
+	case "agent-gpu":
+		keys = addUnique(keys, "agent-gpu")
+		keys = addUnique(keys, "agent")
 	case "pbs":
 		keys = addUnique(keys, "pbs")
 		keys = addUnique(keys, "node")

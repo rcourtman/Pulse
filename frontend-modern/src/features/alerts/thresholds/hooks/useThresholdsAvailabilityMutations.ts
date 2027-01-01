@@ -25,6 +25,7 @@ interface ThresholdsAvailabilityMutationResources {
   agentsWithOverrides: () => TableResource[];
   agentDisksWithOverrides: () => TableResource[];
   agentSensorsWithOverrides?: () => TableResource[];
+  agentGPUsWithOverrides?: () => TableResource[];
   guestDisksWithOverrides?: () => TableResource[];
   dockerHostsWithOverrides: () => TableResource[];
   guestsFlat: () => TableResource[];
@@ -139,6 +140,7 @@ export function useThresholdsAvailabilityMutations({
       ...resources.agentsWithOverrides(),
       ...resources.agentDisksWithOverrides(),
       ...optionalResources(resources.agentSensorsWithOverrides),
+      ...optionalResources(resources.agentGPUsWithOverrides),
       ...optionalResources(resources.guestDisksWithOverrides),
       ...optionalResources(resources.kubernetesClustersWithOverrides),
       ...optionalResources(resources.kubernetesNodesWithOverrides),
@@ -165,6 +167,7 @@ export function useThresholdsAvailabilityMutations({
         resource.type !== 'agent' &&
         resource.type !== 'agentDisk' &&
         resource.type !== 'agentSensor' &&
+        resource.type !== 'agentGPU' &&
         resource.type !== 'guestDisk' &&
         resource.type !== 'kubernetesCluster' &&
         resource.type !== 'kubernetesNode' &&

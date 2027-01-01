@@ -2717,7 +2717,8 @@ func (p *PatrolService) reviewAndResolveAlertsState(ctx context.Context, state p
 func (p *PatrolService) alertStillFiringState(alert AlertInfo, snap patrolRuntimeState) bool {
 	switch alert.Type {
 	case "cpu", "memory", "usage", "disk":
-		if alert.Threshold <= 0 {
+		// A GPU's memory is not the machine's, which is what the lookup holds.
+		if alert.Threshold <= 0 || isSensorOrGPUAlertResource(alert.ResourceID) {
 			return false
 		}
 		// getCurrentMetricValueState returns -1 when the resource or metric
@@ -3127,10 +3128,10 @@ func (p *PatrolService) reviewAlertBatchState(ctx context.Context, batch []Alert
 
 // alertShownClearedState reports whether the snapshot shows that the alert's
 // condition is over or its resource is gone. Conditions it does not carry, such
-// as disk health, a guest's own disks or one sensor's temperature, stay open
-// here: the alert subsystem closes those from their own readings.
+// as disk health, a guest's own disks or one sensor's or GPU's readings, stay
+// open here: the alert subsystem closes those from their own readings.
 func (p *PatrolService) alertShownClearedState(alert AlertInfo, snap patrolRuntimeState) bool {
-	if isNativeSensorAlertResource(alert.ResourceID) {
+	if isSensorOrGPUAlertResource(alert.ResourceID) {
 		return false
 	}
 	resource := lookupPatrolAlertResourceState(alert, snap)
@@ -3179,15 +3180,15 @@ func patrolPromptLine(text string) string {
 	}), " ")
 }
 
-// isNativeSensorAlertResource reports whether an alert names one native
-// sensor of a host agent ("agent:<host>/sensor:<hex>").
-func isNativeSensorAlertResource(resourceID string) bool {
+// isSensorOrGPUAlertResource reports whether an alert names one native sensor
+// or GPU of a host agent ("agent:<host>/sensor:<hex>" or "/gpu:<hex>").
+func isSensorOrGPUAlertResource(resourceID string) bool {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(resourceID), "agent:")
 	if !ok {
 		return false
 	}
 	_, child, ok := strings.Cut(rest, "/")
-	return ok && strings.HasPrefix(child, "sensor:")
+	return ok && (strings.HasPrefix(child, "sensor:") || strings.HasPrefix(child, "gpu:"))
 }
 
 // buildAlertReviewPromptState formats the batched alert-review prompt: one

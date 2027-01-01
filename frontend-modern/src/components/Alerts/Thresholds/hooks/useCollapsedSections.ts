@@ -31,6 +31,7 @@ const DEFAULT_COLLAPSED: CollapsedSectionsState = {
   agents: true,
   agentDisks: true,
   agentSensors: true,
+  agentGPUs: true,
   dockerHosts: true,
   dockerContainers: true,
   kubernetesClusters: true,

@@ -2764,7 +2764,11 @@ include per-device utilization, VRAM, and temperature in inspection text, and
 add `gpu`, `gpu_memory`, and `gpu_temperature` series to the existing agent
 drawer history target. Those projections must stay on the host resource;
 consumers must not promote GPU sensors into separate hardware resources,
-lifecycle state, workload identity, or GPU-specific history identities.
+lifecycle state, workload identity, or GPU-specific history identities. Alert
+thresholds key each GPU as a child of its host agent (see the alerts contract),
+which adds no resource. The `agent:<host>/gpu:<hex>` reference resolves to that
+host agent, as its disk and sensor references do, so the host's maintenance
+window, muting and history cover its GPU alerts.
 Host-agent wattage follows that same canonical sensor route.
 `HostSensorMeta.powerWatts` may carry named power readings through clone,
 merge, transport, and frontend decode paths, but those readings remain

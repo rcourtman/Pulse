@@ -135,7 +135,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                           type={
                             metric === 'diskTemperature'
                               ? 'temperature'
-                              : (metric as 'cpu' | 'memory' | 'disk' | 'temperature')
+                              : (metric as 'cpu' | 'gpu' | 'memory' | 'disk' | 'temperature')
                           }
                           min={bounds.min}
                           max={bounds.max}
