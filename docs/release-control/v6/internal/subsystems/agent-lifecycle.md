@@ -8775,6 +8775,10 @@ sends what an operator most needs to see, not the first items the API lists.
 For pods, live problems come first, then a share for failed pods, then healthy
 ones, so that leftover evicted pods cannot crowd out the rest. The agent also
 reports why a pod is stuck, such as a failing init container or no node to run on.
+Optional recovery lists are read page by page and sent newest first.
+Service addresses are read from the load balancer status as well as the spec.
+Claims say when they wait for a pod or are being deleted.
+Deployments, autoscalers and Jobs carry the condition that stopped them.
 
 Routine config polling is not a per-poll audit event:
 `/api/agents/agent/{id}/config` audits every failed fetch, and a successful one

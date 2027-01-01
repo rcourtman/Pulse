@@ -145,6 +145,9 @@ const (
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
 	maxEventPages                      = 20
+	recoveryPageSize                   = 200
+	maxRecoveryPages                   = 20
+	maxRecoveryItems                   = 200
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
@@ -615,6 +618,12 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		return agentsk8s.Report{}, fmt.Errorf("collect nodes: %w", err)
 	}
 
+	// The agent can outlive a cluster upgrade, or start before the API server
+	// answers.
+	if err := a.discoverClusterMetadata(ctx); err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes version unavailable, keeping the last known one")
+	}
+
 	pods, err := a.collectPods(ctx)
 	if err != nil {
 		return agentsk8s.Report{}, fmt.Errorf("collect pods: %w", err)
@@ -677,13 +686,13 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volumes unavailable, continuing without persistent volume inventory")
 	}
-	persistentVolumeClaims, err := a.collectPersistentVolumeClaims(ctx)
-	if err != nil {
-		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volume claims unavailable, continuing without persistent volume claim inventory")
-	}
 	storageClasses, err := a.collectStorageClasses(ctx)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes storage classes unavailable, continuing without storage class inventory")
+	}
+	persistentVolumeClaims, err := a.collectPersistentVolumeClaims(ctx, storageClasses)
+	if err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volume claims unavailable, continuing without persistent volume claim inventory")
 	}
 	configMaps, err := a.collectConfigMaps(ctx)
 	if err != nil {
@@ -806,11 +815,6 @@ func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport,
 }
 
 func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VolumeSnapshot, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vsError struct {
 		Message string `json:"message"`
 	}
@@ -836,21 +840,18 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 			Error                          *vsError   `json:"error"`
 		} `json:"status"`
 	}
-	type vsList struct {
-		Items []vsItem `json:"items"`
+
+	listed, err := listRecoveryItems[vsItem](ctx, a, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vsList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse volumesnapshots: %w", err)
-	}
-
-	out := make([]agentsk8s.VolumeSnapshot, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VolumeSnapshot, 0, len(listed))
+	for _, item := range listed {
 		createdAt := item.Metadata.CreationTimestamp.UTC()
 		name := strings.TrimSpace(item.Metadata.Name)
 		namespace := strings.TrimSpace(item.Metadata.Namespace)
-		if name == "" || namespace == "" {
+		if name == "" || !a.namespaceAllowed(namespace) {
 			continue
 		}
 
@@ -887,35 +888,23 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 		})
 	}
 
-	// Sort newest-first to keep payload stable.
+	// Sort newest-first to keep payload stable. VolumeSnapshot status has a
+	// creation time but no completion time.
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletionTime
-		b := out[j].CompletionTime
-		if a == nil && b == nil {
+		left, right := out[i].CreationTime, out[j].CreationTime
+		if left.Equal(*right) {
 			return out[i].Name > out[j].Name
 		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return left.After(*right)
 	})
 
-	const maxItems = 200
-	if len(out) > maxItems {
-		out = out[:maxItems]
+	if len(out) > maxRecoveryItems {
+		out = out[:maxRecoveryItems]
 	}
 	return out, nil
 }
 
 func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VeleroBackup, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list velero backups", "/apis/velero.io/v1/backups?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vbItem struct {
 		Metadata struct {
 			UID       string    `json:"uid"`
@@ -933,17 +922,27 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			Expiration          *time.Time `json:"expiration"`
 		} `json:"status"`
 	}
-	type vbList struct {
-		Items []vbItem `json:"items"`
+
+	listed, err := listRecoveryItems[vbItem](ctx, a, restClient, "list velero backups", "/apis/velero.io/v1/backups")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vbList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse velero backups: %w", err)
+	// Newest first by creation, which every backup has: one that is still
+	// running or was rejected has no completion time.
+	sort.SliceStable(listed, func(i, j int) bool {
+		left, right := listed[i].Metadata, listed[j].Metadata
+		if left.CreatedAt.Equal(right.CreatedAt) {
+			return left.Name > right.Name
+		}
+		return left.CreatedAt.After(right.CreatedAt)
+	})
+	if len(listed) > maxRecoveryItems {
+		listed = listed[:maxRecoveryItems]
 	}
 
-	out := make([]agentsk8s.VeleroBackup, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VeleroBackup, 0, len(listed))
+	for _, item := range listed {
 		name := strings.TrimSpace(item.Metadata.Name)
 		if name == "" {
 			continue
@@ -965,35 +964,58 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			StorageLocation: strings.TrimSpace(item.Spec.StorageLocation),
 		})
 	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletedAt
-		b := out[j].CompletedAt
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
-	})
-	const maxItems = 200
-	if len(out) > maxItems {
-		out = out[:maxItems]
-	}
 	return out, nil
 }
 
-func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path string) ([]byte, bool, error) {
+// listRecoveryItems reads every page of an optional recovery API. The API lists
+// by namespace and name, not by time, so the first page alone can hold only the
+// oldest records.
+func listRecoveryItems[T any](ctx context.Context, a *Agent, restClient rest.Interface, action, path string) ([]T, error) {
+	var items []T
+	continueToken := ""
+	for page := 0; page < maxRecoveryPages; page++ {
+		query := url.Values{"limit": {fmt.Sprint(recoveryPageSize)}}
+		if continueToken != "" {
+			query.Set("continue", continueToken)
+		}
+		raw, ok, err := a.doOptionalRawPath(ctx, restClient, action, path, query)
+		if err != nil {
+			if page > 0 {
+				// The pages already read are worth more than none.
+				a.logger.Debug().Err(err).Str("action", action).Msg("Stopped reading Kubernetes recovery records early")
+				return items, nil
+			}
+			return nil, err
+		}
+		if !ok || len(raw) == 0 {
+			return items, nil
+		}
+
+		var list struct {
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+			Items []T `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil, fmt.Errorf("%s: parse response: %w", action, err)
+		}
+		items = append(items, list.Items...)
+		continueToken = list.Metadata.Continue
+		if continueToken == "" {
+			return items, nil
+		}
+	}
+	return items, nil
+}
+
+func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path string, query url.Values) ([]byte, bool, error) {
 	if restClient == nil {
 		return nil, false, nil
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	payload, err := readKubernetesResponseBody(callCtx, restClient, path, maxRecoveryResponseBodyBytes)
+	payload, err := readKubernetesResponseBody(callCtx, restClient, path, query, maxRecoveryResponseBodyBytes)
 	cancel()
 	if err == nil {
 		return payload, true, nil
@@ -1031,8 +1053,8 @@ func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node,
 		return nil, nil, nil
 	}
 
-	nodeRaw, nodeErr := readKubernetesResponseBody(ctx, restClient, "/apis/metrics.k8s.io/v1beta1/nodes", maxMetricsResponseBodyBytes)
-	podRaw, podErr := readKubernetesResponseBody(ctx, restClient, "/apis/metrics.k8s.io/v1beta1/pods", maxMetricsResponseBodyBytes)
+	nodeRaw, nodeErr := readKubernetesResponseBody(ctx, restClient, "/apis/metrics.k8s.io/v1beta1/nodes", nil, maxMetricsResponseBodyBytes)
+	podRaw, podErr := readKubernetesResponseBody(ctx, restClient, "/apis/metrics.k8s.io/v1beta1/pods", nil, maxMetricsResponseBodyBytes)
 
 	nodeUsage := map[string]agentsk8s.NodeUsage{}
 	if nodeErr == nil {
@@ -1086,6 +1108,7 @@ func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node,
 type podSummaryUsage struct {
 	NetworkRxBytes                int64
 	NetworkTxBytes                int64
+	NetworkSampledAt              *time.Time
 	EphemeralStorageUsedBytes     int64
 	EphemeralStorageCapacityBytes int64
 }
@@ -1177,6 +1200,9 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 			if usage.NetworkTxBytes > existing.NetworkTxBytes {
 				existing.NetworkTxBytes = usage.NetworkTxBytes
 			}
+			if usage.NetworkSampledAt != nil && (existing.NetworkSampledAt == nil || usage.NetworkSampledAt.After(*existing.NetworkSampledAt)) {
+				existing.NetworkSampledAt = usage.NetworkSampledAt
+			}
 			if usage.EphemeralStorageUsedBytes > existing.EphemeralStorageUsedBytes {
 				existing.EphemeralStorageUsedBytes = usage.EphemeralStorageUsedBytes
 			}
@@ -1226,8 +1252,15 @@ dispatchLoop:
 	return result, nil
 }
 
-func readKubernetesResponseBody(ctx context.Context, restClient rest.Interface, path string, maxBytes int64) ([]byte, error) {
-	stream, err := restClient.Get().AbsPath(path).Stream(ctx)
+func readKubernetesResponseBody(ctx context.Context, restClient rest.Interface, path string, query url.Values, maxBytes int64) ([]byte, error) {
+	// AbsPath escapes a "?" into the path, so the query has to go in as parameters.
+	request := restClient.Get().AbsPath(path)
+	for name, values := range query {
+		for _, value := range values {
+			request = request.Param(name, value)
+		}
+	}
+	stream, err := request.Stream(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1365,8 +1398,9 @@ func parsePodSummaryMetricsPayload(raw []byte, podUIDs map[string]string) (map[s
 		Pods []struct {
 			PodRef  podUsageRef `json:"podRef"`
 			Network struct {
-				RxBytes *uint64 `json:"rxBytes"`
-				TxBytes *uint64 `json:"txBytes"`
+				Time    metav1.Time `json:"time"`
+				RxBytes *uint64     `json:"rxBytes"`
+				TxBytes *uint64     `json:"txBytes"`
 			} `json:"network"`
 			EphemeralStorage struct {
 				UsedBytes     *uint64 `json:"usedBytes"`
@@ -1410,6 +1444,7 @@ func parsePodSummaryMetricsPayload(raw []byte, podUIDs map[string]string) (map[s
 		result[key] = podSummaryUsage{
 			NetworkRxBytes:                int64FromUint64Ptr(pod.Network.RxBytes),
 			NetworkTxBytes:                int64FromUint64Ptr(pod.Network.TxBytes),
+			NetworkSampledAt:              timePtrFromMeta(pod.Network.Time),
 			EphemeralStorageUsedBytes:     usedBytes,
 			EphemeralStorageCapacityBytes: capacityBytes,
 		}
@@ -1429,6 +1464,9 @@ func mergePodSummaryUsage(podUsage map[string]agentsk8s.PodUsage, summary map[st
 		}
 		if usage.NetworkTxBytes > 0 {
 			merged.NetworkTxBytes = usage.NetworkTxBytes
+		}
+		if merged.NetworkRxBytes > 0 || merged.NetworkTxBytes > 0 {
+			merged.NetworkSampledAt = usage.NetworkSampledAt
 		}
 		if usage.EphemeralStorageUsedBytes > 0 {
 			merged.EphemeralStorageUsedBytes = usage.EphemeralStorageUsedBytes
@@ -1514,6 +1552,11 @@ func applyPodUsage(pods []agentsk8s.Pod, usage map[string]agentsk8s.PodUsage) {
 		}
 		if podUsage, ok := usage[key]; ok {
 			podUsageCopy := podUsage
+			if pods[i].HostNetwork {
+				// The kubelet reports the whole node's traffic for these.
+				podUsageCopy.NetworkRxBytes = 0
+				podUsageCopy.NetworkTxBytes = 0
+			}
 			pods[i].Usage = &podUsageCopy
 		}
 	}
@@ -1942,9 +1985,12 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					labelsCopy[k] = v
 				}
 
-				containers := make([]agentsk8s.PodContainer, 0, len(pod.Status.ContainerStatuses))
+				// Sidecars go last: the first container names the pod's image.
+				initStatuses, sidecars := splitInitContainerStatuses(pod)
+				statuses := slices.Concat(pod.Status.ContainerStatuses, sidecars)
+				containers := make([]agentsk8s.PodContainer, 0, len(statuses))
 				restarts := 0
-				for _, cs := range pod.Status.ContainerStatuses {
+				for _, cs := range statuses {
 					restarts += int(cs.RestartCount)
 					state, reason, message := summarizeContainerState(cs)
 					containers = append(containers, agentsk8s.PodContainer{
@@ -1959,9 +2005,9 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				}
 
 				reason, message := podReason(pod)
-				// Init history belongs to this pod even after startup. Native
-				// sidecars also report their ongoing restarts in this list.
-				for _, cs := range pod.Status.InitContainerStatuses {
+				// Init history belongs to this pod even after startup. Sidecars
+				// are already counted above.
+				for _, cs := range initStatuses {
 					restarts += int(cs.RestartCount)
 				}
 
@@ -1989,6 +2035,8 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					OwnerKind:  ownerKind,
 					OwnerName:  ownerName,
 					Containers: containers,
+
+					HostNetwork: pod.Spec.HostNetwork,
 				}
 				switch {
 				case pod.Status.Phase == corev1.PodFailed:
@@ -2019,12 +2067,35 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 	return items, nil
 }
 
+// splitInitContainerStatuses keeps the init containers that finish before the
+// app starts apart from the sidecars, which have restartPolicy Always and keep
+// running beside it. A pod is ready only while its sidecars are, and kubectl
+// counts them in READY and RESTARTS.
+func splitInitContainerStatuses(pod corev1.Pod) (initial, sidecars []corev1.ContainerStatus) {
+	for _, cs := range pod.Status.InitContainerStatuses {
+		if slices.ContainsFunc(pod.Spec.InitContainers, func(c corev1.Container) bool {
+			return c.Name == cs.Name && c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways
+		}) {
+			sidecars = append(sidecars, cs)
+		} else {
+			initial = append(initial, cs)
+		}
+	}
+	return initial, sidecars
+}
+
 // podReason says why a pod is not running normally when its phase and its app
 // containers do not: it is stuck being deleted, no node can take it, or an init
 // container is stuck. The words are the ones kubectl shows.
 func podReason(pod corev1.Pod) (string, string) {
 	if deletionStuck(pod) {
 		return "Terminating", pod.Status.Message
+	}
+	if condition := unmetReadiness(pod); condition != nil && pod.Status.Reason == "" {
+		if condition.Reason == "" {
+			return "NotReady", condition.Message
+		}
+		return condition.Reason, condition.Message
 	}
 	if pod.Status.Phase != corev1.PodPending || pod.Status.Reason != "" {
 		return pod.Status.Reason, pod.Status.Message
@@ -2049,6 +2120,27 @@ func podReason(pod corev1.Pod) (string, string) {
 	return "", pod.Status.Message
 }
 
+// unmetReadiness returns the Ready condition of a running pod that gets no
+// traffic although all its containers are ready: a readiness gate is not met,
+// or its node stopped responding and the container states are the last known.
+func unmetReadiness(pod corev1.Pod) *corev1.PodCondition {
+	if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
+		return nil
+	}
+	_, sidecars := splitInitContainerStatuses(pod)
+	for _, cs := range slices.Concat(pod.Status.ContainerStatuses, sidecars) {
+		if !cs.Ready {
+			return nil
+		}
+	}
+	for i := range pod.Status.Conditions {
+		if condition := &pod.Status.Conditions[i]; condition.Type == corev1.PodReady && condition.Status == corev1.ConditionFalse {
+			return condition
+		}
+	}
+	return nil
+}
+
 // deletionStuck reports a pod that outlived its deletion time, which already
 // includes the grace period. A pod still inside it is part of any rollout, and
 // the slack covers clock differences and pods that use all of their time.
@@ -2057,7 +2149,7 @@ func deletionStuck(pod corev1.Pod) bool {
 }
 
 func isProblemPod(pod corev1.Pod) bool {
-	if deletionStuck(pod) {
+	if deletionStuck(pod) || unmetReadiness(pod) != nil {
 		return true
 	}
 	switch pod.Status.Phase {
@@ -2077,7 +2169,8 @@ func isProblemPod(pod corev1.Pod) bool {
 		}
 	}
 
-	for _, cs := range pod.Status.ContainerStatuses {
+	_, sidecars := splitInitContainerStatuses(pod)
+	for _, cs := range slices.Concat(pod.Status.ContainerStatuses, sidecars) {
 		if cs.State.Waiting != nil || cs.State.Terminated != nil {
 			return true
 		}
@@ -2147,6 +2240,7 @@ func (a *Agent) collectDeployments(ctx context.Context) ([]agentsk8s.Deployment,
 					labelsCopy[k] = v
 				}
 
+				reason, message := stuckRollout(dep)
 				items = insertDeploymentSortedBounded(items, agentsk8s.Deployment{
 					UID:                string(dep.UID),
 					Name:               dep.Name,
@@ -2157,6 +2251,8 @@ func (a *Agent) collectDeployments(ctx context.Context) ([]agentsk8s.Deployment,
 					ReadyReplicas:      dep.Status.ReadyReplicas,
 					AvailableReplicas:  dep.Status.AvailableReplicas,
 					ObservedGeneration: dep.Status.ObservedGeneration,
+					Reason:             reason,
+					Message:            message,
 					Labels:             labelsCopy,
 				}, maxDeployments)
 			}
@@ -2438,6 +2534,21 @@ func hpaMetricTypes(hpa autoscalingv2.HorizontalPodAutoscaler) []string {
 	return out
 }
 
+// hpaProblem returns why an autoscaler cannot scale its target, for example
+// because no metrics are available. Kubernetes also turns ScalingActive off for
+// a target that was scaled to 0 on purpose.
+func hpaProblem(hpa autoscalingv2.HorizontalPodAutoscaler) (string, string) {
+	for _, condition := range hpa.Status.Conditions {
+		if condition.Status != corev1.ConditionFalse || condition.Reason == "ScalingDisabled" {
+			continue
+		}
+		if condition.Type == autoscalingv2.ScalingActive || condition.Type == autoscalingv2.AbleToScale {
+			return conditionReason(condition.Reason, string(condition.Type)), strings.TrimSpace(condition.Message)
+		}
+	}
+	return "", ""
+}
+
 func statefulSetDesiredReplicas(statefulSet appsv1.StatefulSet) int32 {
 	if statefulSet.Spec.Replicas == nil {
 		return 0
@@ -2446,10 +2557,33 @@ func statefulSetDesiredReplicas(statefulSet appsv1.StatefulSet) int32 {
 }
 
 func jobDesiredCompletions(job batchv1.Job) int32 {
+	// Without a count, one successful pod completes the Job.
 	if job.Spec.Completions == nil {
-		return 0
+		return 1
 	}
 	return *job.Spec.Completions
+}
+
+// jobPhase is the state kubectl shows for a Job.
+func jobPhase(job batchv1.Job) string {
+	has := func(conditionType batchv1.JobConditionType) bool {
+		for _, condition := range job.Status.Conditions {
+			if condition.Type == conditionType && condition.Status == corev1.ConditionTrue {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has(batchv1.JobComplete):
+		return "Complete"
+	case has(batchv1.JobFailed):
+		return "Failed"
+	case has(batchv1.JobSuspended):
+		return "Suspended"
+	default:
+		return "Running"
+	}
 }
 
 func cronJobSuspended(cronJob batchv1.CronJob) bool {
@@ -2680,7 +2814,7 @@ func (a *Agent) collectServices(ctx context.Context) ([]agentsk8s.Service, error
 					Namespace:   service.Namespace,
 					Type:        string(service.Spec.Type),
 					ClusterIP:   service.Spec.ClusterIP,
-					ExternalIPs: append([]string(nil), service.Spec.ExternalIPs...),
+					ExternalIPs: serviceExternalAddresses(service),
 					Ports:       ports,
 					Selector:    copyKubernetesStringMap(service.Spec.Selector),
 					CreatedAt:   service.CreationTimestamp.Time,
@@ -2697,6 +2831,21 @@ func (a *Agent) collectServices(ctx context.Context) ([]agentsk8s.Service, error
 		}
 	}
 	return items, nil
+}
+
+// serviceExternalAddresses lists what kubectl shows as EXTERNAL-IP. A load
+// balancer's address is in the status, not in the externalIPs of the spec.
+func serviceExternalAddresses(service corev1.Service) []string {
+	var addresses []string
+	switch service.Spec.Type {
+	case corev1.ServiceTypeLoadBalancer:
+		for _, entry := range service.Status.LoadBalancer.Ingress {
+			addresses = append(addresses, entry.IP, entry.Hostname)
+		}
+	case corev1.ServiceTypeExternalName:
+		addresses = append(addresses, service.Spec.ExternalName)
+	}
+	return dedupeStrings(append(addresses, service.Spec.ExternalIPs...))
 }
 
 func (a *Agent) collectStatefulSets(ctx context.Context) ([]agentsk8s.StatefulSet, error) {
@@ -2820,6 +2969,7 @@ func (a *Agent) collectJobs(ctx context.Context) ([]agentsk8s.Job, error) {
 					UID:                string(job.UID),
 					Name:               job.Name,
 					Namespace:          job.Namespace,
+					Phase:              jobPhase(job),
 					DesiredCompletions: jobDesiredCompletions(job),
 					Succeeded:          job.Status.Succeeded,
 					Failed:             job.Status.Failed,
@@ -3025,6 +3175,31 @@ func (a *Agent) collectNetworkPolicies(ctx context.Context) ([]agentsk8s.Network
 	return items, nil
 }
 
+// volumePhase reports a volume or claim that is being deleted as Terminating, as
+// kubectl does. Its own phase stays Bound until the last pod using it is gone.
+func volumePhase(object metav1.ObjectMeta, phase string) string {
+	if object.DeletionTimestamp != nil {
+		return "Terminating"
+	}
+	return phase
+}
+
+// claimWaitsForPod reports whether a Pending claim waits by design: its storage
+// class creates the volume only once a pod uses the claim. The scheduler sets
+// the selected-node annotation when one does.
+func claimWaitsForPod(claim corev1.PersistentVolumeClaim, classes []agentsk8s.StorageClass) bool {
+	if claim.Status.Phase != corev1.ClaimPending || claim.Spec.VolumeName != "" || claim.Annotations["volume.kubernetes.io/selected-node"] != "" {
+		return false
+	}
+	name := storageClassNamePtr(claim.Spec.StorageClassName)
+	for _, class := range classes {
+		if class.Name == name {
+			return class.VolumeBindingMode == string(storagev1.VolumeBindingWaitForFirstConsumer)
+		}
+	}
+	return false
+}
+
 func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.PersistentVolume, error) {
 	items := make([]agentsk8s.PersistentVolume, 0)
 	opts := metav1.ListOptions{Limit: listPageSize}
@@ -3051,7 +3226,7 @@ func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.Persi
 			items = append(items, agentsk8s.PersistentVolume{
 				UID:            string(volume.UID),
 				Name:           volume.Name,
-				Phase:          string(volume.Status.Phase),
+				Phase:          volumePhase(volume.ObjectMeta, string(volume.Status.Phase)),
 				StorageClass:   volume.Spec.StorageClassName,
 				CapacityBytes:  volume.Spec.Capacity.Storage().Value(),
 				AccessModes:    accessModes(volume.Spec.AccessModes),
@@ -3073,7 +3248,7 @@ func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.Persi
 	return items, nil
 }
 
-func (a *Agent) collectPersistentVolumeClaims(ctx context.Context) ([]agentsk8s.PersistentVolumeClaim, error) {
+func (a *Agent) collectPersistentVolumeClaims(ctx context.Context, classes []agentsk8s.StorageClass) ([]agentsk8s.PersistentVolumeClaim, error) {
 	items := make([]agentsk8s.PersistentVolumeClaim, 0)
 	for _, namespace := range a.inventoryNamespaces() {
 		opts := metav1.ListOptions{Limit: listPageSize}
@@ -3099,11 +3274,16 @@ func (a *Agent) collectPersistentVolumeClaims(ctx context.Context) ([]agentsk8s.
 				if storageRequest, ok := claim.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
 					requested = storageRequest.Value()
 				}
+				reason := ""
+				if claimWaitsForPod(claim, classes) {
+					reason = string(storagev1.VolumeBindingWaitForFirstConsumer)
+				}
 				items = append(items, agentsk8s.PersistentVolumeClaim{
 					UID:            string(claim.UID),
 					Name:           claim.Name,
 					Namespace:      claim.Namespace,
-					Phase:          string(claim.Status.Phase),
+					Phase:          volumePhase(claim.ObjectMeta, string(claim.Status.Phase)),
+					Reason:         reason,
 					StorageClass:   storageClassNamePtr(claim.Spec.StorageClassName),
 					RequestedBytes: requested,
 					CapacityBytes:  claim.Status.Capacity.Storage().Value(),
@@ -3621,6 +3801,7 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 				if !a.namespaceAllowed(hpa.Namespace) {
 					continue
 				}
+				reason, message := hpaProblem(hpa)
 				items = append(items, agentsk8s.HorizontalPodAutoscaler{
 					UID:             string(hpa.UID),
 					Name:            hpa.Name,
@@ -3632,6 +3813,8 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 					CurrentReplicas: hpa.Status.CurrentReplicas,
 					DesiredReplicas: hpa.Status.DesiredReplicas,
 					MetricTypes:     hpaMetricTypes(hpa),
+					Reason:          reason,
+					Message:         message,
 					CreatedAt:       hpa.CreationTimestamp.Time,
 					Labels:          copyKubernetesStringMap(hpa.Labels),
 				})
@@ -3763,7 +3946,32 @@ func isProblemDeployment(dep appsv1.Deployment) bool {
 	if desired <= 0 {
 		return false
 	}
+	if reason, _ := stuckRollout(dep); reason != "" {
+		return true
+	}
 	return dep.Status.AvailableReplicas < desired || dep.Status.ReadyReplicas < desired || dep.Status.UpdatedReplicas < desired
+}
+
+// stuckRollout returns why a rollout stopped making progress. The replica counts
+// can all look right meanwhile, because the old pods stay up until the new ones
+// are ready. A paused Deployment reports an unknown status, not a false one.
+func stuckRollout(dep appsv1.Deployment) (string, string) {
+	if desiredReplicas(dep) <= 0 {
+		return "", ""
+	}
+	for _, condition := range dep.Status.Conditions {
+		if condition.Type == appsv1.DeploymentProgressing && condition.Status == corev1.ConditionFalse {
+			return conditionReason(condition.Reason, string(condition.Type)), strings.TrimSpace(condition.Message)
+		}
+	}
+	return "", ""
+}
+
+func conditionReason(reason, fallback string) string {
+	if reason = strings.TrimSpace(reason); reason != "" {
+		return reason
+	}
+	return fallback
 }
 
 func (a *Agent) sendReport(ctx context.Context, report agentsk8s.Report) (retErr error) {

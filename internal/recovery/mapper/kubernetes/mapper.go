@@ -26,11 +26,12 @@ func mapVeleroPhase(phase string) recovery.Outcome {
 	switch normalized {
 	case "completed", "complete":
 		return recovery.OutcomeSuccess
-	case "partiallyfailed", "partially_failed", "partial":
+	case "partiallyfailed", "partially_failed", "partial",
+		"waitingforpluginoperationspartiallyfailed", "finalizingpartiallyfailed":
 		return recovery.OutcomeWarning
-	case "failed", "error":
+	case "failed", "error", "failedvalidation":
 		return recovery.OutcomeFailed
-	case "inprogress", "in_progress", "running":
+	case "inprogress", "in_progress", "running", "waitingforpluginoperations", "finalizing":
 		return recovery.OutcomeRunning
 	default:
 		return recovery.OutcomeUnknown
@@ -55,13 +56,14 @@ func FromKubernetesRecoveryReport(cluster agentsk8s.ClusterInfo, report *agentsk
 			completedAt = startedAt
 		}
 
+		// The UID names one object for life. Its times change as it progresses, and
+		// a running record must turn into the finished one, not stay beside it.
 		id := idgen.StableID(
 			string(recovery.ProviderKubernetes),
 			string(recovery.KindSnapshot),
 			snap.Namespace,
 			snap.Name,
 			snap.UID,
-			idgen.TimeKey(completedAt, startedAt),
 		)
 
 		var details = map[string]any{
@@ -128,7 +130,6 @@ func FromKubernetesRecoveryReport(cluster agentsk8s.ClusterInfo, report *agentsk
 			b.Namespace,
 			b.Name,
 			b.UID,
-			idgen.TimeKey(completedAt, startedAt),
 		)
 
 		details := map[string]any{

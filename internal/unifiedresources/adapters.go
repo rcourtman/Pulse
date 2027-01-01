@@ -3457,7 +3457,7 @@ func resourceFromKubernetesNode(cluster models.KubernetesCluster, node models.Ku
 	uptimeSeconds := int64(0)
 	ready := node.Ready
 	var temperature *float64
-	if linkedHost != nil {
+	if linkedHost != nil && !hostReportsStopped(*linkedHost) {
 		uptimeSeconds = linkedHost.UptimeSeconds
 		temperature = models.HostSensorPrimaryCPUTemperatureCelsius(linkedHost.Sensors)
 	}
@@ -3618,6 +3618,8 @@ func resourceFromKubernetesDeployment(cluster models.KubernetesCluster, deployme
 			ReadyReplicas:      deployment.ReadyReplicas,
 			AvailableReplicas:  deployment.AvailableReplicas,
 			ObservedGeneration: deployment.ObservedGeneration,
+			Reason:             deployment.Reason,
+			Message:            deployment.Message,
 			Labels:             labels,
 			CreatedAt:          zeroTimeToPtr(deployment.CreatedAt),
 			MetricCapabilities: cloneKubernetesMetricCapabilities(capabilities),
@@ -3770,6 +3772,7 @@ func resourceFromKubernetesJob(cluster models.KubernetesCluster, job models.Kube
 	data.JobUID = job.UID
 	data.ResourceUID = job.UID
 	data.Namespace = job.Namespace
+	data.Phase = job.Phase
 	data.DesiredReplicas = job.DesiredCompletions
 	data.Succeeded = job.Succeeded
 	data.Failed = job.Failed
@@ -3876,7 +3879,7 @@ func resourceFromKubernetesPersistentVolume(cluster models.KubernetesCluster, vo
 		Type:         ResourceTypeK8sPV,
 		Technology:   "kubernetes",
 		Name:         volume.Name,
-		Status:       statusFromKubernetesPhase(volume.Phase),
+		Status:       statusFromKubernetesVolumePhase(volume.Phase),
 		LastSeen:     cluster.LastSeen,
 		UpdatedAt:    time.Now().UTC(),
 		Kubernetes:   &data,
@@ -3897,6 +3900,7 @@ func resourceFromKubernetesPersistentVolumeClaim(cluster models.KubernetesCluste
 	data.ResourceUID = claim.UID
 	data.Namespace = claim.Namespace
 	data.Phase = claim.Phase
+	data.Reason = claim.Reason
 	data.StorageClass = claim.StorageClass
 	data.RequestedBytes = claim.RequestedBytes
 	data.CapacityBytes = claim.CapacityBytes
@@ -3904,7 +3908,7 @@ func resourceFromKubernetesPersistentVolumeClaim(cluster models.KubernetesCluste
 	data.VolumeName = claim.VolumeName
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(claim.CreatedAt)
-	return namespacedKubernetesResource(cluster, clusterName, claim.Namespace, claim.Name, ResourceTypeK8sPVC, statusFromKubernetesPhase(claim.Phase), data, labels)
+	return namespacedKubernetesResource(cluster, clusterName, claim.Namespace, claim.Name, ResourceTypeK8sPVC, statusFromKubernetesPersistentVolumeClaim(claim), data, labels)
 }
 
 func resourceFromKubernetesStorageClass(cluster models.KubernetesCluster, class models.KubernetesStorageClass, capabilities *K8sMetricCapabilities) (Resource, ResourceIdentity) {
@@ -4132,6 +4136,8 @@ func resourceFromKubernetesHorizontalPodAutoscaler(cluster models.KubernetesClus
 	data.CurrentReplicas = autoscaler.CurrentReplicas
 	data.DesiredReplicas = autoscaler.DesiredReplicas
 	data.MetricTypes = append([]string(nil), autoscaler.MetricTypes...)
+	data.Reason = autoscaler.Reason
+	data.Message = autoscaler.Message
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(autoscaler.CreatedAt)
 	return namespacedKubernetesResource(cluster, clusterName, autoscaler.Namespace, autoscaler.Name, ResourceTypeK8sHPA, statusFromKubernetesHorizontalPodAutoscaler(autoscaler), data, labels)

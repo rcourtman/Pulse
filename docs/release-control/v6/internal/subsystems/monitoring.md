@@ -6822,6 +6822,15 @@ service-history reads plus denial/recovery without fabricated samples.
     for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
     also covers what its phase and app containers do not say: Terminating,
     Unschedulable, and a stuck init container as `Init:<reason>`.
+    VolumeSnapshot and Velero lists are read page by page for the same reason,
+    and only the newest are sent. Snapshots follow the namespace filters.
+    A Service's external addresses are the ones kubectl shows, including the
+    load balancer address from its status.
+    A claim that waits for its first pod says so, and a volume or claim being
+    deleted has the phase Terminating.
+    A Deployment or autoscaler carries the condition that stopped it, and a Job
+    carries the state kubectl shows, since replica and pod counts can look right
+    or wrong without it.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older

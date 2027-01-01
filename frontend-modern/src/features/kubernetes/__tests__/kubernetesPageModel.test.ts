@@ -34,11 +34,13 @@ import {
   mapKubernetesControllerStatus,
   mapKubernetesCronJobStatus,
   mapKubernetesDaemonSetStatus,
+  mapKubernetesAutoscalerStatus,
   mapKubernetesDeploymentStatus,
   mapKubernetesEventSeverity,
   mapKubernetesIncidentSeverity,
   mapKubernetesInventoryStatus,
   mapKubernetesJobStatus,
+  mapKubernetesStorageStatus,
   mapKubernetesNodeStatus,
   mapKubernetesPodStatus,
   mapKubernetesReplicaSetStatus,
@@ -421,6 +423,22 @@ describe('kubernetesPageModel', () => {
       ).toEqual({ variant: 'warning', label: 'Not ready' });
     });
 
+    it('warns on a Running pod that is not ready although its containers are', () => {
+      expect(
+        mapKubernetesPodStatus(
+          makeResource({
+            id: 'gated',
+            type: 'pod',
+            kubernetes: {
+              podPhase: 'Running',
+              podReason: 'ReadinessGatesNotReady',
+              podContainers: [{ ready: true, state: 'running' }],
+            },
+          }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Not ready' });
+    });
+
     it('returns success when phase is Running and all containers ready', () => {
       expect(
         mapKubernetesPodStatus(
@@ -685,6 +703,66 @@ describe('kubernetesPageModel', () => {
           makeResource({ id: 'j-retrying', type: 'k8s-job', kubernetes: { failed: 1, active: 1 } }),
         ),
       ).toEqual({ variant: 'warning', label: 'Retrying, 1 failed' });
+    });
+
+    it('tells a Job waiting for its next attempt apart from one that gave up', () => {
+      const job = (phase: string, failed: number) =>
+        mapKubernetesJobStatus(
+          makeResource({ id: 'j-phase', type: 'k8s-job', kubernetes: { phase, failed } }),
+        );
+      expect(job('Running', 1)).toEqual({ variant: 'warning', label: 'Retrying, 1 failed' });
+      expect(job('Failed', 7)).toEqual({ variant: 'danger', label: '7 failed' });
+      expect(job('Suspended', 1)).toEqual({ variant: 'muted', label: 'Suspended' });
+    });
+
+    it('flags a rollout that stopped while the old pods still serve', () => {
+      expect(
+        mapKubernetesDeploymentStatus(
+          makeResource({
+            id: 'dep-stuck',
+            type: 'k8s-deployment',
+            kubernetes: {
+              desiredReplicas: 1,
+              readyReplicas: 1,
+              reason: 'ProgressDeadlineExceeded',
+            },
+          }),
+        ),
+      ).toEqual({ variant: 'warning', label: 'Rollout stuck' });
+    });
+
+    it('flags an autoscaler that cannot read its metrics', () => {
+      const autoscaler = (reason?: string) =>
+        mapKubernetesAutoscalerStatus(
+          makeResource({
+            id: 'hpa',
+            type: 'k8s-horizontal-pod-autoscaler',
+            status: 'online',
+            kubernetes: { maxReplicas: 3, reason },
+          }),
+        );
+      expect(autoscaler('FailedGetResourceMetric')).toEqual({
+        variant: 'warning',
+        label: 'Not scaling',
+      });
+      expect(autoscaler().variant).toBe('success');
+    });
+
+    it('does not flag a claim that only waits for a pod to use it', () => {
+      const claim = (reason?: string) =>
+        mapKubernetesStorageStatus(
+          makeResource({
+            id: 'pvc',
+            type: 'k8s-persistent-volume-claim',
+            status: reason ? 'unknown' : 'warning',
+            kubernetes: { phase: 'Pending', reason },
+          }),
+        );
+      expect(claim('WaitForFirstConsumer')).toEqual({
+        variant: 'muted',
+        label: 'Waiting for a pod to use it',
+      });
+      expect(claim().variant).toBe('warning');
     });
 
     it('treats suspended CronJobs as muted', () => {

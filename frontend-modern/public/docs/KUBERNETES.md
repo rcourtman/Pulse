@@ -646,8 +646,8 @@ items as healthy:
   ready or `Succeeded` pods, and Deployments meeting a positive desired replica count).
 - **`<n> to check`** appears in amber when any child has a warning or danger status
   (such as `NotReady`, `Unschedulable`, `Offline`, `Pending`, `Not ready`, `Failed`,
-  `CrashLoopBackOff`, under-replicated Deployments, **Stale data**, **Collection error**,
-  or **Collection degraded**).
+  `CrashLoopBackOff`, under-replicated Deployments, Deployments with a stuck rollout,
+  **Stale data**, **Collection error**, or **Collection degraded**).
 - **`<n> unknown`** (on **Nodes** and **Pods**) and **`<n> unknown or scaled down`**
   (on **Deployments**) show remaining unconfirmed items separately in muted text,
   neither healthy nor counted in `to check`. Because the Kubernetes API omits zero

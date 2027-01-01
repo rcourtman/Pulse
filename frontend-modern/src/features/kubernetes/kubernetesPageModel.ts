@@ -235,6 +235,9 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
   }
   if (phase === 'pending') return { variant: 'warning', label: podReason || 'Pending' };
   if (phase === 'running') {
+    // Every container can be ready while the pod is not: a readiness gate is
+    // unmet or its node stopped responding. The drawer gives the reason.
+    if (podReason) return { variant: 'warning', label: 'Not ready' };
     if (containers.length === 0 || podAllContainersReady(containers)) {
       return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
     }
@@ -298,10 +301,15 @@ const replicaIndicator = (
 };
 
 export function mapKubernetesDeploymentStatus(resource: Resource): StatusIndicator {
-  return applyKubernetesSourceFreshness(
-    resource,
-    replicaIndicator(resource.kubernetes?.desiredReplicas, resource.kubernetes?.readyReplicas),
+  const base = replicaIndicator(
+    resource.kubernetes?.desiredReplicas,
+    resource.kubernetes?.readyReplicas,
   );
+  // The old pods still serve, but the new version never came up.
+  if (base.variant === 'success' && asTrimmedString(resource.kubernetes?.reason)) {
+    return { variant: 'warning', label: 'Rollout stuck' };
+  }
+  return applyKubernetesSourceFreshness(resource, base);
 }
 
 export const mapKubernetesReplicaSetStatus = mapKubernetesDeploymentStatus;
@@ -325,7 +333,16 @@ export function mapKubernetesJobStatus(resource: Resource): StatusIndicator {
   // A Job keeps its failed-pod count after a retry succeeds, so completion
   // decides before failures do.
   const completed = Boolean(resource.kubernetes?.completionTime);
-  if (!completed && active > 0) {
+  // Older agents send no phase. Between two attempts no pod is active, and only
+  // the phase tells that apart from a Job that gave up.
+  const phase = normalizeKubernetesToken(resource.kubernetes?.phase);
+  if (!completed && phase === 'suspended') {
+    return applyKubernetesSourceFreshness(resource, { variant: 'muted', label: 'Suspended' });
+  }
+  if (!completed && phase === 'failed') {
+    return { variant: 'danger', label: failed > 0 ? `${failed} failed` : 'Failed' };
+  }
+  if (!completed && (active > 0 || phase === 'running')) {
     return failed > 0
       ? { variant: 'warning', label: `Retrying, ${failed} failed` }
       : applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
@@ -335,6 +352,26 @@ export function mapKubernetesJobStatus(resource: Resource): StatusIndicator {
     return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Succeeded' });
   }
   return applyKubernetesSourceFreshness(resource, { variant: 'muted', label: 'Idle' });
+}
+
+export function mapKubernetesAutoscalerStatus(resource: Resource): StatusIndicator {
+  if (asTrimmedString(resource.kubernetes?.reason)) {
+    return { variant: 'warning', label: 'Not scaling' };
+  }
+  return mapKubernetesInventoryStatus(resource);
+}
+
+export function mapKubernetesStorageStatus(resource: Resource): StatusIndicator {
+  const phase = normalizeKubernetesToken(resource.kubernetes?.phase);
+  // The storage class creates the volume once a pod uses the claim, so an
+  // unused claim is Pending by design.
+  if (phase === 'pending' && resource.kubernetes?.reason === 'WaitForFirstConsumer') {
+    return applyKubernetesSourceFreshness(resource, {
+      variant: 'muted',
+      label: 'Waiting for a pod to use it',
+    });
+  }
+  return mapKubernetesInventoryStatus(resource);
 }
 
 export function mapKubernetesCronJobStatus(resource: Resource): StatusIndicator {

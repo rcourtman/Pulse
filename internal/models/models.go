@@ -2066,6 +2066,8 @@ type KubernetesPod struct {
 	// a known node denominator. These flags belong to this report only.
 	UsageCPUPercentValid    bool `json:"-"`
 	UsageMemoryPercentValid bool `json:"-"`
+	// NetworkSampledAt is when the kubelet read the network counters, or zero.
+	NetworkSampledAt time.Time `json:"-"`
 }
 
 func (p KubernetesPod) NormalizeCollections() KubernetesPod {
@@ -2098,6 +2100,8 @@ type KubernetesDeployment struct {
 	ReadyReplicas      int32             `json:"readyReplicas,omitempty"`
 	AvailableReplicas  int32             `json:"availableReplicas,omitempty"`
 	ObservedGeneration int64             `json:"observedGeneration,omitempty"`
+	Reason             string            `json:"reason,omitempty"`
+	Message            string            `json:"message,omitempty"`
 	Labels             map[string]string `json:"labels,omitempty"`
 }
 
@@ -2226,6 +2230,7 @@ type KubernetesJob struct {
 	UID                string            `json:"uid"`
 	Name               string            `json:"name"`
 	Namespace          string            `json:"namespace"`
+	Phase              string            `json:"phase,omitempty"`
 	DesiredCompletions int32             `json:"desiredCompletions,omitempty"`
 	Succeeded          int32             `json:"succeeded,omitempty"`
 	Failed             int32             `json:"failed,omitempty"`
@@ -2369,6 +2374,7 @@ type KubernetesPersistentVolumeClaim struct {
 	Name           string            `json:"name"`
 	Namespace      string            `json:"namespace"`
 	Phase          string            `json:"phase,omitempty"`
+	Reason         string            `json:"reason,omitempty"`
 	StorageClass   string            `json:"storageClass,omitempty"`
 	RequestedBytes int64             `json:"requestedBytes,omitempty"`
 	CapacityBytes  int64             `json:"capacityBytes,omitempty"`
@@ -2641,6 +2647,8 @@ type KubernetesHorizontalPodAutoscaler struct {
 	CurrentReplicas int32             `json:"currentReplicas,omitempty"`
 	DesiredReplicas int32             `json:"desiredReplicas,omitempty"`
 	MetricTypes     []string          `json:"metricTypes,omitempty"`
+	Reason          string            `json:"reason,omitempty"`
+	Message         string            `json:"message,omitempty"`
 	CreatedAt       time.Time         `json:"createdAt,omitempty"`
 	Labels          map[string]string `json:"labels,omitempty"`
 }

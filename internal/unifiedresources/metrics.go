@@ -495,7 +495,7 @@ func metricsFromKubernetesCluster(cluster models.KubernetesCluster, linkedHosts 
 
 	linkedNodeNames := make(map[string]struct{}, len(linkedHosts)*2)
 	for _, host := range linkedHosts {
-		if host == nil {
+		if host == nil || hostReportsStopped(*host) {
 			continue
 		}
 
@@ -615,11 +615,18 @@ func metricsFromKubernetesCluster(cluster models.KubernetesCluster, linkedHosts 
 	return metrics
 }
 
+// hostReportsStopped reports a machine whose agent went quiet, so its readings
+// are only the last ones it sent.
+func hostReportsStopped(host models.Host) bool {
+	return statusFromString(host.Status) == StatusOffline
+}
+
 func metricsFromKubernetesNode(_ models.KubernetesCluster, node models.KubernetesNode, linkedHost *models.Host) *ResourceMetrics {
 	// Kubernetes node usage comes from the pulse-agent host module when running on the
 	// same infrastructure node (unified agent). If no linked host exists, use
-	// Kubernetes metrics API usage fields when available.
-	if linkedHost != nil {
+	// Kubernetes metrics API usage fields when available. A stopped agent's last
+	// readings must not stand in for what the cluster still reports.
+	if linkedHost != nil && !hostReportsStopped(*linkedHost) {
 		return metricsFromHost(*linkedHost)
 	}
 

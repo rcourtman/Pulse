@@ -173,3 +173,38 @@ func TestFromKubernetesRecoveryReport_MultipleSnapshotsAndBackups(t *testing.T) 
 func ptrInt64(v int64) *int64 {
 	return &v
 }
+
+func TestMapVeleroPhaseCoversEveryPhase(t *testing.T) {
+	for phase, want := range map[string]recovery.Outcome{
+		"Completed":                  recovery.OutcomeSuccess,
+		"PartiallyFailed":            recovery.OutcomeWarning,
+		"FinalizingPartiallyFailed":  recovery.OutcomeWarning,
+		"Failed":                     recovery.OutcomeFailed,
+		"FailedValidation":           recovery.OutcomeFailed,
+		"InProgress":                 recovery.OutcomeRunning,
+		"WaitingForPluginOperations": recovery.OutcomeRunning,
+		"Finalizing":                 recovery.OutcomeRunning,
+		"WaitingForPluginOperationsPartiallyFailed": recovery.OutcomeWarning,
+	} {
+		if got := mapVeleroPhase(phase); got != want {
+			t.Errorf("phase %s = %q, want %q", phase, got, want)
+		}
+	}
+}
+
+func TestVeleroBackupKeepsItsIDWhenItFinishes(t *testing.T) {
+	started := time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)
+	completed := started.Add(10 * time.Minute)
+	point := func(backup agentsk8s.VeleroBackup) recovery.RecoveryPoint {
+		points := FromKubernetesRecoveryReport(agentsk8s.ClusterInfo{ID: "c"}, &agentsk8s.RecoveryReport{VeleroBackups: []agentsk8s.VeleroBackup{backup}})
+		if len(points) != 1 {
+			t.Fatalf("got %d points, want 1", len(points))
+		}
+		return points[0]
+	}
+	running := point(agentsk8s.VeleroBackup{UID: "u", Name: "daily", Namespace: "velero", Phase: "InProgress", StartedAt: &started})
+	finished := point(agentsk8s.VeleroBackup{UID: "u", Name: "daily", Namespace: "velero", Phase: "Completed", StartedAt: &started, CompletedAt: &completed})
+	if running.ID != finished.ID {
+		t.Fatal("a finished backup would be stored beside its own running record")
+	}
+}

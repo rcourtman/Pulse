@@ -91,16 +91,24 @@ const pdbBudget = (resource: Resource): string => {
   return parts.join(', ') || 'Availability budget';
 };
 
+// The API leaves zero out, and zero is the value that blocks a node drain. A
+// budget that reports its healthy pods has a status, so none allowed means 0.
+const pdbDisruptionsAllowed = (resource: Resource): number | undefined => {
+  const k = resource.kubernetes;
+  if (typeof k?.disruptionsAllowed === 'number') return k.disruptionsAllowed;
+  return typeof k?.currentHealthy === 'number' || typeof k?.desiredHealthy === 'number'
+    ? 0
+    : undefined;
+};
+
 const pdbHealth = (resource: Resource): string => {
   const healthy =
     typeof resource.kubernetes?.currentHealthy === 'number' ||
     typeof resource.kubernetes?.desiredHealthy === 'number'
       ? `${resource.kubernetes?.currentHealthy ?? 0}/${resource.kubernetes?.desiredHealthy ?? 0} healthy`
       : undefined;
-  const disruptions =
-    typeof resource.kubernetes?.disruptionsAllowed === 'number'
-      ? `${resource.kubernetes.disruptionsAllowed} disruptions`
-      : undefined;
+  const allowed = pdbDisruptionsAllowed(resource);
+  const disruptions = allowed === undefined ? undefined : plural(allowed, 'disruption');
   const expected =
     typeof resource.kubernetes?.expectedPods === 'number'
       ? plural(resource.kubernetes.expectedPods, 'pod')
@@ -108,15 +116,27 @@ const pdbHealth = (resource: Resource): string => {
   return [healthy, disruptions, expected].filter(Boolean).join(', ') || 'No status reported';
 };
 
+// How many rules a policy has for one direction. The API leaves zero out, and a
+// policy that covers a direction with no rule for it blocks that traffic, so
+// the policy's own types say whether a missing count is a zero.
+const networkPolicyRuleCount = (
+  resource: Resource,
+  direction: 'ingress' | 'egress',
+): number | undefined => {
+  const k = resource.kubernetes;
+  const count = direction === 'ingress' ? k?.ingressRuleCount : k?.egressRuleCount;
+  if (typeof count === 'number' && count > 0) return count;
+  return (k?.policyTypes ?? []).some((type) => type.toLowerCase() === direction) ? 0 : undefined;
+};
+
 const networkPolicyRules = (resource: Resource): string => {
-  const rules = [
-    typeof resource.kubernetes?.ingressRuleCount === 'number'
-      ? `${resource.kubernetes.ingressRuleCount} ingress`
-      : undefined,
-    typeof resource.kubernetes?.egressRuleCount === 'number'
-      ? `${resource.kubernetes.egressRuleCount} egress`
-      : undefined,
-  ].filter(Boolean);
+  const rules = (['ingress', 'egress'] as const)
+    .map((direction) => {
+      const count = networkPolicyRuleCount(resource, direction);
+      if (count === undefined) return undefined;
+      return count > 0 ? `${count} ${direction}` : `blocks all ${direction}`;
+    })
+    .filter(Boolean);
   return rules.join(', ') || 'No rules reported';
 };
 
@@ -195,12 +215,8 @@ const policyContentSection = (resource: Resource): DetailSection | null => {
           makeDetailRow('Applies to', policyTypes(resource).title || policyTypes(resource).label, {
             wrap: true,
           }),
-          typeof k?.ingressRuleCount === 'number'
-            ? makeDetailRow('Ingress rules', String(k.ingressRuleCount))
-            : null,
-          typeof k?.egressRuleCount === 'number'
-            ? makeDetailRow('Egress rules', String(k.egressRuleCount))
-            : null,
+          makeDetailRow('Ingress rules', networkPolicyRuleCount(resource, 'ingress')?.toString()),
+          makeDetailRow('Egress rules', networkPolicyRuleCount(resource, 'egress')?.toString()),
         ]),
       };
     case 'k8s-pod-disruption-budget':
@@ -215,9 +231,7 @@ const policyContentSection = (resource: Resource): DetailSection | null => {
                 `${k?.currentHealthy ?? 0} of ${k?.desiredHealthy ?? 0} wanted`,
               )
             : null,
-          typeof k?.disruptionsAllowed === 'number'
-            ? makeDetailRow('Disruptions allowed', String(k.disruptionsAllowed))
-            : null,
+          makeDetailRow('Disruptions allowed', pdbDisruptionsAllowed(resource)?.toString()),
           typeof k?.expectedPods === 'number'
             ? makeDetailRow('Expected pods', String(k.expectedPods))
             : null,
