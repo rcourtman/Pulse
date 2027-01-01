@@ -808,9 +808,12 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 		alert.Level = NormalizeAlertLevel(alert.Level)
 
 		// Migrate legacy guest alert IDs (instance-node-VMID -> instance-VMID).
-		isGuestAlert := strings.Contains(alert.Type, "cpu") || strings.Contains(alert.Type, "memory") ||
-			strings.Contains(alert.Type, "disk") || strings.Contains(alert.Type, "network") ||
-			alert.Type == "guest-offline"
+		// Alerts of that age carry no canonical spec. One that does can still
+		// look like a guest, as the node "pve-1" of "homelab" does.
+		isGuestAlert := canonicalSpecIDHint(alert) == "" &&
+			(strings.Contains(alert.Type, "cpu") || strings.Contains(alert.Type, "memory") ||
+				strings.Contains(alert.Type, "disk") || strings.Contains(alert.Type, "network") ||
+				alert.Type == "guest-offline")
 		if isGuestAlert {
 			parts := strings.Split(alert.ResourceID, "-")
 
