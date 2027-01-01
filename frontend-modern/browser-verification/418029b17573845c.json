@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "4748316b79d3ac8b60d2333f6b7dccd1c0a8a756",
+  "verified_at": "2027-01-01T21:37:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "c62d9ffbe0a7539b52d9e1d1973a8183acd29013ce234581fbf9679309644f04",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "a4db6aede51da770a1a499e1ea4efd7b2a488eb2f28771fa8465be949d412942",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "033db1571574dd5fa83aecff8506083841103aaa503b98ec0c6c30602d73ce92",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "c3052d1c9fe2a39aeb2d1b3510e43c017e53ca396a4cfceb5c7e60244d4101a9"
+  },
+  "routes": [
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with the real agent on a real one-node Docker 29.10.2 Swarm, 2027-01-01, Chromium.",
+    "One online Swarm host with open alerts for broken services."
+  ],
+  "interactions": [
+    "The host filter counts 0 healthy and 1 under Attention.",
+    "Clicked Healthy: no host is listed. Clicked Attention: the host is listed.",
+    "Loaded the page at both widths: no horizontal overflow and no page errors."
+  ]
+}

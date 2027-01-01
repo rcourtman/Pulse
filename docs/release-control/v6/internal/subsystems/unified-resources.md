@@ -12397,3 +12397,12 @@ lists the node, so the incident is not repeated as an inventory row.
 Proof: `TestNodePressureListsOnlyConditionsThatHold`,
 `TestNodeUnderPressureAlertsUntilItEnds`, and "names what a ready node is short
 of" in `kubernetesPageModel.test.ts`.
+
+### Swarm hosts with an open alert need attention (1 January 2027)
+
+The Swarm hosts filter counts an online host with an unacknowledged alert under
+Attention, as Machines does. Both use `createHostOpenAlertCheck` in
+`hostRowAlerts.ts`. An acknowledged alert leaves the host under Healthy.
+
+Proof: "counts a Swarm host with an unacknowledged alert under Attention, not
+Healthy" in `DockerHostsTable.test.tsx`.
