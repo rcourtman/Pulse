@@ -130,6 +130,7 @@ var (
 	writeFileFn                  = os.WriteFile
 	retrySleepFn                 = sleepWithContext
 	updateRequestNowFn           = time.Now
+	proxyFromEnvironmentFn       = http.ProxyFromEnvironment
 )
 
 // Config holds the configuration for the updater.
@@ -236,6 +237,7 @@ func New(cfg Config) *Updater {
 			Msg("Invalid agent TLS configuration; refusing to create update client")
 	} else {
 		transport := &http.Transport{
+			Proxy:           updateProxy,
 			TLSClientConfig: tlsConfig,
 		}
 		client = &http.Client{
@@ -275,6 +277,16 @@ func New(cfg Config) *Updater {
 	u.newTicker = time.NewTicker
 	u.nudgeCh = make(chan struct{}, 1)
 	return u
+}
+
+// updateProxy reaches Pulse the way the agent's reports do: through the
+// operator's proxy for HTTPS, and directly for plain HTTP so that no proxy sees
+// the token.
+func updateProxy(request *http.Request) (*url.URL, error) {
+	if strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return proxyFromEnvironmentFn(request)
 }
 
 // Snapshot returns a concurrency-safe copy of the current update state.
