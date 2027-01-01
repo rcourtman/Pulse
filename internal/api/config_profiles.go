@@ -16,11 +16,15 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// agentProfilesMu is held by every change to the profile files, from loading
+// them to saving the last one: profiles, assignments, versions, deployments and
+// the change log. The settings page and the Assistant both edit them.
+var agentProfilesMu sync.Mutex
+
 // ConfigProfileHandler handles configuration profile operations
 type ConfigProfileHandler struct {
 	mtPersistence     *config.MultiTenantPersistence
 	validator         *models.ProfileValidator
-	mu                sync.RWMutex
 	suggestionHandler *ProfileSuggestionHandler
 }
 
@@ -201,8 +205,8 @@ func (h *ConfigProfileHandler) CreateProfile(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -350,8 +354,8 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -437,8 +441,8 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 
 // DeleteProfile deletes a profile
 func (h *ConfigProfileHandler) DeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -553,8 +557,8 @@ func (h *ConfigProfileHandler) AssignProfile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -639,8 +643,8 @@ func (h *ConfigProfileHandler) UnassignProfile(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -856,8 +860,8 @@ func (h *ConfigProfileHandler) UpdateDeploymentStatus(w http.ResponseWriter, r *
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {
@@ -940,8 +944,8 @@ func (h *ConfigProfileHandler) RollbackProfile(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
 
 	persistence, err := h.getPersistence(r.Context())
 	if err != nil {

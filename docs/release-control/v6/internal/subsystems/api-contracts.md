@@ -16812,6 +16812,13 @@ changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
 
+### Agent profile edits take turns (1 January 2027)
+
+The settings page and the Assistant hold one lock from loading the profile,
+assignment, version and change log files to saving them, so edits made at once
+are all kept. Proof:
+`TestProfileEditsFromThePageAndTheAssistantAreAllSaved`.
+
 ### AI services start without waiting for each other (1 January 2027)
 
 The chat service asks for the licence, and with it the AI service, without
