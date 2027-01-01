@@ -1883,7 +1883,9 @@ func (a *Agent) executeManualUpdateCheck(asyncCtx context.Context, target Target
 	checkCtx, cancel := context.WithTimeout(asyncCtx, manualUpdateCheckTimeout)
 	report, err := a.collectManualUpdateCheck(checkCtx)
 	checkCtxErr := checkCtx.Err()
-	cancel()
+	// The check can have started the storage scan, which runs on after the
+	// report. Ending the context now would drop its sizes for 15 minutes.
+	time.AfterFunc(dockerInventoryCallTimeout, cancel)
 
 	status := agentsdocker.CommandStatusCompleted
 	message := summarizeManualUpdateCheckWithDeferred(report, int(a.registryDeferred.Load()))
