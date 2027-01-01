@@ -513,6 +513,7 @@ func (b *AlertBridge) sustainedLoop(stopCh <-chan struct{}) {
 			return
 		case <-ticker.C:
 			b.checkSustainedAlerts()
+			b.store.Cleanup(resolvedFindingRetention)
 		}
 	}
 }
