@@ -184,7 +184,43 @@ describe('AlertHistoryTableAlertRow', () => {
     expect(message.dataset.alertHistoryCell).toBe('message');
     expect(message).toHaveAttribute(
       'title',
-      "Docker service 'web' is running 2 of 4 desired tasks",
+      "Docker service 'web' is running 2 of 4 desired tasks\non minipc",
+    );
+  });
+
+  // At a 1440px window the card is about 980px: the Node column is not shown, and
+  // two hosts with the same disk model had identical rows.
+  it('names the host after the message until the Node column is shown', () => {
+    const { container } = renderRow(
+      historyItem({
+        status: 'resolved',
+        resourceName: 'Crucial MX500 2TB (/dev/nvme2)',
+        node: 'pve-east-a',
+        nodeDisplayName: 'East Production A',
+        description: 'Disk health check failed: FAILED',
+      }),
+    );
+    const host = container.querySelector('[data-alert-history-cell="host"]');
+    expect(host?.parentElement).toHaveTextContent(
+      'Disk health check failed: FAILED on East Production A',
+    );
+    expect(screen.getByText('Disk health check failed: FAILED')).toHaveAttribute(
+      'title',
+      'Disk health check failed: FAILED\non East Production A',
+    );
+    // Its own box, so it can only use width the message leaves over.
+    expect(host).toHaveClass('min-w-0', 'basis-16', 'truncate', '@min-[64rem]:hidden');
+  });
+
+  it.each([
+    ['the host is the resource itself', {}],
+    ['the alert has no host', { resourceName: 'Pulse', node: undefined }],
+  ])('adds no host when %s', (_case, overrides) => {
+    const { container } = renderRow(historyItem(overrides));
+    expect(container.querySelector('[data-alert-history-cell="host"]')).toBeNull();
+    expect(container.querySelector('[data-alert-history-cell="message"]')).toHaveAttribute(
+      'title',
+      'Node temperature at 95.0°C',
     );
   });
 

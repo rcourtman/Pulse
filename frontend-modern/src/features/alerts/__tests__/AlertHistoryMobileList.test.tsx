@@ -103,6 +103,15 @@ const openRows = () => {
 };
 
 describe('AlertHistoryMobileList', () => {
+  it('names the host on a closed row and leaves it to the detail once open', () => {
+    const { state } = createState();
+    const { container } = render(() => <AlertHistoryMobileList state={state} />);
+
+    const host = container.querySelector('summary [data-alert-history-cell="host"]');
+    expect(host).toHaveTextContent('on Production cluster');
+    expect(host).toHaveClass('group-open:hidden');
+  });
+
   it('keeps the operator context and actions together in a phone-sized card', async () => {
     const { openResourceIncidentPanel, state, toggleIncidentTimeline } = createState();
 
