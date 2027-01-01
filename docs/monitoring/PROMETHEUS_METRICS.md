@@ -716,11 +716,11 @@ Do not reset the breaker, change settings or restart Pulse to make a result appe
 
 | Metric | Type | Description |
 | :--- | :--- | :--- |
-| `pulse_alerts_active` | Gauge | Active alerts by `level` and `type`. |
-| `pulse_alerts_fired_total` | Counter | Total alerts fired by `level` and `type`. |
+| `pulse_alerts_active` | Gauge | Alerts open at the time of the scrape by `level` and `type`. |
+| `pulse_alerts_fired_total` | Counter | Alerts opened by `level` and `type`, whether or not they were sent. Reminders are not counted. |
 | `pulse_alerts_resolved_total` | Counter | Total alerts resolved by `type`. |
 | `pulse_alerts_acknowledged_total` | Counter | Total alerts acknowledged. |
-| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason` (quiet_hours, rate_limit, duplicate, etc.). |
+| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason` (`flapping` or `rate_limit`). |
 | `pulse_alerts_rate_limited_total` | Counter | Alerts suppressed due to rate limiting. |
 | `pulse_alert_duration_seconds` | Histogram | Time from alert fire to resolve (by `type`). |
 

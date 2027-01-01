@@ -1,6 +1,8 @@
 package metrics
 
 import (
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -8,13 +10,7 @@ import (
 
 var (
 	// Alert lifecycle metrics
-	AlertsActive = promauto.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Name: "pulse_alerts_active",
-			Help: "Number of currently active alerts by level and type",
-		},
-		[]string{"level", "type"},
-	)
+	AlertsActive = NewActiveAlertsCollector(alerts.ActiveAlertCounts)
 
 	AlertsFiredTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -54,7 +50,7 @@ var (
 			Name: "pulse_alerts_suppressed_total",
 			Help: "Total number of alerts suppressed by reason",
 		},
-		[]string{"reason"}, // quiet_hours, rate_limit, duplicate, etc.
+		[]string{"reason"}, // flapping, rate_limit
 	)
 
 	AlertsRateLimitedTotal = promauto.NewCounter(
@@ -65,20 +61,40 @@ var (
 	)
 )
 
+type activeAlertsCollector struct {
+	desc   *prometheus.Desc
+	counts func() []alerts.ActiveAlertCount
+}
+
+// NewActiveAlertsCollector reports open alerts as they are at each scrape.
+// Counting openings and recoveries instead would drift with every one missed.
+func NewActiveAlertsCollector(counts func() []alerts.ActiveAlertCount) prometheus.Collector {
+	return &activeAlertsCollector{
+		desc:   prometheus.NewDesc("pulse_alerts_active", "Number of currently active alerts by level and type", []string{"level", "type"}, nil),
+		counts: counts,
+	}
+}
+
+func (c *activeAlertsCollector) Describe(ch chan<- *prometheus.Desc) { ch <- c.desc }
+
+func (c *activeAlertsCollector) Collect(ch chan<- prometheus.Metric) {
+	for _, count := range c.counts() {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, float64(count.Count), string(count.Level), count.Type)
+	}
+}
+
+func init() { prometheus.MustRegister(AlertsActive) }
+
 // RecordAlertFired records when an alert is fired
 func RecordAlertFired(alert *alerts.Alert) {
 	AlertsFiredTotal.WithLabelValues(string(alert.Level), alert.Type).Inc()
-	AlertsActive.WithLabelValues(string(alert.Level), alert.Type).Inc()
 }
 
 // RecordAlertResolved records when an alert is resolved
 func RecordAlertResolved(alert *alerts.Alert) {
 	AlertsResolvedTotal.WithLabelValues(alert.Type).Inc()
-	AlertsActive.WithLabelValues(string(alert.Level), alert.Type).Dec()
-
-	// Record duration
-	duration := alert.LastSeen.Sub(alert.StartTime).Seconds()
-	AlertDurationSeconds.WithLabelValues(alert.Type).Observe(duration)
+	// LastSeen is the last bad reading, which can be long before the recovery.
+	AlertDurationSeconds.WithLabelValues(alert.Type).Observe(time.Since(alert.StartTime).Seconds())
 }
 
 // RecordAlertAcknowledged records when an alert is acknowledged
@@ -89,4 +105,7 @@ func RecordAlertAcknowledged() {
 // RecordAlertSuppressed records a suppressed alert
 func RecordAlertSuppressed(reason string) {
 	AlertsSuppressedTotal.WithLabelValues(reason).Inc()
+	if reason == "rate_limit" {
+		AlertsRateLimitedTotal.Inc()
+	}
 }

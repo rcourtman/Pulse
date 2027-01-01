@@ -5568,6 +5568,12 @@ lifecycle policy. `expected_offline` suppresses only `state.offline` and
 signals. Unknown alert families fail safe to the default signal and cannot be
 hidden by expected-offline.
 
+The Prometheus alert series describe alerts, not messages. `pulse_alerts_active` is
+read at scrape time from each running manager's recovery projection
+(`ActiveAlertCounts`), `pulse_alerts_fired_total` counts each new occurrence where
+its fired event is recorded, and a held alert adds one rate-limit suppression
+however often it is retried (`TestAlertMetricsFollowAnAlertThatIsNeverSent`).
+
 Every active-alert writer passes through the same operator-state gate, and
 notification delivery consults the same decision before quiet-hours policy.
 The active-store writer reports admission explicitly. Detectors must not add

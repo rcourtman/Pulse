@@ -190,6 +190,10 @@ func (m *Manager) recordAlertEvent(eventType string, alert *Alert, alertID, reas
 }
 
 func (m *Manager) recordAlertEventWithDiagnostics(eventType string, alert *Alert, alertID, reason, message string, details map[string]string, diagnostics *notificationPolicyDiagnostics) {
+	// Every new occurrence passes here once, whether or not it is ever sent.
+	if alert != nil && recordAlertFired != nil && (eventType == eventlog.TypeFired || eventType == eventlog.TypeRefired) {
+		recordAlertFired(alert)
+	}
 	event := eventlog.Event{
 		OccurredAt: m.policyNow(),
 		Type:       eventType,
