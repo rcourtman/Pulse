@@ -21,6 +21,8 @@ const vmwareConnectionsPathPrefix = "/api/vmware/connections/"
 
 // VMwareHandlers manages VMware vCenter connection CRUD and connectivity checks.
 type VMwareHandlers struct {
+	edits platformConnectionEdits
+
 	getPersistence func(ctx context.Context) *config.ConfigPersistence
 	getMonitor     func(ctx context.Context) *monitoring.Monitor
 	getPoller      func(ctx context.Context) *monitoring.VMwarePoller
@@ -68,6 +70,11 @@ func (h *VMwareHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 	defer r.Body.Close()
@@ -182,6 +189,11 @@ func (h *VMwareHandlers) HandleDelete(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := vmwareConnectionIDFromPath(r.URL.Path)
 	if !ok {
@@ -238,6 +250,11 @@ func (h *VMwareHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := vmwareConnectionIDFromPath(r.URL.Path)
 	if !ok {

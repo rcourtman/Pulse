@@ -6463,6 +6463,12 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Node edits share one gate (1 January 2027)
+
+Adding and deleting a node in `internal/api/configapi/config_node_handlers.go` now
+takes the same edit gate as node updates, cluster refresh and agent auto-register, so
+a registration that arrives meanwhile is not overwritten.
+
 ### Agent settings change only when named (1 January 2027)
 
 `internal/api/agent_ingest.go` refuses a config change without `commandsEnabled`, so a

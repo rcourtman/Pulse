@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
@@ -79,6 +80,28 @@ func validateNewPlatformConnection(id string, maskedSecret bool, addressErr erro
 		return errors.New("id must not contain / or %. Leave it out and Pulse chooses one")
 	}
 	return nil
+}
+
+// platformConnectionEdits gives each change of the saved connections its turn.
+// A change reads all connections and writes them all back, so two at the same
+// time would keep only one of them.
+type platformConnectionEdits struct {
+	mu sync.Mutex
+}
+
+// begin reads the request body and then waits for the turn, so that a slow
+// client cannot hold up other changes. Callers defer release when ok.
+func (e *platformConnectionEdits) begin(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
+	if r.Body != nil {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32*1024))
+		if err != nil {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", map[string]string{"error": err.Error()})
+			return nil, false
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	e.mu.Lock()
+	return e.mu.Unlock, true
 }
 
 // platformConnectionUpdateSpec wires the per-platform pieces of the shared

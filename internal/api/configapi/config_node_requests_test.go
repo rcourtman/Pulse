@@ -3,9 +3,11 @@ package configapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -193,4 +195,54 @@ func TestImportAcceptsArchiveLargerThanOneMegabyte(t *testing.T) {
 	if rec := send(maxConfigImportBytes); rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversized archive = %d: %s", rec.Code, rec.Body)
 	}
+}
+
+func TestConnectionsChangedTogetherAreAllKept(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := &config.Config{DataPath: dir}
+	h := newTestConfigHandlers(t, cfg)
+	const perType = 6
+	var wg sync.WaitGroup
+	for i := range perType {
+		for nodeType, realm := range map[string]string{"pve": "pam", "pbs": "pbs", "pmg": "pmg"} {
+			wg.Go(func() {
+				// "test-" names are not looked up as cluster members.
+				rec := sendNodeRequest(t, h, http.MethodPost, "/api/config/nodes", map[string]any{
+					"type": nodeType, "name": "test-box", "host": fmt.Sprintf("127.0.0.1:%d", 9000+i),
+					"tokenName": "root@" + realm + "!p", "tokenValue": "s",
+				})
+				if rec.Code != http.StatusCreated {
+					t.Errorf("add %s %d = %d: %s", nodeType, i, rec.Code, rec.Body)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	check := func(want int) {
+		t.Helper()
+		saved, err := config.NewConfigPersistence(dir).LoadNodesConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b, c := len(saved.PVEInstances), len(saved.PBSInstances), len(saved.PMGInstances); a != want || b != want || c != want {
+			t.Errorf("saved %d PVE, %d PBS, %d PMG, want %d of each", a, b, c, want)
+		}
+		if a, b, c := len(cfg.PVEInstances), len(cfg.PBSInstances), len(cfg.PMGInstances); a != want || b != want || c != want {
+			t.Errorf("in use %d PVE, %d PBS, %d PMG, want %d of each", a, b, c, want)
+		}
+	}
+	check(perType)
+
+	for range perType - 1 {
+		for _, nodeType := range []string{"pve", "pbs", "pmg"} {
+			wg.Go(func() {
+				if rec := sendNodeRequest(t, h, http.MethodDelete, "/api/config/nodes/"+nodeType+"-0", nil); rec.Code != http.StatusOK {
+					t.Errorf("delete %s = %d: %s", nodeType, rec.Code, rec.Body)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	check(1)
 }

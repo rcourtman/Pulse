@@ -1319,4 +1319,9 @@ describe('docsLinks', () => {
     expect(reference).toContain('A request without `commandsEnabled` returns `400`.');
     expect(reference).toContain('`config` and `parent_id` keep their saved values when left out');
   });
+
+  it('documents the TrueNAS poll interval limit', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('`pollIntervalSeconds` is at most 86400');
+  });
 });

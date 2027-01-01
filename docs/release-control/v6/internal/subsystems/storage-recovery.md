@@ -5478,6 +5478,12 @@ vdev layout is reported` in
 
 ## Current State
 
+### Connections changed at the same time (1 January 2027)
+
+Connection lists are saved one change at a time, so parallel requests no longer
+overwrite each other's entry in `nodes.enc`, `truenas.enc` or `vmware.enc`. The files
+keep their form.
+
 ### Left-out fields in agent and profile updates (1 January 2027)
 
 Stored agent profiles, agent overrides and relay settings keep their form. Only how an

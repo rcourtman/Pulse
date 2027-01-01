@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,6 +23,8 @@ const trueNASConnectionsPathPrefix = "/api/truenas/connections/"
 
 // TrueNASHandlers manages TrueNAS connection CRUD and connectivity checks.
 type TrueNASHandlers struct {
+	edits platformConnectionEdits
+
 	getPersistence func(ctx context.Context) *config.ConfigPersistence
 	getConfig      func(ctx context.Context) *config.Config
 	getMonitor     func(ctx context.Context) *monitoring.Monitor
@@ -50,11 +53,16 @@ func (h *TrueNASHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 	defer r.Body.Close()
 
-	instance, ok := decodeTrueNASInstanceRequest(w, r, config.NewTrueNASInstance())
+	instance, ok := decodeTrueNASInstanceToSave(w, r, config.NewTrueNASInstance())
 	if !ok {
 		return
 	}
@@ -163,6 +171,11 @@ func (h *TrueNASHandlers) HandleDelete(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := trueNASConnectionIDFromPath(r.URL.Path)
 	if !ok {
@@ -217,6 +230,11 @@ func (h *TrueNASHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := trueNASConnectionIDFromPath(r.URL.Path)
 	if !ok {
@@ -240,7 +258,7 @@ func (h *TrueNASHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		saveFailCode: "truenas_save_failed",
 		saveFailMsg:  "Failed to save TrueNAS configuration",
 		id:           func(inst config.TrueNASInstance) string { return inst.ID },
-		decode:       decodeTrueNASInstanceRequest,
+		decode:       decodeTrueNASInstanceToSave,
 		setID:        func(inst *config.TrueNASInstance, id string) { inst.ID = id },
 		normalize:    normalizeTrueNASInstance,
 		masked:       func(inst config.TrueNASInstance) config.TrueNASInstance { return inst.Redacted() },
@@ -552,6 +570,26 @@ func normalizeTrueNASInstance(instance *config.TrueNASInstance) {
 	instance.Password = strings.TrimSpace(instance.Password)
 	instance.Fingerprint = strings.TrimSpace(instance.Fingerprint)
 	instance.ApplyDefaults()
+}
+
+// maxTrueNASPollIntervalSecs is a day. Far longer waits overflow the timer and
+// would poll without any pause.
+const maxTrueNASPollIntervalSecs = 24 * 60 * 60
+
+// decodeTrueNASInstanceToSave refuses a new poll interval that is out of range.
+// Zero and negative values mean the default.
+func decodeTrueNASInstanceToSave(
+	w http.ResponseWriter,
+	r *http.Request,
+	base config.TrueNASInstance,
+) (config.TrueNASInstance, bool) {
+	instance, ok := decodeTrueNASInstanceRequest(w, r, base)
+	if ok && instance.PollIntervalSecs > maxTrueNASPollIntervalSecs && instance.PollIntervalSecs != base.PollIntervalSecs {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error",
+			fmt.Sprintf("pollIntervalSeconds must be at most %d", maxTrueNASPollIntervalSecs), nil)
+		return config.TrueNASInstance{}, false
+	}
+	return instance, ok
 }
 
 func decodeTrueNASInstanceRequest(

@@ -6718,6 +6718,16 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Connections changed at the same time (1 January 2027)
+
+Requests that add, change or delete a connection under `/api/config/nodes`,
+`/api/truenas/connections` and `/api/vmware/connections` take turns, so parallel ones
+are all kept. Node requests use the node edit gate, and a new server is contacted
+before the turn starts. A node is used only after it was saved. TrueNAS
+`pollIntervalSeconds` above 86400 answers `400`, and zero or less means 60. Proof:
+`internal/api/configapi/config_node_requests_test.go` and
+`internal/api/platform_connection_validation_test.go`.
+
 ### Left-out fields in agent, profile and relay updates (1 January 2027)
 
 A left-out field is never read as clearing a setting. `PATCH

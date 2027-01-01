@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -117,5 +118,57 @@ func TestVMwareAllCollectionsOffIsRefused(t *testing.T) {
 	}
 	if got := saved[0]; got.MonitorVMs || !got.MonitorHosts || !got.MonitorDatastores || got.Name != "renamed" {
 		t.Errorf("saved %+v", got)
+	}
+}
+
+func TestTrueNASPollIntervalIsBounded(t *testing.T) {
+	setTrueNASFeatureForTest(t, true)
+	setMockModeForTest(t, false)
+	h, store, _ := newTrueNASHandlersForTest(t, nil)
+	if err := store.SaveTrueNASConfig([]config.TrueNASInstance{{ID: "nas", Host: "nas", Username: "u", Password: "p", UseHTTPS: true, PollIntervalSecs: 90000}}); err != nil {
+		t.Fatal(err)
+	}
+	put := func(body string) int {
+		rec := httptest.NewRecorder()
+		h.HandleUpdate(rec, httptest.NewRequest(http.MethodPut, "/api/truenas/connections/nas", strings.NewReader(body)))
+		return rec.Code
+	}
+	for body, want := range map[string]int{
+		`{"pollIntervalSeconds":1000000000000}`:       http.StatusBadRequest,
+		`{"pollIntervalSeconds":90000,"name":"kept"}`: http.StatusOK,
+	} {
+		if code := put(body); code != want {
+			t.Errorf("%s = %d, want %d", body, code, want)
+		}
+	}
+	if code := put(`{"pollIntervalSeconds":86400}`); code != http.StatusOK {
+		t.Errorf("one day = %d", code)
+	}
+}
+
+func TestPlatformConnectionsAddedTogetherAreAllKept(t *testing.T) {
+	setMockModeForTest(t, false)
+	setTrueNASFeatureForTest(t, true)
+	setVMwareFeatureForTest(t, true)
+	trueNAS, trueNASStore, _ := newTrueNASHandlersForTest(t, nil)
+	vmwareHandlers, vmwareStore := newVMwareHandlersForTest(t)
+	const count = 8
+	var wg sync.WaitGroup
+	for path, add := range map[string]http.HandlerFunc{"/api/truenas/connections": trueNAS.HandleAdd, "/api/vmware/connections": vmwareHandlers.HandleAdd} {
+		for range count {
+			wg.Go(func() {
+				rec := httptest.NewRecorder()
+				add(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"host":"box.local","username":"u","password":"p"}`)))
+				if rec.Code != http.StatusCreated {
+					t.Errorf("%s = %d: %s", path, rec.Code, rec.Body)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	nas, _ := trueNASStore.LoadTrueNASConfig()
+	vc, _ := vmwareStore.LoadVMwareConfig()
+	if len(nas) != count || len(vc) != count {
+		t.Errorf("saved %d TrueNAS and %d vCenter connections, want %d of each", len(nas), len(vc), count)
 	}
 }

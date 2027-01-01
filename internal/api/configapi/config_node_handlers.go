@@ -290,6 +290,8 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 	// Limit request body to 32KB to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 
+	var pendingPVE []config.PVEInstance
+	var pendingPBS []config.PBSInstance
 	var pendingPMG []config.PMGInstance
 	var req NodeConfigRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -395,28 +397,34 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 	// Check for duplicate nodes by HOST URL (not name!)
 	// Different physical hosts can share the same hostname (Issue #891).
 	// We disambiguate names later, but Host URLs must be unique.
-	switch req.Type {
-	case "pve":
-		for _, node := range h.getConfig(r.Context()).PVEInstances {
-			if node.Host == normalizedHost {
-				http.Error(w, "A node with this host URL already exists", http.StatusConflict)
-				return
-			}
+	if nodeHostConfigured(h.getConfig(r.Context()), req.Type, normalizedHost) {
+		http.Error(w, nodeHostConfiguredMessage, http.StatusConflict)
+		return
+	}
+
+	// Everything below that reads the saved connections and writes them back
+	// takes a turn, so that two connections added together are both kept. The
+	// turn starts only after the new server was contacted, which can be slow.
+	release := func() {}
+	defer func() { release() }()
+	beginEdit := func() bool {
+		persistence := h.getPersistence(r.Context())
+		if persistence == nil {
+			http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+			return false
 		}
-	case "pbs":
-		for _, node := range h.getConfig(r.Context()).PBSInstances {
-			if node.Host == normalizedHost {
-				http.Error(w, "A node with this host URL already exists", http.StatusConflict)
-				return
-			}
+		releaseEdit, err := h.acquireNodeEdit(r.Context(), persistence.DataDir())
+		if err != nil {
+			http.Error(w, "Request canceled", http.StatusRequestTimeout)
+			return false
 		}
-	case "pmg":
-		for _, node := range h.getConfig(r.Context()).PMGInstances {
-			if node.Host == normalizedHost {
-				http.Error(w, "A node with this host URL already exists", http.StatusConflict)
-				return
-			}
+		release = releaseEdit
+		// The same server can have been added while this request waited.
+		if nodeHostConfigured(h.getConfig(r.Context()), req.Type, normalizedHost) {
+			http.Error(w, nodeHostConfiguredMessage, http.StatusConflict)
+			return false
 		}
+		return true
 	}
 
 	disabled := req.Enabled != nil && !*req.Enabled
@@ -449,6 +457,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			clientConfig := config.CreateProxmoxConfigFromFields(host, req.User, req.Password, req.TokenName, req.TokenValue, req.Fingerprint, verifySSL)
 			clientConfig.DialContext = config.ConnectionDialContext(outboundPolicy)
 			isCluster, clusterName, clusterEndpoints = detectPVECluster(clientConfig, req.Name, nil)
+		}
+		if !beginEdit() {
+			return
 		}
 
 		// CLUSTER DEDUPLICATION: If this node is part of a cluster, merge it
@@ -613,8 +624,11 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
 			return
 		}
-		h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances, pve)
-		h.normalizePVEConfigState(r.Context())
+		pendingPVE = append(clonePVEInstancesForStaging(h.getConfig(r.Context()).PVEInstances), pve)
+		if normalized, changed := config.ConsolidatePVEInstances(pendingPVE); changed {
+			pendingPVE = normalized
+		}
+		config.EnsurePVEClusterNodeIdentities(pendingPVE)
 
 		if isCluster {
 			log.Info().
@@ -730,6 +744,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Disambiguate name if duplicate hostnames exist (Issue #891)
+		if !beginEdit() {
+			return
+		}
 		pbsDisplayName := h.disambiguateNodeName(r.Context(), req.Name, host, "pbs")
 
 		pbs := config.PBSInstance{
@@ -755,7 +772,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			TemperatureMonitoringEnabled: req.TemperatureMonitoringEnabled,
 			Disabled:                     disabled,
 		}
-		h.getConfig(r.Context()).PBSInstances = append(h.getConfig(r.Context()).PBSInstances, pbs)
+		pendingPBS = append(slices.Clone(h.getConfig(r.Context()).PBSInstances), pbs)
 	} else if req.Type == "pmg" {
 		host := normalizedHost
 
@@ -809,6 +826,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Disambiguate name if duplicate hostnames exist (Issue #891)
+		if !beginEdit() {
+			return
+		}
 		pmgDisplayName := uniqueNodeName(req.Name, host, otherNodeNames(h.getConfig(r.Context()), "pmg", -1))
 
 		pmgInstance := config.PMGInstance{
@@ -833,21 +853,34 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		pendingPMG = append(append([]config.PMGInstance(nil), h.getConfig(r.Context()).PMGInstances...), pmgInstance)
 	}
 
-	// Save configuration to disk using our persistence instance
-	h.normalizePVEConfigState(r.Context())
+	// Save first and publish second, so that a connection that could not be
+	// saved is not monitored until the next restart and then gone.
+	if pendingPVE == nil {
+		h.normalizePVEConfigState(r.Context())
+	}
+	pveToSave := h.getConfig(r.Context()).PVEInstances
+	if pendingPVE != nil {
+		pveToSave = pendingPVE
+	}
+	pbsToSave := h.getConfig(r.Context()).PBSInstances
+	if pendingPBS != nil {
+		pbsToSave = pendingPBS
+	}
 	pmgToSave := h.getConfig(r.Context()).PMGInstances
 	if pendingPMG != nil {
 		pmgToSave = pendingPMG
 	}
-	if err := h.getPersistence(r.Context()).SaveNodesConfig(h.getConfig(r.Context()).PVEInstances, h.getConfig(r.Context()).PBSInstances, pmgToSave); err != nil {
+	if err := h.getPersistence(r.Context()).SaveNodesConfig(pveToSave, pbsToSave, pmgToSave); err != nil {
 		log.Error().Err(err).Msg("Failed to save nodes configuration")
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
 	}
 
-	if cfg := h.getConfig(r.Context()); cfg != nil && pendingPMG != nil {
+	if cfg := h.getConfig(r.Context()); cfg != nil {
 		config.Mu.Lock()
-		cfg.PMGInstances = pendingPMG
+		cfg.PVEInstances = pveToSave
+		cfg.PBSInstances = pbsToSave
+		cfg.PMGInstances = pmgToSave
 		config.Mu.Unlock()
 	}
 
@@ -1304,6 +1337,21 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(response)
 	}
+}
+
+const nodeHostConfiguredMessage = "A node with this host URL already exists"
+
+// nodeHostConfigured reports whether a connection of nodeType already uses host.
+func nodeHostConfigured(cfg *config.Config, nodeType, host string) bool {
+	switch nodeType {
+	case "pve":
+		return slices.ContainsFunc(cfg.PVEInstances, func(node config.PVEInstance) bool { return node.Host == host })
+	case "pbs":
+		return slices.ContainsFunc(cfg.PBSInstances, func(node config.PBSInstance) bool { return node.Host == host })
+	case "pmg":
+		return slices.ContainsFunc(cfg.PMGInstances, func(node config.PMGInstance) bool { return node.Host == host })
+	}
+	return false
 }
 
 // otherNodeNames lists the names of every connection of nodeType except the
@@ -2304,6 +2352,20 @@ func (h *ConfigHandlers) handleDeleteNode(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Numbered IDs shift when a connection is removed, so the ID has to be read
+	// in the same turn that removes it.
+	persistence := h.getPersistence(r.Context())
+	if persistence == nil {
+		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+		return
+	}
+	release, err := h.acquireNodeEdit(r.Context(), persistence.DataDir())
+	if err != nil {
+		http.Error(w, "Request canceled", http.StatusRequestTimeout)
+		return
+	}
+	defer release()
+
 	cfg := h.getConfig(r.Context())
 	nodeType, index, err := resolveNodeID(cfg, nodeID)
 	if err != nil {
@@ -2326,25 +2388,20 @@ func (h *ConfigHandlers) handleDeleteNode(w http.ResponseWriter, r *http.Request
 
 	var deletedNodeHost string
 
-	// Delete the node
+	// Save without the node first, and stop using it only once that is done.
+	pveToSave, pbsToSave, pmgToSave := cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances
 	if nodeType == "pve" && index < len(cfg.PVEInstances) {
 		deletedNodeHost = cfg.PVEInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PVE node")
-		config.Mu.Lock()
-		cfg.PVEInstances = append(cfg.PVEInstances[:index], cfg.PVEInstances[index+1:]...)
-		config.Mu.Unlock()
+		pveToSave = slices.Delete(slices.Clone(cfg.PVEInstances), index, index+1)
 	} else if nodeType == "pbs" && index < len(cfg.PBSInstances) {
 		deletedNodeHost = cfg.PBSInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PBS node")
-		config.Mu.Lock()
-		cfg.PBSInstances = append(cfg.PBSInstances[:index], cfg.PBSInstances[index+1:]...)
-		config.Mu.Unlock()
+		pbsToSave = slices.Delete(slices.Clone(cfg.PBSInstances), index, index+1)
 	} else if nodeType == "pmg" && index < len(cfg.PMGInstances) {
 		deletedNodeHost = cfg.PMGInstances[index].Host
 		log.Info().Str("nodeID", nodeID).Int("index", index).Msg("Deleting PMG node")
-		config.Mu.Lock()
-		cfg.PMGInstances = append(cfg.PMGInstances[:index], cfg.PMGInstances[index+1:]...)
-		config.Mu.Unlock()
+		pmgToSave = slices.Delete(slices.Clone(cfg.PMGInstances), index, index+1)
 	} else {
 		log.Warn().
 			Str("nodeID", nodeID).
@@ -2359,11 +2416,14 @@ func (h *ConfigHandlers) handleDeleteNode(w http.ResponseWriter, r *http.Request
 	}
 
 	// Save configuration to disk using our persistence instance
-	if err := h.getPersistence(r.Context()).SaveNodesConfigAllowEmpty(cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances); err != nil {
+	if err := persistence.SaveNodesConfigAllowEmpty(pveToSave, pbsToSave, pmgToSave); err != nil {
 		log.Error().Err(err).Msg("Failed to save nodes configuration")
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
 	}
+	config.Mu.Lock()
+	cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances = pveToSave, pbsToSave, pmgToSave
+	config.Mu.Unlock()
 
 	// Immediately trigger discovery scan BEFORE reloading monitor
 	// Capture node type for cleanup
