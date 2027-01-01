@@ -5501,6 +5501,12 @@ an address or ID that `internal/api/vmware_handlers.go` or
 export of a large installation exceeds, so such a backup could not be restored. A
 larger one answers `413` and nothing is imported.
 
+### Planned actions in agent context (1 January 2027)
+
+`agent_resource_context.go` counts planned actions that wait for a decision as
+pending approvals, for storage and backup resources as for any other. Backup and
+recovery reads are unchanged.
+
 The purchase form and return pages do not own license persistence. The
 activation handler verifies the signed handoff and uses the same local
 redemption record on retry. A browser returning from checkout cannot grant

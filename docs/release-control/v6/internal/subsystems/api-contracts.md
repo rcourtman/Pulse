@@ -6760,6 +6760,18 @@ on add, because monitoring keys its clients by name. `POST /api/config/import`
 accepts 32 MiB and answers `413` above that. Proof:
 `internal/api/configapi/config_node_requests_test.go`.
 
+### Planned actions in agent context (1 January 2027)
+
+A planned action that waits for a decision counts as a pending approval in
+`pendingApprovals` of `/api/agent/resource-context/{id}`, in
+`pendingApprovalCount` of `/api/agent/fleet-context` and in the Patrol control
+status, as `GET /api/actions/pending` lists it. Plans past their expiry are left
+out, and an action that an approval record already stands for is counted once.
+In `recentActions` an action without an executor result reports execution
+`not_run` with a reason code (`action_planned`, `awaiting_approval`,
+`awaiting_execution`, `action_rejected`, `plan_expired`), or `inconclusive` with
+`execution_in_progress` while it runs, and no error message.
+
 ### Setup keys (27 December 2026)
 
 `POST /api/security/tokens` accepts the scope `setup:assist` alone and with an

@@ -6489,6 +6489,12 @@ not change agent registration. Auto-register still names a connection through
 `disambiguateNodeNameInSlices`, which now also adds the port when the address alone
 does not tell two connections apart.
 
+### Planned actions in agent context (1 January 2027)
+
+`agent_resource_context.go` counts planned actions that wait for a decision as
+pending approvals. It reads the action store only, and changes nothing about how
+agents enrol, connect or receive commands.
+
 ### Agents installed with a setup key (27 December 2026)
 
 A setup key can make a `host` install command, without commands and without
