@@ -1063,7 +1063,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 			a.mu.Lock()
 			modelID = a.providerName + ":" + a.modelName
 			a.mu.Unlock()
-			contextLimit := providers.ContextWindowTokens(modelID)
+			contextLimit := requestContextLimit(modelID, req)
 
 			if estimatedTokens > contextLimit {
 				log.Warn().
@@ -1073,17 +1073,13 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 					Str("session_id", sessionID).
 					Msg("[AgenticLoop] Pre-request context overflow detected - emergency compaction")
 
-				// Emergency: aggressively compact ALL old tool results (keepTurns=0, minChars=100)
-				compactOldToolResults(providerMessages, currentTurnStartIndex, 0, 100, a.knowledgeAccumulator)
-
-				// Re-build request with compacted messages
-				req.Messages = providerMessages
-
-				// Re-estimate after compaction.
-				if req.Tools == nil {
-					toolTokensForRequest = 0
+				// Compact older tool results first. The latest turn's results, which
+				// the model has not read yet, go only if that is not enough.
+				for keepTurns := 1; keepTurns >= 0 && estimatedTokens > contextLimit; keepTurns-- {
+					compactOldToolResults(providerMessages, currentTurnStartIndex, keepTurns, 100, a.knowledgeAccumulator)
+					req.Messages = providerMessages
+					estimatedTokens = EstimateTokens(req.System) + EstimateMessagesTokens(req.Messages) + toolTokensForRequest
 				}
-				estimatedTokens = EstimateTokens(req.System) + EstimateMessagesTokens(req.Messages) + toolTokensForRequest
 				if estimatedTokens > contextLimit {
 					log.Warn().
 						Int("estimated_tokens", estimatedTokens).

@@ -1275,7 +1275,7 @@ func (p *PatrolService) calculateSeedBudget() int {
 		}
 	}
 
-	contextWindow := providers.ContextWindowTokens(model)
+	contextWindow := providers.RequestContextWindowTokens(model, chat.PatrolProviderMinContextTokens)
 	if contextWindow <= 0 {
 		contextWindow = defaultContextWindow
 	}
@@ -1296,7 +1296,7 @@ func calculateSeedBudgetForContextWindow(contextWindow int) int {
 		toolEstimate         = 8_000
 		outputReserve        = 8_000
 		historyReserve       = 16_000
-		minimumSeedBudget    = 16_000
+		minimumSeedBudget    = 8_000
 		defaultContextWindow = 128_000
 	)
 

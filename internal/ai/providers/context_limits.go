@@ -99,6 +99,17 @@ func ContextWindowTokens(model string) int {
 	return DefaultContextWindow
 }
 
+// RequestContextWindowTokens returns the window a request to model runs in.
+// Ollama loads a model with the num_ctx it is sent, however large a context the
+// model was trained for, so a requested window replaces the model's own there.
+func RequestContextWindowTokens(model string, requested int) int {
+	window := ContextWindowTokens(model)
+	if requested > 0 && requested < window && strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "ollama:") {
+		return requested
+	}
+	return window
+}
+
 func extractModelName(model string) string {
 	model = strings.TrimSpace(model)
 	if model == "" {
