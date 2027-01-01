@@ -59,7 +59,7 @@
     "@solidjs/router": "^1.0.3",
     "dompurify": "^3.5.2",
     "lucide-solid": "^0.577.0",
-    "marked": "^18.4.4",
+    "marked": "^18.4.5",
     "qrcode": "^1.5.4",
     "solid-js": "^1.9.17"
   },
