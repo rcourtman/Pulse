@@ -47,6 +47,11 @@
       "reason": "Evaluate the auto-update RETURN-trap disarm runtime change together with the follow-up commit that records its deployment-installability contract section and the registry-accepted deployment-script-runtime proof in scripts/installtests/pulse_auto_update_test.go, as one reviewed completion unit."
     },
     {
+      "incomplete_commit": "d2bc1adfbfc3819a6d5a4aea3c5efbbe8200fccc",
+      "completion_commit": "2beeec5206df5b1e8305fd611da9e92a773ce585",
+      "reason": "Evaluate the role save checks and error codes together with the follow-up commit that records them in the api-contracts, organization-settings, security-privacy, agent-lifecycle and storage-recovery contracts and proves the API guide, as one completion unit. No contract or proof gate is waived."
+    },
+    {
       "incomplete_commit": "9b004cc787aaa1b68b9caa7832aa013235bd1700",
       "completion_commit": "ccfd22da7f5a7b181807642c76e2177ba15a6418",
       "reason": "Evaluate the auto-update RETURN-trap repair together with the follow-up commit that records its deployment-installability contract section and adds the extracted-perform_update proof in the registry-accepted scripts/installtests/pulse_auto_update_test.go proof file, as one reviewed completion unit."
