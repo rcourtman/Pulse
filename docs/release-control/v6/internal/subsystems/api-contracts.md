@@ -16828,6 +16828,14 @@ companion token stays revoked and only one relay client remains. Proof:
 `TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
 `TestConcurrentRelaySavesLeaveOneClientToStop`.
 
+### Agent deployments that finish while somebody acts on them (1 January 2027)
+
+Cancelling a deployment that has just finished leaves it finished, one retry of
+a deployment runs at a time, and the event stream of a deployment that finished
+while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
+`TestOnlyOneRetryOfAJobRunsAtATime` and
+`TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
+
 ### Proxmox connection guest agent readings (29 December 2026)
 
 `disableGuestAgentReads` is an optional PVE-only boolean on `/api/config/nodes`

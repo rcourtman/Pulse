@@ -14060,6 +14060,14 @@ companion token stays revoked and only one relay client remains. Proof:
 `TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
 `TestConcurrentRelaySavesLeaveOneClientToStop`.
 
+### Agent deployments that finish while somebody acts on them (1 January 2027)
+
+Cancelling a deployment that has just finished leaves it finished, one retry of
+a deployment runs at a time, and the event stream of a deployment that finished
+while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
+`TestOnlyOneRetryOfAJobRunsAtATime` and
+`TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
+
 ### An agent on a machine in warning is still online (1 January 2027)
 
 `hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent
