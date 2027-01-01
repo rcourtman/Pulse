@@ -12954,6 +12954,10 @@ transport, runner admission or durable receipts returns the existing
 same readiness. The executor has no raw-command fallback. Its typed receipt's
 `MutationCompleted` establishes execution completion separately from readback,
 and a status-only reboot read remains inconclusive.
+Without it, a receipt whose mutation started is execution `inconclusive` with
+`possible_partial_effect`, and one refused before that is `not_run` with the
+agent's refusal code. The agent reports a plain refusal by Proxmox and an
+interrupted command the same way, so neither is called `failed`.
  The node agent remains the executor, while the API
 composition root injects the tenant-scoped monitoring client as a direct
 Proxmox control-plane observer. Fresh, identity-matched control-plane reads use
