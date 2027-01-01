@@ -3,6 +3,7 @@ package alerting
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -98,6 +99,24 @@ func TestNotificationQueueHandlers_GetDLQAndStats(t *testing.T) {
 	handler.GetQueueStats(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GetQueueStats status = %d, want 200", rec.Code)
+	}
+}
+
+// A limit above the maximum is the largest page, not the default one.
+func TestNotificationQueueHandlers_GetDLQCapsLargeLimits(t *testing.T) {
+	handler, queue := newNotificationQueueHandlers(t)
+	const total = 101
+	for i := range total {
+		enqueueDLQNotification(t, queue, fmt.Sprintf("notif-%d", i))
+	}
+	rec := httptest.NewRecorder()
+	handler.GetDLQ(rec, httptest.NewRequest(http.MethodGet, "/api/notifications/dlq?limit=5000", nil))
+	var dlq []json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &dlq); err != nil {
+		t.Fatalf("decode DLQ: %v", err)
+	}
+	if len(dlq) != total {
+		t.Fatalf("limit=5000 returned %d entries, want %d", len(dlq), total)
 	}
 }
 
