@@ -116,6 +116,28 @@ func TestAgenticLoop(t *testing.T) {
 		assert.Equal(t, "Hi there!", eventContent.Text)
 	})
 
+	t.Run("Execute Says When The Answer Was Cut Off", func(t *testing.T) {
+		mockProvider := &MockProvider{}
+		loop := NewAgenticLoop(mockProvider, executor, "You are a helper")
+		mockProvider.On("ChatStream", mock.Anything, mock.Anything, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+			callback := args.Get(2).(providers.StreamCallback)
+			callback(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "Your servers are"}})
+			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{StopReason: "length"}})
+		})
+
+		var streamed strings.Builder
+		results, err := loop.Execute(context.Background(), "cut-session", []Message{{Role: "user", Content: "Hello"}}, func(event StreamEvent) {
+			var content ContentData
+			if event.Type == "content" && json.Unmarshal(event.Data, &content) == nil {
+				streamed.WriteString(content.Text)
+			}
+		})
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		assert.Equal(t, "Your servers are"+outputLimitNotice, results[0].Content)
+		assert.Equal(t, results[0].Content, streamed.String())
+	})
+
 	t.Run("Execute Retains Reasoning Internally Without Streaming It", func(t *testing.T) {
 		mockProvider := &MockProvider{}
 		loop := NewAgenticLoop(mockProvider, executor, "You are a helper")
