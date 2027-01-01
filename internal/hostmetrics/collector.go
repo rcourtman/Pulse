@@ -710,7 +710,9 @@ func isLoopback(flags []string) bool {
 // Only reports whole disks (nvme0n1, sda), not partitions (nvme0n1p1, sda1).
 // Respects user-defined disk exclusions to avoid reporting excluded devices.
 func collectDiskIO(ctx context.Context, diskExclude []string) []agentshost.DiskIO {
-	counters, err := diskIOCounters(ctx)
+	// Without this option gopsutil gives the Windows times in seconds.
+	//nolint:revive,staticcheck // gopsutil defines the key as a plain string
+	counters, err := diskIOCounters(context.WithValue(ctx, godisk.WillBeDeletedOptInWindowsIOTimeMs, true))
 	if err != nil {
 		log.Debug().Err(err).Msg("diskio: failed to read disk io counters")
 		return nil
