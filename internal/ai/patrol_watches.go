@@ -967,6 +967,9 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 	switch {
 	case trend.span < patrolWatchHistoryMin:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol needs a day of history before it can predict."}
+	case !trend.filling && where != "" && used-overall >= 1:
+		// The history is of another filesystem, or of all of them together.
+		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol can't predict when that fills, because Pulse keeps no history of it."}
 	case !trend.filling:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + " and not filling up."}
 	case trend.daysToFull > float64(spec.Days):
