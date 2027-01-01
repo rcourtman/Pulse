@@ -10992,6 +10992,12 @@ fails, but the token stays consistently active instead of disappearing only
 from the live process and silently returning after restart. Success and
 forced-write-failure coverage lives in
 `internal/monitoring/monitor_host_agent_removal_lifecycle_test.go`.
+Removal also waits for a report of the same record that already passed the
+removal check, so that report cannot list the record again. Docker reports hold
+the shared side of the host lifecycle lock for this, and Docker-host removal
+holds the exclusive side. Kubernetes uses a lock per cluster, so a slow removal
+never delays other clusters. `internal/monitoring/agent_report_removal_race_test.go`
+holds a report at that point for each kind of removal.
 Collector self-uninstall is stricter than operator removal: while holding the
 host lifecycle write lock it verifies the exact live host/token binding,
 persists the removal tombstone, and durably revokes a dedicated credential

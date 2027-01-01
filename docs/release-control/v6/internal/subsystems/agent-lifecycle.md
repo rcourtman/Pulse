@@ -10718,7 +10718,9 @@ Report ingestion holds a shared lifecycle lock for the full state transition;
 deletion, manual allowance, and tombstone expiry hold the exclusive side.
 Reports that began before deletion complete first, then deletion removes their
 result. Reports arriving after deletion see the tombstone. A completed delete
-therefore cannot be undone by an in-flight report. Before that delete returns,
+therefore cannot be undone by an in-flight report. Docker reports and
+Docker-host removal take the same lock on the same sides, because a host removal
+also removes the Docker record beside it. Before that delete returns,
 the same transition must republish the canonical unified-resource generation
 so an immediate `/api/state` read cannot retain the removed host behind the
 read-path freshness window. Unrelated and duplicate-machine agents remain

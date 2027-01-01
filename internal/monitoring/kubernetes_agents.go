@@ -154,6 +154,11 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		identifier = resolved
 	}
 
+	// A removal waits for a report that is already past the check below. Without
+	// that, such a report lists the cluster again after it was removed. The lock
+	// is per cluster, so other clusters never wait for this one.
+	defer m.lockKubernetesReportApplication(identifier)()
+
 	// Check if this cluster was deliberately removed - reject report to prevent resurrection
 	m.mu.RLock()
 	removedAt, wasRemoved := m.removedKubernetesClusters[identifier]
@@ -1206,6 +1211,8 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	if clusterID == "" {
 		return models.KubernetesCluster{}, fmt.Errorf("kubernetes cluster id is required")
 	}
+
+	defer m.lockKubernetesReportApplication(clusterID)()
 
 	cluster, removed := m.state.RemoveKubernetesCluster(clusterID)
 	if !removed {
