@@ -11526,6 +11526,17 @@ while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
 `TestOnlyOneRetryOfAJobRunsAtATime` and
 `TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
 
+### Agent deployments that a restart cut off (1 January 2027)
+
+At startup, before any deployment can begin, every job the previous process left
+unfinished is closed as failed. Its pending and installing targets become
+`failed_retryable`, so a retry picks them up and the cluster accepts new
+installs. Targets already waiting for their agent keep their state. An agent
+whose install was cut off can still enroll once with its bootstrap token. Proof:
+`TestInstallCutOffByARestartCanBeRetried`,
+`TestAgentInstalledDuringARestartCanStillEnroll` and
+`TestFailUnfinishedJobsKeepsFinishedWork`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis

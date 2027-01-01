@@ -33,6 +33,24 @@ const (
 	TargetCanceled        TargetStatus = "canceled"
 )
 
+// Error messages of targets whose job ended before they did.
+const (
+	interruptedInstallMessage = "Pulse lost track of this install before it finished"
+	notStartedMessage         = "The job ended before this node was finished"
+)
+
+// AwaitsEnrollment reports whether a newly installed agent may still enroll for
+// this target. An install that Pulse lost track of may have gone on without it.
+func (t *Target) AwaitsEnrollment() bool {
+	switch t.Status {
+	case TargetInstalling, TargetEnrolling:
+		return true
+	case TargetFailedRetryable:
+		return t.ErrorMessage == interruptedInstallMessage
+	}
+	return false
+}
+
 // EventType classifies deployment audit log entries.
 type EventType string
 

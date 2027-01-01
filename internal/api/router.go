@@ -787,6 +787,13 @@ func (r *Router) setupRoutes() {
 	}
 	if deployStore != nil {
 		r.deployStore = deployStore
+		// Nothing follows the previous process's jobs any more. Close them before
+		// this one can start any, so they can be retried and block no new install.
+		if closed, err := deployStore.FailUnfinishedJobs(context.Background(), "Pulse restarted before this job finished"); err != nil {
+			log.Error().Err(err).Msg("Failed to close deployments left unfinished by a restart")
+		} else if closed > 0 {
+			log.Warn().Int("jobs", closed).Msg("Closed deployments left unfinished by a restart")
+		}
 		if r.monitor != nil {
 			r.deployHandlers = NewDeployHandlers(deployStore, r.monitor, r.agentExecServer, r.resolvePublicURL, r.config, r.persistence)
 			r.deployHandlers.SetMonitorResolver(func(ctx context.Context) *monitoring.Monitor {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/deploy"
 )
 
@@ -124,5 +126,81 @@ func TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart(t *testing.T) {
 	}
 	if len(h.sseSubs) != 0 {
 		t.Fatalf("%d finished jobs are still kept for their closed streams", len(h.sseSubs))
+	}
+}
+
+// restartWithDeployments starts a router over a store that the previous process
+// left behind, and returns the router's store.
+func restartWithDeployments(t *testing.T, seed func(store *deploy.Store)) *deploy.Store {
+	t.Helper()
+	dataPath := t.TempDir()
+	previous, err := deploy.Open(filepath.Join(dataPath, "deploy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(previous)
+	if err := previous.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return newTestRouter(t, &config.Config{DataPath: dataPath}, nil, nil, nil, nil, "test").deployStore
+}
+
+func setDeployTargetStatus(t *testing.T, store *deploy.Store, id string, status deploy.TargetStatus) {
+	t.Helper()
+	if err := store.UpdateTargetStatus(t.Context(), id, status, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstallCutOffByARestartCanBeRetried(t *testing.T) {
+	h := newTestDeployHandlers(t, nil, nil)
+	t.Cleanup(h.execServer.TestRegisterAgent("agent-1", "agent-1"))
+	h.store = restartWithDeployments(t, func(store *deploy.Store) {
+		h.store = store
+		seedDeployJob(t, h, "dep_a", deploy.JobRunning, "waiting", "installing", "installed")
+		setDeployTargetStatus(t, store, "waiting", deploy.TargetPending)
+		setDeployTargetStatus(t, store, "installing", deploy.TargetInstalling)
+		setDeployTargetStatus(t, store, "installed", deploy.TargetEnrolling)
+		seedDeployJob(t, h, "dep_done", deploy.JobSucceeded)
+	})
+
+	job, err := h.store.GetJob(t.Context(), "dep_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Status != deploy.JobFailed || job.CompletedAt == nil {
+		t.Fatalf("the install is %q (completed %v) after a restart, want failed", job.Status, job.CompletedAt)
+	}
+	if done, err := h.store.GetJob(t.Context(), "dep_done"); err != nil || done.Status != deploy.JobSucceeded {
+		t.Fatalf("finished job = %+v, %v; want it left alone", done, err)
+	}
+	if active, err := h.activeDeployJobForCluster(t.Context(), "default", "lab"); err != nil || active != "" {
+		t.Fatalf("install %q still blocks the cluster (%v)", active, err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.HandleRetryJob(rec, httptest.NewRequest(http.MethodPost, "/api/agent-deploy/jobs/dep_a/retry", nil))
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"retryTargets":2`) {
+		t.Fatalf("retry answered %d %s, want 202 for the two unfinished nodes", rec.Code, rec.Body)
+	}
+	if target, err := h.store.GetTarget(t.Context(), "installed"); err != nil || target.Status != deploy.TargetEnrolling {
+		t.Fatalf("installed node = %+v, %v; want it left enrolling", target, err)
+	}
+}
+
+// The source agent carries on with an install while Pulse restarts, so the new
+// agent can still turn up. It gives up for good when it is refused.
+func TestAgentInstalledDuringARestartCanStillEnroll(t *testing.T) {
+	h, _ := newEnrollTestHandlers(t)
+	var jobID, targetID string
+	h.store = restartWithDeployments(t, func(store *deploy.Store) {
+		jobID, targetID = seedEnrollJobAndTarget(t, store, deploy.TargetInstalling)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/agents/agent/enroll", enrollJSON(t, "pve-node2"))
+	attachAPITokenRecord(req, mintTestBootstrapToken(t, h.config, jobID, targetID, "pve-node2"))
+	rec := httptest.NewRecorder()
+	h.HandleEnroll(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enrollment answered %d %s, want 200", rec.Code, rec.Body)
 	}
 }

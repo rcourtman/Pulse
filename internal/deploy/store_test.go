@@ -595,3 +595,63 @@ func TestUnfinishedJobsForClusterFiltersByOrgClusterAndStatus(t *testing.T) {
 		t.Fatalf("got %v, want [dep-queued dep-running] (newest first, other org/cluster/finished excluded)", ids)
 	}
 }
+
+func TestFailUnfinishedJobsKeepsFinishedWork(t *testing.T) {
+	s := testStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	unfinished := []JobStatus{JobQueued, JobWaitingSource, JobRunning, JobCanceling}
+	finished := []JobStatus{JobSucceeded, JobPartialSuccess, JobFailed, JobCanceled}
+	for _, status := range append(append([]JobStatus{}, unfinished...), finished...) {
+		if err := s.CreateJob(t.Context(), &Job{ID: string(status), ClusterID: "lab", OrgID: "default",
+			Status: status, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[TargetStatus]TargetStatus{
+		TargetPending:         TargetFailedRetryable,
+		TargetPreflighting:    TargetFailedRetryable,
+		TargetInstalling:      TargetFailedRetryable,
+		TargetReady:           TargetReady,
+		TargetEnrolling:       TargetEnrolling,
+		TargetVerifying:       TargetVerifying,
+		TargetSucceeded:       TargetSucceeded,
+		TargetFailedPermanent: TargetFailedPermanent,
+		TargetCanceled:        TargetCanceled,
+	}
+	for status := range want {
+		if err := s.CreateTarget(t.Context(), &Target{ID: string(status), JobID: string(JobRunning),
+			Status: status, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, closed := range []int{len(unfinished), 0} {
+		if got, err := s.FailUnfinishedJobs(t.Context(), "restarted"); err != nil || got != closed {
+			t.Fatalf("closed %d jobs (%v), want %d", got, err, closed)
+		}
+	}
+	for _, status := range unfinished {
+		job, err := s.GetJob(t.Context(), string(status))
+		if err != nil || job.Status != JobFailed || job.CompletedAt == nil {
+			t.Errorf("%s job = %+v, %v; want it failed", status, job, err)
+		}
+		if events, err := s.GetEventsForJob(t.Context(), string(status)); err != nil || len(events) != 1 || events[0].Message != "restarted" {
+			t.Errorf("%s job events = %+v, %v; want the reason once", status, events, err)
+		}
+	}
+	for _, status := range finished {
+		if job, err := s.GetJob(t.Context(), string(status)); err != nil || job.Status != status {
+			t.Errorf("%s job = %+v, %v; want it left alone", status, job, err)
+		}
+	}
+	for status, after := range want {
+		target, err := s.GetTarget(t.Context(), string(status))
+		if err != nil || target.Status != after {
+			t.Errorf("%s target = %+v, %v; want %s", status, target, err, after)
+		}
+		enrolls := status == TargetInstalling || status == TargetEnrolling
+		if target != nil && target.AwaitsEnrollment() != enrolls {
+			t.Errorf("%s target awaits enrollment = %v, want %v", status, !enrolls, enrolls)
+		}
+	}
+}

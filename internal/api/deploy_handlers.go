@@ -921,7 +921,7 @@ func (h *DeployHandlers) HandleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusNotFound, "target_not_found", "Deploy target not found", nil)
 		return
 	}
-	if target.Status != deploy.TargetEnrolling && target.Status != deploy.TargetInstalling {
+	if !target.AwaitsEnrollment() {
 		writeErrorResponse(w, http.StatusConflict, "invalid_target_state",
 			fmt.Sprintf("Target is in state %q, expected enrolling or installing", target.Status), nil)
 		return
