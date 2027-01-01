@@ -224,3 +224,41 @@ func TestInstallCutOffByADisconnectCanBeRetried(t *testing.T) {
 		t.Fatalf("retry answered %d %s, want 202 for the two unfinished nodes", rec.Code, rec.Body)
 	}
 }
+
+func TestRetryWaitsForTheClustersOtherInstall(t *testing.T) {
+	h := newTestDeployHandlers(t, nil, nil)
+	t.Cleanup(h.execServer.TestRegisterAgent("agent-1", "agent-1"))
+	seedDeployJob(t, h, "dep_a", deploy.JobFailed, "one")
+	seedDeployJob(t, h, "dep_b", deploy.JobRunning)
+	rec := httptest.NewRecorder()
+	h.HandleRetryJob(rec, httptest.NewRequest(http.MethodPost, "/api/agent-deploy/jobs/dep_a/retry", nil))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "dep_b") {
+		t.Fatalf("retry answered %d %s, want 409 naming the running install", rec.Code, rec.Body)
+	}
+}
+
+func TestRetryOfAnOldInstallHoldsTheCluster(t *testing.T) {
+	h := newTestDeployHandlers(t, nil, nil)
+	t.Cleanup(h.execServer.TestRegisterAgent("agent-1", "agent-1"))
+	old := time.Now().Add(-2 * deployActiveWindow)
+	if err := h.store.CreateJob(t.Context(), &deploy.Job{
+		ID: "dep_old", ClusterID: "lab", ClusterName: "lab", SourceAgentID: "agent-1", SourceNodeID: "node_a",
+		OrgID: "default", Status: deploy.JobFailed, MaxParallel: 2, RetryMax: 3, CreatedAt: old, UpdatedAt: old,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.store.CreateTarget(t.Context(), &deploy.Target{
+		ID: "one", JobID: "dep_old", NodeID: "node_one", NodeName: "one", NodeIP: "10.0.0.2", Arch: "amd64",
+		Status: deploy.TargetFailedRetryable, Attempts: 1, CreatedAt: old, UpdatedAt: old,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.HandleRetryJob(rec, httptest.NewRequest(http.MethodPost, "/api/agent-deploy/jobs/dep_old/retry", nil))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("retry answered %d %s, want 202", rec.Code, rec.Body)
+	}
+	if active, err := h.activeDeployJobForCluster(t.Context(), "default", "lab"); err != nil || active != "dep_old" {
+		t.Fatalf("active install = %q, %v; want the retried dep_old", active, err)
+	}
+}

@@ -1225,16 +1225,7 @@ func (h *DeployHandlers) HandleCreateJob(w http.ResponseWriter, r *http.Request)
 	// in-process lock serializes every admission against it.
 	h.jobAdmissionMu.Lock()
 	defer h.jobAdmissionMu.Unlock()
-	activeJobID, err := h.activeDeployJobForCluster(ctx, orgID, clusterID)
-	if err != nil {
-		log.Error().Err(err).Str("cluster_id", clusterID).Msg("Failed to check for an active deploy job")
-		writeErrorResponse(w, http.StatusInternalServerError, "store_error", "Failed to check for an active deploy job", nil)
-		return
-	}
-	if activeJobID != "" {
-		writeErrorResponse(w, http.StatusConflict, "deploy_in_progress",
-			"An agent install is already running on this cluster. Wait for it to finish, then try again.",
-			map[string]string{"jobId": activeJobID})
+	if h.refuseDuringActiveInstall(w, r, orgID, clusterID) {
 		return
 	}
 
@@ -1590,6 +1581,10 @@ func (h *DeployHandlers) HandleRetryJob(w http.ResponseWriter, r *http.Request) 
 	// Verify source agent is connected.
 	if !h.execServer.IsAgentConnectedForOrganization(orgID, job.SourceAgentID) {
 		writeErrorResponse(w, http.StatusConflict, "source_agent_offline", "Source agent is not connected", nil)
+		return
+	}
+
+	if h.refuseDuringActiveInstall(w, r, orgID, job.ClusterID) {
 		return
 	}
 
@@ -2018,12 +2013,31 @@ func (h *DeployHandlers) activeDeployJobForCluster(ctx context.Context, orgID, c
 	}
 	cutoff := time.Now().Add(-deployActiveWindow)
 	for _, job := range jobs {
-		// Preflights share the jobs table; only install jobs conflict.
-		if strings.HasPrefix(job.ID, "dep_") && !job.CreatedAt.Before(cutoff) {
+		// Preflights share the jobs table; only install jobs conflict. A retry
+		// runs under the old job, so count from when the job last started.
+		if strings.HasPrefix(job.ID, "dep_") && !job.UpdatedAt.Before(cutoff) {
 			return job.ID, nil
 		}
 	}
 	return "", nil
+}
+
+// refuseDuringActiveInstall answers the request and returns true when the
+// cluster already has an install running. Callers must hold jobAdmissionMu.
+func (h *DeployHandlers) refuseDuringActiveInstall(w http.ResponseWriter, r *http.Request, orgID, clusterID string) bool {
+	activeJobID, err := h.activeDeployJobForCluster(r.Context(), orgID, clusterID)
+	if err != nil {
+		log.Error().Err(err).Str("cluster_id", clusterID).Msg("Failed to check for an active deploy job")
+		writeErrorResponse(w, http.StatusInternalServerError, "store_error", "Failed to check for an active deploy job", nil)
+		return true
+	}
+	if activeJobID != "" {
+		writeErrorResponse(w, http.StatusConflict, "deploy_in_progress",
+			"An agent install is already running on this cluster. Wait for it to finish, then try again.",
+			map[string]string{"jobId": activeJobID})
+		return true
+	}
+	return false
 }
 
 // nodeIP extracts the hostname/IP from a node host URL (e.g. "https://198.51.100.2:8006" -> "198.51.100.2").

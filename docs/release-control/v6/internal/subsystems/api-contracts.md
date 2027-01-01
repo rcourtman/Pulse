@@ -16863,6 +16863,14 @@ for the new connection. Proof:
 `TestReconnectEndsDeploymentsSentOnTheOldConnection` and
 `TestInstallCutOffByADisconnectCanBeRetried`.
 
+### One install at a time on a cluster, retries included (1 January 2027)
+
+Retrying a deployment while another install runs on the same cluster answers
+`409 deploy_in_progress` with that job's ID, as starting a new one does. A
+retried job counts as running from its retry, not from when it was first
+created. Proof: `TestRetryWaitsForTheClustersOtherInstall` and
+`TestRetryOfAnOldInstallHoldsTheCluster`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis
