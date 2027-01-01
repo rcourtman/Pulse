@@ -3647,6 +3647,14 @@ alert that came back and then turned critical stayed unseen. It now decides on
 each reading. A value further away, or a critical one after a warning, is raised
 at once. Proof: `internal/alerts/returning_alert_test.go`.
 
+### A raised trigger is judged by the current reading
+
+Between the trigger and the clear level an open usage alert keeps the value of its last
+breach. `reevaluateActiveAlertsLocked` compares a raised trigger with the live reading in
+`MetricStatus` instead, so an alert at 88% closes when the trigger moves from 90% to 92%.
+A save that leaves the trigger alone, or lowers it, still uses the last breach and does
+not end the hold. Proof: `TestDiskAlertClosesOnceUsageIsBack`.
+
 ### A restart does not send alerts again (24 December 2026)
 
 Ten seconds after a restore, `scheduleRestoredCriticalAlert` announces a restored
