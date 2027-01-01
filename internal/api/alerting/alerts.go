@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -206,8 +208,8 @@ func (h *AlertHandlers) broadcastStateForContext(ctx context.Context) {
 }
 
 // validateAlertIdentifier validates an alert identifier for security.
-// Alert identifiers may contain user-supplied data (e.g., Docker hostnames), so we allow
-// printable ASCII characters while blocking control characters and path traversal.
+// Alert identifiers may contain user-supplied data (e.g., Docker hostnames and connection
+// names in any language), so we block only control characters and path traversal.
 func validateAlertIdentifier(alertIdentifier string) bool {
 	// Guard against empty strings or extremely large payloads that could impact memory usage.
 	if len(alertIdentifier) == 0 || len(alertIdentifier) > 500 {
@@ -219,11 +221,12 @@ func validateAlertIdentifier(alertIdentifier string) bool {
 		return false
 	}
 
-	// Allow printable ASCII characters (32-126) to support user-supplied identifiers
-	// like Docker hostnames that may contain parentheses, brackets, etc.
-	// Reject control characters (0-31) and DEL (127) which could cause logging issues.
+	// Reject broken UTF-8 and control characters, which could cause logging issues.
+	if !utf8.ValidString(alertIdentifier) {
+		return false
+	}
 	for _, r := range alertIdentifier {
-		if r < 32 || r > 126 {
+		if unicode.IsControl(r) {
 			return false
 		}
 	}

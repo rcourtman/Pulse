@@ -663,6 +663,10 @@ func TestValidateAlertIdentifier(t *testing.T) {
 		{name: "empty", id: "", valid: false},
 		{name: "too long", id: string(make([]byte, 501)), valid: false},
 		{name: "control char", id: "bad\nvalue", valid: false},
+		{name: "non-ASCII connection name", id: "Büro:pve1:101::metric-threshold:cpu", valid: true},
+		{name: "DEL", id: "bad\x7fvalue", valid: false},
+		{name: "C1 control char", id: "bad\u0085value", valid: false},
+		{name: "invalid UTF-8", id: "bad\xffvalue", valid: false},
 		{name: "path traversal", id: "../etc/passwd", valid: false},
 		{name: "path traversal middle", id: "pve/../secret", valid: false},
 	}
@@ -1394,6 +1398,23 @@ func TestAcknowledgeAlertByBody_Success(t *testing.T) {
 	h.AcknowledgeAlertByBody(w, req)
 
 	assert.Equal(t, 200, w.Code)
+}
+
+func TestAcknowledgeAlertByBody_NonASCIIConnectionName(t *testing.T) {
+	t.Parallel()
+	mockMonitor := new(MockAlertMonitor)
+	mockManager := new(MockAlertManager)
+	mockMonitor.On("GetAlertManager").Return(mockManager)
+	mockMonitor.On("SyncAlertState").Return()
+	h := NewAlertHandlers(nil, mockMonitor, nil)
+
+	for _, id := range []string{"Büro:pve1:101::metric-threshold:cpu", "東京:pve1:101::metric-threshold:cpu"} {
+		mockManager.On("AcknowledgeAlert", id, testifymock.Anything).Return(nil).Once()
+		req := httptest.NewRequest("POST", "/api/alerts/acknowledge", strings.NewReader(`{"alertIdentifier": "`+id+`"}`))
+		w := httptest.NewRecorder()
+		h.AcknowledgeAlertByBody(w, req)
+		assert.Equal(t, 200, w.Code, "%s: %s", id, w.Body.String())
+	}
 }
 
 func TestAcknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
