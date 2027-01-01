@@ -3,7 +3,6 @@ package truenas
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
@@ -5012,27 +5011,16 @@ func buildTLSConfig(insecureSkipVerify bool, fingerprint string) (*tls.Config, e
 		return nil, err
 	}
 
-	tlsConfig := &tls.Config{
+	if normalizedFingerprint != "" {
+		// The exact certificate is checked instead of its chain and name, which a
+		// self-signed certificate cannot satisfy.
+		return tlsutil.FingerprintVerifier(normalizedFingerprint), nil
+	}
+
+	return &tls.Config{
 		InsecureSkipVerify: insecureSkipVerify,
 		MinVersion:         tls.VersionTLS12,
-	}
-
-	if normalizedFingerprint != "" {
-		tlsConfig.VerifyConnection = func(state tls.ConnectionState) error {
-			if len(state.PeerCertificates) == 0 {
-				return fmt.Errorf("truenas tls pinning failed: missing peer certificate")
-			}
-
-			sum := sha256.Sum256(state.PeerCertificates[0].Raw)
-			actual := hex.EncodeToString(sum[:])
-			if actual != normalizedFingerprint {
-				return fmt.Errorf("truenas tls pinning failed: fingerprint mismatch")
-			}
-			return nil
-		}
-	}
-
-	return tlsConfig, nil
+	}, nil
 }
 
 func normalizeFingerprint(fingerprint string) (string, error) {
