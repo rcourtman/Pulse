@@ -59,7 +59,9 @@ describe('BackupTransferDialogs', () => {
     const text = screen.getByRole('dialog', { name: 'Export configuration' }).textContent;
     expect(text).toContain('SSO settings');
     expect(text).toContain('API-token records');
-    expect(text).toContain('not history, TrueNAS/vSphere connections');
+    expect(text).toContain(
+      'not history, availability checks, AI and Patrol settings, TrueNAS/vSphere connections',
+    );
     expect(text).toContain('Local login credentials and sessions are not included');
     expect(text).not.toContain('NOT authentication settings');
     expect(screen.getByRole('link', { name: 'migration guide' })).toHaveAttribute(

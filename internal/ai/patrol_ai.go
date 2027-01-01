@@ -2839,6 +2839,20 @@ func patrolResolvedAlertsInScope(snap patrolRuntimeState, scopedSet map[string]b
 	return alerts
 }
 
+// patrolUnreachablePlatforms names the TrueNAS and vSphere connections with an
+// active connection alert. They never enter ConnectionHealth, so without them
+// Patrol is told that everything is connected during their outage.
+func patrolUnreachablePlatforms(snap patrolRuntimeState) []string {
+	var names []string
+	for _, alert := range snap.ActiveAlerts {
+		if alert.Type == "connection-degraded" &&
+			(strings.HasPrefix(alert.ResourceID, "truenas:") || strings.HasPrefix(alert.ResourceID, "vmware:")) {
+			names = append(names, triageResourceName(alert.ResourceName, alert.ResourceID))
+		}
+	}
+	return names
+}
+
 func patrolConnectionHealthEntries(snap patrolRuntimeState, scopedSet map[string]bool) []patrolConnectionHealthEntry {
 	if len(snap.ConnectionHealth) == 0 {
 		return nil
@@ -2906,8 +2920,13 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 					if n.pendingUpdates > 0 {
 						updates = fmt.Sprintf("%d", n.pendingUpdates)
 					}
-					sb.WriteString(seedf("| %s | %s | %s | %.0f%% | %.0f%% | %.0f%% | %s | %s | %s |\n",
-						n.name, patrolSeedID(n.id), n.status, n.cpu, n.mem, n.disk, load, uptime, updates))
+					cpu, mem, disk := fmt.Sprintf("%.0f%%", n.cpu), fmt.Sprintf("%.0f%%", n.mem), fmt.Sprintf("%.0f%%", n.disk)
+					if strings.EqualFold(n.status, "offline") && n.cpu == 0 && n.mem == 0 && n.disk == 0 {
+						// Nothing was read, which is not the same as idle and empty.
+						cpu, mem, disk, uptime = "unknown", "unknown", "unknown", "—"
+					}
+					sb.WriteString(seedf("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+						n.name, patrolSeedID(n.id), n.status, cpu, mem, disk, load, uptime, updates))
 				}
 				sb.WriteString("\n")
 			}
@@ -3490,23 +3509,22 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 	}
 
 	// --- Connection Health ---
-	if entries := patrolConnectionHealthEntries(snap, runSet); len(entries) > 0 {
-		allConnected := true
-		var disconnected []string
+	entries := patrolConnectionHealthEntries(snap, runSet)
+	disconnected := patrolUnreachablePlatforms(snap)
+	if total := len(entries) + len(disconnected); total > 0 {
 		for _, entry := range entries {
 			if !entry.healthy {
-				allConnected = false
 				disconnected = append(disconnected, entry.resourceID)
 			}
 		}
 		sb.WriteString("# Connections\n")
-		if allConnected {
-			sb.WriteString(fmt.Sprintf("All %d instances connected.\n", len(entries)))
+		if len(disconnected) == 0 {
+			sb.WriteString(fmt.Sprintf("All %d instances connected.\n", total))
 		} else {
 			sort.Strings(disconnected)
 			sb.WriteString(seedf("Disconnected: %s\n", strings.Join(disconnected, ", ")))
 			sb.WriteString(fmt.Sprintf("Connected: %d/%d\n",
-				len(entries)-len(disconnected), len(entries)))
+				total-len(disconnected), total))
 		}
 		sb.WriteString("\n")
 	}

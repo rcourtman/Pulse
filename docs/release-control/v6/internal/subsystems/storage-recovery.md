@@ -4985,6 +4985,10 @@ unchanged.
 unchanged. The route reads scheduler state only, so neither agent
 operations nor storage and backup recovery change.
 
+Role writes in `internal/api/access_control_handlers.go` now refuse an ID that is
+in use and say why a change was rejected. Roles and assignments keep their stored
+form, and recovery of role administration is unchanged.
+
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a
 same-origin or non-browser request opens no storage, backup or restore path, and
@@ -8971,6 +8975,11 @@ reporting actually produced output, not whether it is currently armed. The read
 is in `applyLicensedFeatureConfigSnapshot`
 (`pkg/server/telemetry_licensed_features.go`), pinned by
 `TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles`.
+
+Agent profile writes in `internal/api/config_profiles.go` now record their author
+and refuse missing or looping parents, blank names and intervals under one second.
+Saved profiles keep their stored form and are not rewritten, so an existing
+backup restores as before.
 
 ### Single-resource report AI narration requires POST
 

@@ -106,7 +106,12 @@ func (p *PatrolService) runDeterministicTriageState(
 	flags = append(flags, triageRecentChanges(intel)...)
 	flags = deduplicateTriageFlags(flags)
 	reportIDs := patrolReportIDResolver(snap)
+	resourceTypes := patrolResourceTypesByID(snap)
 	for i := range flags {
+		// "node" is also what an ID of unknown shape falls back to.
+		if resourceType := resourceTypes[canonicalPatrolScopeToken(flags[i].ResourceID)]; resourceType != "" && flags[i].ResourceType == "node" {
+			flags[i].ResourceType = resourceType
+		}
 		flags[i].ReportID = reportIDs(flags[i].ResourceID)
 	}
 
@@ -1129,26 +1134,28 @@ func triageRuntimeResourceType(snap patrolRuntimeState, knownType, resourceID st
 		}
 	}
 
-	if targetToken := canonicalPatrolScopeToken(resourceID); targetToken != "" {
-		matchedType := ""
-		patrolVisitRuntimeResources(snap, func(record patrolRuntimeResourceRecord) bool {
-			if record.kind != patrolRuntimeResourceDockerItem {
-				return true
-			}
-			for _, id := range record.ids {
-				if canonicalPatrolScopeToken(id) == targetToken {
-					matchedType = "app-container"
-					return false
-				}
-			}
-			return true
-		})
-		if matchedType != "" {
-			return matchedType
-		}
+	if resourceType := patrolResourceTypesByID(snap)[canonicalPatrolScopeToken(resourceID)]; resourceType != "" {
+		return resourceType
 	}
 
 	return triageConnectionResourceType(resourceID)
+}
+
+// patrolResourceTypesByID takes each type from the resource that owns the ID.
+// Unified IDs such as "vm-<hash>" do not have the shapes
+// triageConnectionResourceType guesses from.
+func patrolResourceTypesByID(snap patrolRuntimeState) map[string]string {
+	types := map[string]string{}
+	patrolVisitRuntimeResources(snap, func(record patrolRuntimeResourceRecord) bool {
+		resourceType := canonicalizeAICompatibilityResourceType(record.resourceType)
+		for _, id := range record.ids {
+			if token := canonicalPatrolScopeToken(id); token != "" && resourceType != "" && types[token] == "" {
+				types[token] = resourceType
+			}
+		}
+		return true
+	})
+	return types
 }
 
 func triageGuestResourceType(knownType, resourceID string) string {

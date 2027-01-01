@@ -163,7 +163,13 @@ func (e *PulseToolExecutor) summarizeResource(
 	// metrics-store ID space before the engine can find any data points.
 	var req reporting.MetricReportRequest
 	canonicalType := ""
-	if cand, ok := e.buildSummarizeCandidateIndex().lookup(resourceID); ok {
+	index := e.buildSummarizeCandidateIndex()
+	cand, ok := index.lookup(resourceID)
+	if !ok {
+		// An ID copied from an alert or a collector.
+		cand, ok = index.lookup(e.canonicalAlertResourceID(resourceID))
+	}
+	if ok {
 		canonicalType = cand.reportType
 		req = reporting.MetricReportRequest{
 			ResourceType:      cand.reportType,

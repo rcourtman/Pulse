@@ -211,7 +211,7 @@ func (m *FileManager) SaveRole(role Role) error {
 
 	// Cannot modify built-in roles
 	if existing, ok := m.roles[role.ID]; ok && existing.IsBuiltIn {
-		return fmt.Errorf("cannot modify built-in role: %s", role.ID)
+		return fmt.Errorf("%w: %s", ErrBuiltInRole, role.ID)
 	}
 
 	role.UpdatedAt = time.Now()
@@ -234,7 +234,7 @@ func (m *FileManager) DeleteRole(id string) error {
 	}
 
 	if role.IsBuiltIn {
-		return fmt.Errorf("cannot delete built-in role: %s", id)
+		return fmt.Errorf("%w: %s", ErrBuiltInRole, id)
 	}
 
 	delete(m.roles, id)
@@ -269,7 +269,7 @@ func (m *FileManager) AssignRole(username string, roleID string) error {
 
 	// Verify role exists
 	if _, ok := m.roles[roleID]; !ok {
-		return fmt.Errorf("role not found: %s", roleID)
+		return fmt.Errorf("%w: %s", ErrRoleNotFound, roleID)
 	}
 
 	a, ok := m.assignments[username]
@@ -312,7 +312,7 @@ func (m *FileManager) replaceUserRoles(username string, roleIDs []string, fromMa
 	// Verify all roles exist
 	for _, roleID := range roleIDs {
 		if _, ok := m.roles[roleID]; !ok {
-			return fmt.Errorf("role not found: %s", roleID)
+			return fmt.Errorf("%w: %s", ErrRoleNotFound, roleID)
 		}
 	}
 

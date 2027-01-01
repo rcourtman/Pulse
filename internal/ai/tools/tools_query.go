@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/filesystem"
 	"github.com/rs/zerolog/log"
@@ -2249,6 +2251,25 @@ func metricPercent(value *unifiedresources.MetricValue) float64 {
 	return value.Percent
 }
 
+// observedMetricPercent is nil when the platform reported no reading, so an
+// unmeasured resource is not described as idle.
+func observedMetricPercent(value *unifiedresources.MetricValue) *float64 {
+	if value == nil {
+		return nil
+	}
+	percent := value.Percent
+	return &percent
+}
+
+func observedResourceMemory(value *unifiedresources.MetricValue) ResourceMemory {
+	memory := ResourceMemory{Percent: observedMetricPercent(value), TotalGB: metricTotalGB(value)}
+	if value != nil && value.Used != nil {
+		usedGB := metricUsedGB(value)
+		memory.UsedGB = &usedGB
+	}
+	return memory
+}
+
 func metricUsedGB(value *unifiedresources.MetricValue) float64 {
 	if value == nil || value.Used == nil {
 		return 0
@@ -3190,7 +3211,7 @@ func guestViewGetResult[V queryGuestView](e *PulseToolExecutor, guests []V, kind
 		response.Status = string(g.Status())
 		response.Node = g.Node()
 		response.CPU = ResourceCPU{
-			Percent: g.CPUPercent(),
+			Percent: new(g.CPUPercent()),
 			Cores:   g.CPUs(),
 		}
 		response.Memory = guestViewMemory(g, time.Now())
@@ -3397,7 +3418,7 @@ func canonicalGuestResponse(kind string, resource unifiedresources.Resource, gov
 	response.Node = canonicalGuestTarget(resource)
 	response.Host = canonicalGuestTarget(resource)
 	response.CPU = ResourceCPU{
-		Percent: metricPercent(resourceMetric(resource, "cpu")),
+		Percent: observedMetricPercent(resourceMetric(resource, "cpu")),
 	}
 	response.Memory = canonicalGuestMemory(resource, time.Now())
 	if diskMetric := resourceMetric(resource, "disk"); diskMetric != nil {
@@ -3449,9 +3470,9 @@ func canonicalAgentResponse(resource unifiedresources.Resource, governance *gove
 	response.Platform = canonicalResourcePlatform(resource)
 	response.Host = canonicalAgentHost(resource)
 	response.CPU = ResourceCPU{
-		Percent: metricPercent(resourceMetric(resource, "cpu")),
+		Percent: observedMetricPercent(resourceMetric(resource, "cpu")),
 	}
-	response.Memory = resourceMemoryValues(metricPercent(resourceMetric(resource, "memory")), metricUsedGB(resourceMetric(resource, "memory")), metricTotalGB(resourceMetric(resource, "memory")))
+	response.Memory = observedResourceMemory(resourceMetric(resource, "memory"))
 	if diskMetric := resourceMetric(resource, "disk"); diskMetric != nil {
 		response.Disk = &ResourceDisk{
 			Percent: metricPercent(diskMetric),
@@ -4526,6 +4547,13 @@ func BuildTopologyResponseFromReadState(rs unifiedresources.ReadState, options T
 		}
 	}
 
+	hostsByID := make(map[string]*unifiedresources.HostView)
+	for _, host := range rs.Hosts() {
+		if host != nil {
+			hostsByID[host.ID()] = host
+		}
+	}
+
 	nodeMap := make(map[proxmoxTopologyNodeKey]*ProxmoxNodeTopology)
 	nodeIDs := make(map[proxmoxTopologyNodeKey]string)
 	if includeProxmox && !options.SummaryOnly {
@@ -4550,13 +4578,22 @@ func BuildTopologyResponseFromReadState(rs unifiedresources.ReadState, options T
 
 	// guestNode follows the guest's canonical parent, then its connection and node
 	// name, and adds a row when that node is not in the read state.
-	guestNode := func(parentID, instance, name string) *ProxmoxNodeTopology {
+	guestNode := func(parentID, parentName, instance, name string) *ProxmoxNodeTopology {
 		if !includeProxmox || options.SummaryOnly {
 			return nil
 		}
-		key, owned := nodeKeyByID[strings.TrimSpace(parentID)]
+		parentID = strings.TrimSpace(parentID)
+		key, owned := nodeKeyByID[parentID]
+		status := "unknown"
 		if !owned {
 			key = proxmoxTopologyNodeKey{instance: instance, name: name}
+			// A TrueNAS or vSphere VM names no Proxmox node, so its row is its host.
+			if name == "" && parentName != "" {
+				key = proxmoxTopologyNodeKey{instance: parentID, name: parentName}
+				if host := hostsByID[parentID]; host != nil {
+					status = string(host.Status())
+				}
+			}
 		}
 		if node, exists := nodeMap[key]; exists {
 			return node
@@ -4572,7 +4609,7 @@ func BuildTopologyResponseFromReadState(rs unifiedresources.ReadState, options T
 		nodeMap[key] = &ProxmoxNodeTopology{
 			GovernedResourceMetadata: metadata,
 			Name:                     key.name,
-			Status:                   "unknown",
+			Status:                   status,
 			VMs:                      []TopologyVM{},
 			Containers:               []TopologyContainer{},
 		}
@@ -4587,7 +4624,7 @@ func BuildTopologyResponseFromReadState(rs unifiedresources.ReadState, options T
 		if status == "running" || status == string(unifiedresources.StatusOnline) {
 			summary.RunningVMs++
 		}
-		nodeTopology := guestNode(vm.ParentID(), vm.Instance(), vm.Node())
+		nodeTopology := guestNode(vm.ParentID(), vm.ParentName(), vm.Instance(), vm.Node())
 		if nodeTopology == nil {
 			continue
 		}
@@ -4615,7 +4652,7 @@ func BuildTopologyResponseFromReadState(rs unifiedresources.ReadState, options T
 		if status == "running" || status == string(unifiedresources.StatusOnline) {
 			summary.RunningContainers++
 		}
-		nodeTopology := guestNode(ct.ParentID(), ct.Instance(), ct.Node())
+		nodeTopology := guestNode(ct.ParentID(), ct.ParentName(), ct.Instance(), ct.Node())
 		if nodeTopology == nil {
 			continue
 		}
@@ -5189,7 +5226,7 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 			response.Platform = "docker"
 			response.Host = hostName
 			response.OS = strings.TrimSpace(host.OS())
-			response.CPU = ResourceCPU{Percent: host.CPUPercent(), Cores: host.CPUs()}
+			response.CPU = ResourceCPU{Percent: new(host.CPUPercent()), Cores: host.CPUs()}
 			response.Memory = resourceMemoryValues(host.MemoryPercent(), float64(host.MemoryUsed())/(1024*1024*1024), float64(host.MemoryTotal())/(1024*1024*1024))
 			response.Tags = host.Tags()
 			e.registerResolvedResourceWithExplicitAccess(ResourceRegistration{
@@ -5266,9 +5303,9 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 			response.Platform = canonicalResourcePlatform(resource)
 			response.Host = canonicalAppContainerHost(resource)
 			response.CPU = ResourceCPU{
-				Percent: metricPercent(resourceMetric(resource, "cpu")),
+				Percent: observedMetricPercent(resourceMetric(resource, "cpu")),
 			}
-			response.Memory = resourceMemoryValues(metricPercent(resourceMetric(resource, "memory")), metricUsedGB(resourceMetric(resource, "memory")), metricTotalGB(resourceMetric(resource, "memory")))
+			response.Memory = observedResourceMemory(resourceMetric(resource, "memory"))
 			if diskMetric := resourceMetric(resource, "disk"); diskMetric != nil {
 				response.Disk = &ResourceDisk{
 					Percent: metricPercent(diskMetric),
@@ -5387,7 +5424,7 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 			response.FailureLog = failureLogFrom(container.FailureLog())
 			response.Filesystems = container.Filesystems()
 			response.CPU = ResourceCPU{
-				Percent: container.CPUPercent(),
+				Percent: new(container.CPUPercent()),
 			}
 			response.Memory = resourceMemoryValues(container.MemoryPercent(), float64(container.MemoryUsed())/(1024*1024*1024), float64(container.MemoryTotal())/(1024*1024*1024))
 			response.RestartCount = container.RestartCount()
@@ -5895,6 +5932,13 @@ func parseOnbootValue(value interface{}) *bool {
 	return nil
 }
 
+// searchOpaqueID matches the generated part of an ID: a hash, a container ID or
+// a UUID. searchHexFragment matches a query that could be part of one.
+var (
+	searchOpaqueID    = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{12,}\b`)
+	searchHexFragment = regexp.MustCompile(`(?i)\b[0-9a-f]{6,}\b|\b[0-9a-f]{4}-`)
+)
+
 func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	if !e.hasReadState() {
 		return NewTextResult("State provider not available."), nil
@@ -5962,6 +6006,9 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 		return buf.String()
 	}
 
+	// A short query such as "db" also occurs inside the hex of unrelated IDs, so
+	// that hex only counts when the query itself looks like part of an ID.
+	queryNamesID := searchHexFragment.MatchString(query)
 	matchesQuery := func(query string, candidates ...string) bool {
 		queryNorm := normalizeForSearch(query)
 		queryWords := strings.Fields(queryNorm)
@@ -5969,6 +6016,9 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 		for _, candidate := range candidates {
 			if candidate == "" {
 				continue
+			}
+			if !queryNamesID {
+				candidate = searchOpaqueID.ReplaceAllString(candidate, "")
 			}
 			candidateNorm := normalizeForSearch(candidate)
 
@@ -6030,20 +6080,7 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 	// not size the allocation: a huge value is a fatal out-of-memory error that
 	// the tool panic recovery cannot catch. Grow with the actual matches instead.
 	matches := []ResourceMatch{}
-	total := 0
-
-	addMatch := func(match ResourceMatch) {
-		if total < offset {
-			total++
-			return
-		}
-		if len(matches) >= limit {
-			total++
-			return
-		}
-		matches = append(matches, match)
-		total++
-	}
+	addMatch := func(match ResourceMatch) { matches = append(matches, match) }
 
 	if typeFilter == "" || typeFilter == "agent" {
 		for _, resource := range systemResources {
@@ -6292,6 +6329,15 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 		}
 	}
 
+	// A resource with exactly the name asked for comes before partial matches, so
+	// the page limit cannot drop it.
+	sort.SliceStable(matches, func(i, j int) bool {
+		return strings.EqualFold(matches[i].Name, query) && !strings.EqualFold(matches[j].Name, query)
+	})
+	total := len(matches)
+	matches = matches[min(offset, total):]
+	matches = matches[:min(limit, len(matches))]
+
 	response := EmptyResourceSearchResponse()
 	response.Query = query
 	response.Matches = matches
@@ -6476,7 +6522,8 @@ func (e *PulseToolExecutor) executeGetConnectionHealth(_ context.Context, _ map[
 
 	health := e.connectionHealth.GetConnectionHealth()
 
-	if len(health) == 0 {
+	platforms := e.platformConnectionStatuses()
+	if len(health)+len(platforms) == 0 {
 		return NewTextResult("No connection health data available."), nil
 	}
 
@@ -6496,6 +6543,15 @@ func (e *PulseToolExecutor) executeGetConnectionHealth(_ context.Context, _ map[
 		}
 	}
 
+	for _, platform := range platforms {
+		connections = append(connections, platform)
+		if platform.Connected {
+			connected++
+		} else {
+			disconnected++
+		}
+	}
+
 	response := EmptyConnectionHealthResponse()
 	response.Connections = connections
 	response.Total = len(connections)
@@ -6503,6 +6559,36 @@ func (e *PulseToolExecutor) executeGetConnectionHealth(_ context.Context, _ map[
 	response.Disconnected = disconnected
 
 	return NewJSONResult(response.NormalizeCollections()), nil
+}
+
+// platformConnectionSource reports the configured platform connections with the
+// state the connection alerts use.
+type platformConnectionSource interface {
+	PlatformConnections() []alerts.ConnectionSnapshot
+}
+
+// platformConnectionStatuses covers TrueNAS and vSphere, which are polled by
+// their own providers and never enter the snapshot's connection health map.
+func (e *PulseToolExecutor) platformConnectionStatuses() []ConnectionStatus {
+	source, ok := e.stateProvider.(platformConnectionSource)
+	if !ok {
+		return nil
+	}
+	var statuses []ConnectionStatus
+	for _, conn := range source.PlatformConnections() {
+		if conn.Type != alerts.ConnectionTypeTrueNAS && conn.Type != alerts.ConnectionTypeVMware {
+			continue
+		}
+		if !conn.Enabled || conn.State == alerts.ConnectionStatePaused || conn.State == alerts.ConnectionStatePending {
+			continue
+		}
+		statuses = append(statuses, ConnectionStatus{
+			InstanceID: string(conn.Type) + "-" + conn.Name,
+			Connected:  conn.State == alerts.ConnectionStateActive || conn.State == alerts.ConnectionStateDegraded,
+			State:      string(conn.State),
+		})
+	}
+	return statuses
 }
 
 // Helper to get int args with default

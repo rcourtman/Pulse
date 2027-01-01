@@ -6594,6 +6594,16 @@ auto-register mutation boundary.
     `internal/api/rbac_handlers_test.go`, and the rejection cases in
     `pkg/auth/sqlite_manager_test.go`.
 
+    Role writes in `internal/api/access_control_handlers.go` never replace a role
+    by accident and say what was wrong. `POST /api/admin/roles` answers 409
+    `role_exists` for an ID in use; only `PUT` updates a saved role. Both answer
+    400 for a missing or malformed ID, a missing name, a permission without an
+    action or resource, or an effect other than `allow` or `deny`. A built-in role
+    answers 409 `built_in_role`; an unknown role or an inheritance loop answers
+    400. HTTP 500 is left for storage failures, so a client can tell a request to
+    correct from a result it must check. Proof:
+    `internal/api/rbac_role_save_test.go`.
+
 35. A published capability is a promise the route has to keep. Every field of
     `securityStatusSettingsCapabilities` names a surface the frontend gates on,
     so a capability that reports `true` where the matching route answers `403`
@@ -11874,6 +11884,16 @@ payload shape: `agentId`, `commandsEnabled`, `settings`, `issuedAt`, and
 signed command decision and the signed settings payload, restricted to the
 agent-applied settings key schema, rather than treating `desiredConfig` itself
 as a direct member of that signature payload.
+
+Agent profile writes name their author and refuse settings that cannot work.
+`internal/api/config_profiles.go` takes the user from the authenticated request
+for profile versions, the deployment log and the signed audit log, and records
+`agent_profile_created`, `_updated`, `_rolled_back` and `_deleted` with the full
+request path. Creating or updating a profile answers 400 for an empty name, a
+parent that does not exist or would form a loop, or an interval under one
+second. Deleting a profile that others inherit from answers 409 and keeps it.
+Stored profiles are not rewritten. Proof:
+`internal/api/config_profiles_audit_test.go`.
 
 Its `agent_config_fetch` audit events record every failed fetch but a
 successful fetch only when it is new audit information: the agent's first

@@ -1156,6 +1156,37 @@ func TestTriageRuntimeResourceType_CanonicalizesTrueNASConnectionIDsToAgent(t *t
 	}
 }
 
+func TestTriageAlertChecksState_TakesResourceTypeFromTheAlertingResource(t *testing.T) {
+	t.Parallel()
+	state := patrolRuntimeState{
+		VMs:        []models.VM{{ID: "vm-c669d413ed2578e7", Name: "old-test-vm", Status: "stopped"}},
+		Containers: []models.Container{{ID: "system-container-1a2b", Name: "jellyfin", Status: "stopped"}},
+		Storage:    []models.Storage{{ID: "pool-77aa", Name: "tank"}},
+		Nodes:      []models.Node{{ID: "agent-55cc", Name: "pve"}},
+	}
+	want := map[string]string{
+		"vm-c669d413ed2578e7":   "vm",
+		"system-container-1a2b": "system-container",
+		"pool-77aa":             "storage",
+		"agent-55cc":            "node",
+	}
+	for id := range want {
+		state.ActiveAlerts = append(state.ActiveAlerts, models.Alert{
+			ResourceID: id, Type: "powered-off", Level: "warning", Message: "stopped",
+		})
+	}
+
+	flags := triageAlertChecksState(state, nil)
+	if len(flags) != len(want) {
+		t.Fatalf("expected %d flags, got %#v", len(want), flags)
+	}
+	for _, flag := range flags {
+		if flag.ResourceType != want[flag.ResourceID] {
+			t.Errorf("%s: resource type = %q, want %q", flag.ResourceID, flag.ResourceType, want[flag.ResourceID])
+		}
+	}
+}
+
 func triageFindFlag(flags []TriageFlag, predicate func(TriageFlag) bool) *TriageFlag {
 	for _, flag := range flags {
 		if predicate(flag) {

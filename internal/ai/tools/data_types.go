@@ -891,8 +891,8 @@ func (c AppContainerConfigContainer) NormalizeCollections() AppContainerConfigCo
 
 // ResourceCPU describes CPU usage
 type ResourceCPU struct {
-	Percent float64 `json:"percent"`
-	Cores   int     `json:"cores"`
+	Percent *float64 `json:"percent"`
+	Cores   int      `json:"cores"`
 }
 
 // ResourceMemory describes memory usage
@@ -1145,6 +1145,7 @@ type StoragePoolSummary struct {
 	FreeGB       float64         `json:"free_gb"`
 	Content      string          `json:"content"`
 	Shared       bool            `json:"shared"`
+	Problem      string          `json:"problem,omitempty"`
 	ZFS          *ZFSPoolSummary `json:"zfs,omitempty"`
 }
 
@@ -2233,6 +2234,7 @@ func (r ConnectionHealthResponse) NormalizeCollections() ConnectionHealthRespons
 type ConnectionStatus struct {
 	InstanceID string `json:"instance_id"`
 	Connected  bool   `json:"connected"`
+	State      string `json:"state,omitempty"`
 }
 
 // ========== Resolved Alerts Types ==========

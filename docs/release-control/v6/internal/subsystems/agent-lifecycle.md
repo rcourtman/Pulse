@@ -4691,6 +4691,13 @@ lifecycle conditions, but compact empty-state spacing, icon treatment, and text
 hierarchy must compose frontend-primitives' `EmptyState` `variant="panel"`
 instead of lifecycle-local centered icon/text shells.
 
+Agent profile inheritance cannot be broken by a write in
+`internal/api/config_profiles.go`: a parent must exist, a chain may not loop, and
+a profile that others inherit from cannot be deleted, because the agents on its
+children would silently lose the inherited settings. An interval under one second
+is refused, so a mistyped unit cannot make a fleet report many times a second.
+How agents fetch, merge and apply their profile is unchanged.
+
 32. `scripts/run-secure-runtime-rootful-qualification.sh` shared with `deployment-installability`: the rootful runtime qualification wrapper is both an agent lifecycle typed-helper provider-boundary proof entry point and a deployment installability proof harness.
 
 33. `scripts/run-secure-runtime-rootless-qualification.sh` shared with `deployment-installability`: the rootless runtime qualification wrapper is both an agent lifecycle provider-boundary proof entry point and a deployment installability proof harness.
@@ -5931,6 +5938,10 @@ unchanged.
 `monitoring:read` for API tokens (15 December 2026); browser sessions are
 unchanged. The route reads scheduler state only, so neither agent
 operations nor storage and backup recovery change.
+
+Role writes in `internal/api/access_control_handlers.go` now refuse an ID that is
+in use and say why a change was rejected. They touch no agent registration,
+token, install or profile route.
 
 ## Forbidden Paths
 

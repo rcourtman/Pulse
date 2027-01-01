@@ -175,7 +175,8 @@ type Client struct {
 	// Connection state (protected by mu)
 	mu              sync.RWMutex
 	conn            *websocket.Conn
-	sendCh          chan<- []byte // per-connection send channel (nil when disconnected)
+	sendCh          chan<- []byte  // per-connection send channel (nil when disconnected)
+	browser         *browserTunnel // per-connection browser access state (nil when disconnected)
 	instanceID      string
 	sessionToken    string
 	channels        map[uint32]*channelState // channelID → channel state
@@ -448,6 +449,7 @@ func (c *Client) connectAndHandle(ctx context.Context) (bool, error) {
 	}
 	c.conn = conn
 	c.channels = make(map[uint32]*channelState)
+	c.browser = newBrowserTunnel()
 	c.mu.Unlock()
 
 	defer func() {
@@ -458,6 +460,7 @@ func (c *Client) connectAndHandle(ctx context.Context) (bool, error) {
 			stopChannelAuthTimer(ch)
 		}
 		c.sendCh = nil
+		c.browser = nil
 		c.conn = nil
 		c.channels = make(map[uint32]*channelState)
 		c.connected = false
@@ -727,9 +730,31 @@ func (c *Client) writePump(ctx context.Context, conn *websocket.Conn, sendCh <-c
 	ticker := time.NewTicker(wsPingInterval)
 	defer ticker.Stop()
 
+	// Browser responses wait for the connection, so they can fill it for
+	// minutes. Everything else goes ahead of them.
+	var browserCh <-chan []byte
+	c.mu.RLock()
+	if c.browser != nil {
+		browserCh = c.browser.out
+	}
+	c.mu.RUnlock()
+
 	for {
+		var data []byte
+		ok := true
 		select {
-		case <-ctx.Done():
+		case data, ok = <-sendCh:
+		default:
+			select {
+			case <-ctx.Done():
+			case data, ok = <-sendCh:
+			case data = <-browserCh:
+			case <-ticker.C:
+			}
+		}
+
+		switch {
+		case ctx.Err() != nil:
 			// Send close message
 			if err := conn.SetWriteDeadline(time.Now().Add(wsWriteWait)); err != nil {
 				c.logger.Debug().Err(err).Msg("set write deadline failed")
@@ -740,10 +765,10 @@ func (c *Client) writePump(ctx context.Context, conn *websocket.Conn, sendCh <-c
 			}
 			return
 
-		case data, ok := <-sendCh:
-			if !ok {
-				return
-			}
+		case !ok:
+			return
+
+		case data != nil:
 			if err := conn.SetWriteDeadline(time.Now().Add(wsWriteWait)); err != nil {
 				c.logger.Debug().Err(err).Msg("set write deadline failed")
 			}
@@ -752,7 +777,7 @@ func (c *Client) writePump(ctx context.Context, conn *websocket.Conn, sendCh <-c
 				return
 			}
 
-		case <-ticker.C:
+		default: // the ticker
 			if err := conn.SetWriteDeadline(time.Now().Add(wsWriteWait)); err != nil {
 				c.logger.Debug().Err(err).Msg("set write deadline failed")
 			}

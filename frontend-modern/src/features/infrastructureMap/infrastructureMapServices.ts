@@ -124,6 +124,8 @@ export interface DiagramTile {
   zfsErrorCount?: number;
   /** Every resource a merged tile stands for, where that is more than its own id. */
   memberIds?: string[];
+  /** The backup server a datastore is on, when another has one of that name. */
+  datastoreServer?: string;
   cpu?: number;
   memory?: number;
   memoryMayIncludeCache?: boolean;
@@ -948,7 +950,8 @@ const poolTiles = (
   // Host-local pools stay separate per host so two machines with the same
   // pool name (such as `local-zfs`) keep distinct readings, health, links,
   // and navigation targets. Shared storage stays scoped by cluster so two
-  // clusters sharing a name stay distinct.
+  // clusters sharing a name stay distinct. A backup target that several nodes
+  // mount is one tile, but a datastore belongs to its own backup server.
   const byKey = new Map<
     string,
     {
@@ -962,13 +965,22 @@ const poolTiles = (
     }
   >();
   const clustersByName = new Map<string, Set<string>>();
-  for (const { pool, owner, hostIds, localHostId, clusterId } of pools) {
+  const serversByDatastore = new Map<string, Set<string>>();
+  for (const { pool, owner, hostIds, localHostId: ownHostId, clusterId } of pools) {
+    const localHostId =
+      pool.backup && pool.storageType?.toLowerCase() !== 'pbs-datastore' ? undefined : ownHostId;
     // Hosts Pulse draws say more than the cluster they are in.
     const named = hostIds.map(hostName).filter((name): name is string => Boolean(name));
     const owners = named.length > 0 ? named : owner ? [owner] : [];
-    const scope = pool.backup ? '' : localHostId ? `host:${localHostId}` : (clusterId ?? '');
+    const scope = localHostId ? `host:${localHostId}` : pool.backup ? '' : (clusterId ?? '');
     if (!pool.backup && !localHostId) {
       clustersByName.set(pool.name, (clustersByName.get(pool.name) ?? new Set()).add(scope));
+    }
+    if (pool.backup && localHostId) {
+      serversByDatastore.set(
+        pool.name,
+        (serversByDatastore.get(pool.name) ?? new Set()).add(localHostId),
+      );
     }
     const key = `${scope}\n${pool.name}`;
     const entry = byKey.get(key);
@@ -981,7 +993,7 @@ const poolTiles = (
       byKey.set(key, {
         pool,
         ...(clusterId && !pool.backup ? { cluster: owner } : {}),
-        ...(localHostId && !pool.backup ? { localHostId } : {}),
+        ...(localHostId ? { localHostId } : {}),
         pools: [pool],
         owners: new Set(owners),
         hostIds: new Set(hostIds),
@@ -1047,6 +1059,9 @@ const poolTiles = (
           health,
           ...(localHostId ? { hostId: localHostId } : {}),
           ...(localHostName ? { hostName: localHostName } : {}),
+          ...(localHostName && (serversByDatastore.get(pool.name)?.size ?? 0) > 1
+            ? { datastoreServer: localHostName }
+            : {}),
           ...(members.some((member) => member.hasCollectionError)
             ? { hasCollectionError: true }
             : {}),
