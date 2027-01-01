@@ -521,11 +521,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                               {formatReportScheduleTime(schedule.next_run_at)}
                             </p>
                           </Show>
-                          <Show
-                            when={
-                              schedule.kind === 'backup_health' && schedule.last_report_data_message
-                            }
-                          >
+                          <Show when={schedule.last_report_data_message}>
                             <p
                               class={
                                 schedule.last_report_data_state === 'complete'

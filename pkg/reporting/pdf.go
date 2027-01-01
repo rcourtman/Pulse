@@ -441,12 +441,10 @@ func (g *PDFGenerator) writeCoverPage(pdf *fpdf.Fpdf, data *ReportData) {
 		data.End.Format("January 2, 2006 15:04"))
 	pdf.CellFormat(0, 8, periodStr, "", 1, "C", false, 0, "")
 
-	// Duration
-	duration := data.End.Sub(data.Start)
-	durationStr := formatDuration(duration)
+	// Duration and time zone
 	pdf.SetFont("Arial", "", 10)
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
-	pdf.CellFormat(0, 6, fmt.Sprintf("(%s)", durationStr), "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, 6, reportPeriodNote(data.Start, data.End), "", 1, "C", false, 0, "")
 
 	// Bottom section
 	pdf.SetY(pageHeight - 50)
@@ -531,20 +529,6 @@ func (g *PDFGenerator) writeExecutiveSummary(pdf *fpdf.Fpdf, data *ReportData) {
 	pdf.CellFormat(0, 8, "Quick Stats", "", 1, "L", false, 0, "")
 	pdf.Ln(2)
 
-	// Calculate stats
-	var avgCPU, avgMem, avgDisk float64
-	if stats, ok := data.Summary.ByMetric["cpu"]; ok {
-		avgCPU = stats.Avg
-	}
-	if stats, ok := data.Summary.ByMetric["memory"]; ok {
-		avgMem = stats.Avg
-	}
-	if stats, ok := data.Summary.ByMetric["disk"]; ok {
-		avgDisk = stats.Avg
-	} else if stats, ok := data.Summary.ByMetric["usage"]; ok {
-		avgDisk = stats.Avg
-	}
-
 	// Simple table header - darker text for better visibility
 	colWidth := 42.5
 	pdf.SetFillColor(colorBackground[0], colorBackground[1], colorBackground[2])
@@ -557,12 +541,11 @@ func (g *PDFGenerator) writeExecutiveSummary(pdf *fpdf.Fpdf, data *ReportData) {
 
 	// Values row - large numbers
 	pdf.SetFont("Arial", "B", 16)
-	pdf.SetTextColor(getStatColor(avgCPU)[0], getStatColor(avgCPU)[1], getStatColor(avgCPU)[2])
-	pdf.CellFormat(colWidth, 9, fmt.Sprintf("%.1f%%", avgCPU), "0", 0, "C", false, 0, "")
-	pdf.SetTextColor(getStatColor(avgMem)[0], getStatColor(avgMem)[1], getStatColor(avgMem)[2])
-	pdf.CellFormat(colWidth, 9, fmt.Sprintf("%.1f%%", avgMem), "0", 0, "C", false, 0, "")
-	pdf.SetTextColor(getStatColor(avgDisk)[0], getStatColor(avgDisk)[1], getStatColor(avgDisk)[2])
-	pdf.CellFormat(colWidth, 9, fmt.Sprintf("%.1f%%", avgDisk), "0", 0, "C", false, 0, "")
+	for _, keys := range quickStatMetrics {
+		label, color := averageLabel(data, keys...)
+		pdf.SetTextColor(color[0], color[1], color[2])
+		pdf.CellFormat(colWidth, 9, label, "0", 0, "C", false, 0, "")
+	}
 	pdf.SetTextColor(getAlertCountColor(activeAlerts)[0], getAlertCountColor(activeAlerts)[1], getAlertCountColor(activeAlerts)[2])
 	pdf.CellFormat(colWidth, 9, fmt.Sprintf("%d", activeAlerts), "0", 1, "C", false, 0, "")
 
@@ -803,6 +786,40 @@ func (g *PDFGenerator) generateRecommendations(data *ReportData, criticalAlerts,
 	return out.Recommendations
 }
 
+// quickStatMetrics are the CPU, memory and disk columns of the report tables.
+// Storage reports its disk usage as "usage".
+var quickStatMetrics = [][]string{{"cpu"}, {"memory"}, {"disk", "usage"}}
+
+// statsFor returns the first of keys the resource reported in the window.
+func statsFor(data *ReportData, keys ...string) (MetricStats, bool) {
+	for _, key := range keys {
+		if stats, ok := data.Summary.ByMetric[key]; ok {
+			return stats, true
+		}
+	}
+	return MetricStats{}, false
+}
+
+// averageLabel is a resource's average for a percentage metric, or a muted
+// dash when it reported none: a storage pool has no CPU, and a resource
+// without data is not idle at 0%.
+func averageLabel(data *ReportData, keys ...string) (string, [3]int) {
+	stats, ok := statsFor(data, keys...)
+	if !ok {
+		return "-", colorTextMuted
+	}
+	return fmt.Sprintf("%.1f%%", stats.Avg), getStatColor(stats.Avg)
+}
+
+// averageAndPeakLabel is averageLabel with the peak.
+func averageAndPeakLabel(data *ReportData, keys ...string) (string, [3]int) {
+	stats, ok := statsFor(data, keys...)
+	if !ok {
+		return "-", colorTextMuted
+	}
+	return fmt.Sprintf("avg %.1f%% / max %.1f%%", stats.Avg, stats.Max), getStatColor(stats.Avg)
+}
+
 // getStatColor returns color based on percentage value
 func getStatColor(val float64) [3]int {
 	if val >= 90 {
@@ -862,7 +879,7 @@ func (g *PDFGenerator) writeSummarySection(pdf *fpdf.Fpdf, data *ReportData) {
 	periodStr := fmt.Sprintf("Statistics for %s to %s (%s)",
 		data.Start.Format("Jan 2, 2006 15:04"),
 		data.End.Format("Jan 2, 2006 15:04"),
-		formatDuration(data.End.Sub(data.Start)))
+		reportPeriodLength(data.Start, data.End))
 	pdf.CellFormat(0, 6, periodStr, "", 1, "L", false, 0, "")
 	pdf.Ln(5)
 
@@ -1031,30 +1048,51 @@ func (g *PDFGenerator) writeChartsSection(pdf *fpdf.Fpdf, data *ReportData) {
 
 // drawChart draws a single chart with grid, area fill, and line.
 func (g *PDFGenerator) drawChart(pdf *fpdf.Fpdf, points []MetricDataPoint, x, y, width, height float64, metricType string) {
+	minVal, maxVal := chartValueRange(points)
+	g.drawChartScaled(pdf, points, x, y, width, height, metricType, minVal, maxVal)
+}
+
+// chartValueRange is the value axis that fits every given series.
+func chartValueRange(series ...[]MetricDataPoint) (float64, float64) {
+	minVal, maxVal := math.Inf(1), math.Inf(-1)
+	for _, points := range series {
+		for _, p := range points {
+			minVal = min(minVal, p.Value)
+			maxVal = max(maxVal, p.Value)
+		}
+	}
+	valRange := maxVal - minVal
+	if valRange < 1 {
+		valRange = 10
+	}
+	return math.Max(0, minVal-valRange*0.1), maxVal + valRange*0.1
+}
+
+// chartAxisLabel is a value-axis label. Byte counts are scaled to a unit, as
+// they would not fit beside the chart otherwise.
+func chartAxisLabel(value float64, metricType string) string {
+	switch GetMetricUnit(metricType) {
+	case "bytes", "bytes/s":
+		const units = "KMGTPE"
+		if value < 1024 {
+			return fmt.Sprintf("%.0f B", value)
+		}
+		exp := -1
+		for value >= 1024 && exp < len(units)-1 {
+			value /= 1024
+			exp++
+		}
+		return fmt.Sprintf("%.1f %c", value, units[exp])
+	}
+	return fmt.Sprintf("%.0f", value)
+}
+
+func (g *PDFGenerator) drawChartScaled(pdf *fpdf.Fpdf, points []MetricDataPoint, x, y, width, height float64, metricType string, minVal, maxVal float64) {
 	// Chart background
 	pdf.SetFillColor(255, 255, 255)
 	pdf.SetDrawColor(colorGridLine[0], colorGridLine[1], colorGridLine[2])
 	pdf.SetLineWidth(0.3)
 	pdf.Rect(x, y, width, height, "FD")
-
-	// Find min/max for scaling
-	minVal, maxVal := points[0].Value, points[0].Value
-	for _, p := range points {
-		if p.Value < minVal {
-			minVal = p.Value
-		}
-		if p.Value > maxVal {
-			maxVal = p.Value
-		}
-	}
-
-	// Add padding to range
-	valRange := maxVal - minVal
-	if valRange < 1 {
-		valRange = 10
-	}
-	minVal = math.Max(0, minVal-valRange*0.1)
-	maxVal = maxVal + valRange*0.1
 
 	// Draw horizontal grid lines and Y-axis labels
 	pdf.SetFont("Arial", "", 7)
@@ -1071,7 +1109,7 @@ func (g *PDFGenerator) drawChart(pdf *fpdf.Fpdf, points []MetricDataPoint, x, y,
 		// Y-axis label
 		pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
 		pdf.SetXY(x-15, gridY-2)
-		pdf.CellFormat(12, 5, fmt.Sprintf("%.0f", val), "", 0, "R", false, 0, "")
+		pdf.CellFormat(12, 5, chartAxisLabel(val, metricType), "", 0, "R", false, 0, "")
 	}
 
 	// Time calculations
@@ -1268,7 +1306,7 @@ func (g *PDFGenerator) writeDataSection(pdf *fpdf.Fpdf, data *ReportData) {
 		}
 		pdf.SetTextColor(colorTextDark[0], colorTextDark[1], colorTextDark[2])
 
-		t := time.Unix(ts, 0)
+		t := time.Unix(ts, 0).In(data.Start.Location())
 		pdf.CellFormat(timestampWidth, 6, t.Format("Jan 02 15:04:05"), "1", 0, "L", fill, 0, "")
 
 		for _, metricName := range metricNames {
@@ -1444,20 +1482,29 @@ func (g *PDFGenerator) writeAlertsSection(pdf *fpdf.Fpdf, data *ReportData) {
 	colWidths := []float64{25, 20, 65, 30, 30}
 	headers := []string{"Type", "Level", "Message", "Started", "Resolved"}
 
-	pdf.SetFillColor(colorTableHeader[0], colorTableHeader[1], colorTableHeader[2])
-	pdf.SetTextColor(255, 255, 255)
-	pdf.SetFont("Arial", "B", 8)
-
-	for i, header := range headers {
-		pdf.CellFormat(colWidths[i], 7, header, "1", 0, "C", true, 0, "")
+	writeTableHeader := func() {
+		pdf.SetFillColor(colorTableHeader[0], colorTableHeader[1], colorTableHeader[2])
+		pdf.SetTextColor(255, 255, 255)
+		pdf.SetFont("Arial", "B", 8)
+		for i, header := range headers {
+			pdf.CellFormat(colWidths[i], 7, header, "1", 0, "C", true, 0, "")
+		}
+		pdf.Ln(-1)
+		pdf.SetFont("Arial", "", 8)
 	}
-	pdf.Ln(-1)
+	writeTableHeader()
 
 	// Table rows
-	pdf.SetFont("Arial", "", 8)
 	fill := false
 
-	for _, alert := range data.Alerts {
+	listed := alertsForTable(data.Alerts)
+	for _, alert := range listed {
+		if pdf.GetY() > 260 {
+			pdf.AddPage()
+			g.addPageHeader(pdf, data, "Alerts (continued)")
+			pdf.Ln(5)
+			writeTableHeader()
+		}
 		if fill {
 			pdf.SetFillColor(colorTableAlt[0], colorTableAlt[1], colorTableAlt[2])
 		} else {
@@ -1505,6 +1552,12 @@ func (g *PDFGenerator) writeAlertsSection(pdf *fpdf.Fpdf, data *ReportData) {
 		fill = !fill
 	}
 
+	if hidden := len(data.Alerts) - len(listed); hidden > 0 {
+		pdf.SetFont("Arial", "I", 8)
+		pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
+		pdf.CellFormat(0, 6, fmt.Sprintf("... and %d earlier alerts in this period. Alert history in Pulse lists them all.", hidden), "", 1, "L", false, 0, "")
+	}
+
 	// Say once what each "Moved" row means, in the alert engine's words.
 	var notes []string
 	seenNotes := make(map[string]struct{})
@@ -1531,6 +1584,26 @@ func (g *PDFGenerator) writeAlertsSection(pdf *fpdf.Fpdf, data *ReportData) {
 	}
 
 	pdf.Ln(10)
+}
+
+// alertTableLimit bounds the alerts table: a flapping alert can fire hundreds
+// of times in a month.
+const alertTableLimit = 50
+
+// alertsForTable orders a report's alerts for its table, open ones first and
+// then the newest, and keeps the first alertTableLimit.
+func alertsForTable(alerts []AlertInfo) []AlertInfo {
+	sorted := append([]AlertInfo(nil), alerts...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if open := sorted[i].ResolvedTime == nil; open != (sorted[j].ResolvedTime == nil) {
+			return open
+		}
+		return sorted[i].StartTime.After(sorted[j].StartTime)
+	})
+	if len(sorted) > alertTableLimit {
+		sorted = sorted[:alertTableLimit]
+	}
+	return sorted
 }
 
 // closedWithoutRecoveryLabel is the alerts table's Resolved cell for a close
@@ -1935,8 +2008,7 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
 
 	// Calculate duration
-	duration := data.End.Sub(data.Start)
-	durationStr := formatDuration(duration)
+	durationStr := reportPeriodLength(data.Start, data.End)
 	subtitle := fmt.Sprintf("%d Resources | %s", len(data.Resources), durationStr)
 	pdf.CellFormat(0, 8, subtitle, "", 1, "C", false, 0, "")
 
@@ -1954,19 +2026,6 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 	pdf.SetDrawColor(colorGridLine[0], colorGridLine[1], colorGridLine[2])
 	pdf.RoundedRect(boxX, pdf.GetY(), boxWidth, boxHeight, 3, "1234", "FD")
 
-	// Count by type
-	nodeCount, vmCount, ctCount := 0, 0, 0
-	for _, rd := range data.Resources {
-		switch CanonicalResourceType(rd.ResourceType) {
-		case "node":
-			nodeCount++
-		case "vm":
-			vmCount++
-		case "system-container", "oci-container", "app-container":
-			ctCount++
-		}
-	}
-
 	pdf.SetY(pdf.GetY() + 10)
 	pdf.SetFont("Arial", "B", 11)
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
@@ -1975,37 +2034,7 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 	pdf.SetFont("Arial", "", 12)
 	pdf.SetTextColor(colorTextDark[0], colorTextDark[1], colorTextDark[2])
 
-	var scopeParts []string
-	if nodeCount > 0 {
-		word := "Nodes"
-		if nodeCount == 1 {
-			word = "Node"
-		}
-		scopeParts = append(scopeParts, fmt.Sprintf("%d %s", nodeCount, word))
-	}
-	if vmCount > 0 {
-		word := "VMs"
-		if vmCount == 1 {
-			word = "VM"
-		}
-		scopeParts = append(scopeParts, fmt.Sprintf("%d %s", vmCount, word))
-	}
-	if ctCount > 0 {
-		word := "Containers"
-		if ctCount == 1 {
-			word = "Container"
-		}
-		scopeParts = append(scopeParts, fmt.Sprintf("%d %s", ctCount, word))
-	}
-
-	scopeStr := ""
-	for i, part := range scopeParts {
-		if i > 0 {
-			scopeStr += ", "
-		}
-		scopeStr += part
-	}
-	pdf.CellFormat(0, 8, scopeStr, "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, 8, fleetScopeLabel(data.Resources), "", 1, "C", false, 0, "")
 
 	// Time period
 	pdf.SetY(200)
@@ -2022,7 +2051,7 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 
 	pdf.SetFont("Arial", "", 10)
 	pdf.SetTextColor(colorTextMuted[0], colorTextMuted[1], colorTextMuted[2])
-	pdf.CellFormat(0, 6, fmt.Sprintf("(%s)", durationStr), "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, 6, reportPeriodNote(data.Start, data.End), "", 1, "C", false, 0, "")
 
 	// Bottom section
 	pdf.SetY(pageHeight - 50)
@@ -2034,6 +2063,40 @@ func (g *PDFGenerator) writeMultiCoverPage(pdf *fpdf.Fpdf, data *MultiReportData
 	// Bottom accent bar
 	pdf.SetFillColor(colorPrimary[0], colorPrimary[1], colorPrimary[2])
 	pdf.Rect(0, pageHeight-8, pageWidth, 8, "F")
+}
+
+// fleetScopeLabel counts a fleet report's resources by kind, so the counts add
+// up to the number of resources on the cover. Kinds without a name of their own
+// here are counted together.
+func fleetScopeLabel(resources []*ReportData) string {
+	kinds := []struct {
+		singular, plural string
+		count            int
+	}{{"Machine", "Machines", 0}, {"VM", "VMs", 0}, {"Container", "Containers", 0}, {"Storage Pool", "Storage Pools", 0}, {"Other", "Other", 0}}
+	for _, rd := range resources {
+		kind := 4
+		switch CanonicalResourceType(rd.ResourceType) {
+		case "node", "agent", "docker-host":
+			kind = 0
+		case "vm":
+			kind = 1
+		case "system-container", "oci-container", "app-container":
+			kind = 2
+		case "storage", "pool", "datastore":
+			kind = 3
+		}
+		kinds[kind].count++
+	}
+	var parts []string
+	for _, kind := range kinds {
+		switch {
+		case kind.count == 1:
+			parts = append(parts, "1 "+kind.singular)
+		case kind.count > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", kind.count, kind.plural))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // addMultiPageHeader adds a consistent header to multi-report content pages.
@@ -2217,15 +2280,12 @@ func (g *PDFGenerator) writeFleetSummary(pdf *fpdf.Fpdf, data *MultiReportData) 
 		pdf.CellFormat(colWidths[3], 6, uptimeLabel, "1", 0, "C", fill, 0, "")
 
 		// Avg CPU
-		var avgCPU float64
-		if stats, ok := rd.Summary.ByMetric["cpu"]; ok {
-			avgCPU = stats.Avg
-		}
-		pdf.SetTextColor(getStatColor(avgCPU)[0], getStatColor(avgCPU)[1], getStatColor(avgCPU)[2])
-		pdf.CellFormat(colWidths[4], 6, fmt.Sprintf("%.1f%%", avgCPU), "1", 0, "C", fill, 0, "")
+		label, color := averageLabel(rd, "cpu")
+		pdf.SetTextColor(color[0], color[1], color[2])
+		pdf.CellFormat(colWidths[4], 6, label, "1", 0, "C", fill, 0, "")
 
-		if avgCPU > highestCPUVal {
-			highestCPUVal = avgCPU
+		if stats, ok := statsFor(rd, "cpu"); ok && stats.Avg > highestCPUVal {
+			highestCPUVal = stats.Avg
 			if rd.Resource != nil && rd.Resource.Name != "" {
 				highestCPUName = rd.Resource.Name
 			} else {
@@ -2234,22 +2294,14 @@ func (g *PDFGenerator) writeFleetSummary(pdf *fpdf.Fpdf, data *MultiReportData) 
 		}
 
 		// Avg Memory
-		var avgMem float64
-		if stats, ok := rd.Summary.ByMetric["memory"]; ok {
-			avgMem = stats.Avg
-		}
-		pdf.SetTextColor(getStatColor(avgMem)[0], getStatColor(avgMem)[1], getStatColor(avgMem)[2])
-		pdf.CellFormat(colWidths[5], 6, fmt.Sprintf("%.1f%%", avgMem), "1", 0, "C", fill, 0, "")
+		label, color = averageLabel(rd, "memory")
+		pdf.SetTextColor(color[0], color[1], color[2])
+		pdf.CellFormat(colWidths[5], 6, label, "1", 0, "C", fill, 0, "")
 
 		// Avg Disk
-		var avgDisk float64
-		if stats, ok := rd.Summary.ByMetric["disk"]; ok {
-			avgDisk = stats.Avg
-		} else if stats, ok := rd.Summary.ByMetric["usage"]; ok {
-			avgDisk = stats.Avg
-		}
-		pdf.SetTextColor(getStatColor(avgDisk)[0], getStatColor(avgDisk)[1], getStatColor(avgDisk)[2])
-		pdf.CellFormat(colWidths[6], 6, fmt.Sprintf("%.1f%%", avgDisk), "1", 0, "C", fill, 0, "")
+		label, color = averageLabel(rd, "disk", "usage")
+		pdf.SetTextColor(color[0], color[1], color[2])
+		pdf.CellFormat(colWidths[6], 6, label, "1", 0, "C", fill, 0, "")
 
 		// Alerts count
 		alertCount := len(unresolvedAlertsAmong(rd.Alerts, fleetAlerts))
@@ -2518,24 +2570,6 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 
 	colW := barWidth / 3.0
 
-	// CPU stats
-	var avgCPU, maxCPU, avgMem, maxMem, avgDisk, maxDisk float64
-	if stats, ok := rd.Summary.ByMetric["cpu"]; ok {
-		avgCPU = stats.Avg
-		maxCPU = stats.Max
-	}
-	if stats, ok := rd.Summary.ByMetric["memory"]; ok {
-		avgMem = stats.Avg
-		maxMem = stats.Max
-	}
-	if stats, ok := rd.Summary.ByMetric["disk"]; ok {
-		avgDisk = stats.Avg
-		maxDisk = stats.Max
-	} else if stats, ok := rd.Summary.ByMetric["usage"]; ok {
-		avgDisk = stats.Avg
-		maxDisk = stats.Max
-	}
-
 	// CPU column
 	pdf.SetXY(20+2, barY+3)
 	pdf.SetFont("Arial", "B", 9)
@@ -2544,8 +2578,9 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 
 	pdf.SetXY(20+2, barY+9)
 	pdf.SetFont("Arial", "B", 11)
-	pdf.SetTextColor(getStatColor(avgCPU)[0], getStatColor(avgCPU)[1], getStatColor(avgCPU)[2])
-	pdf.CellFormat(colW-4, 5, fmt.Sprintf("avg %.1f%% / max %.1f%%", avgCPU, maxCPU), "", 0, "C", false, 0, "")
+	label, color := averageAndPeakLabel(rd, "cpu")
+	pdf.SetTextColor(color[0], color[1], color[2])
+	pdf.CellFormat(colW-4, 5, label, "", 0, "C", false, 0, "")
 
 	// Memory column
 	pdf.SetXY(20+colW+2, barY+3)
@@ -2555,8 +2590,9 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 
 	pdf.SetXY(20+colW+2, barY+9)
 	pdf.SetFont("Arial", "B", 11)
-	pdf.SetTextColor(getStatColor(avgMem)[0], getStatColor(avgMem)[1], getStatColor(avgMem)[2])
-	pdf.CellFormat(colW-4, 5, fmt.Sprintf("avg %.1f%% / max %.1f%%", avgMem, maxMem), "", 0, "C", false, 0, "")
+	label, color = averageAndPeakLabel(rd, "memory")
+	pdf.SetTextColor(color[0], color[1], color[2])
+	pdf.CellFormat(colW-4, 5, label, "", 0, "C", false, 0, "")
 
 	// Disk column
 	pdf.SetXY(20+2*colW+2, barY+3)
@@ -2566,8 +2602,9 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 
 	pdf.SetXY(20+2*colW+2, barY+9)
 	pdf.SetFont("Arial", "B", 11)
-	pdf.SetTextColor(getStatColor(avgDisk)[0], getStatColor(avgDisk)[1], getStatColor(avgDisk)[2])
-	pdf.CellFormat(colW-4, 5, fmt.Sprintf("avg %.1f%% / max %.1f%%", avgDisk, maxDisk), "", 0, "C", false, 0, "")
+	label, color = averageAndPeakLabel(rd, "disk", "usage")
+	pdf.SetTextColor(color[0], color[1], color[2])
+	pdf.CellFormat(colW-4, 5, label, "", 0, "C", false, 0, "")
 
 	pdf.SetY(barY + barHeight + 5)
 
@@ -2593,11 +2630,19 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 			pdf.CellFormat(0, 5, "Performance Overview", "", 1, "L", false, 0, "")
 			chartY = pdf.GetY()
 
-			g.drawChart(pdf, primaryPoints, chartX, chartY, chartWidth, chartHeight, "cpu")
-
-			// If we have both CPU and memory, overlay memory
-			if len(cpuPoints) >= 2 && len(memPoints) >= 2 {
-				g.drawChartOverlay(pdf, memPoints, cpuPoints, chartX, chartY, chartWidth, chartHeight)
+			// Both lines share one value axis, so either can be read off it.
+			overlay := len(cpuPoints) >= 2 && len(memPoints) >= 2
+			minVal, maxVal := chartValueRange(primaryPoints)
+			if overlay {
+				minVal, maxVal = chartValueRange(cpuPoints, memPoints)
+			}
+			primaryMetric := "cpu"
+			if len(cpuPoints) < 2 {
+				primaryMetric = "memory"
+			}
+			g.drawChartScaled(pdf, primaryPoints, chartX, chartY, chartWidth, chartHeight, primaryMetric, minVal, maxVal)
+			if overlay {
+				g.drawChartOverlay(pdf, memPoints, cpuPoints, chartX, chartY, chartWidth, chartHeight, minVal, maxVal)
 			}
 
 			// Legend (below chart X-axis labels which are at chartY + chartHeight + 1..+5)
@@ -2689,8 +2734,9 @@ func (g *PDFGenerator) writeCondensedResourcePage(pdf *fpdf.Fpdf, rd *ReportData
 	}
 }
 
-// drawChartOverlay draws a secondary line on an existing chart using memory data over CPU scale.
-func (g *PDFGenerator) drawChartOverlay(pdf *fpdf.Fpdf, overlayPoints []MetricDataPoint, primaryPoints []MetricDataPoint, x, y, width, height float64) {
+// drawChartOverlay draws memory as a second line on a CPU chart drawn with the
+// same value range.
+func (g *PDFGenerator) drawChartOverlay(pdf *fpdf.Fpdf, overlayPoints []MetricDataPoint, primaryPoints []MetricDataPoint, x, y, width, height, minVal, maxVal float64) {
 	if len(overlayPoints) < 2 || len(primaryPoints) < 2 {
 		return
 	}
@@ -2702,33 +2748,6 @@ func (g *PDFGenerator) drawChartOverlay(pdf *fpdf.Fpdf, overlayPoints []MetricDa
 	if timeRange == 0 {
 		timeRange = 1
 	}
-
-	// Use the primary chart's value range for consistent scaling
-	minVal, maxVal := primaryPoints[0].Value, primaryPoints[0].Value
-	for _, p := range primaryPoints {
-		if p.Value < minVal {
-			minVal = p.Value
-		}
-		if p.Value > maxVal {
-			maxVal = p.Value
-		}
-	}
-	// Also include overlay points in the range
-	for _, p := range overlayPoints {
-		if p.Value < minVal {
-			minVal = p.Value
-		}
-		if p.Value > maxVal {
-			maxVal = p.Value
-		}
-	}
-
-	valRange := maxVal - minVal
-	if valRange < 1 {
-		valRange = 10
-	}
-	minVal = math.Max(0, minVal-valRange*0.1)
-	maxVal = maxVal + valRange*0.1
 
 	// Draw the overlay line in purple (memory color)
 	memColor := [3]int{155, 89, 182}

@@ -38,6 +38,9 @@ type FleetResourceSummary struct {
 	UnhealthyDisks   int
 	StoragePoolsHigh int
 	Findings         int
+	// NoMetrics is set when the resource reported nothing in the window, so its
+	// averages are unknown rather than zero.
+	NoMetrics bool
 	// MovedTo names the Pulse agents this resource's unresolved alerts
 	// moved to without recovering; those alerts also count as active.
 	MovedTo []string
@@ -281,7 +284,11 @@ func fleetHeuristicPatterns(in FleetNarrativeInput) []NarrativeBullet {
 	memHigh := 0
 	cpuHigh := 0
 	diskHigh := 0
+	silent := 0
 	for _, r := range in.Resources {
+		if r.NoMetrics {
+			silent++
+		}
 		if r.AvgMemory > 85 {
 			memHigh++
 		}
@@ -312,8 +319,20 @@ func fleetHeuristicPatterns(in FleetNarrativeInput) []NarrativeBullet {
 	}
 	if in.Aggregate.TotalResolvedAlerts > 0 {
 		out = append(out, NarrativeBullet{
-			Text:     fmt.Sprintf("%d alerts triggered and resolved across the fleet during this period", in.Aggregate.TotalResolvedAlerts),
+			Text:     resolvedAlertsText(in.Aggregate.TotalResolvedAlerts, "this period across the fleet"),
 			Severity: NarrativeSeverityInfo,
+		})
+	}
+	if silent == in.Aggregate.ResourceCount {
+		return append(out, NarrativeBullet{
+			Text:     "No resources reported metrics in the selected window",
+			Severity: NarrativeSeverityInfo,
+		})
+	}
+	if silent > 0 {
+		out = append(out, NarrativeBullet{
+			Text:     fmt.Sprintf("%d of %d resources reported no metrics in this period", silent, in.Aggregate.ResourceCount),
+			Severity: NarrativeSeverityWarning,
 		})
 	}
 	// Open alerts, including ones that moved to an agent without
@@ -430,6 +449,7 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 			ResourceID:   rd.ResourceID,
 			ResourceType: rd.ResourceType,
 			Findings:     len(rd.Findings),
+			NoMetrics:    len(rd.Summary.ByMetric) == 0,
 		}
 		if rd.Resource != nil {
 			summary.ResourceName = rd.Resource.Name
@@ -469,7 +489,7 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 		}
 
 		for _, alert := range rd.Alerts {
-			if alert.Recovered() {
+			if alert.recoveredWithin(in.Period) {
 				summary.ResolvedAlerts++
 				in.Aggregate.TotalResolvedAlerts++
 			}
