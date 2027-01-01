@@ -218,8 +218,8 @@ self-hosted tenant imports with private addresses keep working. See
 For agents crossing an untrusted network, use HTTPS and consider the
 [split-port agent ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation)
 mode so the agent control plane can be firewalled separately from the web UI
-and management API. Note that split-port agent ingest currently routes
-`/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
+and management API. That port also carries `/api/agent/proxmox-proxy/ws` and
+`/api/auto-register`, which Proxmox agents need.
 
 ## Credentials, authentication, and data
 

@@ -439,7 +439,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         network = section("## Discovery and network access")
         for phrase in (
             "strictly read-only `GET /api2/json/...` polling over `/api/agent/proxmox-proxy/ws`",
-            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+            "That port also carries `/api/agent/proxmox-proxy/ws` and `/api/auto-register`",
         ):
             with self.subTest(section="network", phrase=phrase):
                 self.assertIn(phrase, network)
@@ -502,7 +502,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("Save the Pulse Pro image in .env", pro_plan_ui)
         server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
         self.assertIn('case "/api/agent/ws",', server_go)
-        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+        self.assertIn('"/api/agent/proxmox-proxy/ws"', server_go)
 
     def test_outbound_floor_oidc_timeout_token_binding_and_registry_budget_match_runtime(self):
         root_agent = section("## What trusting a root agent means")

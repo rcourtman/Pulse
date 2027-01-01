@@ -3206,6 +3206,57 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 	}
 }
 
+// Windows restarts the service only when its final status carries an exit code.
+// Execute's own Stopped status cannot, so a failing exit must not send one.
+func TestWindowsServiceFailuresAreNotReportedAsCleanStops(t *testing.T) {
+	source, err := os.ReadFile("service_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalized := strings.Join(strings.Fields(string(source)), " ")
+	if !strings.Contains(normalized, "return true, 1") {
+		t.Fatal("no failing exit found")
+	}
+	if strings.Contains(normalized, "changes <- svc.Status{State: svc.Stopped} return true, 1") {
+		t.Fatal("a failed Windows service reports a clean stop first, so Windows does not restart it")
+	}
+}
+
+// The Windows service builds its own module configs, so a local setting works
+// there only when it is passed on as the foreground runtime does.
+func TestWindowsServicePassesLocalSettingsToModules(t *testing.T) {
+	source, err := os.ReadFile("service_windows.go")
+	if err != nil {
+		t.Fatalf("read pulse-agent service_windows.go: %v", err)
+	}
+	normalized := strings.Join(strings.Fields(string(source)), " ")
+	_, modules, _ := strings.Cut(normalized, "hostCfg := hostagent.Config{")
+	host, modules, _ := strings.Cut(modules, "wireUpdaterHooks(")
+	_, docker, _ := strings.Cut(modules, "dockerCfg := dockeragent.Config{")
+	docker, _, _ = strings.Cut(docker, "dockeragent.New(")
+	for _, want := range []string{
+		`EnableCommands: ws.cfg.EnableCommands,`,
+		`DiskExclude: ws.cfg.DiskExclude,`,
+		`DiskInclude: ws.cfg.DiskInclude,`,
+		`ReportIP: ws.cfg.ReportIP,`,
+		`DisableCeph: ws.cfg.DisableCeph,`,
+		`Maintenance: maintenance,`,
+	} {
+		if !strings.Contains(host, want) {
+			t.Errorf("Windows service host config misses %q", want)
+		}
+	}
+	for _, want := range []string{
+		`Runtime: ws.cfg.DockerRuntime,`,
+		`DiskExclude: ws.cfg.DiskExclude,`,
+		`DiskInclude: ws.cfg.DiskInclude,`,
+	} {
+		if !strings.Contains(docker, want) {
+			t.Errorf("Windows service Docker config misses %q", want)
+		}
+	}
+}
+
 func TestRunSharesPrivilegeHelperStatusAcrossHostAndDocker(t *testing.T) {
 	t.Parallel()
 	source, err := os.ReadFile("main.go")

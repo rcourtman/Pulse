@@ -4728,8 +4728,10 @@ boundary, but the option must fail closed at validation: the agent
 ingest port stays disabled at `0`, must be a valid `1`-`65535` port, and must
 differ from both the frontend port and any HTTP redirect port. When that
 listener is active the runtime must serve only `/api/agents/*` plus the exact
-agent-owned `/api/agent/ws`, `/api/agent/version`, `/api/server/info`,
-`/install.sh`, `/install.ps1`, and `/download/pulse-agent` routes. It must never
+agent-owned `/api/agent/ws`, `/api/agent/proxmox-proxy/ws`,
+`/api/auto-register`, `/api/agent/version`, `/api/server/info`, `/install.sh`,
+`/install.ps1`, `/download/pulse-agent`, `/download/pulse-agent-helper`, and
+`/download/pulse-agent-runner` routes. It must never
 expose the web UI or management REST API through that port, so a port reachable
 from an untrusted agent network cannot widen into the operator console.
 Enabling the dedicated port is additive: the main listener keeps serving the
