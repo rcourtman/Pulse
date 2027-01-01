@@ -150,4 +150,9 @@ func TestReportHeaderBrandNameKeepsAccentedLetters(t *testing.T) {
 	if got, want := reportHeaderBrandName(brand, ""), tr("MÜLLER & SØN ŠŒŽŸ ÷ß"); got != want {
 		t.Fatalf("header brand = %q, want %q", got, want)
 	}
+	// Extension reports pass UTF-8 and translate it afterwards.
+	brand.DisplayName = "Müller & Søn"
+	if got := ReportHeaderBrandName(brand, ""); got != "MÜLLER & SØN" {
+		t.Fatalf("exported header brand = %q", got)
+	}
 }
