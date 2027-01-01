@@ -73,3 +73,19 @@ func TestClientKeepsAlarmsWhenALaterSignalReadFails(t *testing.T) {
 		})
 	}
 }
+
+func TestClientReadsPlainStringTaskNames(t *testing.T) {
+	snapshot := collectInventoryWithOverrides(t, map[string]http.HandlerFunc{
+		"/Task/task-21/info": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"name":"PowerOnVM_Task","descriptionId":"VirtualMachine.powerOn","state":"error","error":{"localizedMessage":"No host is compatible"}}`))
+		},
+	})
+	vm := snapshot.VMs[0]
+	if len(vm.RecentTasks) != 1 || vm.RecentTasks[0].Name != "PowerOnVM_Task" || vm.RecentTasks[0].ErrorMessage != "No host is compatible" {
+		t.Fatalf("recent tasks = %+v, issues = %+v", vm.RecentTasks, snapshot.EnrichmentIssues)
+	}
+	if len(vm.RecentEvents) != 1 {
+		t.Fatalf("events = %+v, issues = %+v", vm.RecentEvents, snapshot.EnrichmentIssues)
+	}
+}

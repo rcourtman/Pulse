@@ -2,6 +2,7 @@ package vmware
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -28,6 +29,16 @@ type viJSONLocalizedMessage struct {
 	LocalizedMessage string `json:"localizedMessage"`
 	Message          string `json:"message"`
 	Key              string `json:"key"`
+}
+
+// UnmarshalJSON also accepts a bare string: vCenter sends a task's name as one.
+func (m *viJSONLocalizedMessage) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*m = viJSONLocalizedMessage{}
+		return json.Unmarshal(data, &m.LocalizedMessage)
+	}
+	type message viJSONLocalizedMessage
+	return json.Unmarshal(data, (*message)(m))
 }
 
 type viJSONAlarmState struct {
