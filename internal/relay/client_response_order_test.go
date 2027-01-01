@@ -111,7 +111,7 @@ func TestClient_ConcurrentResponsesStayReadable(t *testing.T) {
 				7: {apiToken: "valid-token", authenticated: true, encryption: instance},
 			},
 		}
-		sendCh := make(chan []byte, requests)
+		sendCh := make(chan []byte, 2*requests) // handlers wait when it is nearly full
 		limiter := make(chan struct{}, requests)
 		var handlers sync.WaitGroup
 		for i := 0; i < requests; i++ {

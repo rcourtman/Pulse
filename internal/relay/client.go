@@ -35,6 +35,10 @@ const (
 	wsHandshakeWait  = 15 * time.Second
 	sendChBufferSize = 256
 
+	// responseQueuePoll is how often a response waiting for room in the send
+	// queue looks again.
+	responseQueuePoll = 5 * time.Millisecond
+
 	// wsReadLimit bounds inbound WebSocket message size to a single relay frame.
 	wsReadLimit = HeaderSize + MaxPayloadSize
 )
@@ -964,8 +968,8 @@ func (c *Client) handleData(connCtx context.Context, frame Frame, sendCh chan<- 
 		defer cancel()
 
 		err := c.proxy.HandleStreamRequest(ctx, payload, apiToken, func(respPayload []byte) {
-			if err := c.queueEncryptedData(channelID, enc, respPayload, sendCh); err != nil {
-				c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("failed to encrypt DATA response")
+			if err := queueEncryptedResponse(ctx, sendCh, channelID, enc, respPayload); err != nil && ctx.Err() == nil {
+				c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("failed to queue DATA response")
 			}
 		})
 		if err != nil && connCtx.Err() == nil {
@@ -1213,6 +1217,51 @@ func (c *Client) queueEncryptedData(channelID uint32, enc *ChannelEncryption, pa
 	}
 	queueFrame(sendCh, NewFrame(FrameData, channelID, encrypted), c.logger)
 	return nil
+}
+
+// queueEncryptedResponse is queueEncryptedData for request handlers, which
+// wait for room in the queue instead of losing part of a response. It holds no
+// lock while it waits, so the read pump, which must never block, can still
+// queue its own frames on the channel.
+func queueEncryptedResponse(ctx context.Context, sendCh chan<- []byte, channelID uint32, enc *ChannelEncryption, payload []byte) error {
+	for {
+		// A timed-out request still gets its error response when there is room.
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return ctx.Err()
+		}
+		if queued, err := tryQueueEncryptedResponse(sendCh, channelID, enc, payload); queued || err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(responseQueuePoll):
+		}
+	}
+}
+
+func tryQueueEncryptedResponse(sendCh chan<- []byte, channelID uint32, enc *ChannelEncryption, payload []byte) (bool, error) {
+	enc.queueMu.Lock()
+	defer enc.queueMu.Unlock()
+	// Keep a quarter of the queue free of responses, so a long one cannot crowd
+	// out pongs, channel handshakes and push notifications.
+	if len(sendCh) >= cap(sendCh)-cap(sendCh)/4 {
+		return false, nil
+	}
+	encrypted, err := enc.Encrypt(payload)
+	if err != nil {
+		return false, err
+	}
+	data, err := EncodeFrame(NewFrame(FrameData, channelID, encrypted))
+	if err != nil {
+		return false, err
+	}
+	select {
+	case sendCh <- data:
+		return true, nil
+	default:
+		return false, nil
+	}
 }
 
 // queueFrame encodes and sends a frame to the send channel (non-blocking).
