@@ -5478,6 +5478,12 @@ vdev layout is reported` in
 
 ## Current State
 
+### Configuration import size (1 January 2027)
+
+`POST /api/config/import` accepts a request of up to 32 MiB. It was 1 MiB, which an
+export of a large installation exceeds, so such a backup could not be restored. A
+larger one answers `413` and nothing is imported.
+
 The purchase form and return pages do not own license persistence. The
 activation handler verifies the signed handoff and uses the same local
 redemption record on retry. A browser returning from checkout cannot grant

@@ -997,6 +997,10 @@ After reviewing this one intended configuration change, send the file:
 pulse_api POST /api/config/nodes < "$node_request_file"
 ```
 
+`host` takes a name or address with an optional port and `http://` or `https://`.
+Other schemes return `400`. `physicalDiskPollingMinutes` is 0 to 10080, where 0 is
+the default. `"enabled": false` saves the connection without starting collection.
+
 The helper retains the response privately and makes one bounded request,
 without retries. A lost response can follow a successful save: re-read the
 saved inventory before deciding whether another request is needed. HTTP success
@@ -1045,6 +1049,10 @@ A saved password or token value is never sent to a new address. A request that
 changes the scheme, host or port of `host`, or sets a cluster member's
 connection address, must include `password` or `tokenValue` again. Otherwise
 the request is refused with `400` and the saved connection is left unchanged.
+
+Fields you leave out keep their saved values. Sending only `password` keeps the
+saved user. When another connection of the same type already has `name`, Pulse adds
+the address to it, as it does when a connection is added.
 
 ### Delete Node
 `DELETE /api/config/nodes/{id}` (admin, `settings:write`)
@@ -1131,6 +1139,8 @@ address [organization admins cannot use](MULTI_TENANT.md) (including an
 External watchdog `deadMan.pingUrl` excluded by tenant outbound policy), or
 that adds Apprise command-line targets. An instance administrator can import it.
 
+HTTP 413 means the request is larger than 32 MiB. Nothing was imported.
+
 HTTP 409 can mean an import is still running or the same backup was submitted
 recently. It does not establish the original attempt's outcome. The duplicate
 guard is temporary and process-local; waiting or restarting does not make a
@@ -1153,7 +1163,7 @@ token in a copied command or URL.
 
 Query params:
 - `type` (required): `pve` or `pbs`. Other values are rejected.
-- `host` (required): the node address. Pulse normalizes it.
+- `host` (required): the node address, starting with `http://` or `https://`. Pulse adds the default port.
 - `pulse_url` (required): the address of this Pulse server.
 - `backup_perms=true` (optional): only for `type=pve`.
 

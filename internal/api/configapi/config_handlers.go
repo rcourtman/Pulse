@@ -2447,13 +2447,34 @@ func validatePort(portStr string) bool {
 	return port > 0 && port <= 65535
 }
 
+var (
+	errInvalidNodeScheme = errors.New("host must start with http:// or https://, or leave the scheme out")
+	errInvalidNodePort   = errors.New("invalid port number")
+)
+
+// splitNodeHostScheme separates an optional http or https scheme, in any
+// letter case, from the rest of an address. It defaults to https. Any other
+// scheme is an error: read as part of the host, "ftp://pve" would be saved as
+// a server called "ftp".
+func splitNodeHostScheme(raw string) (scheme, rest string, err error) {
+	raw = strings.TrimSpace(raw)
+	prefix, rest, found := strings.Cut(raw, "://")
+	if !found || prefix == "" || strings.ContainsAny(prefix, "/?#") {
+		return "https", raw, nil
+	}
+	switch strings.ToLower(prefix) {
+	case "http", "https":
+		return strings.ToLower(prefix), rest, nil
+	default:
+		return "", "", errInvalidNodeScheme
+	}
+}
+
 // extractHostAndPort extracts the host and port from a URL or host:port string
 func extractHostAndPort(hostStr string) (string, string, error) {
-	// Remove protocol if present
-	if strings.HasPrefix(hostStr, "http://") {
-		hostStr = strings.TrimPrefix(hostStr, "http://")
-	} else if strings.HasPrefix(hostStr, "https://") {
-		hostStr = strings.TrimPrefix(hostStr, "https://")
+	_, hostStr, err := splitNodeHostScheme(hostStr)
+	if err != nil {
+		return "", "", err
 	}
 
 	// Remove trailing slash and path if present
@@ -2497,12 +2518,9 @@ func normalizeNodeHost(rawHost, nodeType string) (string, error) {
 		return "", fmt.Errorf("host is required")
 	}
 
-	scheme := "https"
-	if strings.HasPrefix(host, "http://") {
-		scheme = "http"
-		host = strings.TrimPrefix(host, "http://")
-	} else if strings.HasPrefix(host, "https://") {
-		host = strings.TrimPrefix(host, "https://")
+	scheme, host, err := splitNodeHostScheme(host)
+	if err != nil {
+		return "", err
 	}
 
 	// Strip any path/query fragments before parsing
@@ -2519,6 +2537,10 @@ func normalizeNodeHost(rawHost, nodeType string) (string, error) {
 	parsed, err := url.Parse(hostForParse)
 	if err != nil || parsed.Host == "" {
 		return "", fmt.Errorf("invalid host format")
+	}
+
+	if port := parsed.Port(); port != "" && !validatePort(port) {
+		return "", errInvalidNodePort
 	}
 
 	// Drop any path/query fragments to avoid persisting unsafe values
@@ -2639,41 +2661,52 @@ func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, n
 }
 
 func disambiguateNodeNameInSlices(pveInstances []config.PVEInstance, pbsInstances []config.PBSInstance, name, host, nodeType string) string {
-	if name == "" {
-		return name
-	}
-
-	// Check if any existing node has the same name
-	hasDuplicate := false
-	if nodeType == "pve" {
+	var others []string
+	switch nodeType {
+	case "pve":
 		for _, node := range pveInstances {
-			if strings.EqualFold(node.Name, name) && node.Host != host {
-				hasDuplicate = true
-				break
+			if node.Host != host {
+				others = append(others, node.Name)
 			}
 		}
-	} else if nodeType == "pbs" {
+	case "pbs":
 		for _, node := range pbsInstances {
-			if strings.EqualFold(node.Name, name) && node.Host != host {
-				hasDuplicate = true
-				break
+			if node.Host != host {
+				others = append(others, node.Name)
 			}
 		}
 	}
+	return uniqueNodeName(name, host, others)
+}
 
-	if !hasDuplicate {
+// uniqueNodeName returns name, or a variant of it that no connection in others
+// has. Monitoring keys its clients by connection name, so two connections of
+// one type that share a name leave one of them unmonitored. The address tells
+// them apart, and then the port, because several servers can be reached
+// through one address.
+func uniqueNodeName(name, host string, others []string) string {
+	taken := func(candidate string) bool {
+		return slices.ContainsFunc(others, func(other string) bool {
+			return strings.EqualFold(other, candidate)
+		})
+	}
+	if name == "" || !taken(name) {
 		return name
 	}
 
-	// Extract IP/hostname from host URL for disambiguation
-	parsed, err := url.Parse(host)
-	if err != nil || parsed.Host == "" {
-		// Fallback: use a short hash of the host
-		return fmt.Sprintf("%s (%s)", name, host[:min(15, len(host))])
+	label, labelWithPort := host[:min(15, len(host))], host
+	if parsed, err := url.Parse(host); err == nil && parsed.Host != "" {
+		label, labelWithPort = parsed.Hostname(), parsed.Host
 	}
-
-	hostname := parsed.Hostname()
-	return fmt.Sprintf("%s (%s)", name, hostname)
+	candidate := fmt.Sprintf("%s (%s)", name, label)
+	if !taken(candidate) {
+		return candidate
+	}
+	candidate = fmt.Sprintf("%s (%s)", name, labelWithPort)
+	for n := 2; taken(candidate); n++ {
+		candidate = fmt.Sprintf("%s (%s) %d", name, labelWithPort, n)
+	}
+	return candidate
 }
 
 // HandleAddNode adds a new node

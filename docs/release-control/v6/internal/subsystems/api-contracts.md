@@ -6718,6 +6718,17 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Node connection requests (1 January 2027)
+
+`/api/config/nodes` refuses what it could not save as sent. A numbered ID must be
+only its type and number. `host` takes `http` or `https` in any case, or no scheme.
+`physicalDiskPollingMinutes` is 0 to 10080. A password needs a user, and a password
+sent alone keeps the saved one. `enabled: false` is honoured when adding. A name
+that another connection of the type has gets the address added, on rename as well as
+on add, because monitoring keys its clients by name. `POST /api/config/import`
+accepts 32 MiB and answers `413` above that. Proof:
+`internal/api/configapi/config_node_requests_test.go`.
+
 ### Setup keys (27 December 2026)
 
 `POST /api/security/tokens` accepts the scope `setup:assist` alone and with an

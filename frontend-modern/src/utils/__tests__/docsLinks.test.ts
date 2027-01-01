@@ -1299,4 +1299,10 @@ describe('docsLinks', () => {
     expect(section).toContain('/docs/MSP.md#upgrading-to-a-new-release)');
     expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
   });
+
+  it('documents what a node connection accepts', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('`physicalDiskPollingMinutes` is 0 to 10080');
+    expect(reference).toContain('HTTP 413 means the request is larger than 32 MiB.');
+  });
 });

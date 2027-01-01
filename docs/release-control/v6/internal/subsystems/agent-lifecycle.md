@@ -6463,6 +6463,13 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Node connection requests (1 January 2027)
+
+Node add and update checks in `internal/api/configapi/config_node_handlers.go` do
+not change agent registration. Auto-register still names a connection through
+`disambiguateNodeNameInSlices`, which now also adds the port when the address alone
+does not tell two connections apart.
+
 ### Agents installed with a setup key (27 December 2026)
 
 A setup key can make a `host` install command, without commands and without
