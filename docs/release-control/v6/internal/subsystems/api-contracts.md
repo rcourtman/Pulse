@@ -13165,6 +13165,9 @@ Connection handlers resolve the organization's configuration before they take
 same lock, and returns nothing when the organization is stopping or being
 deleted. `GET /api/config/nodes` then answers HTTP 503, never an empty list that
 reads as no connections. Proof: `internal/api/configapi/config_lock_order_test.go`.
+A cluster found while answering that request is stored through
+`Monitor.EditConfig`, so the organization's polls cannot read the connection
+half-written. The request and response are unchanged.
 
 Successful local Basic authentication must also attach the independently
 verified configured username to the request context before the protected

@@ -38,6 +38,21 @@ func (m *Monitor) GetConfig() *config.Config {
 	return m.config
 }
 
+// EditConfig runs edit while neither requests nor this monitor's polls can read
+// the configuration. Requests read it under config.Mu and polls under m.mu, so
+// a change a poll may see needs both, taken in the repository's lock order.
+// edit must not do I/O, take either lock, or look up a monitor. A nil monitor
+// has no polls, and edit then runs under config.Mu alone.
+func (m *Monitor) EditConfig(edit func()) {
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	if m != nil {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+	}
+	edit()
+}
+
 // TryGetConfig returns the monitor's configuration without blocking if m.mu is
 // write-locked, reporting contended=true when the caller must defer off-path.
 func (m *Monitor) TryGetConfig() (*config.Config, bool) {

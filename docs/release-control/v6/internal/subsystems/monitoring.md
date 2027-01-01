@@ -2400,9 +2400,18 @@ only while the connection still has the address it polled, and keeps the connect
 address, guest link and certificate pin saved for each cluster member. It takes that
 lock without holding `m.mu` or `config.Mu`.
 
-Settings handlers still edit the in-memory list under `config.Mu` while polls use
+Most settings handlers still edit the in-memory list under `config.Mu` while polls use
 `m.mu`. The reload replaces that list from the file. Proof:
 `monitor_pve_settings_overlap_test.go`, `persistence_nodes_update_test.go`.
+
+### A cluster found while listing connections is stored under both locks (1 January 2027)
+
+Listing connections retries cluster detection and stored the result under `config.Mu`
+alone, while polls read the same connection under `m.mu`. `Monitor.EditConfig` takes
+`config.Mu` and then `m.mu`, and that store now uses it. The handler resolves the
+monitor first, because building one takes `config.Mu`. It normalises and saves copies,
+and writes the file after releasing both locks. Proof:
+`TestEditConfigIsSafeWithPollReaders`, `TestClusterDetectionSurvivesMonitorReload`.
 
 ### Repeatable resource wiring publishes a complete binding once
 
