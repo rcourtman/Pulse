@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "6d13b8d7d83671bacfbf842b78bcafefd0889b42",
+  "verified_at": "2027-01-01T18:23:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx": "a78556db232056de0942dcad4d5506c80e1933f73229788f728776bc566f17e1"
+  },
+  "routes": [
+    "/settings/support/reporting"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Weekly report of chosen machines that left out a removed one: 'Last report data' names it in the warning colour",
+    "Weekly report with nothing left out: no such line",
+    "No horizontal overflow at either width"
+  ],
+  "interactions": [
+    "Created both schedules and ran each through the API on a running Pulse Pro",
+    "Opened Data & Reports and scrolled to the schedule list at both widths"
+  ]
+}
