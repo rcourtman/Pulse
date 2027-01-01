@@ -1446,6 +1446,7 @@ type Monitor struct {
 	rrdCacheMu                     sync.RWMutex // Protects short-lived guest memory caches.
 	nodeRRDMemCache                map[string]rrdMemCacheEntry
 	vmAgentMemCache                map[string]agentMemCacheEntry
+	guestAgentUncertain            map[string]guestAgentUncertainCommands
 	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
 	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
 	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)

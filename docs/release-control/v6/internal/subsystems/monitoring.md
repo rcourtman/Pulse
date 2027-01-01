@@ -3609,6 +3609,12 @@ last-known with their QGA provenance, metadata is not renewed, CPU advances,
 and guest metrics are not renewed. This is synthetic source/consuming-surface proof, not attribution of
 the original freeze or native thaw/restart recovery.
 
+Two uncertain completions in a row of the same command hold only that command
+for five minutes (`callGuestAgentCommand`), so one that never finishes cannot go
+first after every one-minute pause and starve the ones behind it. The hold sends
+less, never more: every command still passes the shared guard. Proof:
+`TestSlowGuestCommandDoesNotStarveTheOthers`.
+
 The success boundary also checks compatibility with the command sent, before
 postflight lock reads or release of shared admission. Present, non-null fields
 exclusive to another supported command (file content, OS identity, agent command

@@ -6762,6 +6762,7 @@ func (m *Monitor) cleanupRRDCache(now time.Time) {
 			delete(m.vmFSInfoCache, key)
 		}
 	}
+	m.cleanupGuestAgentUncertainLocked(now, vmAgentMemCleanupMaxAge)
 	m.rrdCacheMu.Unlock()
 
 	logCacheExpiries(expiredNodes, "node", "fetchedAt", "Cleaned up stale RRD cache entry")
