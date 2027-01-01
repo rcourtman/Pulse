@@ -169,6 +169,7 @@ func cloneVM(src VM) VM {
 	dest.Tags = append([]string(nil), src.Tags...)
 	dest.NetworkInterfaces = cloneGuestNetworkInterfaces(src.NetworkInterfaces)
 	dest.Accelerators = append([]string(nil), src.Accelerators...)
+	dest.DiskVolumes = append([]string(nil), src.DiskVolumes...)
 	return dest.NormalizeCollections()
 }
 

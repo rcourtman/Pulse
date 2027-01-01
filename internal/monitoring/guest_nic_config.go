@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,13 +32,17 @@ const (
 	vmNICConfigReadTimeout   = 5 * time.Second
 )
 
-var proxmoxNetDeviceKey = regexp.MustCompile(`^net\d+$`)
+var (
+	proxmoxNetDeviceKey  = regexp.MustCompile(`^net\d+$`)
+	proxmoxDiskDeviceKey = regexp.MustCompile(`^(ide|sata|scsi|virtio)\d+$`)
+)
 
-// vmNICConfigEntry is the last accepted reading of one VM's network devices
-// and PCI passthrough accelerators.
+// vmNICConfigEntry is the last accepted reading of one VM's network devices,
+// PCI passthrough accelerators and disk volumes.
 type vmNICConfigEntry struct {
 	devices      []containerNetworkDetails
 	accelerators []string
+	diskVolumes  []string
 	readAt       time.Time // last successful read; zero until one succeeds
 	attemptedAt  time.Time // last read of either outcome
 	failed       bool      // the last attempt failed; devices are the earlier reading
@@ -81,7 +86,7 @@ func (c *vmNICConfigCache) due(key string, now time.Time) ([]containerNetworkDet
 	return devices, now.Sub(entry.readAt) >= vmNICConfigTTL+vmNICConfigJitter(key, vmNICConfigTTLJitter)
 }
 
-func (c *vmNICConfigCache) storeWithAccelerators(key string, devices []containerNetworkDetails, accelerators []string, now time.Time) {
+func (c *vmNICConfigCache) store(key string, devices []containerNetworkDetails, accelerators, diskVolumes []string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
@@ -90,6 +95,7 @@ func (c *vmNICConfigCache) storeWithAccelerators(key string, devices []container
 	c.entries[key] = vmNICConfigEntry{
 		devices:      cloneContainerNetworkDetails(devices),
 		accelerators: append([]string(nil), accelerators...),
+		diskVolumes:  append([]string(nil), diskVolumes...),
 		readAt:       now,
 		attemptedAt:  now,
 	}
@@ -104,6 +110,12 @@ func (c *vmNICConfigCache) accelerators(key string) []string {
 		return nil
 	}
 	return append([]string(nil), entry.accelerators...)
+}
+
+func (c *vmNICConfigCache) diskVolumes(key string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.entries[key].diskVolumes...)
 }
 
 func (c *vmNICConfigCache) fail(key string, now time.Time) {
@@ -149,12 +161,16 @@ func cloneContainerNetworkDetails(in []containerNetworkDetails) []containerNetwo
 func (m *Monitor) rememberVMNICConfig(instanceName, node string, vmid int, config map[string]interface{}) []containerNetworkDetails {
 	devices := parseVMConfigNetworks(config)
 	accelerators := parseProxmoxVMConfigAccelerators(config)
-	m.vmNICConfig.storeWithAccelerators(guestMetadataCacheKey(instanceName, node, vmid), devices, accelerators, time.Now())
+	m.vmNICConfig.store(guestMetadataCacheKey(instanceName, node, vmid), devices, accelerators, parseProxmoxVMConfigDiskVolumes(config), time.Now())
 	return devices
 }
 
 func (m *Monitor) cachedVMAccelerators(instanceName, node string, vmid int) []string {
 	return m.vmNICConfig.accelerators(guestMetadataCacheKey(instanceName, node, vmid))
+}
+
+func (m *Monitor) cachedVMDiskVolumes(instanceName, node string, vmid int) []string {
+	return m.vmNICConfig.diskVolumes(guestMetadataCacheKey(instanceName, node, vmid))
 }
 
 // runningVMNICConfig returns where a running VM's network devices are plugged
@@ -186,6 +202,44 @@ func (m *Monitor) runningVMNICConfig(ctx context.Context, client PVEClientInterf
 // not part of PVEClientInterface.
 type vmConfigReader interface {
 	GetVMConfig(ctx context.Context, node string, vmid int) (map[string]interface{}, error)
+}
+
+// parseProxmoxVMConfigDiskVolumes reads the volumes behind a QEMU guest's disks,
+// for example `local-zfs:vm-100-disk-0,size=32G`. CD-ROM and cloud-init drives
+// are media, and detached unusedN volumes back nothing. EFI and TPM state
+// volumes count only where no disk already uses their storage, so a VM with one
+// disk is not reported as having three.
+func parseProxmoxVMConfigDiskVolumes(config map[string]interface{}) []string {
+	var disks, state []string
+	for key, raw := range config {
+		key = strings.ToLower(strings.TrimSpace(key))
+		isState := key == "efidisk0" || key == "tpmstate0"
+		if !isState && !proxmoxDiskDeviceKey.MatchString(key) {
+			continue
+		}
+		options := strings.Split(fmt.Sprint(raw), ",")
+		volume := strings.TrimPrefix(strings.TrimSpace(options[0]), "file=")
+		media := slices.ContainsFunc(options[1:], func(option string) bool {
+			return strings.EqualFold(strings.TrimSpace(option), "media=cdrom")
+		})
+		if volume == "" || volume == "none" || media {
+			continue
+		}
+		if isState {
+			state = append(state, volume)
+		} else {
+			disks = append(disks, volume)
+		}
+	}
+	sort.Strings(disks)
+	sort.Strings(state)
+	for _, volume := range state {
+		storage, _, _ := strings.Cut(volume, ":")
+		if !slices.ContainsFunc(disks, func(disk string) bool { return strings.HasPrefix(disk, storage+":") }) {
+			disks = append(disks, volume)
+		}
+	}
+	return disks
 }
 
 // parseVMConfigNetworks reads the netN lines of a QEMU guest's configuration,

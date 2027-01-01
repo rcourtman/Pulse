@@ -381,6 +381,7 @@ type VM struct {
 	AgentVersion       string                  `json:"agentVersion,omitempty"`
 	NetworkInterfaces  []GuestNetworkInterface `json:"networkInterfaces,omitempty"`
 	Accelerators       []string                `json:"accelerators,omitempty"` // Hardware accelerators passed through via Proxmox guest config (e.g. GPU, TPU, PCIe)
+	DiskVolumes        []string                `json:"-"`                      // Volumes behind the virtual disks in the guest config (e.g. local-zfs:vm-100-disk-0)
 	NetworkIn          int64                   `json:"networkIn"`
 	NetworkOut         int64                   `json:"networkOut"`
 	DiskRead           int64                   `json:"diskRead"`

@@ -12331,3 +12331,7 @@ preserve `storage.consumerIds`, and `toPool` in `infrastructureMapModel.ts` buil
 from cleaned, deduplicated non-self entries in `storage.consumerIds`, falling back to `storage.topConsumers`
 only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
 `infrastructureMapModel.test.ts` and `useUnifiedResources.test.ts`.
+
+Proxmox guests join pools by the volumes behind their disks. A container names them in `ProxmoxData.Disks`;
+a VM names them in `ProxmoxData.DiskVolumes`, because its `Disks` are the filesystems its guest agent reports.
+`DiskVolumes` is internal (`json:"-"`) and each native VM observation replaces it. Proof: `storage_consumers_test.go`.

@@ -44,6 +44,7 @@ type vmBuildState struct {
 	networkInterfaces       []models.GuestNetworkInterface
 	nicConfig               []containerNetworkDetails // From VM configuration; applied after agent evidence is judged.
 	accelerators            []string                  // Hardware accelerators parsed from the same VM configuration read.
+	diskVolumes             []string                  // Volumes behind the virtual disks, from the same read.
 	osName                  string
 	osVersion               string
 	agentVersion            string
@@ -482,6 +483,7 @@ func (m *Monitor) buildVMFromClusterResource(
 		state.nicConfig = m.runningVMNICConfig(ctx, client, instanceName, res.Node, res.VMID)
 	}
 	state.accelerators = m.cachedVMAccelerators(instanceName, res.Node, res.VMID)
+	state.diskVolumes = m.cachedVMDiskVolumes(instanceName, res.Node, res.VMID)
 
 	var snapshotNotes []string
 	if prevSnapshot != nil && (prevSnapshot.Raw.StatusMaxMem > 0 || prevSnapshot.Raw.ListingMaxMem > 0) {
@@ -638,6 +640,7 @@ func (m *Monitor) buildVMFromClusterResource(
 		AgentVersion:          state.agentVersion,
 		NetworkInterfaces:     applyVMNICConfig(state.networkInterfaces, state.nicConfig),
 		Accelerators:          state.accelerators,
+		DiskVolumes:           state.diskVolumes,
 		NetworkIn:             networkInValue,
 		NetworkOut:            networkOutValue,
 		DiskRead:              diskReadValue,

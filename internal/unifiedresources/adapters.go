@@ -2014,6 +2014,7 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 		AgentVersion:       vm.AgentVersion,
 		NetworkInterfaces:  convertGuestInterfaces(vm.NetworkInterfaces),
 		Accelerators:       cloneStringSlice(vm.Accelerators),
+		DiskVolumes:        cloneStringSlice(vm.DiskVolumes),
 		Disks:              convertDisks(vm.Disks),
 		SwapUsed:           vm.Memory.SwapUsed,
 		SwapTotal:          vm.Memory.SwapTotal,
