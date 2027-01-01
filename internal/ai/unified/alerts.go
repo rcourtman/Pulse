@@ -583,6 +583,7 @@ func (s *UnifiedStore) AddFromAlert(alert AlertAdapter) (*UnifiedFinding, bool) 
 }
 
 // RecordAlert creates, reopens or refreshes the unified finding for an alert.
+// It returns a copy: the stored finding changes with the next alert.
 func (s *UnifiedStore) RecordAlert(alert AlertAdapter) (*UnifiedFinding, AlertRecordOutcome) {
 	alertIdentifier := alert.GetAlertIdentifier()
 
@@ -627,9 +628,10 @@ func (s *UnifiedStore) RecordAlert(alert AlertAdapter) (*UnifiedFinding, AlertRe
 				existing.Severity = newSeverity
 			}
 
+			updated := *existing
 			s.mu.Unlock()
 			s.scheduleSave()
-			return existing, outcome
+			return &updated, outcome
 		}
 	}
 
@@ -639,6 +641,8 @@ func (s *UnifiedStore) RecordAlert(alert AlertAdapter) (*UnifiedFinding, AlertRe
 	s.byResource[finding.ResourceID] = append(s.byResource[finding.ResourceID], finding.ID)
 	s.byAlertIdentifier[alertIdentifier] = finding.ID
 	s.bySource[SourceThreshold] = append(s.bySource[SourceThreshold], finding.ID)
+	created := *finding
+	finding = &created
 
 	callback := s.onNewFinding
 	s.mu.Unlock()
