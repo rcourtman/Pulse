@@ -118,6 +118,14 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// profile as legacy, which follows the server's desired command
 			// state and would let it enable commands on a monitoring-only service.
 			CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,
+
+			// The other local choices install.ps1 and the PULSE_* variables offer.
+			Maintenance:    maintenance,
+			EnableCommands: ws.cfg.EnableCommands,
+			DiskExclude:    ws.cfg.DiskExclude,
+			DiskInclude:    ws.cfg.DiskInclude,
+			ReportIP:       ws.cfg.ReportIP,
+			DisableCeph:    ws.cfg.DisableCeph,
 		}
 		wireUpdaterHooks(&hostCfg, updater)
 		agent, err := hostagent.New(hostCfg)
@@ -170,6 +178,10 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// Local opt-outs restrict the service as they do the foreground runtime.
 			DisableUpdateChecks:        ws.cfg.DisableDockerUpdateChecks,
 			DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,
+
+			Runtime:     ws.cfg.DockerRuntime,
+			DiskExclude: ws.cfg.DiskExclude,
+			DiskInclude: ws.cfg.DiskInclude,
 		}
 
 		agent, err := dockeragent.New(dockerCfg)
