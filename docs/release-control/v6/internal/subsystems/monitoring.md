@@ -10802,6 +10802,12 @@ result caching (minipc probe-storm incident, 2026-08-20):
   completed success closes the breaker. Checker reconfiguration resets
   claims, streaks, and breakers. The breaker belongs to one node on one
   connection, because node names repeat across connections.
+- **An empty inventory must last.** A report with no containers from a guest
+  that had some is held back for 30 seconds (`dockerEmptyInventoryGrace`),
+  because a recreate can empty one poll. It is then applied, so removed
+  containers go and the host keeps checking in. Any other report starts the
+  wait over
+  (`TestMonitorCollectProxmoxGuestDockerInventory_AcceptsLastingEmptyReport`).
 - **Two machines, one name (#2681).** Both hold a command session, so a token's
   one session may be either machine's, and `ProxmoxNodeAgentOwnsTokenSession` still
   refuses when another agent of that name holds the token. A proven agent with no

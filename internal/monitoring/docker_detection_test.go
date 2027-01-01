@@ -726,6 +726,58 @@ func TestMonitorCollectProxmoxGuestDockerInventory_RefusesEmptyOverwriteOfPopula
 	}
 }
 
+// Removing the last container must not leave it listed, or stop the host's
+// check-ins and report a running Docker as offline.
+func TestMonitorCollectProxmoxGuestDockerInventory_AcceptsLastingEmptyReport(t *testing.T) {
+	monitor := newTestMonitor(t)
+	const agentID = "proxmox-lxc-docker:pve-a:node-a:101"
+	collector := &mockDockerInventoryCollector{reports: map[int]agentsdocker.Report{}}
+	monitor.SetDockerInventoryCollector(collector)
+	web := agentsdocker.Container{ID: "docker-1", Name: "web", Image: "nginx:latest", State: "running", Status: "Up 1 minute"}
+	poll := func(containers ...agentsdocker.Container) models.DockerHost {
+		t.Helper()
+		collector.reports[101] = agentsdocker.Report{
+			Agent:      agentsdocker.AgentInfo{ID: agentID, Type: "unified", IntervalSeconds: 30},
+			Host:       agentsdocker.HostInfo{Hostname: "ct-web", Name: "web-lxc", Runtime: "docker", DockerVersion: "26.1.4"},
+			Containers: containers,
+			Timestamp:  time.Now().UTC(),
+		}
+		monitor.CollectProxmoxGuestDockerInventory(context.Background(), []models.Container{
+			{ID: "pve-a:node-a:101", VMID: 101, Name: "web-lxc", Node: "node-a", Status: "running", HasDocker: true},
+		})
+		hosts := monitor.state.GetDockerHosts()
+		if len(hosts) != 1 {
+			t.Fatalf("expected one docker host, got %d", len(hosts))
+		}
+		return hosts[0]
+	}
+	wait := func() {
+		for id, since := range monitor.dockerEmptyInventorySince {
+			monitor.dockerEmptyInventorySince[id] = since.Add(-dockerEmptyInventoryGrace)
+		}
+	}
+
+	poll(web)
+	if host := poll(); len(host.Containers) != 1 {
+		t.Fatalf("one empty report wiped the containers: %+v", host.Containers)
+	}
+	wait()
+	poll(web) // The containers came back, so the next empty report starts over.
+	seen := poll()
+	if len(seen.Containers) != 1 {
+		t.Fatalf("an earlier empty report counted after containers returned: %+v", seen.Containers)
+	}
+	wait()
+	time.Sleep(5 * time.Millisecond)
+	host := poll()
+	if len(host.Containers) != 0 {
+		t.Fatalf("removed containers stay listed: %+v", host.Containers)
+	}
+	if !host.LastSeen.After(seen.LastSeen) {
+		t.Fatalf("host stopped checking in: %s, was %s", host.LastSeen, seen.LastSeen)
+	}
+}
+
 func TestMonitorCollectProxmoxGuestDockerInventory_AppliesFirstZeroContainerReport(t *testing.T) {
 	monitor := newTestMonitor(t)
 	collector := &mockDockerInventoryCollector{

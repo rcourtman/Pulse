@@ -1562,6 +1562,9 @@ type Monitor struct {
 	// dispatch to it, because the node itself (not one guest) is the likely
 	// problem — e.g. pct exec crawling under NFS flapping.
 	dockerNodeProbeFailures map[string]*dockerProbeFailureState
+	// When each Docker host inside an LXC, by agent ID, first reported no
+	// containers after having some. Cleared by any other report.
+	dockerEmptyInventorySince map[string]time.Time
 	// Nodes already logged as having no agent proven to run on them, so a skip
 	// that repeats every poll logs once.
 	dockerNodesWithoutProvenAgent map[string]struct{}
