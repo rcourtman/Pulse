@@ -734,6 +734,10 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 			pdb.PageCachePragma,
 			"auto_vacuum(INCREMENTAL)",
 		},
+		// Several handles write this file. A transaction that reads first and then
+		// writes fails at once, whatever busy_timeout says, if another handle
+		// committed in between. Taking the write lock at BEGIN makes it wait.
+		"_txlock": []string{"immediate"},
 	})
 
 	db, err := pdb.OpenSQLite(dsn)
