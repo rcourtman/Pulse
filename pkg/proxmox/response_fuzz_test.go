@@ -30,9 +30,9 @@ func FuzzResponsesStayEncodable(f *testing.F) {
 				t.Fatalf("%T from %q: %v", v, data, err)
 			}
 		}
-		decodeNodeInventory(data)
+		_, _ = decodeNodeInventory(data)
 		parseVMAgentInfoResult(data)
-		parseVMFilesystemBytes(data, true)
+		_, _ = parseVMFilesystemBytes(data, true)
 		var entry map[string]json.RawMessage
 		if json.Unmarshal(data, &entry) == nil {
 			if _, err := json.Marshal(parseReplicationJob(entry)); err != nil {

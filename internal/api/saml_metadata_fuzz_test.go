@@ -18,9 +18,9 @@ func FuzzSAMLProviderMetadata(f *testing.F) {
 		if err != nil {
 			return
 		}
-		service.GetMetadata()
+		_, _ = service.GetMetadata()
 		service.GetIDPEntityID()
-		service.MakeAuthRequest("/", "browser")
-		service.MakeLogoutRequest("user", "1", "session")
+		_, _ = service.MakeAuthRequest("/", "browser")
+		_, _ = service.MakeLogoutRequest("user", "1", "session")
 	})
 }

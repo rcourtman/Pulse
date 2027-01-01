@@ -27,7 +27,7 @@ func FuzzReportingRowsStayEncodable(f *testing.F) {
 		if _, err := json.Marshal([]any{parseDiskTemperatures(raw), parseDiskTemperatureAggregates(raw, 7), decodePoolTopology(data), extractAppLogLines(raw)}); err != nil {
 			t.Fatalf("encode %s: %v", data, err)
 		}
-		parseBoolFromAny(data)
-		parseTextResponseField(data)
+		_, _ = parseBoolFromAny(data)
+		_, _ = parseTextResponseField(data)
 	})
 }

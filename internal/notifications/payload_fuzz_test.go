@@ -48,7 +48,7 @@ func FuzzFittedPayloadsStayValid(f *testing.F) {
 			}
 		}
 		fitNtfyBody(payload)
-		telegramVisibleUnits(payload)
+		_, _ = telegramVisibleUnits(payload)
 	})
 }
 
@@ -68,9 +68,9 @@ func FuzzCustomWebhookTemplate(f *testing.F) {
 		start := time.Now()
 		tmpl, err := parseCustomWebhookTemplate("t", source)
 		if err == nil {
-			executeWebhookTemplate(tmpl, WebhookPayloadData{Message: "hello", Level: "warning", Value: 1.5, Metadata: map[string]any{"x": []any{1, "y"}}})
+			_, _ = executeWebhookTemplate(tmpl, WebhookPayloadData{Message: "hello", Level: "warning", Value: 1.5, Metadata: map[string]any{"x": []any{1, "y"}}})
 		}
-		renderWebhookURL("https://x.example/"+source, WebhookPayloadData{Message: "a b"})
+		_, _ = renderWebhookURL("https://x.example/"+source, WebhookPayloadData{Message: "a b"})
 		if took := time.Since(start); took > 8*time.Second {
 			t.Fatalf("took %s", took)
 		}
