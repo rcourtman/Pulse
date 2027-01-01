@@ -2160,6 +2160,10 @@ Delivery-log errors use `RedactWebhookDiagnosticSecrets` so URLs embedded in
 otherwise useful error text receive the same masking without discarding the
 surrounding status context. Malformed embedded URLs still fail closed.
 
+URLs are found in the error text itself, so a mail server reply that is not plain ASCII neither hides an address
+from redaction nor fails the delivery log. Proof:
+`TestRedactWebhookDiagnosticFindsURLAfterTextThatIsNotASCII`.
+
 ### Slack webhook diagnostic path confidentiality
 
 The same helper masks paths on the exact `hooks.slack.com` and

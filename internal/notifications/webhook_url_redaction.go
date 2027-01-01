@@ -3,6 +3,7 @@ package notifications
 import (
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 
 	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
@@ -35,24 +36,23 @@ func RedactWebhookDiagnosticForReader(message string) string {
 	return redactDiagnosticURLs(message, RedactWebhookURLForLogs)
 }
 
+// diagnosticURLScheme finds a URL in the message itself. Offsets from a
+// lowercased copy do not fit it: lowercasing text that is not plain ASCII, such
+// as a mail server's reply in a local encoding, can change its length.
+var diagnosticURLScheme = regexp.MustCompile(`(?i)https?://`)
+
 func redactDiagnosticURLs(message string, redactURL func(string) string) string {
-	lowerMessage := strings.ToLower(message)
 	cursor := 0
 	foundURL := false
 	var redacted strings.Builder
 
 	for cursor < len(message) {
-		httpOffset := strings.Index(lowerMessage[cursor:], "http://")
-		httpsOffset := strings.Index(lowerMessage[cursor:], "https://")
-		offset := httpOffset
-		if offset == -1 || (httpsOffset != -1 && httpsOffset < offset) {
-			offset = httpsOffset
-		}
-		if offset == -1 {
+		next := diagnosticURLScheme.FindStringIndex(message[cursor:])
+		if next == nil {
 			break
 		}
 
-		start := cursor + offset
+		start := cursor + next[0]
 		end := len(message)
 		if whitespace := strings.IndexAny(message[start:], " \t\r\n"); whitespace != -1 {
 			end = start + whitespace
