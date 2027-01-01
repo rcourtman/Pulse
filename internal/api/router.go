@@ -176,6 +176,7 @@ type Router struct {
 	startedPatrolOrgs              map[string]bool
 	startedWatchOrgs               map[string]func(*monitoring.Monitor) // points an organisation's watches at the monitor in use
 	patrolLoopStops                map[string][]func()                  // stops each organisation's baseline loops and waits for them
+	patrolMonitors                 patrolMonitors                       // which monitor each organisation's intelligence services read from
 	patrolAlertSources             patrolAlertSources                   // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints

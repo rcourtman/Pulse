@@ -604,6 +604,7 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 	}
 
 	// Initialize pattern and correlation detectors for AI-enabled orgs.
+	var learnFromAlerts []func(*alerts.Manager)
 	if aiService.IsEnabled() {
 		// Initialize pattern detector for failure prediction
 		patternDetector := ai.NewPatternDetector(ai.PatternDetectorConfig{
@@ -617,12 +618,16 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 			aiService.SetPatternDetector(patternDetector)
 
 			// Wire alert history to pattern detector for event tracking
+			learn := func(alertManager *alerts.Manager) {
+				alertManager.OnAlertHistory(func(alert alerts.Alert) {
+					// Convert alert type to trackable event
+					patternDetector.RecordFromAlert(alert.ResourceID, alert.Type+"_"+string(alert.Level), alert.StartTime)
+				})
+			}
+			learnFromAlerts = append(learnFromAlerts, learn)
 			if monitor != nil {
 				if alertManager := monitor.GetAlertManager(); alertManager != nil {
-					alertManager.OnAlertHistory(func(alert alerts.Alert) {
-						// Convert alert type to trackable event
-						patternDetector.RecordFromAlert(alert.ResourceID, alert.Type+"_"+string(alert.Level), alert.StartTime)
-					})
+					learn(alertManager)
 					log.Info().Msg("AI Pattern Detector: Wired to alert history for failure prediction")
 				}
 			}
@@ -640,30 +645,34 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 			aiService.SetCorrelationDetector(correlationDetector)
 
 			// Wire alert history to correlation detector
+			learn := func(alertManager *alerts.Manager) {
+				alertManager.OnAlertHistory(func(alert alerts.Alert) {
+					// Record as correlation event
+					eventType := ai.CorrelationEventType(ai.CorrelationEventAlert)
+					switch alert.Type {
+					case "cpu":
+						eventType = ai.CorrelationEventHighCPU
+					case "memory":
+						eventType = ai.CorrelationEventHighMem
+					case "disk":
+						eventType = ai.CorrelationEventDiskFull
+					case "offline", "connectivity":
+						eventType = ai.CorrelationEventOffline
+					}
+					correlationDetector.RecordEvent(ai.CorrelationEvent{
+						ResourceID:   alert.ResourceID,
+						ResourceName: alert.ResourceName,
+						ResourceType: alert.Type,
+						EventType:    eventType,
+						Timestamp:    alert.StartTime,
+						Value:        alert.Value,
+					})
+				})
+			}
+			learnFromAlerts = append(learnFromAlerts, learn)
 			if monitor != nil {
 				if alertManager := monitor.GetAlertManager(); alertManager != nil {
-					alertManager.OnAlertHistory(func(alert alerts.Alert) {
-						// Record as correlation event
-						eventType := ai.CorrelationEventType(ai.CorrelationEventAlert)
-						switch alert.Type {
-						case "cpu":
-							eventType = ai.CorrelationEventHighCPU
-						case "memory":
-							eventType = ai.CorrelationEventHighMem
-						case "disk":
-							eventType = ai.CorrelationEventDiskFull
-						case "offline", "connectivity":
-							eventType = ai.CorrelationEventOffline
-						}
-						correlationDetector.RecordEvent(ai.CorrelationEvent{
-							ResourceID:   alert.ResourceID,
-							ResourceName: alert.ResourceName,
-							ResourceType: alert.Type,
-							EventType:    eventType,
-							Timestamp:    alert.StartTime,
-							Value:        alert.Value,
-						})
-					})
+					learn(alertManager)
 					log.Info().Msg("AI Correlation Detector: Wired to alert history for multi-resource analysis")
 				}
 			}
@@ -733,6 +742,14 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 			// Wire unified store for "Discuss with Assistant" finding context lookup
 			r.aiHandler.SetUnifiedStoreForOrg(orgID, unifiedStore)
 		}
+	}
+
+	r.patrolMonitors.register(orgID, monitor, func(current *monitoring.Monitor) {
+		r.pointIntelligenceAtMonitor(orgID, aiService, current, learnFromAlerts)
+	})
+	// A reload while this was being set up has replaced the monitor used above.
+	if latest := r.patrolMonitors.latestFor(orgID); latest != nil && latest != monitor {
+		r.followMonitorAlertManager(latest)
 	}
 
 	// Finally start the actual patrol loop
@@ -919,7 +936,11 @@ func (r *Router) initializeAIIntelligenceServices(ctx context.Context, orgID, da
 		// with a stable dedup ID derived from trackingKey) AND enqueue a
 		// scoped patrol so the postmortem context can be enriched later.
 		if monitor != nil {
-			if alertManager := monitor.GetAlertManager(); alertManager != nil {
+			alertManager := r.patrolAlertSources.boundFor(orgID)
+			if alertManager == nil {
+				alertManager = monitor.GetAlertManager()
+			}
+			if alertManager != nil {
 				wireAlertFlappingPostmortem(alertManager, patrol, triggerManager)
 				log.Info().Msg("AI Intelligence: Alert-flapping callback wired to trigger manager")
 			}
@@ -952,6 +973,7 @@ func (r *Router) StopPatrolForOrg(orgID string) {
 		r.aiSettingsHandler.StopPatrolForOrg(orgID)
 	}
 	r.clearPatrolStarted(orgID)
+	r.patrolMonitors.forget(orgID)
 	r.patrolLifecycleMu.Lock()
 	delete(r.startedWatchOrgs, orgID)
 	stops := r.patrolLoopStops[orgID]
