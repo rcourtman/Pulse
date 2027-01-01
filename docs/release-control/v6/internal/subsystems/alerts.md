@@ -513,7 +513,10 @@ snapshot observation does not independently update either metric. It introduces
 no guest, snapshot, backup, filesystem or freeze/thaw operation.
 `snapshot_date_observation_test.go` checks repeated gaps, epoch conversion,
 exact occurrence/evidence preservation, lifecycle events, independent instances,
-policy changes, trustworthy recovery and removal. The real manager's exported
+policy changes, trustworthy recovery and removal.
+A guest whose snapshot listing failed, with nothing retained from an earlier
+poll, is unknown in the same way: `CheckSnapshotsWithUnreadGuests` keeps its open
+snapshot alerts and raises none. The real manager's exported
 frames feed the production Alerts API adapter and Overview/card browser fixture
 at desktop and narrow viewports; this is not installed guest recovery.
 

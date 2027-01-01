@@ -1645,6 +1645,14 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	// durable point evidence merely because the raw row survived in memory.
 	observedSnapshotCount := len(allSnapshots)
 	carriedForward := 0
+	// After a restart there may be nothing to carry forward for a guest that
+	// could not be read. Its snapshots are unknown then, not deleted.
+	unknownVMIDs := make(map[int]struct{})
+	for _, target := range targets {
+		if _, polled := polledVMIDs[target.vmid]; !polled {
+			unknownVMIDs[target.vmid] = struct{}{}
+		}
+	}
 	for _, prev := range previousSnapshots {
 		// A VMID is unique on its connection, so a listing also replaces what
 		// was read on the node the guest has since migrated from.
@@ -1652,6 +1660,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			continue
 		}
 		allSnapshots = append(allSnapshots, prev)
+		delete(unknownVMIDs, prev.VMID)
 		carriedForward++
 	}
 
@@ -1756,7 +1765,9 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	}
 
 	if m.alertManager != nil {
-		scope.run(func() { m.alertManager.CheckSnapshotsForInstance(instanceName, allSnapshots, guestLookups) })
+		scope.run(func() {
+			m.alertManager.CheckSnapshotsWithUnreadGuests(instanceName, allSnapshots, guestLookups, unknownVMIDs)
+		})
 	}
 
 	log.Debug().
