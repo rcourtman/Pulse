@@ -76,6 +76,12 @@ malformed or cut text keeps the `raw` fallback, which the registry rejects.
 Anthropic requires `input` on every replayed `tool_use`, so an empty one is
 sent as `{}`.
 
+### An interrupted answer stays in the chat (1 January 2027)
+
+When the user stops an Assistant answer or its stream fails, the text already
+shown is saved as an assistant message, without the tool calls that never ran.
+Patrol and other unattended runs still keep nothing from an unfinished turn.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
