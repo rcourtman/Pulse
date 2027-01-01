@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -1631,6 +1632,46 @@ func (p *PatrolService) buildScopedSetForRuntime(scope *PatrolScope, snap patrol
 	return p.buildScopedSetWithCorrelations(resourceIDs)
 }
 
+// patrolForecastWindow is how much history a capacity forecast reads.
+const patrolForecastWindow = 7 * 24 * time.Hour
+
+// patrolCapacityTrend judges where usage is heading by the rule the storage
+// capacity alert uses, so the two cannot disagree about one pool. daysToFull is
+// -1 when there is no fill trend. ok is false when the history is too short or
+// too old to say either way.
+func patrolCapacityTrend(points []MetricPoint, current float64, now time.Time) (severity string, daysToFull int, dailyChange float64, ok bool) {
+	samples := make([]alerts.CapacityMetricPoint, 0, len(points)+1)
+	for _, point := range points {
+		samples = append(samples, alerts.CapacityMetricPoint{Timestamp: point.Timestamp, Value: point.Value})
+	}
+	samples = append(samples, alerts.CapacityMetricPoint{Timestamp: now, Value: current})
+	trend := alerts.EstimateCapacityTrend(samples, now)
+	if !trend.Ready {
+		return "", 0, 0, false
+	}
+	switch trend.Reason {
+	case "increasing":
+	case "low-confidence":
+		if trend.CoverageSpan < 48*time.Hour {
+			return "", 0, 0, false // It may be filling; there is too little to tell.
+		}
+		// Usage that swings has a slope, but not one to quote as a rate.
+		return "info", -1, 0, true
+	default:
+		return "info", -1, trend.DailyChange, true
+	}
+	daysToFull = max(int(math.Ceil((100-current)/trend.DailyChange)), 0)
+	switch {
+	case daysToFull <= 7:
+		severity = "critical"
+	case daysToFull <= 30:
+		severity = "warning"
+	default:
+		severity = "info"
+	}
+	return severity, daysToFull, trend.DailyChange, true
+}
+
 // seedPrecomputeIntelligenceState computes the anomalies, forecasts and predictions
 // that triage turns into flags.
 func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState, scopedSet map[string]bool) seedIntelligence {
@@ -1719,18 +1760,11 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 	const elevatedUsagePct = 80.0
 	if mh != nil {
 		addForecast := func(resourceID, resourceName, metricName string, points []MetricPoint, currentValue float64) {
-			if len(points) < 5 {
+			severity, daysToFull, dailyChange, ok := patrolCapacityTrend(points, currentValue, time.Now())
+			if !ok {
 				return
 			}
-			samples := make([]float64, len(points))
-			for i, pt := range points {
-				samples[i] = pt.Value
-			}
-			trend := baseline.CalculateTrend(samples, currentValue)
-			if trend == nil {
-				return
-			}
-			filling := trend.DaysToFull > 0 && trend.DaysToFull <= 30
+			filling := daysToFull > 0 && daysToFull <= 30
 			elevated := currentValue >= elevatedUsagePct
 			if !filling && !elevated {
 				return
@@ -1739,16 +1773,16 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 				name:        resourceName,
 				resourceID:  resourceID,
 				metric:      metricName,
-				severity:    trend.Severity,
-				daysToFull:  trend.DaysToFull,
-				dailyChange: trend.DailyChange,
+				severity:    severity,
+				daysToFull:  daysToFull,
+				dailyChange: dailyChange,
 				current:     currentValue,
 			})
 		}
 		for _, n := range nodeSources {
-			pts := mh.GetNodeMetrics(n.metricsID, "memory", 48*time.Hour)
+			pts := mh.GetNodeMetrics(n.metricsID, "memory", patrolForecastWindow)
 			if len(pts) < 5 && n.id != n.metricsID {
-				pts = mh.GetNodeMetrics(n.id, "memory", 48*time.Hour)
+				pts = mh.GetNodeMetrics(n.id, "memory", patrolForecastWindow)
 			}
 			if len(pts) >= 5 {
 				addForecast(n.id, n.name, "memory", pts, n.memPercent)
@@ -1759,17 +1793,17 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 				continue
 			}
 			if g.memoryKnown {
-				pts := mh.GetGuestMetrics(g.metricsID, "memory", 48*time.Hour)
+				pts := mh.GetGuestMetrics(g.metricsID, "memory", patrolForecastWindow)
 				if len(pts) < 5 && g.id != g.metricsID {
-					pts = mh.GetGuestMetrics(g.id, "memory", 48*time.Hour)
+					pts = mh.GetGuestMetrics(g.id, "memory", patrolForecastWindow)
 				}
 				if len(pts) >= 5 {
 					addForecast(g.id, g.name, "memory", pts, g.memPercent)
 				}
 			}
-			pts := mh.GetGuestMetrics(g.metricsID, "disk", 48*time.Hour)
+			pts := mh.GetGuestMetrics(g.metricsID, "disk", patrolForecastWindow)
 			if len(pts) < 5 && g.id != g.metricsID {
-				pts = mh.GetGuestMetrics(g.id, "disk", 48*time.Hour)
+				pts = mh.GetGuestMetrics(g.id, "disk", patrolForecastWindow)
 			}
 			if len(pts) >= 5 {
 				addForecast(g.id, g.name, "disk", pts, g.diskPercent)
@@ -1780,7 +1814,7 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 			if strings.TrimSpace(queryID) == "" {
 				queryID = s.id
 			}
-			allMetrics := mh.GetAllStorageMetrics(queryID, 48*time.Hour)
+			allMetrics := mh.GetAllStorageMetrics(queryID, patrolForecastWindow)
 			if pts, ok := allMetrics["usage"]; ok && len(pts) >= 5 {
 				addForecast(s.id, s.name, "usage", pts, s.usagePercent)
 			}

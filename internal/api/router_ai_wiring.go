@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -501,6 +502,52 @@ func patrolWatchHistory(monitor *monitoring.Monitor) ai.PatrolWatchHistory {
 	}
 }
 
+// patrolMetricsHistory puts the stored hourly history in front of the in-memory
+// readings. Those alone reach back a few hours at normal polling, and none
+// survive a restart, which is too little to tell where usage is heading.
+type patrolMetricsHistory struct {
+	*ai.MetricsHistoryAdapter
+	monitor *monitoring.Monitor
+}
+
+func (h patrolMetricsHistory) GetNodeMetrics(nodeID, metricType string, duration time.Duration) []ai.MetricPoint {
+	recent := h.MetricsHistoryAdapter.GetNodeMetrics(nodeID, metricType, duration)
+	return withStoredHistory(h.monitor.StoredCapacityHistory("node", nodeID, metricType, duration), recent)
+}
+
+func (h patrolMetricsHistory) GetGuestMetrics(guestID, metricType string, duration time.Duration) []ai.MetricPoint {
+	stored := h.monitor.StoredCapacityHistory("vm", guestID, metricType, duration)
+	if len(stored) == 0 {
+		stored = h.monitor.StoredCapacityHistory("container", guestID, metricType, duration)
+	}
+	return withStoredHistory(stored, h.MetricsHistoryAdapter.GetGuestMetrics(guestID, metricType, duration))
+}
+
+func (h patrolMetricsHistory) GetAllStorageMetrics(storageID string, duration time.Duration) map[string][]ai.MetricPoint {
+	history := h.MetricsHistoryAdapter.GetAllStorageMetrics(storageID, duration)
+	if usage := withStoredHistory(h.monitor.StoredCapacityHistory("storage", storageID, "usage", duration), history["usage"]); len(usage) > 0 {
+		if history == nil {
+			history = make(map[string][]ai.MetricPoint, 1)
+		}
+		history["usage"] = usage
+	}
+	return history
+}
+
+// withStoredHistory keeps the stored readings from before the recent ones.
+func withStoredHistory(stored []monitoring.MetricPoint, recent []ai.MetricPoint) []ai.MetricPoint {
+	older := len(stored)
+	if len(recent) > 0 {
+		older = sort.Search(len(stored), func(i int) bool { return !stored[i].Timestamp.Before(recent[0].Timestamp) })
+	}
+	if older == 0 {
+		return recent
+	}
+	joined := make([]ai.MetricPoint, 0, older+len(recent))
+	joined = append(joined, stored[:older]...)
+	return append(joined, recent...)
+}
+
 func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 	if r == nil || r.aiSettingsHandler == nil {
 		return false
@@ -558,7 +605,7 @@ func (r *Router) startPatrolForContext(ctx context.Context, orgID string) bool {
 		if metricsHistory := monitor.GetMetricsHistory(); metricsHistory != nil {
 			adapter := ai.NewMetricsHistoryAdapter(metricsHistory)
 			if adapter != nil {
-				aiService.SetMetricsHistoryProvider(adapter)
+				aiService.SetMetricsHistoryProvider(patrolMetricsHistory{MetricsHistoryAdapter: adapter, monitor: monitor})
 			}
 
 			// Initialize baseline store for anomaly detection.

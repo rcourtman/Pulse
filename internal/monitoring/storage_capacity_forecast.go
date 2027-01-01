@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -120,4 +121,24 @@ func (m *Monitor) unifiedStorageCapacityTrends(resources []unifiedresources.Reso
 		trends[input.ID] = m.storageCapacityTrendFor(input.ID, historyID, input.DiskValue(), now)
 	}
 	return trends
+}
+
+// StoredCapacityHistory returns the hourly usage history kept on disk for one
+// resource, oldest first. It neither flushes buffered writes nor asks another
+// system, so a caller can read it for every resource in one pass.
+func (m *Monitor) StoredCapacityHistory(resourceType, resourceID, metricType string, window time.Duration) []MetricPoint {
+	if m == nil || m.metricsStore == nil || strings.TrimSpace(resourceID) == "" {
+		return nil
+	}
+	now := time.Now()
+	stored, err := m.metricsStore.QueryCommitted(resourceType, resourceID, metricType, now.Add(-window), now, int64(time.Hour/time.Second))
+	if err != nil {
+		log.Debug().Err(err).Str("resource", resourceID).Str("metric", metricType).Msg("Stored capacity history unavailable")
+		return nil
+	}
+	points := make([]MetricPoint, len(stored))
+	for i, point := range stored {
+		points[i] = MetricPoint{Value: point.Value, Timestamp: point.Timestamp}
+	}
+	return points
 }

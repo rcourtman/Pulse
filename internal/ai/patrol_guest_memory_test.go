@@ -138,8 +138,8 @@ func TestPatrolGuestMemoryForecastsAndAnomalies(t *testing.T) {
 			bs := baseline.NewStore(baseline.StoreConfig{MinSamples: 1})
 			var baselinePoints []baseline.MetricPoint
 			var points []models.MetricPoint
-			for i := 0; i < 10; i++ {
-				at := now.Add(-time.Duration(10-i) * time.Hour)
+			for i := 0; i < 30; i++ {
+				at := now.Add(-time.Duration(30-i) * time.Hour)
 				baselinePoints = append(baselinePoints, baseline.MetricPoint{Value: 24, Timestamp: at})
 				points = append(points, models.MetricPoint{Value: 96, Timestamp: at})
 			}
