@@ -14050,3 +14050,12 @@ Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.
 `PULSE_INTERVAL=60` means 60 seconds, as the interval in settings from Pulse does. It used to be
 ignored, which left the 30 second default. The `--interval` flag still needs a unit.
 Proof: `TestIntervalFromTheEnvironmentMayLeaveOutTheUnit`.
+
+### The Windows service builds its modules as the foreground agent does (1 January 2027)
+
+`hostModuleConfig`, `dockerModuleConfig` and `kubernetesModuleConfig` in `cmd/pulse-agent/main.go`
+build the module settings for both. The service used to build its own and left out failure logs, live
+logs, Compose sources and the Docker action bridge, so those features did nothing there. It still
+skips enrollment and Proxmox setup, and reports image layer sizes. A monitoring-only service still
+refuses commands.
+Proof: `TestWindowsServiceModulesGetEveryAgentSetting`, `TestWindowsServiceKeepsLocalCommandChoice`.
