@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "eabb3fc03c696ff96698991a0f7984c29d33f81f",
+  "verified_at": "2026-12-31T21:54:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestFilteringSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "f84b804fc4c607fc67631bea8eecdf6138fad7e056a6f3911cd436b03f2a00ce",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "def6fb1660a1c2442c9f5b3ada6c11fc828580ef4baa45230aa54e26f41fb192",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "c8598ce58613d1245500c1dc1d9e85fafc55a39858d3676228cd40aeceaf62e0",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "4b54380098f5ac015d7580b5229921970d64116d800895ee8cdaa898d38013e7",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "fc8d88c89c72aa0c770459cdd8b15ec0c4d81ca262fdb307b5bc865588d41540",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx": "347ead6feb83bdde2c08c38cc43bdd30974aeeddb0176ea3546a92e95919befe",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestFilteringSection.tsx": "3353eb89698259b20a5b22d6c01f987e43119a0a5a70bf397da2e46bbb9dcbf3",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx": "381e9d7b44c9a1cc8de3699520d04d989914c192f72256c13e16ef651eb0864f",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx": "3be07af7f11cd6aa6afd48527468db4161925777cc049aa5e06f196d45d3c726",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "a00300d130a091131e04606f056140e4de04b51888882514a36fb44d7028883b"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 (Playwright 1.56.1) via pulse-worker-browser against rebuilt production frontend-modern dist compared to unmodified base eabb3fc03c6 dist at desktop (1440x900) and phone (390x844) in light theme, with 0 console errors, 0 page errors, and 0 horizontal overflow.",
+    "Alerts -> Thresholds -> Proxmox (/alerts/thresholds/proxmox): under disableAllNodes: true, pve1 row Offline Alerts changes from Enabled (pressed=true) to Disabled (pressed=false, disabled=true). Under disableAllGuestsOffline: true, Guests Global Defaults Offline Alerts changes from Warn to Off (interactive to clear disableAllGuestsOffline), web-prod-01 changes from Crit to Off (disabled=true), and disabled guest db-disabled-02 changes Offline Alerts from Warn to Off (disabled=true) plus Backup and Snapshot from Enabled to Disabled (pressed=false, disabled=true). Under backupDefaults.enabled: false, Orphaned backups displays a Disabled badge, muted surface, and paused status notice.",
+    "Alerts -> Thresholds -> Docker (/alerts/thresholds/docker): under disableAllDockerHosts: true, Container Runtimes row dock-01 Offline Alerts changes from Enabled to Disabled (pressed=false, disabled=true), and Containers Global Defaults and api-edge row Offline Alerts change from Warn to Off (disabled=true)."
+  ],
+  "interactions": [
+    "Navigated to /alerts/thresholds/proxmox at desktop and phone viewports, expanded Virtualization Hosts, VMs & Containers, and Recovery, inspected offline, backup, snapshot, and orphaned-backup controls, and scrolled to disabled guest db-disabled-02.",
+    "Clicked Guests Global Defaults Offline Alerts (Off -> Warn) on desktop to verify clearing disableAllGuestsOffline unlocks web-prod-01 back to Crit while keeping disabled guest db-disabled-02 locked Off across Offline, Backup, and Snapshot controls.",
+    "Navigated to /alerts/thresholds/docker at desktop and phone viewports, expanded Container Runtimes and Containers, and inspected binary and tri-state offline controls under disableAllDockerHosts: true."
+  ]
+}

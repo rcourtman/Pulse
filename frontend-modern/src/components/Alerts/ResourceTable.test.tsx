@@ -1221,6 +1221,159 @@ describe('ResourceTable', () => {
         expect(offlineDefault).toBeDisabled();
         fireEvent.click(offlineDefault);
         expect(onToggleGlobalDisableOffline).not.toHaveBeenCalled();
+
+        const rowOffline = screen.getByRole('button', {
+          name: /^Offline alerts for pve-a: Off$/,
+        });
+        expect(rowOffline).toBeDisabled();
+      },
+    );
+
+    it.each([false, true])(
+      'disables and marks tri-state Offline alerts Off for default and rows under global, hard-offline, or resource disablement (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const onSetGlobalOfflineState = vi.fn();
+        const onSetOfflineState = vi.fn();
+        const props = makeProps({
+          columns: ['CPU %'],
+          resources: undefined,
+          groupedResources: {
+            node1: [
+              makeResource({
+                id: 'vm-1',
+                name: 'VM1',
+                type: 'guest',
+                poweredOffSeverity: 'critical',
+              }),
+            ],
+          },
+          globalDefaults: { cpu: 80 },
+          setGlobalDefaults: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+          showOfflineAlertsColumn: true,
+          globalDisableFlag: () => true,
+          onSetGlobalOfflineState,
+          onSetOfflineState,
+        });
+        render(() => <ResourceTable {...props} />);
+
+        const globalBtn = screen.getByRole('button', { name: 'Offline alerts default: Off' });
+        const rowBtn = screen.getByRole('button', { name: 'Offline alerts for VM1: Off' });
+        expect(globalBtn).toBeDisabled();
+        expect(rowBtn).toBeDisabled();
+        fireEvent.click(globalBtn);
+        fireEvent.click(rowBtn);
+        expect(onSetGlobalOfflineState).not.toHaveBeenCalled();
+        expect(onSetOfflineState).not.toHaveBeenCalled();
+        cleanup();
+
+        const hardOfflineProps = makeProps({
+          columns: ['CPU %'],
+          resources: undefined,
+          groupedResources: {
+            node1: [
+              makeResource({
+                id: 'vm-1',
+                name: 'VM1',
+                type: 'guest',
+                poweredOffSeverity: 'critical',
+              }),
+              makeResource({
+                id: 'vm-2',
+                name: 'VM2',
+                type: 'guest',
+                disabled: true,
+                backup: { enabled: true },
+                snapshot: { enabled: true },
+              }),
+            ],
+          },
+          globalDefaults: { cpu: 80 },
+          setGlobalDefaults: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+          showOfflineAlertsColumn: true,
+          globalDisableOfflineFlag: () => true,
+          hardGlobalDisableOfflineFlag: () => true,
+          onSetGlobalOfflineState,
+          onSetOfflineState,
+        });
+        render(() => <ResourceTable {...hardOfflineProps} />);
+
+        expect(screen.getByRole('button', { name: 'Offline alerts default: Off' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Offline alerts for VM1: Off' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Offline alerts for VM2: Off' })).toBeDisabled();
+      },
+    );
+
+    it.each([false, true])(
+      'disables and marks row Offline, Backup, and Snapshot badges Off when the resource alerts toggle is disabled (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const onToggleBackup = vi.fn();
+        const onToggleSnapshot = vi.fn();
+        const onSetOfflineState = vi.fn();
+        const onToggleNodeConnectivity = vi.fn();
+        render(() => (
+          <ResourceTable
+            {...makeProps({
+              columns: ['Backup', 'Snapshot'],
+              resources: undefined,
+              groupedResources: {
+                node1: [
+                  makeResource({
+                    id: 'vm-off',
+                    name: 'db-01',
+                    type: 'guest',
+                    disabled: true,
+                    backup: { enabled: true },
+                    snapshot: { enabled: true },
+                    poweredOffSeverity: 'critical',
+                  }),
+                ],
+              },
+              showOfflineAlertsColumn: true,
+              onToggleBackup,
+              onToggleSnapshot,
+              onSetOfflineState,
+            })}
+          />
+        ));
+
+        const backupBtn = screen.getByRole('button', { name: /^Backup alerts for db-01: / });
+        const snapshotBtn = screen.getByRole('button', { name: /^Snapshot alerts for db-01: / });
+        const offlineBtn = screen.getByRole('button', { name: 'Offline alerts for db-01: Off' });
+        expect(backupBtn).toBeDisabled();
+        expect(backupBtn).toHaveAttribute('aria-pressed', 'false');
+        expect(snapshotBtn).toBeDisabled();
+        expect(snapshotBtn).toHaveAttribute('aria-pressed', 'false');
+        expect(offlineBtn).toBeDisabled();
+        fireEvent.click(backupBtn);
+        fireEvent.click(snapshotBtn);
+        fireEvent.click(offlineBtn);
+        expect(onToggleBackup).not.toHaveBeenCalled();
+        expect(onToggleSnapshot).not.toHaveBeenCalled();
+        expect(onSetOfflineState).not.toHaveBeenCalled();
+        cleanup();
+
+        render(() => (
+          <ResourceTable
+            {...makeProps({
+              columns: ['CPU %'],
+              resources: [
+                makeResource({ id: 'node-off', name: 'pve-off', type: 'node', disabled: true }),
+              ],
+              showOfflineAlertsColumn: true,
+              onToggleNodeConnectivity,
+            })}
+          />
+        ));
+        const nodeOfflineBtn = screen.getByRole('button', {
+          name: /^Offline alerts for pve-off: Off$/,
+        });
+        expect(nodeOfflineBtn).toBeDisabled();
+        fireEvent.click(nodeOfflineBtn);
+        expect(onToggleNodeConnectivity).not.toHaveBeenCalled();
       },
     );
 
@@ -2914,8 +3067,9 @@ describe('ResourceTable', () => {
       });
       render(() => <ResourceTable {...props} />);
 
-      const warnButton = screen.getByText('Warn');
-      fireEvent.click(warnButton);
+      const offButton = screen.getByRole('button', { name: 'Offline alerts for VM1: Off' });
+      expect(offButton).toBeDisabled();
+      fireEvent.click(offButton);
       expect(onSetOfflineState).not.toHaveBeenCalled();
     });
   });
