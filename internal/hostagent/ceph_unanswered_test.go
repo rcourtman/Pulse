@@ -43,3 +43,15 @@ func TestCephClusterStaysWithAWarningWhenItStopsAnswering(t *testing.T) {
 		t.Fatalf("a stopping agent reported %+v", got)
 	}
 }
+
+// Ceph 14 and older nest the OSD counts one level deeper.
+func TestParseCephStatusNautilusOSDCounts(t *testing.T) {
+	status, err := parseCephStatus([]byte(`{"fsid":"f","health":{"status":"HEALTH_WARN"},
+		"osdmap":{"osdmap":{"epoch":120,"num_osds":6,"num_up_osds":5,"num_in_osds":6,"full":false,"nearfull":false,"num_remapped_pgs":0}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := status.OSDMap; got.Epoch != 120 || got.NumOSDs != 6 || got.NumUp != 5 || got.NumIn != 6 || got.NumDown != 1 {
+		t.Fatalf("OSD map = %+v", got)
+	}
+}

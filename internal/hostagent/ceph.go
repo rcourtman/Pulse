@@ -242,6 +242,13 @@ func runCephCommand(ctx context.Context, args ...string) ([]byte, error) {
 	return stdout, nil
 }
 
+type cephOSDCounts struct {
+	Epoch   int `json:"epoch"`
+	NumOSDs int `json:"num_osds"`
+	NumUp   int `json:"num_up_osds"`
+	NumIn   int `json:"num_in_osds"`
+}
+
 // parseCephStatus parses the output of `ceph status --format json`.
 func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 	var raw struct {
@@ -283,10 +290,9 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 			} `json:"standbys"`
 		} `json:"mgrmap"`
 		OSDMap struct {
-			Epoch   int `json:"epoch"`
-			NumOSDs int `json:"num_osds"`
-			NumUp   int `json:"num_up_osds"`
-			NumIn   int `json:"num_in_osds"`
+			cephOSDCounts
+			// Nautilus and older put the counts one level deeper.
+			Nested *cephOSDCounts `json:"osdmap"`
 		} `json:"osdmap"`
 		PGMap struct {
 			NumPGs           int     `json:"num_pgs"`
@@ -305,6 +311,10 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("ceph.parseStatus: unmarshal ceph status JSON: %w", err)
+	}
+
+	if raw.OSDMap.Nested != nil {
+		raw.OSDMap.cephOSDCounts = *raw.OSDMap.Nested
 	}
 
 	numMons := max(raw.MonMap.NumMons, len(raw.MonMap.Mons), len(raw.QuorumNames), len(raw.Quorum))
