@@ -1253,7 +1253,7 @@ func (a *Agent) scheduleDirectUpdateCheck() {
 func (a *Agent) flushBuffer(ctx context.Context) {
 	a.ensureReportBuffers()
 	for _, target := range a.targets {
-		a.flushTargetBuffer(ctx, target)
+		_ = a.flushTargetBuffer(ctx, target)
 	}
 }
 
@@ -1265,6 +1265,24 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 	}
 	a.logReportSize(len(report.Containers), int64(len(compressed)), int64(len(payload)))
 	for _, target := range a.targets {
+		// Send queued reports first. Pulse takes a host's reports in order and
+		// discards any that arrive behind a newer one, so sending this report
+		// first would throw away everything queued during an outage.
+		if err := a.flushTargetBuffer(ctx, target); err != nil {
+			agenttarget.MarkDelivery("docker", target.Name, targetRole(target), false)
+			if errors.Is(err, ErrStopRequested) && target.Authoritative {
+				continue
+			}
+			queue := a.reportBuffers[target.Name]
+			if report.InventoryComplete == nil || *report.InventoryComplete {
+				queue.Push(report)
+			}
+			a.logger.Warn().Err(err).Str("destination", target.Name).
+				Bool("authoritative", target.Authoritative).
+				Int("buffered_reports", queue.Len()).
+				Msg("Could not deliver buffered docker reports, keeping the new report queued behind them")
+			continue
+		}
 		if err := a.sendReportToTarget(ctx, target, compressed, len(report.Containers)); err != nil {
 			agenttarget.MarkDelivery("docker", target.Name, targetRole(target), false)
 			if errors.Is(err, ErrStopRequested) && target.Authoritative {
@@ -1293,7 +1311,6 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 		if target.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
 			a.cfg.OnPrimaryReportAccepted()
 		}
-		a.flushTargetBuffer(ctx, target)
 	}
 	return nil
 }
@@ -1463,16 +1480,18 @@ func targetRole(target TargetConfig) string {
 	return "observer"
 }
 
-func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) {
+// flushTargetBuffer sends queued reports, oldest first. It returns the error that
+// stopped it, and nil once the queue is empty.
+func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) error {
 	a.ensureReportBuffers()
 	queue := a.reportBuffers[target.Name]
 	if queue == nil {
-		return
+		return nil
 	}
 	for {
 		report, ok := queue.Peek()
 		if !ok {
-			return
+			return nil
 		}
 		payload, err := json.Marshal(report)
 		if err != nil {
@@ -1481,12 +1500,12 @@ func (a *Agent) flushTargetBuffer(ctx context.Context, target TargetConfig) {
 		}
 		compressed, err := utils.CompressJSON(payload)
 		if err != nil {
-			return
+			return fmt.Errorf("compress buffered report: %w", err)
 		}
 		// A buffered report refused as too large is dropped like a delivered
 		// one: it can never be replayed and blocks the reports behind it.
 		if err := a.sendReportToTarget(ctx, target, compressed, len(report.Containers)); err != nil && !errors.Is(err, errReportTooLarge) {
-			return
+			return err
 		}
 		queue.Pop()
 	}

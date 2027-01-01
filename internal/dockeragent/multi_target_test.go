@@ -1,6 +1,7 @@
 package dockeragent
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -407,5 +408,59 @@ func TestOnlyPrimaryDockerAcceptanceIsReported(t *testing.T) {
 		if accepted != tc.want {
 			t.Errorf("accepted = %d, want %d", accepted, tc.want)
 		}
+	}
+}
+
+func TestDeliverReportSendsQueuedReportsBeforeTheNewOne(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var received []string
+	down := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if down {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		body, err := gzip.NewReader(r.Body)
+		if err != nil {
+			t.Errorf("open report: %v", err)
+			return
+		}
+		var report agentsdocker.Report
+		if err := json.NewDecoder(body).Decode(&report); err != nil {
+			t.Errorf("decode report: %v", err)
+		}
+		received = append(received, report.SequenceID)
+	}))
+	defer server.Close()
+
+	a := &Agent{
+		logger:      zerolog.Nop(),
+		targets:     []TargetConfig{{Name: "primary", URL: server.URL, Token: "p", Authoritative: true}},
+		httpClients: map[bool]*http.Client{false: server.Client()},
+	}
+	deliver := func(sequence string) {
+		t.Helper()
+		if err := a.deliverReport(context.Background(), agentsdocker.Report{SequenceID: sequence}); err != nil {
+			t.Fatalf("deliver report %s: %v", sequence, err)
+		}
+	}
+	deliver("1")
+	deliver("2")
+	mu.Lock()
+	down = false
+	mu.Unlock()
+	deliver("3")
+
+	mu.Lock()
+	defer mu.Unlock()
+	// Pulse discards a report that arrives behind a newer one.
+	if got := strings.Join(received, ","); got != "1,2,3" {
+		t.Fatalf("reports arrived in order %q, want 1,2,3", got)
+	}
+	if buffered := a.bufferedReports(); buffered != 0 {
+		t.Fatalf("%d reports still queued", buffered)
 	}
 }
