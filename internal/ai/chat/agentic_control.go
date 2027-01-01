@@ -21,7 +21,7 @@ const (
 	// for every Watch and investigation model turn. The readiness probe uses
 	// the same value: certifying a model with a larger Ollama num_ctx than the
 	// live loop would silently truncate the production prompt and tool schemas.
-	// A full run's tool schemas take 11,000 to 14,000 tokens before any
+	// A full run's tool schemas take 10,000 to 13,000 tokens before any
 	// infrastructure context, so 16,384 left no room for what Patrol reads.
 	PatrolProviderMinContextTokens = 32_768
 )

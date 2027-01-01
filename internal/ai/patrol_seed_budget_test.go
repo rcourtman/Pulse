@@ -189,7 +189,7 @@ func TestCalculateSeedBudget(t *testing.T) {
 		ps := &PatrolService{
 			aiService: &Service{cfg: &config.AIConfig{PatrolModel: "ollama:qwen3:8b"}},
 		}
-		// The seed shares the window with up to 14,000 tokens of tool schemas,
+		// The seed shares the window with up to 13,000 tokens of tool schemas,
 		// the answer, and what Patrol goes on to read.
 		if got := ps.calculateSeedBudget(); got != 8_000 {
 			t.Fatalf("calculateSeedBudget() = %d, want %d", got, 8_000)

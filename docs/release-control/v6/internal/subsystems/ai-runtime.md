@@ -8174,8 +8174,8 @@ finding to resolved. A failed proposal remains absent from the receipt.
 
 Every Patrol tool preflight, Watch, and Patrol investigation provider request,
 including bounded recovery and final-summary turns, carries a provider-neutral
-minimum context request of 32,768 tokens. A full run's tool schemas take 11,000
-to 14,000 of them. Providers without a runtime context control ignore
+minimum context request of 32,768 tokens. A full run's tool schemas take 10,000
+to 13,000 of them. Providers without a runtime context control ignore
 the hint; Ollama projects it to native `num_ctx`. On Ollama that request is
 also the limit for the seed budget and the pre-request overflow check, less the
 turn's output allowance, because Ollama drops the oldest tokens of a longer
