@@ -195,7 +195,7 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 
 ### Hosting Pulse for your clients in v6.13.0
 
-- **Update your control plane to v6.13.0 soon.** This only matters if you run Pulse for clients on your own server. The update includes a security fix for how team member changes reach client workspaces. Follow [Upgrading to a new release](../MSP.md#upgrading-to-a-new-release). For this fix, updating the control plane is enough, and client workspaces keep running.
+- **Update your control plane to v6.13.0 soon.** This only matters if you run Pulse for clients on your own server. The update includes a security fix for how team member changes reach client workspaces. Follow [Upgrading to a new release](https://github.com/rcourtman/Pulse/blob/v6.12.0/docs/MSP.md#upgrading-to-a-new-release). For this fix, updating the control plane is enough, and client workspaces keep running.
 
 ### Alerts that may start in v6.13.0
 

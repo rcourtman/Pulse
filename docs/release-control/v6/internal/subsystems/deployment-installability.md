@@ -10864,7 +10864,9 @@ installer then skipped adding the node. Proof: `TestRootInstallTokenErrorChecksF
 ### Release note for provider control planes (28 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` asks providers who run their own control plane to
-update it to v6.13.0 soon. The steps in `docs/MSP.md` don't change. Proof: `docsLinks.test.ts`.
+update it to v6.13.0 soon. The steps in `docs/MSP.md` don't change. The note links to the v6.12.0
+copy of them, because relative links break in a release body. Proof: `docsLinks.test.ts` and
+`render_release_body_test.py`.
 
 ### Release notes for agent limits and TrueNAS over http (27 December 2026)
 

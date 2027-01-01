@@ -1281,7 +1281,7 @@ describe('docsLinks', () => {
     const section = notes
       .split(/^### /m)
       .find((part) => part.startsWith('Hosting Pulse for your clients in v6.13.0\n'));
-    expect(section).toContain('../MSP.md#upgrading-to-a-new-release');
+    expect(section).toContain('/docs/MSP.md#upgrading-to-a-new-release)');
     expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
   });
 });
