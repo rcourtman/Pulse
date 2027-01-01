@@ -10702,6 +10702,12 @@ GO-2026-6909 moved `github.com/crewjam/saml` to v0.5.2 on 7 November 2026, with 
 `github.com/beevik/etree` v1.8.1 and `github.com/russellhaering/goxmldsig` v1.6.1
 requirements explicit in `go.mod`. `go.sum` adds their exact checksum records. No
 toolchain, image or install path changes.
+On 1 January 2027 `github.com/russellhaering/goxmldsig` moved to v1.6.2, an
+upstream security release that limits the work done on XML while its signature is
+checked. Pulse uses it for SAML sign-in and sign-out, so
+`scripts/tests/test-hot-dev-runtime.sh` now holds v1.6.2 as a floor. `go.sum` gains
+its two checksum records, and no other module, toolchain, image or install path
+changes.
 
 Since 7 November 2026 `stage_private_pro_runtime` in `create-release.yml` waits
 up to 180 minutes for the private Pro build, inside a 190-minute job. Healthy
