@@ -88,6 +88,8 @@ type vmwareConnectionRuntimeStatus struct {
 	lastSuccessAt       time.Time
 	lastError           *VMwareConnectionPollError
 	consecutiveFailures int
+	refusedLogins       int       // since the last success or edit
+	retryAt             time.Time // set while repeated refusals hold back the next login
 	observed            *VMwareConnectionObservedSummary
 	observedIssueKey    string
 }
@@ -126,6 +128,7 @@ type VMwarePoller struct {
 	newProvider        func(config.VMwareVCenterInstance) (vmwarePollerProvider, error)
 	cancel             context.CancelFunc
 	stopped            chan struct{}
+	wake               chan struct{}
 	interval           time.Duration
 	explicitInterval   bool
 }
@@ -156,6 +159,7 @@ func NewVMwarePoller(multiTenant *config.MultiTenantPersistence, interval time.D
 		cachedRecordsByOrg: make(map[string]map[string][]unifiedresources.IngestRecord),
 		cachedChangesByOrg: make(map[string]map[string][]unifiedresources.ResourceChange),
 		stopped:            stopped,
+		wake:               make(chan struct{}, 1),
 		interval:           interval,
 		explicitInterval:   explicitInterval,
 	}
@@ -168,7 +172,26 @@ func (p *VMwarePoller) Start(ctx context.Context) {
 	if p == nil || !vmware.IsFeatureEnabled() {
 		return
 	}
-	startPollerLoop(ctx, &p.mu, &p.cancel, &p.stopped, p.syncConnections, p.pollAll, p.nextWaitDuration)
+	startPollerLoop(ctx, &p.mu, &p.cancel, &p.stopped, p.syncConnections, p.pollAll, p.nextWaitDuration, p.wake)
+}
+
+// RetryNow polls without waiting for the next turn. Call it when the settings
+// of the connection were saved or a test of them succeeded.
+func (p *VMwarePoller) RetryNow(orgID, connID string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if status := p.statusByOrg[normalizeVMwareOrgID(orgID)][strings.TrimSpace(connID)]; status != nil {
+		status.allowLogin()
+	}
+	p.mu.Unlock()
+	wakePoller(p.wake)
+}
+
+func (s *vmwareConnectionRuntimeStatus) allowLogin() {
+	s.refusedLogins = 0
+	s.retryAt = time.Time{}
 }
 
 // Stop requests poller shutdown and waits up to five seconds for exit.
@@ -336,6 +359,9 @@ func (p *VMwarePoller) syncConnections() {
 				continue
 			}
 
+			if status := p.statusByOrg[orgID][connectionID]; status != nil {
+				status.allowLogin()
+			}
 			p.providersByOrg[orgID][connectionID] = provider
 			p.configsByOrg[orgID][connectionID] = instance
 		}
@@ -504,10 +530,15 @@ func (p *VMwarePoller) providerEntries() []vmwarePollerProviderEntry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	now := time.Now()
 	var entries []vmwarePollerProviderEntry
 	for orgID, providers := range p.providersByOrg {
 		for connectionID, provider := range providers {
 			if provider == nil {
+				continue
+			}
+			status := p.ensureConnectionRuntimeStatusLocked(orgID, connectionID)
+			if now.Before(status.retryAt) {
 				continue
 			}
 			entries = append(entries, vmwarePollerProviderEntry{
@@ -515,7 +546,7 @@ func (p *VMwarePoller) providerEntries() []vmwarePollerProviderEntry {
 				connectionID: connectionID,
 				provider:     provider,
 				tracked:      true,
-				failing:      p.ensureConnectionRuntimeStatusLocked(orgID, connectionID).consecutiveFailures > 0,
+				failing:      status.consecutiveFailures > 0,
 			})
 		}
 	}
@@ -899,6 +930,7 @@ func (p *VMwarePoller) recordConnectionSuccessLocked(orgID, connID string, at ti
 	status.lastSuccessAt = at
 	status.lastError = nil
 	status.consecutiveFailures = 0
+	status.allowLogin()
 	if snapshot != nil {
 		nextObserved := buildVMwareObservedSummary(snapshot)
 		nextIssueKey := summarizeVMwareObservedIssueKey(snapshot.EnrichmentIssues)
@@ -917,6 +949,13 @@ func (p *VMwarePoller) recordConnectionFailureLocked(orgID, connID string, err e
 	status := p.ensureConnectionRuntimeStatusLocked(orgID, connID)
 	status.lastAttemptAt = at
 	status.consecutiveFailures++
+	if classifyVMwarePollError(err) == "auth" {
+		status.refusedLogins++
+		if wait := refusedLoginRetryDelay(status.refusedLogins); wait > 0 {
+			// From now: at is when a read that may have been slow began.
+			status.retryAt = time.Now().Add(wait)
+		}
+	}
 	status.lastError = &VMwareConnectionPollError{
 		At:       timePointerIfSet(at),
 		Message:  strings.TrimSpace(err.Error()),
@@ -944,6 +983,7 @@ func (p *VMwarePoller) RecordConnectionTestSuccess(orgID, connID string, summary
 	status.lastSuccessAt = at
 	status.lastError = nil
 	status.consecutiveFailures = 0
+	status.allowLogin()
 	if summary != nil {
 		status.observed = &VMwareConnectionObservedSummary{
 			CollectedAt: timePointerIfSet(at),

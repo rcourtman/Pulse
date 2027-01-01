@@ -97,6 +97,7 @@ func (h *TrueNASHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.retryNow(r, instance.ID)
 	redacted := instance.Redacted()
 	writeJSON(w, http.StatusCreated, redacted)
 }
@@ -242,7 +243,13 @@ func (h *TrueNASHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		validate:     func(inst config.TrueNASInstance) error { return inst.Validate() },
 		destination:  func(inst config.TrueNASInstance) string { return inst.Host },
 		redacted:     func(inst config.TrueNASInstance) any { return inst.Redacted() },
-		save:         persistence.SaveTrueNASConfig,
+		save: func(instances []config.TrueNASInstance) error {
+			if err := persistence.SaveTrueNASConfig(instances); err != nil {
+				return err
+			}
+			h.retryNow(r, connectionID)
+			return nil
+		},
 	})
 }
 
@@ -413,6 +420,7 @@ func (h *TrueNASHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *ht
 			continue
 		}
 		normalizeTrueNASInstance(&instance)
+		saved := instance
 		payload, hasPayload, ok := decodeOptionalTrueNASInstanceRequest(w, r, instance.Redacted())
 		if !ok {
 			return
@@ -445,11 +453,24 @@ func (h *TrueNASHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *ht
 		// neither refreshes the runtime provider nor contributes inventory, so
 		// it must not clear poll errors, advance freshness/readiness or defer
 		// the next scheduled poll. Its result belongs to this response only.
+		// It does show that the saved login works, so a poller that holds back
+		// after refused logins need not wait any longer.
+		if instance == saved {
+			h.retryNow(r, connectionID)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true})
 		return
 	}
 
 	writeErrorResponse(w, http.StatusNotFound, "truenas_not_found", "Connection not found", nil)
+}
+
+// retryNow has the poller use new or proven settings at once, also when it was
+// holding back after refused logins.
+func (h *TrueNASHandlers) retryNow(r *http.Request, connectionID string) {
+	if h.getPoller != nil {
+		h.getPoller(r.Context()).RetryNow(resolveTenantOrgID(r), connectionID)
+	}
 }
 
 func (h *TrueNASHandlers) writeConnectionTestResult(

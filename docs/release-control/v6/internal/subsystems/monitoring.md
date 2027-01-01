@@ -6370,7 +6370,13 @@ service-history reads plus denial/recovery without fabricated samples.
    last time first, and publish each one as it arrives. A connection that hangs
    does not hold back the others
    (`TestPlatformPollersPublishHealthyConnectionsWhileOthersHang`,
-   `TestPlatformPollersStartNoReadAfterCancellation`). For them, `pulse_monitor_poll_inflight`
+   `TestPlatformPollersStartNoReadAfterCancellation`). After the third refused
+   login in a row they wait one, two, four and then five minutes before the
+   next one (`refusedLoginRetryDelay`, with the limit of the Proxmox breakers).
+   Other failures keep the usual pace. `RetryNow` ends the wait and wakes the
+   poller; the API calls it after a connection was saved and after a successful
+   test of the saved settings (`TestPlatformPollersBackOffAfterRefusedLogins`,
+   `TestSavingOrTestingPlatformConnectionRetriesAtOnce`). For them, `pulse_monitor_poll_inflight`
    counts nonempty executing passes as `instance_type="truenas"` or
    `instance_type="vmware"` from admission through result publication. This
    includes TrueNAS recovery ingestion and its cache rebuild. Empty

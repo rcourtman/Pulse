@@ -114,6 +114,7 @@ func (h *VMwareHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.retryNow(r, instance.ID)
 	writeJSON(w, http.StatusCreated, instance.Redacted())
 }
 
@@ -264,7 +265,13 @@ func (h *VMwareHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		validate:     func(inst config.VMwareVCenterInstance) error { return inst.Validate() },
 		destination:  func(inst config.VMwareVCenterInstance) string { return inst.Host },
 		redacted:     func(inst config.VMwareVCenterInstance) any { return inst.Redacted() },
-		save:         persistence.SaveVMwareConfig,
+		save: func(instances []config.VMwareVCenterInstance) error {
+			if err := persistence.SaveVMwareConfig(instances); err != nil {
+				return err
+			}
+			h.retryNow(r, connectionID)
+			return nil
+		},
 	})
 }
 
@@ -473,6 +480,7 @@ func (h *VMwareHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *htt
 			continue
 		}
 		normalizeVMwareInstance(&instance)
+		saved := instance
 		payload, hasPayload, ok := decodeOptionalVMwareInstanceRequest(w, r, instance.Redacted())
 		if !ok {
 			return
@@ -515,11 +523,22 @@ func (h *VMwareHandlers) HandleTestSavedConnection(w http.ResponseWriter, r *htt
 				h.recordTestSuccess(connectionID, summary, at)
 			}
 		}
+		if instance == saved {
+			h.retryNow(r, connectionID)
+		}
 		writeJSON(w, http.StatusOK, newVMwareConnectionTestResponse(summary))
 		return
 	}
 
 	writeErrorResponse(w, http.StatusNotFound, "vmware_not_found", "Connection not found", nil)
+}
+
+// retryNow has the poller use new or proven settings at once, also when it was
+// holding back after refused logins.
+func (h *VMwareHandlers) retryNow(r *http.Request, connectionID string) {
+	if h.getPoller != nil {
+		h.getPoller(r.Context()).RetryNow(resolveTenantOrgID(r), connectionID)
+	}
 }
 
 func (h *VMwareHandlers) writeConnectionTestResult(

@@ -92,6 +92,7 @@ type trueNASConnectionRuntimeStatus struct {
 	lastSuccessAt       time.Time
 	lastError           *TrueNASConnectionPollError
 	consecutiveFailures int
+	refusedLogins       int // since the last success or edit
 	nextPollAt          time.Time
 	observed            *TrueNASConnectionObservedSummary
 }
@@ -114,6 +115,7 @@ type TrueNASPoller struct {
 	cachedRecordsByOrg map[string]map[string][]unifiedresources.IngestRecord
 	cancel             context.CancelFunc
 	stopped            chan struct{}
+	wake               chan struct{}
 	interval           time.Duration
 	explicitInterval   bool
 }
@@ -141,6 +143,7 @@ func NewTrueNASPoller(multiTenant *config.MultiTenantPersistence, interval time.
 		statusByOrg:        make(map[string]map[string]*trueNASConnectionRuntimeStatus),
 		cachedRecordsByOrg: make(map[string]map[string][]unifiedresources.IngestRecord),
 		stopped:            stopped,
+		wake:               make(chan struct{}, 1),
 		interval:           interval,
 		explicitInterval:   explicitInterval,
 	}
@@ -151,7 +154,22 @@ func (p *TrueNASPoller) Start(ctx context.Context) {
 	if p == nil || !truenas.IsFeatureEnabled() {
 		return
 	}
-	startPollerLoop(ctx, &p.mu, &p.cancel, &p.stopped, p.syncConnections, p.pollAll, p.nextWaitDuration)
+	startPollerLoop(ctx, &p.mu, &p.cancel, &p.stopped, p.syncConnections, p.pollAll, p.nextWaitDuration, p.wake)
+}
+
+// RetryNow polls the connection without waiting for its next turn. Call it when
+// its settings were saved or a test of them succeeded.
+func (p *TrueNASPoller) RetryNow(orgID, connID string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if status := p.statusByOrg[normalizeTrueNASOrgID(orgID)][strings.TrimSpace(connID)]; status != nil {
+		status.refusedLogins = 0
+		status.nextPollAt = time.Now()
+	}
+	p.mu.Unlock()
+	wakePoller(p.wake)
 }
 
 // Stop requests poller shutdown and waits up to five seconds for exit.
@@ -357,6 +375,7 @@ func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 
 			p.providersByOrg[orgID][connID] = truenas.NewLiveProviderForConnection(&truenas.APIFetcher{Client: client}, connID)
 			if status := p.statusByOrg[orgID][connID]; status != nil && !status.nextPollAt.IsZero() {
+				status.refusedLogins = 0
 				status.nextPollAt = time.Now()
 			}
 		}
@@ -856,6 +875,7 @@ func (p *TrueNASPoller) recordConnectionSuccessLocked(
 	status.lastSuccessAt = at
 	status.lastError = nil
 	status.consecutiveFailures = 0
+	status.refusedLogins = 0
 	// Successful cycles target start-to-start cadence, but never immediately
 	// hammer a slow appliance with another refresh. Keep at least five seconds
 	// idle (or the entire interval for short-interval configurations). Failures
@@ -881,7 +901,12 @@ func (p *TrueNASPoller) recordConnectionFailureLocked(
 	status := p.ensureConnectionRuntimeStatusLocked(orgID, connID)
 	status.lastAttemptAt = at
 	status.consecutiveFailures++
-	status.nextPollAt = at.Add(p.effectiveRuntimePollInterval(instance))
+	wait := p.effectiveRuntimePollInterval(instance)
+	if trueNASRefusedLogin(err) {
+		status.refusedLogins++
+		wait = max(wait, refusedLoginRetryDelay(status.refusedLogins))
+	}
+	status.nextPollAt = at.Add(wait)
 
 	category := ""
 	if monitorErr := classifyTrueNASError(err, connID); monitorErr != nil {
@@ -1653,6 +1678,19 @@ func trueNASProviderConfigChanged(previous, next config.TrueNASInstance) bool {
 }
 
 // classifyTrueNASError wraps a TrueNAS API error in MonitorError for metrics classification.
+// trueNASRefusedLogin reports that TrueNAS turned down the credentials, so each
+// retry is another failed login. A signed-in account that may not read
+// something is not meant.
+func trueNASRefusedLogin(err error) bool {
+	monitorErr := classifyTrueNASError(err, "")
+	if monitorErr == nil || monitorErr.Type != internalerrors.ErrorTypeAuth {
+		return false
+	}
+	var rpcErr *truenas.RPCError
+	return !errors.As(err, &rpcErr) || strings.HasPrefix(rpcErr.Method, "auth.") ||
+		strings.EqualFold(rpcErr.Errname, "ENOTAUTHENTICATED")
+}
+
 func classifyTrueNASError(err error, connectionID string) *internalerrors.MonitorError {
 	if err == nil {
 		return nil
@@ -1690,6 +1728,7 @@ func classifyTrueNASError(err error, connectionID string) *internalerrors.Monito
 			if strings.HasPrefix(rpcErr.Method, "auth.") ||
 				strings.EqualFold(rpcErr.Errname, "EACCES") ||
 				strings.EqualFold(rpcErr.Errname, "EPERM") ||
+				strings.EqualFold(rpcErr.Errname, "ENOTAUTHENTICATED") ||
 				strings.Contains(message, "not authorized") ||
 				strings.Contains(message, "permission") {
 				errType = internalerrors.ErrorTypeAuth

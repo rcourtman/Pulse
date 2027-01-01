@@ -45,6 +45,7 @@ func TestStartPollerLoopSkipsPollAllWhenCancelledDuringSync(t *testing.T) {
 		func(time.Time) time.Duration {
 			return time.Hour
 		},
+		nil,
 	)
 
 	mu.Lock()
