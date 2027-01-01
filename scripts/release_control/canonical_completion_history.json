@@ -62,6 +62,11 @@
       "reason": "Evaluate the server startup-stall watchdog runtime change together with the follow-up commit that records its security-privacy contract obligation and places the watchdog proof in the registry-accepted pkg/server/service_health_test.go proof file, as one reviewed completion unit."
     },
     {
+      "incomplete_commit": "272f4789f7687e661dbf42ea2f32c2d5f7fc3028",
+      "completion_commit": "b3d1506c765d19a2531d8188b7fc7b2bbf1cb8a7",
+      "reason": "Evaluate the report accuracy and missed-schedule changes together with the follow-up commit that records them in the api-contracts, ai-runtime, alerts, deployment-installability, frontend-primitives, agent-lifecycle and storage-recovery contracts and proves the release note, as one completion unit. No contract or proof gate is waived."
+    },
+    {
       "incomplete_commit": "6f0dc177c8ab3cd4174e53d0774f6e278299a299",
       "completion_commit": "8738eb1bffbaab4c1d6cc3c23890dbbbc4888a69",
       "reason": "Evaluate the windowed item-height estimate repair together with the follow-up commit that records its frontend-primitives and performance-and-scalability contract sections, as one reviewed completion unit."
