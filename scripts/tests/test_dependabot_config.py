@@ -107,7 +107,12 @@ class DependabotConfigTest(unittest.TestCase):
             {
                 "applies-to": "version-updates",
                 "patterns": ["*"],
-                "exclude-patterns": ["modernc.org/*", "github.com/crewjam/saml", "k8s.io/*"],
+                "exclude-patterns": [
+                    "modernc.org/*",
+                    "github.com/crewjam/saml",
+                    "github.com/russellhaering/goxmldsig",
+                    "k8s.io/*",
+                ],
                 "update-types": ["minor", "patch"],
             },
         )
@@ -123,7 +128,7 @@ class DependabotConfigTest(unittest.TestCase):
             groups["go-saml"],
             {
                 "applies-to": "version-updates",
-                "patterns": ["github.com/crewjam/saml"],
+                "patterns": ["github.com/crewjam/saml", "github.com/russellhaering/goxmldsig"],
                 "update-types": ["minor", "patch"],
             },
         )
@@ -271,8 +276,11 @@ class DependabotConfigTest(unittest.TestCase):
             # PR 6974: the crewjam/saml v0.6.3 behaviour change failed the
             # internal/api SSO suite and held 17 unrelated module updates.
             ("github.com/crewjam/saml", "go-saml"),
+            # PR 8053: the SAML signature library was bundled with a metrics
+            # patch, under a title that named neither.
+            ("github.com/russellhaering/goxmldsig", "go-saml"),
+            ("github.com/shirou/gopsutil/v4", "go-minor-patch"),
             ("github.com/coreos/go-oidc/v3", "go-minor-patch"),
-            ("github.com/russellhaering/goxmldsig", "go-minor-patch"),
             # PR 7182: k8s.io/* v0.38.0 requires go 1.27.0, rewriting go.mod and
             # dropping toolchain go1.26.12 while stalling 14 Go 1.26-compatible
             # module updates.

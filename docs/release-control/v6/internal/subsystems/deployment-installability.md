@@ -10109,6 +10109,13 @@ enforces `ArtifactResponse` `<Issuer>` in test fixtures and preserves Pulse's
 non-blank `NameID` requirement before spending `AuthnRequest`s; `go-security`
 still proposes any advisory fix.
 
+`github.com/russellhaering/goxmldsig` checks the signatures on those SAML
+messages, so its minor/patch proposals also belong to `go-saml` and are excluded
+from `go-minor-patch`. Dependabot PR #8053 bundled v1.6.1 -> v1.6.2 with a
+gopsutil metrics patch under a title that named neither, so a sign-in change
+could have been reviewed as a routine update and the metrics patch had to wait
+for sign-in review.
+
 `k8s.io/*` minor/patch proposals (`k8s.io/api`, `k8s.io/apimachinery`,
 `k8s.io/client-go`) likewise sit together in `go-kubernetes` and are excluded
 from `go-minor-patch`. Dependabot PR #7182 (head `a66e176fd5`) bundled
@@ -10126,8 +10133,9 @@ review isolation, not a pin or ignore: `go-security` still covers `k8s.io/*`.
 
 `scripts/tests/test_dependabot_config.py`, run by `scripts/tests/run.sh`, checks
 the disjoint groups against the SQLite/libc and Prometheus combination seen in
-PR #3178, the crewjam/saml split from PR #6974 (with go-oidc and goxmldsig still
-in `go-minor-patch`), the `k8s.io/*` split from PR #7182 (with `moby/moby/client`
+PR #3178, the crewjam/saml split from PR #6974 (with go-oidc still in
+`go-minor-patch`), the goxmldsig split from PR #8053 (with gopsutil still in
+`go-minor-patch`), the `k8s.io/*` split from PR #7182 (with `moby/moby/client`
 still in `go-minor-patch`), the remaining modernc runtime family and other Go
 patches. It also checks unchanged security coverage and individual major
 updates. This static configuration proof does not establish that GitHub has
