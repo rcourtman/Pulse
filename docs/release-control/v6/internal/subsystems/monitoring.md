@@ -3959,6 +3959,14 @@ report the publication was built from. `podsTruncated` is copied from the report
 and is neither persisted nor served. An older agent that sends exactly
 `kubernetesDefaultPodLimit` pods counts as cut off.
 
+### A machine in warning still has an answering agent
+
+`hostAgentLivenessFromReadStateView` describes the agent, not the machine. An agent
+that reports on time is `online` even when its machine is a warning, for a disk at
+risk or a Kubernetes node that isn't ready. The guest poller uses the same rule, so
+a VM or container keeps the memory and disk readings of the agent inside it.
+`internal/monitoring/kubernetes_node_guest_memory_test.go` pins this.
+
 ### Kubernetes pod measurements
 
 The agent matches Metrics Server and kubelet samples to the inventory by

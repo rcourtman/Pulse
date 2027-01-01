@@ -325,7 +325,7 @@ func TestBroadcastExtendedEncodersAndTargetsParity(t *testing.T) {
 			resourceType: "k8s-node",
 			platformID:   "k8s-1",
 			resource: unifiedresources.Resource{
-				Kubernetes: &unifiedresources.K8sData{ClusterID: "c1", Ready: true, Roles: []string{"worker"}},
+				Kubernetes: &unifiedresources.K8sData{ClusterID: "c1", Ready: new(true), Roles: []string{"worker"}},
 			},
 		},
 		{

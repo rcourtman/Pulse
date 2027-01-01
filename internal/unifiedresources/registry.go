@@ -5135,7 +5135,7 @@ func (rr *ResourceRegistry) mergeInto(existing *Resource, incoming Resource, sou
 	existing.UpdatedAt = now
 	existing.ParentID = rr.resolveCanonicalParentID(existing)
 
-	existing.Status = chooseStatus(existing.Status, incoming.Status, source, existing.Sources)
+	existing.Status = statusWithNodeReadiness(existing, chooseStatus(existing.Status, incoming.Status, source, existing.Sources))
 	existing.Metrics = mergeMetrics(existing, existing.Metrics, incoming.Metrics, source, now, existing.SourceStatus, rr.ingestStaleThresholds)
 	existing.Metrics = clearUnavailableSourceMemoryMetric(existing.Metrics, &incoming, source)
 
@@ -8271,7 +8271,8 @@ func chooseStatus(existing ResourceStatus, incoming ResourceStatus, source DataS
 // sighting's Status only says whether the source delivered recently; the
 // status the source reported is its verdict. While any source with a verdict
 // is current, only the current sources decide, in chooseStatus's priority
-// order: the highest-priority verdict, the best of equal ones. A source that
+// order: the highest-priority verdict, the best of equal ones, except that an
+// online machine its cluster calls not ready is a warning. A source that
 // went quiet drops out of that decision, so a node the cluster reports
 // offline stays offline when its linked agent falls silent. A current facet
 // sighting without a verdict (the PBS association) counts as online only when
@@ -8317,7 +8318,7 @@ func aggregateStatus(resource *Resource, now time.Time) ResourceStatus {
 	}
 	switch {
 	case currentPriority >= 0:
-		return current
+		return statusWithNodeReadiness(resource, current)
 	case deliveredWithoutVerdict:
 		return StatusOnline
 	case checkedTarget && quiet != "" && availabilityChecksProveOnline(AvailabilityChecksForResource(*resource), now):

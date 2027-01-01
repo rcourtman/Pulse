@@ -234,7 +234,7 @@ func TestConvertPresentationResourcesForBroadcastMatchesReferenceAllTypes(t *tes
 		},
 		{
 			ID: "k8s-node-1", Type: unifiedresources.ResourceTypeK8sNode, Name: "knode-1", LastSeen: now,
-			Kubernetes: &unifiedresources.K8sData{ClusterID: "prod-k8s", Ready: true, Roles: []string{"worker"}, Labels: map[string]string{"zone": "a"}},
+			Kubernetes: &unifiedresources.K8sData{ClusterID: "prod-k8s", Ready: new(true), Roles: []string{"worker"}, Labels: map[string]string{"zone": "a"}},
 		},
 		{
 			ID: "k8s-pod-1", Type: unifiedresources.ResourceTypePod, Name: "web-0", LastSeen: now,

@@ -80,7 +80,8 @@ func TestPreviousGuestContextHostProjectionParity(t *testing.T) {
 			view := previousHostProjectionView(tc.name, tc.status, tc.vm, tc.ct, 3)
 			store.hosts = []*unifiedresources.HostView{nil, new(unifiedresources.HostView), view}
 			legacyHost := previousHostFromView(view)
-			if legacyHost.Status == "online" {
+			// A warning is about the machine; its agent still answers.
+			if legacyHost.Status == "online" || legacyHost.Status == "warning" {
 				if legacyHost.LinkedVMID != "" {
 					want.hostAgentsByVMID[legacyHost.LinkedVMID] = legacyHost
 				}

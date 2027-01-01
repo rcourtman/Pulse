@@ -1956,7 +1956,7 @@ type K8sData struct {
 	IntervalSeconds              int                    `json:"intervalSeconds,omitempty"` // cluster: telemetry interval
 	NodeUID                      string                 `json:"nodeUid,omitempty"`
 	NodeName                     string                 `json:"nodeName,omitempty"`
-	Ready                        bool                   `json:"ready,omitempty"`
+	Ready                        *bool                  `json:"ready,omitempty"` // nodes only, so false is explicit
 	Unschedulable                bool                   `json:"unschedulable,omitempty"`
 	Roles                        []string               `json:"roles,omitempty"`
 	KubeletVersion               string                 `json:"kubeletVersion,omitempty"`

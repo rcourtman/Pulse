@@ -622,6 +622,18 @@ unacknowledged alert beneath the node name. A node can still report **Ready** wh
 its root disk has a warning. Expand the row to see all open alerts and, for metric
 alerts with a current evaluation, the levels that trigger and clear them.
 
+### A node that isn't ready
+
+Pulse raises a warning alert when Kubernetes has called a node **NotReady** for
+five minutes, which a normal reboot or update doesn't reach. By default Kubernetes
+also waits that long before it moves the node's pods. The machine's own status is
+then a warning too, even while a Pulse agent on it still answers.
+
+There is no new alert for a node you cordoned, for a machine that already has an
+offline alert, or while the cluster itself has stopped reporting. An alert that is
+already open closes once the node is ready again or has left the cluster. Turning
+off Kubernetes alerts turns this one off as well.
+
 ### Cluster health counts
 
 In the **Clusters** table on **Kubernetes → Overview** (`/kubernetes/overview`), the
