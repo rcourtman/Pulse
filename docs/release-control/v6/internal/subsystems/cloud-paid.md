@@ -4745,6 +4745,9 @@ plane itself still starts. Requests then count against the proxy's own address u
 the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
 `internal/cloudcp/ratelimit_test.go`.
 
+The control plane's rate limiters forget an address once its attempts have left
+the window, so visitors who never return do not stay in memory.
+
 ### Summary page (23 December 2026)
 
 `App.tsx` and `AppLayout.tsx` register the Summary route and its two ways in
