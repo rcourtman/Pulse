@@ -3,8 +3,10 @@ package dockeragent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
+	"testing/synctest"
 
 	"github.com/containerd/errdefs"
 	containertypes "github.com/moby/moby/api/types/container"
@@ -50,6 +52,36 @@ func TestCollectContainersNamesTheOnesItCouldNotRead(t *testing.T) {
 	if len(agent.unreadContainers) != 0 {
 		t.Fatalf("unread containers = %v carried over from an earlier report", agent.unreadContainers)
 	}
+}
+
+// Containers on a dead network share all stop answering at once. They must not
+// use up the cycle, or the healthy ones go unreported too.
+func TestManyHungContainersDoNotUseUpTheCycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		list := []containertypes.Summary{}
+		for i := range 40 {
+			list = append(list, containertypes.Summary{ID: fmt.Sprintf("hung%d", i), Names: []string{"/hung"}, State: "running"})
+		}
+		list = append(list, containertypes.Summary{ID: "fine", Names: []string{"/fine"}, State: "exited"})
+		agent := &Agent{logger: zerolog.Nop(), docker: &fakeDockerClient{
+			containerListFunc: func(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) { return list, nil },
+			containerInspectWithRawFn: func(ctx context.Context, id string, _ bool) (containertypes.InspectResponse, []byte, error) {
+				if id != "fine" {
+					<-ctx.Done()
+					return containertypes.InspectResponse{}, nil, ctx.Err()
+				}
+				inspect := baseInspect()
+				inspect.State = &containertypes.State{}
+				return inspect, nil, nil
+			},
+		}}
+		ctx, cancel := context.WithTimeout(t.Context(), dockerCollectCycleTimeout)
+		defer cancel()
+		containers, err := agent.collectContainers(ctx)
+		if err != nil || len(containers) != 1 || len(agent.unreadContainers) != 40 {
+			t.Fatalf("containers = %d, unread = %d, err = %v", len(containers), len(agent.unreadContainers), err)
+		}
+	})
 }
 
 func TestSwarmReportSaysWhenServicesCouldNotBeRead(t *testing.T) {
