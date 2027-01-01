@@ -74,7 +74,7 @@ func writeCoverLine(pdf *fpdf.Fpdf, text string, lineHeight, baseSize, minSize f
 
 func reportHeaderBrandName(brand *ReportBrand, fallback string) string {
 	if brand != nil && strings.TrimSpace(brand.DisplayName) != "" {
-		return strings.ToUpper(strings.TrimSpace(brand.DisplayName))
+		return upperCP1252(strings.TrimSpace(brand.DisplayName))
 	}
 	return fallback
 }
@@ -188,7 +188,7 @@ func (g *PDFGenerator) Generate(data *ReportData) ([]byte, error) {
 	// The translator is built per call because fpdf's closure reuses an
 	// internal buffer and this generator is shared across concurrent
 	// requests; see pdf_codepage.go.
-	translateReportStrings(data, pdf.UnicodeTranslatorFromDescriptor(""))
+	translateReportStrings(data, cp1252Translator(pdf))
 
 	// Cover page
 	g.writeCoverPage(pdf, data)
@@ -1851,7 +1851,7 @@ func (g *PDFGenerator) GenerateMulti(data *MultiReportData) ([]byte, error) {
 
 	// Translate UTF-8 strings to the cp1252 space the core fonts expect;
 	// see the matching call in Generate and pdf_codepage.go.
-	translateMultiReportStrings(data, pdf.UnicodeTranslatorFromDescriptor(""))
+	translateMultiReportStrings(data, cp1252Translator(pdf))
 
 	// Page 1: Cover page
 	g.writeMultiCoverPage(pdf, data)
