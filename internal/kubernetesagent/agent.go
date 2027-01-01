@@ -2,6 +2,7 @@ package kubernetesagent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -136,6 +137,8 @@ const (
 	defaultMaxPods                     = 200
 	defaultMaxDeployments              = 1000
 	requestTimeout                     = 20 * time.Second
+	kubeAPIRequestsPerSecond           = 50
+	kubeAPIRequestBurst                = 100
 	collectReportTimeout               = 45 * time.Second
 	listPageSize                 int64 = 250
 	maxKubeAPIRetries                  = 3
@@ -145,11 +148,17 @@ const (
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
 	maxEventPages                      = 20
+	recoveryPageSize                   = 200
+	maxRecoveryPages                   = 20
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
 	maxRecoveryResponseBodyBytes int64 = 8 * 1024 * 1024  // 8 MB (recovery APIs can be large)
 )
+
+// nodeSummaryTimeout covers all tries for one node. A node that is powered off
+// answers none of them, and must not use up the time of the whole report.
+var nodeSummaryTimeout = 10 * time.Second
 
 var (
 	configMapsGVR = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
@@ -210,6 +219,14 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if restCfg.Timeout <= 0 {
 		restCfg.Timeout = requestTimeout
+	}
+	// client-go allows 5 requests a second unless told otherwise. A report makes
+	// several for each included namespace and would run out of time waiting.
+	if restCfg.QPS == 0 {
+		restCfg.QPS = kubeAPIRequestsPerSecond
+	}
+	if restCfg.Burst == 0 {
+		restCfg.Burst = kubeAPIRequestBurst
 	}
 
 	kubeClient, err := kubernetes.NewForConfig(restCfg)
@@ -441,7 +458,7 @@ func (a *Agent) discoverClusterMetadata(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("discover cluster server version: %w", err)
 	}
-	if version != nil {
+	if version != nil && strings.TrimSpace(version.GitVersion) != "" {
 		a.clusterVersion = strings.TrimSpace(version.GitVersion)
 	}
 	return nil
@@ -613,6 +630,11 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 	nodes, err := a.collectNodes(ctx)
 	if err != nil {
 		return agentsk8s.Report{}, fmt.Errorf("collect nodes: %w", err)
+	}
+
+	// The control plane can be upgraded, or first answer, while the agent runs.
+	if err := a.discoverClusterMetadata(ctx); err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes version unavailable, keeping the last known one")
 	}
 
 	pods, err := a.collectPods(ctx)
@@ -806,11 +828,6 @@ func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport,
 }
 
 func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VolumeSnapshot, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vsError struct {
 		Message string `json:"message"`
 	}
@@ -836,21 +853,17 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 			Error                          *vsError   `json:"error"`
 		} `json:"status"`
 	}
-	type vsList struct {
-		Items []vsItem `json:"items"`
+	items, err := listRecoveryItems[vsItem](ctx, a, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vsList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse volumesnapshots: %w", err)
-	}
-
-	out := make([]agentsk8s.VolumeSnapshot, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VolumeSnapshot, 0, len(items))
+	for _, item := range items {
 		createdAt := item.Metadata.CreationTimestamp.UTC()
 		name := strings.TrimSpace(item.Metadata.Name)
 		namespace := strings.TrimSpace(item.Metadata.Namespace)
-		if name == "" || namespace == "" {
+		if name == "" || namespace == "" || !a.namespaceAllowed(namespace) {
 			continue
 		}
 
@@ -887,20 +900,10 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 		})
 	}
 
-	// Sort newest-first to keep payload stable.
+	// Sort newest-first to keep payload stable. CSI snapshots carry only a
+	// creation time.
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletionTime
-		b := out[j].CompletionTime
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return recoveryItemNewer(out[i].CompletionTime, out[i].CreationTime, out[i].Name, out[j].CompletionTime, out[j].CreationTime, out[j].Name)
 	})
 
 	const maxItems = 200
@@ -911,11 +914,6 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 }
 
 func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VeleroBackup, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list velero backups", "/apis/velero.io/v1/backups?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vbItem struct {
 		Metadata struct {
 			UID       string    `json:"uid"`
@@ -933,17 +931,13 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			Expiration          *time.Time `json:"expiration"`
 		} `json:"status"`
 	}
-	type vbList struct {
-		Items []vbItem `json:"items"`
+	items, err := listRecoveryItems[vbItem](ctx, a, restClient, "list velero backups", "/apis/velero.io/v1/backups")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vbList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse velero backups: %w", err)
-	}
-
-	out := make([]agentsk8s.VeleroBackup, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VeleroBackup, 0, len(items))
+	for _, item := range items {
 		name := strings.TrimSpace(item.Metadata.Name)
 		if name == "" {
 			continue
@@ -967,18 +961,7 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 	}
 
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletedAt
-		b := out[j].CompletedAt
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return recoveryItemNewer(out[i].CompletedAt, out[i].StartedAt, out[i].Name, out[j].CompletedAt, out[j].StartedAt, out[j].Name)
 	})
 	const maxItems = 200
 	if len(out) > maxItems {
@@ -987,13 +970,73 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 	return out, nil
 }
 
-func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path string) ([]byte, bool, error) {
+// recoveryItemNewer orders recovery items newest first. An item that hasn't
+// completed is placed by when it started.
+func recoveryItemNewer(aDone, aStart *time.Time, aName string, bDone, bStart *time.Time, bName string) bool {
+	a, b := cmp.Or(aDone, aStart), cmp.Or(bDone, bStart)
+	switch {
+	case a == nil && b == nil:
+		return aName > bName
+	case a == nil || b == nil:
+		return b == nil
+	case a.Equal(*b):
+		return aName > bName
+	}
+	return a.After(*b)
+}
+
+// listRecoveryItems reads a recovery list page by page. The API lists by
+// namespace and name, not by time, so the newest items can be on any page.
+// maxRecoveryPages bounds the work, and pages already read are kept when a
+// later one fails.
+func listRecoveryItems[T any](ctx context.Context, a *Agent, restClient rest.Interface, action, path string) ([]T, error) {
+	var items []T
+	next := ""
+	for page := 0; page < maxRecoveryPages; page++ {
+		raw, ok, err := a.doOptionalRawPath(ctx, restClient, action, path, next)
+		if err == nil && (!ok || len(raw) == 0) {
+			break
+		}
+		var list struct {
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+			Items []T `json:"items"`
+		}
+		if err == nil {
+			if err = json.Unmarshal(raw, &list); err != nil {
+				err = fmt.Errorf("%s: parse response: %w", action, err)
+			}
+		}
+		if err != nil {
+			a.logger.Debug().Err(err).Int("page", page).Msg("Stopped reading Kubernetes recovery items early")
+			if page > 0 {
+				break
+			}
+			return nil, err
+		}
+		items = append(items, list.Items...)
+		next = list.Metadata.Continue
+		if next == "" {
+			break
+		}
+	}
+	return items, nil
+}
+
+func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path, next string) ([]byte, bool, error) {
 	if restClient == nil {
 		return nil, false, nil
 	}
 
+	// A query must be set with Param. AbsPath escapes a "?" into the path, and
+	// the API server answers that with the 404 of an API that isn't installed.
+	request := restClient.Get().AbsPath(path).Param("limit", fmt.Sprint(recoveryPageSize))
+	if next != "" {
+		request = request.Param("continue", next)
+	}
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	payload, err := readKubernetesResponseBody(callCtx, restClient, path, maxRecoveryResponseBodyBytes)
+	payload, err := readKubernetesResponse(callCtx, request, path, maxRecoveryResponseBodyBytes)
 	cancel()
 	if err == nil {
 		return payload, true, nil
@@ -1146,7 +1189,9 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 
 	collectNode := func(nodeName string) {
 		path := "/api/v1/nodes/" + url.PathEscape(nodeName) + "/proxy/stats/summary"
-		raw, err := a.doRawPathWithRetry(ctx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
+		nodeCtx, cancel := context.WithTimeout(ctx, nodeSummaryTimeout)
+		defer cancel()
+		raw, err := a.doRawPathWithRetry(nodeCtx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
 		if err != nil {
 			lock.Lock()
 			failed++
@@ -1227,7 +1272,11 @@ dispatchLoop:
 }
 
 func readKubernetesResponseBody(ctx context.Context, restClient rest.Interface, path string, maxBytes int64) ([]byte, error) {
-	stream, err := restClient.Get().AbsPath(path).Stream(ctx)
+	return readKubernetesResponse(ctx, restClient.Get().AbsPath(path), path, maxBytes)
+}
+
+func readKubernetesResponse(ctx context.Context, request *rest.Request, path string, maxBytes int64) ([]byte, error) {
+	stream, err := request.Stream(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1942,10 +1991,10 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					labelsCopy[k] = v
 				}
 
-				containers := make([]agentsk8s.PodContainer, 0, len(pod.Status.ContainerStatuses))
+				statuses := runningContainerStatuses(pod)
+				containers := make([]agentsk8s.PodContainer, 0, len(statuses))
 				restarts := 0
-				for _, cs := range pod.Status.ContainerStatuses {
-					restarts += int(cs.RestartCount)
+				for _, cs := range statuses {
 					state, reason, message := summarizeContainerState(cs)
 					containers = append(containers, agentsk8s.PodContainer{
 						Name:         cs.Name,
@@ -1959,6 +2008,9 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				}
 
 				reason, message := podReason(pod)
+				for _, cs := range pod.Status.ContainerStatuses {
+					restarts += int(cs.RestartCount)
+				}
 				// Init history belongs to this pod even after startup. Native
 				// sidecars also report their ongoing restarts in this list.
 				for _, cs := range pod.Status.InitContainerStatuses {
@@ -2019,6 +2071,28 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 	return items, nil
 }
 
+// runningContainerStatuses returns the containers a started pod needs running:
+// the app containers and the native sidecars, which Kubernetes lists with the
+// init containers. Like kubectl, a pod counts as ready only when both are.
+// Sidecars of a pod that hasn't started or has ended are left to podReason.
+func runningContainerStatuses(pod corev1.Pod) []corev1.ContainerStatus {
+	statuses := slices.Clone(pod.Status.ContainerStatuses)
+	if pod.Status.Phase != corev1.PodRunning {
+		return statuses
+	}
+	for _, container := range pod.Spec.InitContainers {
+		if container.RestartPolicy == nil || *container.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+			continue
+		}
+		for _, cs := range pod.Status.InitContainerStatuses {
+			if cs.Name == container.Name {
+				statuses = append(statuses, cs)
+			}
+		}
+	}
+	return statuses
+}
+
 // podReason says why a pod is not running normally when its phase and its app
 // containers do not: it is stuck being deleted, no node can take it, or an init
 // container is stuck. The words are the ones kubectl shows.
@@ -2077,7 +2151,7 @@ func isProblemPod(pod corev1.Pod) bool {
 		}
 	}
 
-	for _, cs := range pod.Status.ContainerStatuses {
+	for _, cs := range runningContainerStatuses(pod) {
 		if cs.State.Waiting != nil || cs.State.Terminated != nil {
 			return true
 		}
