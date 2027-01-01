@@ -404,6 +404,23 @@ func (h *AIHandler) SetReadState(rs unifiedresources.ReadState) {
 	}
 }
 
+// rewireServices runs the service initializer again for every chat service. A
+// reload replaces the monitors, and Patrol keeps using a service without asking
+// for it again.
+func (h *AIHandler) rewireServices() {
+	h.servicesMu.RLock()
+	services := make(map[string]AIService, len(h.services)+1)
+	for orgID, svc := range h.services {
+		services[orgID] = svc
+	}
+	services["default"] = h.defaultService
+	h.servicesMu.RUnlock()
+
+	for orgID, svc := range services {
+		h.applyServiceInitializer(context.WithValue(context.Background(), OrgIDContextKey, orgID), svc)
+	}
+}
+
 // SetRecoveryManager stores a recovery manager for injection into newly created chat services.
 func (h *AIHandler) SetRecoveryManager(manager *recoverymanager.Manager) {
 	if h == nil {

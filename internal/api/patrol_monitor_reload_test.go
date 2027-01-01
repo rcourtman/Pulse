@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -77,5 +78,54 @@ func TestPatrolIntelligenceFollowsAMonitorReload(t *testing.T) {
 				t.Errorf("Patrol learned from %d of %d alerts, want 1 of 1", got, fired)
 			}
 		})
+	}
+}
+
+type alertReadingAIService struct {
+	capturingAIService
+	alerts chat.AssistantAlertProvider
+}
+
+func (s *alertReadingAIService) SetAlertProvider(provider chat.AssistantAlertProvider) {
+	s.alerts = provider
+}
+
+// Patrol holds on to a chat service, whose tools kept reading alerts, backups
+// and metrics from the stopped monitor after a reload.
+func TestChatServicesReadTheNewMonitorAfterAReload(t *testing.T) {
+	monitors := make(map[string]*monitoring.Monitor)
+	for _, orgID := range []string{"default", "tenant-1"} {
+		monitor, err := monitoring.New(&config.Config{DataPath: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(monitor.Stop)
+		monitor.SetOrgID(orgID)
+		monitor.GetAlertManager().CheckDockerHost(models.DockerHost{
+			ID: "docker01", DisplayName: "docker01", Hostname: "docker01.lan",
+			Containers: []models.DockerContainer{{ID: "gitea-1", Name: "gitea", State: "running", Status: "Up 10 minutes", Health: "unhealthy"}},
+		})
+		monitors[orgID] = monitor
+	}
+	old, err := monitoring.New(&config.Config{DataPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(old.Stop)
+	router := newTestRouter(t, &config.Config{DataPath: t.TempDir()}, old, nil, nil, func() error { return nil }, "test")
+	t.Cleanup(router.ShutdownAIIntelligence)
+	services := map[string]*alertReadingAIService{"default": {}, "tenant-1": {}}
+	router.aiHandler.defaultService = services["default"]
+	router.aiHandler.services = map[string]AIService{"tenant-1": services["tenant-1"]}
+
+	mtm := &monitoring.MultiTenantMonitor{}
+	setUnexportedField(t, mtm, "monitors", monitors)
+	router.SetMonitor(monitors["default"])
+	router.SetMultiTenantMonitor(mtm)
+
+	for orgID, service := range services {
+		if service.alerts == nil || len(service.alerts.GetActiveAlerts()) != 1 {
+			t.Errorf("%s: the chat service does not read the new monitor's alerts", orgID)
+		}
 	}
 }
