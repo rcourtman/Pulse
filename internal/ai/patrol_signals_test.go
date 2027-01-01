@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"strings"
 	"testing"
 	"time"
@@ -919,5 +920,21 @@ func TestTruncateEvidence(t *testing.T) {
 	result := truncateEvidence(string(long))
 	if len(result) != 500 {
 		t.Errorf("expected truncated to 500 chars, got %d", len(result))
+	}
+}
+
+func TestBackupSignalsTellWarningsAndRunningFromFailures(t *testing.T) {
+	now := time.Now().UTC()
+	for status, failed := range map[string]bool{"OK": false, "WARNINGS: 2": false, "running": false, "UNKNOWN": false, "job errors": true, "unexpected status": true} {
+		output, err := json.Marshal(tools.BackupTasksListResponse{Tasks: []tools.BackupTaskDetail{{
+			ID: "a", VMID: 100, Node: "pve1", Instance: "home", Status: status, StartTime: now.Add(-time.Hour), EndTime: now,
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		signals := DetectSignals([]ToolCallRecord{{ToolName: "pulse_storage", Input: `{"type":"backup_tasks"}`, Output: string(output), Success: true}}, DefaultSignalThresholds())
+		if got := len(signals) == 1; got != failed {
+			t.Errorf("%s: %+v", status, signals)
+		}
 	}
 }
