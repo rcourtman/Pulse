@@ -5,7 +5,7 @@ import json
 import time
 from collections import Counter
 
-from checks import channel, check_batch_visibility, exact, observed, quiet
+from checks import channel, check_batch_visibility, check_pushover_interval, exact, observed, quiet
 from pulse import ALL, now, wait
 from receivers import require
 
@@ -265,6 +265,7 @@ def restart(p, hard, accepted=False):
     require(confirmed(p, "restart-target", "resolved"), "missing recovery after restart")
     if hard:
         check_retry_identity(p.lab.records, "restart-target", "next-target", recovery=True)
+        check_pushover_interval(p.lab.records, "restart-target")
     exact(p, "restart-target", 2)
 
 
@@ -381,6 +382,7 @@ def uncertain(p, mode="lost-ack"):
             )
     else:
         check_retry_identity(p.lab.records, "reply-lost", "still-works")
+        check_pushover_interval(p.lab.records, "reply-lost")
     exact(p, "reply-lost")
 
 

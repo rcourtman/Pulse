@@ -1165,6 +1165,27 @@ func (nq *NotificationQueue) IncrementAttemptAndSetStatus(id string, status Noti
 	return nil
 }
 
+// A process can stop after the request but before the response. Keep the
+// earliest legal retry on this row in the same write that starts the attempt.
+// New messages to the same destination must still be able to go out.
+func interruptedRetryDeadline(row *QueuedNotification, now time.Time) *int64 {
+	kind, _ := normalizeQueueType(row.Type)
+	if kind != "webhook" || row.ProviderAcceptedAt != nil {
+		return nil
+	}
+	var hook struct {
+		Service string `json:"service"`
+	}
+	if json.Unmarshal(row.Config, &hook) != nil {
+		return nil
+	}
+	if wait := webhookRetryMinimum(hook.Service); wait > 0 {
+		at := queueDeadline(now.Add(wait)).Unix()
+		return &at
+	}
+	return nil
+}
+
 // claimPendingForDelivery atomically claims a pending queue row and refreshes
 // its alert list. The refresh is required because resolution cancellation may
 // have rewritten a grouped row after GetPending returned its snapshot.
@@ -1200,11 +1221,15 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 	if err != nil {
 		return false, fmt.Errorf("marshal notification links for attempt: %w", err)
 	}
+	// Claiming consumes the old schedule. Only a hold for this attempt
+	// belongs on the sending row or in the next failure calculation.
+	retryDeadline := interruptedRetryDeadline(notif, now)
 	query := `
 		UPDATE notification_queue
 		SET attempts = attempts + CASE WHEN ? THEN 0 ELSE 1 END,
 		    status = ?,
 		    last_attempt = CASE WHEN ? THEN last_attempt ELSE ? END,
+		    next_retry_at = ?,
 		    operational_links = ?
 		WHERE id = ? AND status = 'pending'
 	`
@@ -1214,6 +1239,7 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 		QueueStatusSending,
 		ack != nil,
 		now.Unix(),
+		retryDeadline,
 		string(linksJSON),
 		notif.ID,
 	)
@@ -1246,6 +1272,11 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 		}
 	}
 	notif.Status = QueueStatusSending
+	notif.NextRetryAt = nil
+	if retryDeadline != nil {
+		at := time.Unix(*retryDeadline, 0)
+		notif.NextRetryAt = &at
+	}
 	if ack == nil {
 		notif.LastAttempt = &now
 	}
@@ -2648,6 +2679,10 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			if saveErr := nq.noteDestinationRateLimit(destinationWorkerKey(notif), nextRetry); saveErr != nil {
 				log.Error().Err(saveErr).Msg("Failed to save notification rate limit for restart")
 			}
+		}
+		// A per-message retry minimum does not extend a destination-wide hold.
+		if notif.NextRetryAt != nil && notif.NextRetryAt.After(nextRetry) {
+			nextRetry = *notif.NextRetryAt
 		}
 		// Check if we should retry or move to DLQ. A deterministic failure
 		// class is dead-lettered on the spot: retrying an authentication,

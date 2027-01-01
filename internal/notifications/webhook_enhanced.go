@@ -323,6 +323,8 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 	var lastErr error
 	var lastResp *webhookHTTPResult
 	backoff := WebhookInitialBackoff
+	minimum := webhookRetryMinimum(canonicalWebhookConfigForEnhanced(webhook).Service)
+	var sentAt time.Time
 	retryableErrors := 0
 	totalAttempts := 0
 
@@ -350,6 +352,7 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 					}
 				}
 			}
+			wait = max(wait, time.Until(sentAt.Add(minimum)))
 			if usedHint {
 				log.Debug().
 					Str("webhook", webhook.Name).
@@ -372,6 +375,7 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 			}
 		}
 
+		sentAt = time.Now()
 		resp, err := n.executeEnhancedWebhookRequest(webhook, payload, WebhookTimeout, "Pulse-Monitoring/2.0", eventID)
 		totalAttempts = attempt + 1
 		lastResp = resp

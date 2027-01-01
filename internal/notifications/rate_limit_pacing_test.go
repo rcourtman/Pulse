@@ -796,3 +796,117 @@ func TestDirectEmailStillReturnsLocalRateLimitErrorWhenWindowFull(t *testing.T) 
 	require.Greater(t, retryAfter, time.Duration(0))
 	require.Equal(t, int32(1), received.Load(), "rate-limited direct email must not dial SMTP")
 }
+
+func TestPushoverDirectRetryInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name, service, hint string
+		want                time.Duration
+	}{
+		{"server error", "pushover", "", 5 * time.Second},
+		{"short hint", "pushover", "1", 5 * time.Second},
+		{"long hint", "pushover", "9", 9 * time.Second},
+		{"other service", "generic", "1", time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var times []time.Time
+				n := responseFixtureManager(t, func(*http.Request) (*http.Response, error) {
+					times = append(times, time.Now())
+					resp := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
+					if len(times) == 1 {
+						resp.StatusCode = 503
+						resp.Header.Set("Retry-After", tc.hint)
+					}
+					return resp, nil
+				})
+				hook := WebhookConfig{URL: "http://127.0.0.1/fixture", Service: tc.service}
+				err := n.sendWebhookWithRetry(EnhancedWebhookConfig{WebhookConfig: hook, RetryCount: 1}, []byte(`{}`), "cpu:alert")
+				require.NoError(t, err)
+				require.Len(t, times, 2)
+				require.Equal(t, tc.want, times[1].Sub(times[0]))
+			})
+		})
+	}
+}
+
+func TestPushoverQueueRetryInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q, err := NewNotificationQueue(t.TempDir())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, q.Stop()) }()
+		time.Sleep(300 * time.Millisecond)
+		start := time.Now()
+		for _, name := range []string{"early", "longer", "other"} {
+			service := "pushover"
+			if name == "other" {
+				service = "generic"
+			}
+			hook := &WebhookConfig{ID: name, Enabled: true, Service: service, URL: "http://127.0.0.1/" + name}
+			cfg, err := configJSONForNotificationDeliveryJob(notificationDeliveryJob{Type: "webhook", WebhookConfig: hook})
+			require.NoError(t, err)
+			require.NoError(t, q.Enqueue(&QueuedNotification{
+				ID: name, Type: "webhook", Config: cfg, MaxAttempts: 3,
+				Alerts: []*alerts.Alert{quietReplayAlert(name, alerts.AlertLevelWarning, start)},
+			}))
+		}
+		q.SetProcessor(func(row *QueuedNotification) error {
+			if row.ID == "longer" {
+				return FailfWithClassAndRetryAfter(NotificationFailureServerError, 9*time.Second, "HTTP 503")
+			}
+			return FailfWithClass(NotificationFailureConnectivity, "no reply")
+		})
+		synctest.Wait()
+		for name, delay := range map[string]time.Duration{"other": 2 * time.Second, "longer": 9 * time.Second, "early": 5 * time.Second} {
+			row := loadQuietReplay(t, q, name)
+			require.Equal(t, QueueStatusPending, row.Status)
+			require.Equal(t, 1, row.Attempts)
+			require.NotNil(t, row.NextRetryAt)
+			require.Equal(t, queueDeadline(start.Add(delay)).Unix(), row.NextRetryAt.Unix(), name)
+		}
+	})
+}
+
+func TestPushoverInterruptedRetryInterval(t *testing.T) {
+	for _, kind := range []string{"webhook", "webhook_resolved"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				q, err := NewNotificationQueue(dir)
+				require.NoError(t, err)
+				defer func() { require.NoError(t, q.Stop()) }()
+				cfg := []byte(`{"id":"ops","service":"pushover","url":"http://127.0.0.1/send","enabled":true}`)
+				add := func(name string) {
+					t.Helper()
+					require.NoError(t, q.Enqueue(&QueuedNotification{
+						ID: name, Type: kind, Config: cfg, MaxAttempts: 3,
+						Alerts: []*alerts.Alert{quietReplayAlert(name, alerts.AlertLevelCritical, time.Now().Add(-time.Minute))},
+					}))
+				}
+				add("interrupted")
+				time.Sleep(600 * time.Millisecond)
+				sent := time.Now()
+				claimed, err := q.claimPendingForDelivery(loadQuietReplay(t, q, "interrupted"))
+				require.NoError(t, err)
+				require.True(t, claimed)
+				require.NoError(t, q.Stop())
+
+				q, err = NewNotificationQueue(dir)
+				require.NoError(t, err)
+				add("fresh")
+				ready, err := q.GetPending(10)
+				require.NoError(t, err)
+				require.Len(t, ready, 1, "only the new message may go immediately")
+				require.Equal(t, "fresh", ready[0].ID)
+				retry := loadQuietReplay(t, q, "interrupted")
+				require.Equal(t, QueueStatusPending, retry.Status)
+				require.Equal(t, 1, retry.Attempts)
+				require.NotNil(t, retry.NextRetryAt)
+				require.Equal(t, queueDeadline(sent.Add(5*time.Second)).Unix(), retry.NextRetryAt.Unix())
+				time.Sleep(time.Until(*retry.NextRetryAt))
+				ready, err = q.GetPending(10)
+				require.NoError(t, err)
+				require.Len(t, ready, 2)
+			})
+		})
+	}
+}

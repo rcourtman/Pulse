@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from apprise_receiver import parse_args
-from checks import channel, check_batch_visibility, check_delivery_records
+from checks import channel, check_batch_visibility, check_delivery_records, check_pushover_interval
 from pulse import Pulse, require_loopback
 from receivers import SMTP, URLS, WebServer, checked_text
 from scenarios import check_retry_identity, check_maintenance_recovery, check_warning_cycles
@@ -24,6 +24,22 @@ JSON = {"Content-Type": "application/json"}
 
 
 class ReceiverChecks(unittest.TestCase):
+    def test_pushover_interval_tracks_attempts_for_the_same_message(self):
+        firing = "agent:restart-target::metric-threshold:cpu:alert"
+        first = {"channel": "pushover", "eventId": firing, "at": 1.0, "accepted": False}
+        other = {**first, "eventId": firing.replace("restart", "next"), "at": 1.1}
+        peer = {**first, "channel": "ntfy", "at": 1.2}
+        retry = {**first, "at": 6.0, "accepted": True}
+        recovery = {**retry, "eventId": firing.removesuffix(":alert") + ":resolved", "at": 6.1}
+        attempts = [first, other, peer]
+        with self.assertRaisesRegex(AssertionError, "expected two Pushover attempts"):
+            check_pushover_interval([*attempts, recovery], "restart-target")
+        with self.assertRaisesRegex(AssertionError, "expected two Pushover attempts"):
+            check_pushover_interval([*attempts, retry, retry], "restart-target")
+        with self.assertRaisesRegex(AssertionError, r"after 4\.999 seconds"):
+            check_pushover_interval([*attempts, {**retry, "at": 5.999}, recovery], "restart-target")
+        check_pushover_interval([*attempts, retry, recovery], "restart-target")
+
     def test_retry_keeps_identity_but_recovery_and_new_alert_do_not(self):
         rows = [
             {"channel": ch, "text": name, key: value, "accepted": i > 0}

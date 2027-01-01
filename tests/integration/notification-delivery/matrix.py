@@ -6,7 +6,7 @@ import subprocess
 import time
 import traceback
 
-from checks import channel, check_delivery_records, exact, observed, quiet
+from checks import channel, check_delivery_records, check_pushover_interval, exact, observed, quiet
 from pulse import ALL, OUT, Pulse, now, require_loopback, wait, write_json
 from receivers import require
 from scenarios import scenarios
@@ -116,6 +116,8 @@ def fault(p, mode):
         p.set_receiver_resolution(True)
     if not terminal:
         observed(p, machine, timeout=85)
+        if mode != "dns":
+            check_pushover_interval(p.lab.records, machine)
         if mode == "timeout":
             require(p.lab.count("email", "no greeting", False) == 1, "hidden SMTP attempts")
         for c in ALL:
