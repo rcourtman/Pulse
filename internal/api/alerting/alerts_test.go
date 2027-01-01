@@ -456,6 +456,41 @@ func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
 	assert.True(t, notificationMgr.IsEnabled())
 }
 
+func TestActivateAlerts_RetryAfterFailedSaveIsStored(t *testing.T) {
+	t.Parallel()
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	defer manager.Stop()
+	cfg := manager.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = alerts.ActivationPending
+	manager.UpdateConfig(cfg)
+	notificationMgr := notifications.NewNotificationManagerWithDataDir("", t.TempDir())
+	defer notificationMgr.Stop()
+
+	mockMonitor := new(MockAlertMonitor)
+	mockPersist := new(MockConfigPersistence)
+	mockMonitor.On("GetAlertManager").Return(manager)
+	mockMonitor.On("GetConfigPersistence").Return(mockPersist)
+	mockMonitor.On("GetNotificationManager").Return(notificationMgr)
+	mockPersist.On("SaveAlertConfig", testifymock.Anything).Return(errors.New("no space left on device")).Once()
+	h := NewAlertHandlers(nil, mockMonitor, nil)
+
+	activate := func() int {
+		w := httptest.NewRecorder()
+		h.ActivateAlerts(w, httptest.NewRequest("POST", "/api/alerts/activate", nil))
+		return w.Code
+	}
+	assert.Equal(t, 500, activate())
+
+	stored := alerts.ActivationPending
+	mockPersist.On("SaveAlertConfig", testifymock.Anything).Run(func(args testifymock.Arguments) {
+		stored = args.Get(0).(alerts.AlertConfig).ActivationState
+	}).Return(nil)
+	assert.Equal(t, 200, activate())
+	assert.Equal(t, alerts.ActivationActive, stored, "retry answered success without saving the activation")
+	assert.True(t, notificationMgr.IsEnabled())
+}
+
 func TestGetActiveAlerts(t *testing.T) {
 	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
