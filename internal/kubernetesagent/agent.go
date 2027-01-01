@@ -137,6 +137,8 @@ const (
 	defaultMaxPods                     = 200
 	defaultMaxDeployments              = 1000
 	requestTimeout                     = 20 * time.Second
+	kubeAPIRequestsPerSecond           = 50
+	kubeAPIRequestBurst                = 100
 	collectReportTimeout               = 45 * time.Second
 	listPageSize                 int64 = 250
 	maxKubeAPIRetries                  = 3
@@ -213,6 +215,14 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if restCfg.Timeout <= 0 {
 		restCfg.Timeout = requestTimeout
+	}
+	// client-go allows 5 requests a second unless told otherwise. A report makes
+	// several for each included namespace and would run out of time waiting.
+	if restCfg.QPS == 0 {
+		restCfg.QPS = kubeAPIRequestsPerSecond
+	}
+	if restCfg.Burst == 0 {
+		restCfg.Burst = kubeAPIRequestBurst
 	}
 
 	kubeClient, err := kubernetes.NewForConfig(restCfg)
