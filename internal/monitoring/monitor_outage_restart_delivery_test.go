@@ -103,8 +103,10 @@ func (p *savedPulse) start() *Monitor {
 	return m
 }
 
-func (p *savedPulse) poll(m *Monitor, usage float64) {
-	m.alertManager.CheckStorage(models.Storage{ID: "tank", Name: "tank", Node: "pve1", Instance: "home", Status: "available",
+func (p *savedPulse) poll(m *Monitor, usage float64) { p.pollStorage(m, "tank", usage) }
+
+func (p *savedPulse) pollStorage(m *Monitor, name string, usage float64) {
+	m.alertManager.CheckStorage(models.Storage{ID: name, Name: name, Node: "pve1", Instance: "home", Status: "available",
 		Total: 1000, Used: int64(usage * 10), Free: int64(1000 - usage*10), Usage: usage})
 }
 
@@ -126,6 +128,19 @@ func (p *savedPulse) retryIsDue() {
 	changed, err := result.RowsAffected()
 	require.NoError(p.t, err)
 	require.EqualValues(p.t, 1, changed)
+}
+
+// waitHeld waits until the due message was looked at and put off.
+func (p *savedPulse) waitHeld() {
+	p.t.Helper()
+	db := p.queueDB()
+	defer db.Close()
+	require.Eventually(p.t, func() bool {
+		var held int
+		err := db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending' AND next_retry_at > ?`,
+			time.Now().Unix()).Scan(&held)
+		return err == nil && held == 1
+	}, 15*time.Second, 5*time.Millisecond)
 }
 
 func (p *savedPulse) waitQueue(m *Monitor, want map[string]int) {
@@ -196,14 +211,7 @@ func TestRetryAfterRestartAsksTheAlertFirst(t *testing.T) {
 		p.retryIsDue()
 		m = p.start()
 		defer m.Stop()
-		db := p.queueDB()
-		defer db.Close()
-		require.Eventually(t, func() bool {
-			var held int
-			err := db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending' AND next_retry_at > ?`,
-				time.Now().Unix()).Scan(&held)
-			return err == nil && held == 1
-		}, 15*time.Second, 5*time.Millisecond)
+		p.waitHeld()
 		p.expectReceived(map[string][]string{})
 
 		require.NoError(t, m.alertManager.UnacknowledgeAlert(active[0].ID))
@@ -230,4 +238,19 @@ func TestRetryAfterRestartAsksTheAlertFirst(t *testing.T) {
 		p.waitQueue(m, map[string]int{"sent": 0, "pending": 0, "cancelled": 1})
 		p.expectReceived(map[string][]string{})
 	})
+}
+
+func TestSavedGroupingWindowSendsOneMessageForTwoAlerts(t *testing.T) {
+	p := newSavedPulse(t)
+	p.saveWebhooks("chat")
+	policy, err := p.saved().LoadAlertConfig()
+	require.NoError(t, err)
+	policy.Schedule.Grouping = alerts.GroupingConfig{Enabled: true, Window: 2}
+	require.NoError(t, p.saved().SaveAlertConfig(*policy))
+	m := p.start()
+	defer m.Stop()
+	p.pollStorage(m, "tank", 99)
+	p.pollStorage(m, "backup", 99)
+	p.waitQueue(m, map[string]int{"sent": 1, "pending": 0})
+	p.expectReceived(map[string][]string{"chat": {"firing"}})
 }
