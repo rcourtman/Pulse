@@ -16,10 +16,16 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/forecast"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/learning"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/proxmox"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/unified"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -1544,5 +1550,40 @@ func TestAssistantChatWithoutBindingHasNoHostCommandAuthority(t *testing.T) {
 	h.HandleChat(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(`{"prompt":"hi"}`)))
 	if got == nil || got.HasHostCommandAuthority {
 		t.Fatalf("unbound chat request must fail closed, got %+v", got)
+	}
+}
+
+// Turning the Assistant on wires the default organization's intelligence
+// stores while open pages and the running server already ask for them.
+func TestAISettingsHandler_DefaultIntelligenceCanBeWiredWhileRead(t *testing.T) {
+	for i := 0; i < 30; i++ {
+		h := &AISettingsHandler{}
+		var wg sync.WaitGroup
+		run := func(fn func()) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				fn()
+			}()
+		}
+		run(func() { h.GetCircuitBreaker() })
+		run(func() { h.SetCircuitBreaker(&circuit.Breaker{}) })
+		run(func() { h.GetLearningStoreForOrg("default"); h.ListLearningStores() })
+		run(func() { h.SetLearningStore(&learning.LearningStore{}) })
+		run(func() { h.GetForecastServiceForOrg("default") })
+		run(func() { h.SetForecastServiceForOrg("default", &forecast.Service{}) })
+		run(func() { h.GetProxmoxCorrelator() })
+		run(func() { h.SetProxmoxCorrelator(&proxmox.EventCorrelator{}) })
+		run(func() { h.GetRemediationEngineForOrg("default") })
+		run(func() { h.SetRemediationEngine(nil) })
+		run(func() { h.GetUnifiedStoreForOrg("default") })
+		run(func() { h.SetUnifiedStoreForOrg("default", &unified.UnifiedStore{}) })
+		run(func() { h.GetAlertBridgeForOrg("default"); h.ListAlertBridges() })
+		run(func() { h.SetAlertBridgeForOrg("default", &unified.AlertBridge{}) })
+		run(func() { h.GetTriggerManagerForOrg("default"); h.ListTriggerManagers() })
+		run(func() { h.SetTriggerManagerForOrg("default", &ai.TriggerManager{}) })
+		run(func() { h.GetIncidentArchiveForOrg("default") })
+		run(func() { h.SetIncidentArchiveForOrg("default", &metrics.IncidentArchive{}) })
+		wg.Wait()
 	}
 }

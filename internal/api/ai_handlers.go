@@ -1073,10 +1073,10 @@ func (h *AISettingsHandler) SetCircuitBreakerForOrg(orgID string, breaker *circu
 	} else {
 		h.circuitBreakers[orgID] = breaker
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.circuitBreaker = breaker
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetCircuitBreaker returns the circuit breaker for the default org.
@@ -1091,11 +1091,10 @@ func (h *AISettingsHandler) GetCircuitBreakerForOrg(orgID string) *circuit.Break
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if breaker := h.circuitBreakers[orgID]; breaker != nil {
-		h.intelligenceMu.RUnlock()
 		return breaker
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.circuitBreaker
 	}
@@ -1120,10 +1119,10 @@ func (h *AISettingsHandler) SetLearningStoreForOrg(orgID string, store *learning
 	} else {
 		h.learningStores[orgID] = store
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.learningStore = store
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetLearningStore returns the learning store for the default org.
@@ -1138,11 +1137,10 @@ func (h *AISettingsHandler) GetLearningStoreForOrg(orgID string) *learning.Learn
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if store := h.learningStores[orgID]; store != nil {
-		h.intelligenceMu.RUnlock()
 		return store
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.learningStore
 	}
@@ -1167,10 +1165,10 @@ func (h *AISettingsHandler) SetForecastServiceForOrg(orgID string, svc *forecast
 	} else {
 		h.forecastServices[orgID] = svc
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.forecastService = svc
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetForecastService returns the forecast service for the default org.
@@ -1185,11 +1183,10 @@ func (h *AISettingsHandler) GetForecastServiceForOrg(orgID string) *forecast.Ser
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if svc := h.forecastServices[orgID]; svc != nil {
-		h.intelligenceMu.RUnlock()
 		return svc
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.forecastService
 	}
@@ -1250,10 +1247,10 @@ func (h *AISettingsHandler) SetProxmoxCorrelatorForOrg(orgID string, correlator 
 	} else {
 		h.proxmoxCorrelators[orgID] = correlator
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.proxmoxCorrelator = correlator
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // SetProxmoxCorrelator sets the Proxmox event correlator
@@ -1268,11 +1265,10 @@ func (h *AISettingsHandler) GetProxmoxCorrelatorForOrg(orgID string) *proxmox.Ev
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if correlator := h.proxmoxCorrelators[orgID]; correlator != nil {
-		h.intelligenceMu.RUnlock()
 		return correlator
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.proxmoxCorrelator
 	}
@@ -1302,10 +1298,10 @@ func (h *AISettingsHandler) SetRemediationEngineForOrg(orgID string, engine aico
 	} else {
 		h.remediationEngines[orgID] = engine
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.remediationEngine = engine
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetRemediationEngine returns the remediation engine for the default org.
@@ -1320,11 +1316,10 @@ func (h *AISettingsHandler) GetRemediationEngineForOrg(orgID string) aicontracts
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if engine := h.remediationEngines[orgID]; engine != nil {
-		h.intelligenceMu.RUnlock()
 		return engine
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.remediationEngine
 	}
@@ -1349,10 +1344,10 @@ func (h *AISettingsHandler) SetUnifiedStoreForOrg(orgID string, store *unified.U
 	} else {
 		h.unifiedStores[orgID] = store
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.unifiedStore = store
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetUnifiedStore returns the unified store for the default org.
@@ -1367,11 +1362,10 @@ func (h *AISettingsHandler) GetUnifiedStoreForOrg(orgID string) *unified.Unified
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if store := h.unifiedStores[orgID]; store != nil {
-		h.intelligenceMu.RUnlock()
 		return store
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.unifiedStore
 	}
@@ -1396,10 +1390,10 @@ func (h *AISettingsHandler) SetAlertBridgeForOrg(orgID string, bridge *unified.A
 	} else {
 		h.alertBridges[orgID] = bridge
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.alertBridge = bridge
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetAlertBridge returns the alert bridge
@@ -1414,11 +1408,10 @@ func (h *AISettingsHandler) GetAlertBridgeForOrg(orgID string) *unified.AlertBri
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if bridge := h.alertBridges[orgID]; bridge != nil {
-		h.intelligenceMu.RUnlock()
 		return bridge
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.alertBridge
 	}
@@ -1443,10 +1436,10 @@ func (h *AISettingsHandler) SetTriggerManagerForOrg(orgID string, tm *ai.Trigger
 	} else {
 		h.triggerManagers[orgID] = tm
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.triggerManager = tm
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetTriggerManager returns the event-driven patrol trigger manager
@@ -1461,11 +1454,10 @@ func (h *AISettingsHandler) GetTriggerManagerForOrg(orgID string) *ai.TriggerMan
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if tm := h.triggerManagers[orgID]; tm != nil {
-		h.intelligenceMu.RUnlock()
 		return tm
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.triggerManager
 	}
@@ -1490,10 +1482,10 @@ func (h *AISettingsHandler) SetIncidentArchiveForOrg(orgID string, archive *metr
 	} else {
 		h.incidentArchives[orgID] = archive
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.incidentArchive = archive
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetIncidentArchive returns the read-only legacy incident archive
@@ -1508,11 +1500,10 @@ func (h *AISettingsHandler) GetIncidentArchiveForOrg(orgID string) *metrics.Inci
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if archive := h.incidentArchives[orgID]; archive != nil {
-		h.intelligenceMu.RUnlock()
 		return archive
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.incidentArchive
 	}
@@ -1531,10 +1522,10 @@ func (h *AISettingsHandler) ListLearningStores() map[string]*learning.LearningSt
 			out[orgID] = store
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.learningStore != nil {
 		out["default"] = h.learningStore
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
@@ -1550,10 +1541,10 @@ func (h *AISettingsHandler) ListAlertBridges() map[string]*unified.AlertBridge {
 			out[orgID] = bridge
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.alertBridge != nil {
 		out["default"] = h.alertBridge
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
@@ -1569,10 +1560,10 @@ func (h *AISettingsHandler) ListTriggerManagers() map[string]*ai.TriggerManager 
 			out[orgID] = tm
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.triggerManager != nil {
 		out["default"] = h.triggerManager
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
