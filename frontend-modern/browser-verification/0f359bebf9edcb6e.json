@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "744e91cd392af54112e313ba7e5012724222700c",
+  "verified_at": "2027-01-01T20:49:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "cd3c1c1710d44cb9a7fcbb885666ae9dad2767f026c9bd481f797684ec26dbad",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "c99b7e74e2af2514a0d655c79e2cc4fd08195dabeb28cf57b3dcf482e1cb12fc",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts": "f4e236bdf4e8cc95cd27569ed486c4798d43b0fb6ef0d04f79faf4e145435d25",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "bffd27e3954c0762fd9a22c91b589d77e7a7e5dd1258862e6eed6a5752101ab8",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts": "fb23a9fed90c1f93ad073050c220e5f8970cee7cd97091251f06aee0e913ddda"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built frontend with a stubbed API, not a live server or a real GPU: one machine with a CPU sensor at 52°C and two NVIDIA RTX A4000 GPUs at 61°C and 88°C",
+    "Machine Sensors before the change lists only the CPU sensor; after it also lists both GPUs, each Off",
+    "GPU 1 with its own 85°C limit shows Custom, and the other two sensors stay Off",
+    "Machine drawer Thermals with that limit: GPU 1 at 88°C is red and GPU 0 is not; before the change both look normal",
+    "No page errors, and no sideways scrolling in Machine Sensors, at either width",
+    "Not seen: the reworded no-sensors message, because the section is hidden when no machine reports a sensor"
+  ],
+  "interactions": [
+    "Opened Machine Sensors, typed 85 as GPU 1's limit and pressed Enter",
+    "Pressed Save Changes and checked that the saved configuration holds an override for GPU 1 only",
+    "Opened the machine, then Details, then Show details, to read Thermals"
+  ]
+}
