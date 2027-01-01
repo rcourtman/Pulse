@@ -82,6 +82,19 @@ func (s *availabilityPushState) resume(now time.Time) {
 	}
 }
 
+// boundToClock moves what lies ahead of the clock to now, and reports whether
+// it did. The times are the server's own, so its clock has been set back since,
+// and a silent job would not be late until the clock has caught up.
+func (s *availabilityPushState) boundToClock(now time.Time) bool {
+	moved := false
+	for _, at := range []*time.Time{&s.LastPingAt, &s.LastStartAt, &s.LastExplicitFailAt, &s.ResumedAt} {
+		if at.After(now.Add(time.Minute)) {
+			*at, moved = now, true
+		}
+	}
+	return moved
+}
+
 // reconcileAvailabilityPushStatesLocked drops the state of checks that are no
 // longer push checks and marks paused ones. Caller must hold m.mu.
 func (m *Monitor) reconcileAvailabilityPushStatesLocked(targets []config.AvailabilityTarget) bool {
@@ -289,13 +302,19 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 
 	m.mu.Lock()
 	state := m.availabilityPushStates[target.ID]
-	resumed := state.Paused
-	if resumed {
+	changed := state.Paused
+	if state.Paused {
 		state.resume(now)
+	}
+	// Right after a start it is more often the clock that is behind.
+	if !startingUp && state.boundToClock(now) {
+		changed = true
+	}
+	if changed {
 		m.availabilityPushStates[target.ID] = state
 	}
 	m.mu.Unlock()
-	if resumed {
+	if changed {
 		m.saveAvailabilityPushStates()
 	}
 

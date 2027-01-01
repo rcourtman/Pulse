@@ -37,3 +37,24 @@ func TestMonitorPushAvailabilityWaitsAfterAStartWithASlowClock(t *testing.T) {
 	m.evaluatePushAvailabilityTarget(target, now.Add(6*time.Minute))
 	require.True(t, pushIncidentOpen(m, target, now.Add(6*time.Minute)))
 }
+
+// A ping that came just before the clock was set back lies in the future.
+func TestMonitorPushAvailabilityIsLateAfterTheClockIsSetBack(t *testing.T) {
+	now := time.Now()
+	install, target := newPushTestInstall(t), dailyPushTarget(1)
+	m := install.start(now.Add(-time.Hour))
+	install.save(m, target)
+	m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, now.Add(10*24*time.Hour))
+
+	m.evaluatePushAvailabilityTarget(target, now)
+	require.False(t, pushIncidentOpen(m, target, now))
+	late := now.Add(50 * time.Hour)
+	m.evaluatePushAvailabilityTarget(target, late)
+	require.True(t, pushIncidentOpen(m, target, late))
+
+	// After a start it is the clock that may be behind, and the ping right.
+	m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, now.Add(6*time.Hour))
+	m = install.start(now)
+	m.evaluatePushAvailabilityTarget(target, now.Add(time.Minute))
+	require.True(t, m.availabilityPushStates[target.ID].LastPingAt.Equal(now.Add(6*time.Hour)))
+}
