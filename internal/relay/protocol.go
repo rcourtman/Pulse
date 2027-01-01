@@ -252,6 +252,15 @@ type CompanionHTTPRequest struct {
 	Path    string              `json:"path"`
 	Headers map[string][]string `json:"headers,omitempty"`
 	Body    string              `json:"body,omitempty"` // base64-encoded
+
+	// WebSocket asks for a connection that stays open. The instance answers
+	// with status 101 and then streams the connection's bytes as chunks until
+	// Done. The relay sends the browser's bytes in further frames with the same
+	// ID and Stream set, and Done once the browser has gone. An instance that
+	// does not know these fields answers a plain request, so never with 101.
+	WebSocket bool `json:"websocket,omitempty"`
+	Stream    bool `json:"stream,omitempty"`
+	Done      bool `json:"done,omitempty"`
 }
 
 // CompanionHTTPResponse is sent by the instance to the relay in COMPANION_HTTP frames.
