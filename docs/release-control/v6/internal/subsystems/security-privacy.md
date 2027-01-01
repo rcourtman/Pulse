@@ -6680,3 +6680,9 @@ Proof: `internal/telemetry/availability_push_test.go`,
 update when the host module is off. Only the authenticated primary destination counts.
 Privileges, helper checks and the data sent for updates are unchanged.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
+
+### Storage details by resource ID (1 January 2027)
+
+`handleStorage` in `internal/api/router.go` also resolves a pool by its unified resource ID, inside the caller's
+organization. The route keeps its `monitoring:read` scope and its fields.
+Proof: `TestHandleStorageTakesTheResourceID`.

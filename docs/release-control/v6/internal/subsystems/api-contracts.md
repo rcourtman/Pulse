@@ -16935,3 +16935,11 @@ summary and storage incidents. A page past the end is an empty page at any page 
 and `facets` resolve the references the detail route resolves, answer 404 for anything else, and send empty
 collections as arrays. `PUT` operator state refuses a JSON `null`.
 Proof: `resources_query_values_test.go` and `TestHandleResourceOperatorState_PutNullKeepsSavedState`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+`chartRange` in `internal/api/chartapi/service.go` is the one range parser for the chart routes: blank is `1h`
+and an unlisted value is 400. `storageChartRange` takes the same names and 1 to 525600 minutes. Storage chart
+`stats` carry the range, store state, oldest timestamp and point counts of the series returned.
+`GET /api/storage/{id}` accepts a pool's own ID or its unified resource ID.
+Proof: `chart_range_test.go` and `TestHandleStorageTakesTheResourceID`.

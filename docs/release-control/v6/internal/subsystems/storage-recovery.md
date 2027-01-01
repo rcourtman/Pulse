@@ -11556,3 +11556,8 @@ Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLim
 The storage summary and storage incidents take the resource list's filter rules, so a misspelled filter is a
 400 instead of a count of all storage. Their totals and incident rules are unchanged.
 Proof: `TestListQueryRejectsValuesItCannotHonor`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+Storage charts never relabel or shrink a requested range, and their `stats` describe the returned pool and disk
+series. Stored history, sampling and node selection are unchanged. Proof: `chart_range_test.go`.

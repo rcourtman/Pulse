@@ -14106,3 +14106,7 @@ Proof: `internal/alerts/config/update_validate_test.go`, `TestGetAlertHistoryLim
 
 Resource reads in `internal/api/resourceapi/resources.go` and operator state writes refuse values they cannot
 honor. Agent enrolment, reports, liveness and commands are unchanged. Proof: `resources_query_values_test.go`.
+
+### Chart ranges are honored or refused (1 January 2027)
+
+Chart and storage reads under `internal/api/` honor or refuse the requested range. Agent enrolment, reports, liveness and commands are unchanged. Proof: `chart_range_test.go`.

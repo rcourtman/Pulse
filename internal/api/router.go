@@ -3578,10 +3578,19 @@ func (r *Router) handleStorage(w http.ResponseWriter, req *http.Request) {
 		writeErrorResponse(w, http.StatusInternalServerError, "tenant_unavailable", "Tenant monitor is not available", nil)
 		return
 	}
-	// Find the storage by ID
+	// Find the storage by its own ID, or by the ID /api/resources lists.
+	storageID := path
+	if readState := monitor.GetUnifiedReadStateOrSnapshot(); readState != nil {
+		for _, pool := range readState.StoragePools() {
+			if pool != nil && pool.ID() == path && pool.SourceID() != "" {
+				storageID = pool.SourceID()
+				break
+			}
+		}
+	}
 	var storageDetail *models.Storage
 	for _, storage := range monitor.StorageSnapshot() {
-		if storage.ID == path {
+		if storage.ID == storageID {
 			storageDetail = &storage
 			break
 		}

@@ -48,6 +48,9 @@ type Service struct {
 	workloadChartsComputeGroup singleflight.Group
 }
 
+// inMemoryChartWindow is the longest range served from memory first.
+const inMemoryChartWindow = 2 * time.Hour
+
 func NewService(resolver MonitorResolver) *Service {
 	return &Service{
 		resolver: resolver,
@@ -110,7 +113,7 @@ func storageChartsHostName(resource unifiedresources.Resource) string {
 // handleCharts handles chart data requests
 func (r *Service) HandleCharts(w http.ResponseWriter, req *http.Request) {
 	log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Msg("Charts endpoint hit")
-	const inMemoryChartThreshold = 2 * time.Hour
+	const inMemoryChartThreshold = inMemoryChartWindow
 
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -119,13 +122,11 @@ func (r *Service) HandleCharts(w http.ResponseWriter, req *http.Request) {
 
 	// Get time range from query parameters
 	query := req.URL.Query()
-	timeRange := query.Get("range")
-	if timeRange == "" {
-		timeRange = "1h"
+	timeRange, duration, ok := chartRange(query.Get("range"))
+	if !ok {
+		http.Error(w, unsupportedChartRange, http.StatusBadRequest)
+		return
 	}
-
-	// Convert time range to duration.
-	duration := parseChartsRangeDuration(timeRange)
 
 	// Get tenant-specific monitor and current state
 	monitor := r.getTenantMonitor(req.Context())
@@ -1429,19 +1430,20 @@ func BuildSyntheticMetricHistorySeries(
 // to keep requests small and stable for large fleets.
 func (r *Service) HandleWorkloadCharts(w http.ResponseWriter, req *http.Request) {
 	log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Msg("Workload charts endpoint hit")
-	const inMemoryChartThreshold = 2 * time.Hour
+	const inMemoryChartThreshold = inMemoryChartWindow
 
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	timeRange, selectedNodeID, maxPointsRaw := parseWorkloadChartsQueryParams(req.URL.RawQuery)
-	if timeRange == "" {
-		timeRange = "1h"
+	rawRange, selectedNodeID, maxPointsRaw := parseWorkloadChartsQueryParams(req.URL.RawQuery)
+	timeRange, duration, ok := chartRange(rawRange)
+	if !ok {
+		http.Error(w, unsupportedChartRange, http.StatusBadRequest)
+		return
 	}
 	maxPoints := parseWorkloadMaxPoints(maxPointsRaw)
-	duration := parseChartsRangeDuration(timeRange)
 
 	monitor := r.getTenantMonitor(req.Context())
 	if monitor == nil {
@@ -2006,34 +2008,65 @@ func workloadChartsSelectedNode(readState unifiedresources.ReadState, selectedNo
 	return nil
 }
 
+const unsupportedChartRange = "unsupported range (use 5m, 15m, 30m, 1h, 4h, 8h, 12h, 24h, 7d or 30d)"
+
+// chartRange resolves the range query shared by the chart endpoints, 1h when
+// it is blank. Another value is refused: answering it with one hour of data
+// labeled with the requested range misreports what the series cover.
+func chartRange(raw string) (string, time.Duration, bool) {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		name = "1h"
+	}
+	duration, ok := parseChartsRangeDuration(name)
+	return name, duration, ok
+}
+
 // parseChartsRangeDuration converts the UI chart range query (e.g. "5m", "1h")
-// into a duration. This is shared by /api/charts and /api/charts/infrastructure
-// to prevent drift.
-func parseChartsRangeDuration(rangeStr string) time.Duration {
+// into a duration. This is shared by all chart endpoints to prevent drift.
+func parseChartsRangeDuration(rangeStr string) (time.Duration, bool) {
 	switch rangeStr {
 	case "5m":
-		return 5 * time.Minute
+		return 5 * time.Minute, true
 	case "15m":
-		return 15 * time.Minute
+		return 15 * time.Minute, true
 	case "30m":
-		return 30 * time.Minute
+		return 30 * time.Minute, true
 	case "1h":
-		return time.Hour
+		return time.Hour, true
 	case "4h":
-		return 4 * time.Hour
+		return 4 * time.Hour, true
 	case "8h":
-		return 8 * time.Hour
+		return 8 * time.Hour, true
 	case "12h":
-		return 12 * time.Hour
+		return 12 * time.Hour, true
 	case "24h":
-		return 24 * time.Hour
+		return 24 * time.Hour, true
 	case "7d":
-		return 7 * 24 * time.Hour
+		return 7 * 24 * time.Hour, true
 	case "30d":
-		return 30 * 24 * time.Hour
+		return 30 * 24 * time.Hour, true
 	default:
-		return time.Hour
+		return 0, false
 	}
+}
+
+// maxStorageChartRangeMinutes is the longest window storage charts answer,
+// one year like metrics history.
+const maxStorageChartRangeMinutes = 365 * 24 * 60
+
+// storageChartRange reads the storage charts range: whole minutes, or one of
+// the names the other chart endpoints take. "1h" used to be read as 1 minute.
+func storageChartRange(raw string) (string, time.Duration, bool) {
+	raw = strings.TrimSpace(raw)
+	if name, duration, ok := chartRange(raw); ok {
+		return name, duration, true
+	}
+	minutes, err := strconv.Atoi(raw)
+	if err != nil || minutes <= 0 || minutes > maxStorageChartRangeMinutes {
+		return "", 0, false
+	}
+	return raw, time.Duration(minutes) * time.Minute, true
 }
 
 // handleInfrastructureCharts serves infrastructure-only chart data.
@@ -2041,7 +2074,7 @@ func parseChartsRangeDuration(rangeStr string) time.Duration {
 // for the Infrastructure page summary cards.
 func (r *Service) HandleInfrastructureCharts(w http.ResponseWriter, req *http.Request) {
 	log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Msg("Infrastructure charts endpoint hit")
-	const inMemoryChartThreshold = 2 * time.Hour
+	const inMemoryChartThreshold = inMemoryChartWindow
 
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2050,18 +2083,16 @@ func (r *Service) HandleInfrastructureCharts(w http.ResponseWriter, req *http.Re
 
 	// Get time range from query parameters
 	query := req.URL.Query()
-	timeRange := query.Get("range")
-	if timeRange == "" {
-		timeRange = "1h"
+	timeRange, duration, ok := chartRange(query.Get("range"))
+	if !ok {
+		http.Error(w, unsupportedChartRange, http.StatusBadRequest)
+		return
 	}
 	requestedMetricNames, requestedMetrics, err := parseInfrastructureSummaryRequestedMetrics(query)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// Convert time range to duration.
-	duration := parseChartsRangeDuration(timeRange)
-
 	monitor := r.getTenantMonitor(req.Context())
 	if monitor == nil {
 		http.Error(w, "Tenant monitor is not available", http.StatusInternalServerError)
@@ -2407,14 +2438,11 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 
 	// Parse query parameters
 	query := req.URL.Query()
-	rangeMinutes := 60 // default 1 hour
-	if rangeStr := query.Get("range"); rangeStr != "" {
-		if _, err := fmt.Sscanf(rangeStr, "%d", &rangeMinutes); err != nil {
-			log.Warn().Err(err).Str("range", rangeStr).Msg("Invalid range parameter; using default")
-		}
+	timeRange, duration, ok := storageChartRange(query.Get("range"))
+	if !ok {
+		http.Error(w, "range must be a number of minutes from 1 to 525600, or 5m, 15m, 30m, 1h, 4h, 8h, 12h, 24h, 7d or 30d", http.StatusBadRequest)
+		return
 	}
-
-	duration := time.Duration(rangeMinutes) * time.Minute
 	selectedNodeID := strings.TrimSpace(query.Get("node"))
 
 	// Use tenant-aware monitor
@@ -2429,7 +2457,9 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 
+	metricsStoreEnabled := monitor.GetMetricsStore() != nil
 	writeResponse := func(resp StorageChartsResponse) {
+		resp.Stats = storageChartStats(resp, timeRange, duration, metricsStoreEnabled, time.Now())
 		w.Header().Set("Content-Type", "application/json")
 		if err := r.WriteHistoryJSON(w, req, resp.NormalizeCollections(), duration); err != nil {
 			log.Error().Err(err).Msg("Failed to encode storage chart data")
@@ -2504,6 +2534,39 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 	}
 
 	writeResponse(StorageChartsResponse{Pools: pools, Disks: disks})
+}
+
+// storageChartStats describes the series a storage charts response carries,
+// the way /api/charts describes its own.
+func storageChartStats(resp StorageChartsResponse, timeRange string, duration time.Duration, metricsStoreEnabled bool, now time.Time) ChartStats {
+	oldest, total := now.UnixMilli(), 0
+	count := func(points []MetricPoint) {
+		total += len(points)
+		for _, point := range points {
+			oldest = min(oldest, point.Timestamp)
+		}
+	}
+	for _, pool := range resp.Pools {
+		count(pool.Usage)
+		count(pool.Used)
+		count(pool.Avail)
+	}
+	for _, disk := range resp.Disks {
+		count(disk.Temperature)
+	}
+	source := "memory"
+	if metricsStoreEnabled && duration > inMemoryChartWindow {
+		source = "store_or_memory_fallback"
+	}
+	return ChartStats{
+		OldestDataTimestamp:   oldest,
+		Range:                 timeRange,
+		RangeSeconds:          int64(duration / time.Second),
+		MetricsStoreEnabled:   metricsStoreEnabled,
+		PrimarySourceHint:     source,
+		InMemoryThresholdSecs: int64(inMemoryChartWindow / time.Second),
+		PointCounts:           ChartPointCounts{Total: total, Storage: total},
+	}
 }
 
 // monitorPointsToAPI converts monitoring MetricPoints (time.Time timestamps)
