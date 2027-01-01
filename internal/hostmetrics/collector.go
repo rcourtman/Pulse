@@ -384,7 +384,15 @@ func (t *cpuUsageTracker) collect(ctx context.Context) (float64, error) {
 // avoid double counting (it is zero on other platforms), and iowait counts
 // as idle.
 func cpuBusyTotal(t gocpu.TimesStat) (total, busy float64) {
+	return cpuBusyTotalOn(runtime.GOOS, t)
+}
+
+func cpuBusyTotalOn(goos string, t gocpu.TimesStat) (total, busy float64) {
 	total = t.Total() - t.Guest - t.GuestNice
+	if goos == "windows" {
+		// The kernel time of Windows, here System, includes interrupts.
+		total -= t.Irq
+	}
 	busy = total - t.Idle - t.Iowait
 	return total, busy
 }
