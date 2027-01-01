@@ -9442,6 +9442,7 @@ turned off separately.
   its mount or device, including a machine with just one disk. An unnamed disk
   never borrows another disk's mount.
 - A machine whose agent answers but that Kubernetes calls not ready needs attention.
+  `K8sData.NodeNotReady` decides, as it does for the machine's status.
 - Disk use is the higher of used over total and the usage reported for that filesystem,
   which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
   A forecast needs growth that fits a line better than a single jump between two

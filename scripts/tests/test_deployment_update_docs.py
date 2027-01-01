@@ -132,16 +132,19 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
         self.assertLess(manual.index("MIGRATION.md#full-state-recovery"), manual.index(rows[0]))
         procedure = rows[0].removeprefix(platform).strip().removesuffix("|").strip()
         community, separator, pro = procedure.partition("**Pro:**")
-        self.assertEqual(community.strip(), "**Community:** `sudo /bin/update` (Pulse-owned helper only).")
+        self.assertEqual(community.strip(), "**Community:** `sudo /bin/update`, after "
+                         "[checking who owns it](#check-who-owns-the-update-command).")
         self.assertTrue(separator, "Manual Linux updates need an explicit Pro route")
         self.assertIn("matching signed Linux archive", pro)
         self.assertIn("[Pulse Pro downloads](https://pulserelay.pro/download.html)", pro)
         self.assertEqual(manual.count("`sudo /bin/update`"), 1)
         self.assertIn(
-            "For an exact Community target, use `/bin/update --version vX.Y.Z` only when the "
-            "Pulse server installer installed that helper.",
+            "On a Community server, run it as above, or use "
+            "`sudo /bin/update --version vX.Y.Z` for an exact version.",
             " ".join(manual.split()),
         )
+        self.assertIn("On a Pro server, follow the Pro instructions above instead.",
+                      " ".join(manual.split()))
 
     def test_install_update_preserves_storage_edition_and_failure_evidence(self):
         install = " ".join(guide("INSTALL").split("#### Manual Update\n", 1)[1].split(

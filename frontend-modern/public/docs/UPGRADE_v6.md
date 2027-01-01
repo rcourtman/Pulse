@@ -88,11 +88,11 @@ historical choice is not a safe downgrade procedure for a current installation.
 
 On v5.1.36, follow the [manual update procedure](INSTALL.md#manual-update)
 for the existing installation. On versions that offer the upgrade, use
-**Settings → System → Updates**. The manual procedure checks the
-helper's ownership and preserves the existing service and
-data/config paths. Work inside the existing Pulse LXC, not on the Proxmox host
-or a monitored guest. Do not execute an absent or unknown helper; its filename
-`/bin/update` alone does not identify its owner or prove it accepts an exact version.
+**Settings → System → Updates**. The manual procedure preserves the existing
+service and data/config paths. Work inside the existing Pulse LXC, not on the
+Proxmox host or a monitored guest. Check the
+[helper's ownership](INSTALL.md#check-who-owns-the-update-command) first. Do not
+execute an absent or unknown helper.
 Do not apply default installation paths over a custom deployment.
 
 On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM

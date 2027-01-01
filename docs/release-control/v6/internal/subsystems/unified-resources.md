@@ -9359,6 +9359,12 @@ pass and manual links both apply that function:
   in the priority order `chooseStatus` uses at merge time. The highest-priority
   verdict wins (agent, then Proxmox or vSphere, then Docker, then the rest), and
   the best of equal ones. A quiet source drops out of that decision.
+- One verdict yields: a machine its agent calls `online` reads `warning` while its
+  cluster's current report calls the node not ready (`statusWithNodeReadiness`, at
+  merge time and in the stale pass). The node carries a `kubernetes_node_not_ready`
+  incident with or without an agent. `K8sData.Ready` is a pointer set only on nodes,
+  so the API sends `ready: false` instead of leaving it out, and other Kubernetes
+  resources send nothing.
 - Once every source is quiet, an `offline` verdict survives and any other
   verdict reads `warning`. The best of those wins.
 - A current facet sighting carries no verdict (the PBS host-agent association).

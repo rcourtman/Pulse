@@ -13966,3 +13966,11 @@ event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatrolTurnUsa
 Agent enrolment, reporting, heartbeat, update, and command dispatch contracts are unchanged.
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### An agent on a machine in warning is still online (1 January 2027)
+
+`hostAgentLivenessFromReadStateView` in `internal/monitoring/monitor.go` reports an agent
+inside its reporting lease as `online` when only its machine is in warning, for a disk at
+risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
+enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
+Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.

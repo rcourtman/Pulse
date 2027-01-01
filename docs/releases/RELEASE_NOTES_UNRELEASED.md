@@ -193,6 +193,10 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 - **Agents behind a reverse proxy are limited by their own address.** This applies if the proxy is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Before, all agents behind one proxy shared a single limit on command connections.
 - **Organizations: Proxmox and email connections follow the organization's address limits.** This only matters if you use organizations. It applies when an organization owner or admin adds a connection, changes its address or imports a backup, when a setup script or agent registers a connection for the organization, and when a connection stops going through an agent. Those connections no longer use a web proxy. If one can be reached only through a proxy, ask an instance administrator to save it. These connections also need the Pulse agent to show temperatures, because Pulse no longer reads them over SSH. Connections you already have keep working.
 
+### Hosting Pulse for your clients in v6.13.0
+
+- **Update your control plane to v6.13.0 soon.** This only matters if you run Pulse for clients on your own server. The update includes a security fix for how team member changes reach client workspaces. Follow [Upgrading to a new release](https://github.com/rcourtman/Pulse/blob/v6.12.0/docs/MSP.md#upgrading-to-a-new-release). For this fix, updating the control plane is enough, and client workspaces keep running.
+
 ### Alerts that may start in v6.13.0
 
 - **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.

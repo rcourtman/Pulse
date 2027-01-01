@@ -3783,6 +3783,21 @@ nothing about a missing pod or node and restarts the count.
 `internal/alerts/kubernetes_lifecycle_test.go` and
 `internal/monitoring/kubernetes_alert_lifecycle_test.go` pin this.
 
+### A Kubernetes node that stays not ready alerts
+
+The `kubernetes_node_not_ready` incident opens one warning, on the node or on the
+machine it is shown with, once the node has been not ready for
+`kubernetesNotReadyGrace` (five minutes) without a break. Unlike other incidents,
+counting sync passes is not enough, because a reboot outlasts those.
+
+No new alert opens while the node is cordoned, its cluster isn't reporting, or its
+machine's agent-offline alert is open; the wait then starts again. Those reasons
+never close an open alert. It closes when the node is ready, or through
+`ReconcileKubernetesAlerts` when the node or cluster is gone. A machine whose agent
+reports before its cluster does, as after a restart, keeps it open. The Kubernetes
+switch (`DisableAllKubernetes`) governs it on an agent resource too, and so do the
+machine's own overrides. `internal/alerts/kubernetes_node_ready_test.go` pins this.
+
 ### One failing PBS datastore sends one message (25 December 2026)
 
 A datastore whose status cannot be read, or that is offline, used to raise four messages.
