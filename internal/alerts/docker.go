@@ -697,6 +697,12 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 		m.clearDisabledSpecAlert(resourceID, canonicalDiscreteStateSpecID(resourceID, "update-state"), canonicalDiscreteStateStateID(resourceID, "update-state"), "docker service update state cleared")
 	}
 
+	if thresholdValue > 0 && updateSeverity != "" {
+		// Only the missing tasks are evaluated below, but the update was
+		// checked too and is still in that state.
+		m.holdAlert(canonicalDiscreteStateStateID(resourceID, "update-state"))
+	}
+
 	if thresholdValue == 0 && updateSeverity != "" {
 		spec, err := buildCanonicalDiscreteStateSpec(resourceID, serviceName, unifiedresources.ResourceTypeDockerService, updateSeverity, 1, false, "update-state",
 			[]string{"paused", "rollback_started", "rollback_paused", "rollback_failed"})
