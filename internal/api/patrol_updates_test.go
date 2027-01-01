@@ -196,6 +196,12 @@ func TestPatrolUpdateTargets(t *testing.T) {
 			t.Errorf("%s: no reason given", name)
 		}
 	}
+	// Neither of these is a check that failed.
+	for reported, says := range map[string]string{"digest-pinned image": "pinned to one exact version", "local image": "built or loaded on its host"} {
+		if _, gap := patrolContainerUpdateTarget(container(func(d *unified.DockerData) { d.UpdateStatus.Error = reported })); !strings.Contains(gap, says) {
+			t.Errorf("%s: %q", reported, gap)
+		}
+	}
 	machine := hostUpdateActionResource(time.Now())
 	machine.Agent.CommandsEnabled = false
 	if _, gap := patrolMachineUpdateTarget(machine); !strings.Contains(gap, "Commands are not enabled") {

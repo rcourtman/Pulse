@@ -623,8 +623,9 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 		// Older agents reported no update when they couldn't inspect the
 		// local image. Without its digest that comparison never happened (#2353).
 		switch status := resource.Docker.UpdateStatus; {
-		case strings.TrimSpace(status.Error) != "",
-			!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
+		case strings.TrimSpace(status.Error) != "":
+			add(PatrolRoundImage, PatrolRoundUnknown, PatrolImageCheckProblem(status.Error))
+		case !status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
 			add(PatrolRoundImage, PatrolRoundUnknown, "Pulse can't check its image for updates.")
 		case status.UpdateAvailable:
 			add(PatrolRoundImage, PatrolRoundNote, "A newer image is available.")
@@ -893,6 +894,24 @@ func patrolRoundUpdates(resource unifiedresources.Resource, inside *unifiedresou
 		}
 	}
 	return nil
+}
+
+// PatrolImageCheckProblem says why Pulse doesn't know whether a container's image
+// is up to date. It is empty when there was no problem.
+func PatrolImageCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case "digest-pinned image":
+		return "Its image is pinned to one exact version, so there is no newer one to look for."
+	case "local image":
+		return "Its image was built or loaded on its host, so Pulse has nowhere to look for a newer one."
+	case "authentication required":
+		return "Pulse can't check its image for updates, because the registry asks for a login."
+	case "rate limited":
+		return "Pulse can't check its image for updates, because the registry gets too many requests from its host. Pulse tries again later."
+	}
+	return "Pulse can't check its image for updates."
 }
 
 // PatrolContainerCheckProblem says why the agent on a Proxmox node could not
