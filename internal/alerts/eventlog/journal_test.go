@@ -336,8 +336,12 @@ func TestJournalCrashHelper(t *testing.T) {
 	// Stop the background replay lease so this test process controls the exact
 	// durable boundary before the parent kills it. No production fault switch.
 	s.applyMu.Lock()
-	at := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
-	seq, err := s.journalEvents([]Event{{Type: TypeFired, AlertID: "crash", OccurredAt: at, Snapshot: []byte(`{"id":"crash","startTime":"2026-11-05T10:00:00Z"}`)}}, false)
+	occurredAt := os.Getenv("PULSE_EVENT_JOURNAL_CRASH_AT")
+	at, err := time.Parse(time.RFC3339, occurredAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := s.journalEvents([]Event{{Type: TypeFired, AlertID: "crash", OccurredAt: at, Snapshot: []byte(`{"id":"crash","startTime":"` + occurredAt + `"}`)}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,11 +356,15 @@ func TestJournalCrashHelper(t *testing.T) {
 
 func TestJournalCrashBoundariesRecoverOnceAndReportUnknownTail(t *testing.T) {
 	t.Parallel()
+	// Older than the crash, so recovery cannot pass by stamping its own time,
+	// but always inside the retention window that Open prunes to.
+	occurredAt := time.Now().UTC().Add(-24 * time.Hour).Truncate(time.Second)
 	for _, mode := range []string{"journalled", "committed"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			cmd := exec.Command(os.Args[0], "-test.run=^TestJournalCrashHelper$", "-test.v")
-			cmd.Env = append(os.Environ(), "PULSE_EVENT_JOURNAL_CRASH_MODE="+mode, "PULSE_EVENT_JOURNAL_CRASH_DIR="+dir)
+			cmd.Env = append(os.Environ(), "PULSE_EVENT_JOURNAL_CRASH_MODE="+mode, "PULSE_EVENT_JOURNAL_CRASH_DIR="+dir,
+				"PULSE_EVENT_JOURNAL_CRASH_AT="+occurredAt.Format(time.RFC3339))
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -409,7 +417,7 @@ func TestJournalCrashBoundariesRecoverOnceAndReportUnknownTail(t *testing.T) {
 				t.Fatalf("active-state transaction replayed: %d %v", revision, err)
 			}
 			rows, err := s.Query(Filter{AlertID: "crash"})
-			if err != nil || len(rows) != 1 || !rows[0].OccurredAt.Equal(time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)) {
+			if err != nil || len(rows) != 1 || !rows[0].OccurredAt.Equal(occurredAt) {
 				t.Fatalf("original time lost: %+v %v", rows, err)
 			}
 			if err := s.AcknowledgeGaps(status.GapRevision, "accepted unknown pre-journal tail after process crash"); err != nil {
