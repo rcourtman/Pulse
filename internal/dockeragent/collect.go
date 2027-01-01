@@ -442,8 +442,11 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 
 	volumes := make([]agentsdocker.Volume, 0, len(list))
 	for _, v := range list {
+		// Docker never measures a volume with mount options (NFS, CIFS) and
+		// gives no usage before the first storage scan ends. -1 is Docker's own
+		// value for "not counted". 0 would show a volume in use as unused.
 		sizeBytes := int64(0)
-		refCount := int64(0)
+		refCount := int64(-1)
 		if v.UsageData != nil {
 			sizeBytes = v.UsageData.Size
 			refCount = v.UsageData.RefCount
@@ -457,7 +460,7 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 			Mountpoint: strings.TrimSpace(v.Mountpoint),
 			Scope:      strings.TrimSpace(v.Scope),
 			CreatedAt:  strings.TrimSpace(v.CreatedAt),
-			SizeBytes:  sizeBytes,
+			SizeBytes:  max(sizeBytes, 0),
 			RefCount:   refCount,
 			Labels:     cloneStringMap(v.Labels),
 			Options:    cloneStringMap(v.Options),
