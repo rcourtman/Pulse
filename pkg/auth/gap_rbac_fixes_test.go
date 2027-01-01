@@ -46,3 +46,31 @@ func TestRepeatedRoleIsAssignedOnce(t *testing.T) {
 		t.Errorf("roles = %v, want %v", assignment.RoleIDs, want)
 	}
 }
+
+// Guards: the permission list an administrator reviews hides an unconditional
+// grant behind a conditional one, or a deny behind an allow.
+func TestPermissionReviewListsEveryDistinctRule(t *testing.T) {
+	s := openRBACGapStore(t)
+	rules := []Permission{
+		{Action: "read", Resource: "nodes", Effect: EffectAllow},
+		{Action: "read", Resource: "nodes", Effect: EffectAllow, Conditions: map[string]string{"tag": "lab"}},
+		{Action: "read", Resource: "nodes", Effect: EffectDeny, Conditions: map[string]string{"tag": "lab"}},
+	}
+	s.must(s.SaveRole(Role{ID: "one", Name: "One", Permissions: rules}))
+	s.must(s.SaveRole(Role{ID: "two", Name: "Two", Permissions: rules[:1]})) // a true repeat
+	s.must(s.UpdateUserRoles("alice", []string{"one", "two"}))
+
+	describe := func(perms []Permission) []string {
+		var out []string
+		for _, p := range perms {
+			out = append(out, fmt.Sprint(p.Action, p.Resource, p.GetEffect(), p.Conditions["tag"]))
+		}
+		slices.Sort(out)
+		return out
+	}
+	got, err := s.GetUserPermissionsWithError("alice")
+	s.must(err)
+	if !slices.Equal(describe(got), describe(rules)) {
+		t.Errorf("listed %v, want %v", describe(got), describe(rules))
+	}
+}

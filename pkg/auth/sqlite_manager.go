@@ -1240,7 +1240,12 @@ func (m *SQLiteManager) GetUserPermissionsWithError(username string) ([]Permissi
 			return nil, err
 		}
 		for _, perm := range perms {
-			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect()
+			// An unconditional grant is a different rule from a conditional one.
+			conditions, err := json.Marshal(perm.Conditions)
+			if err != nil {
+				return nil, err
+			}
+			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect() + ":" + string(conditions)
 			permMap[key] = perm
 		}
 	}
