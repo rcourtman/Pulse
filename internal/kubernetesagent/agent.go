@@ -372,6 +372,16 @@ func normalizeKubernetesTargets(cfg Config) ([]TargetConfig, error) {
 	return result, nil
 }
 
+// pulseProxy is the proxy for a request to Pulse. Plain HTTP is for a server on
+// the local network, so it goes there directly, like the host agent's reports:
+// a proxy for internet access need not reach it and would see the token.
+func pulseProxy(request *http.Request) (*url.URL, error) {
+	if strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return http.ProxyFromEnvironment(request)
+}
+
 func newKubernetesHTTPClient(target TargetConfig) (*http.Client, error) {
 	tlsConfig, err := agenttls.NewClientTLSConfig(target.CACertPath, target.InsecureSkipVerify, target.ServerFingerprint)
 	if err != nil {
@@ -379,7 +389,7 @@ func newKubernetesHTTPClient(target TargetConfig) (*http.Client, error) {
 	}
 	return &http.Client{
 		Timeout:   15 * time.Second,
-		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsConfig},
+		Transport: &http.Transport{Proxy: pulseProxy, TLSClientConfig: tlsConfig},
 		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
 			return fmt.Errorf("server returned redirect to %s - use the final Pulse URL explicitly", req.URL)
 		},
