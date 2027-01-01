@@ -11012,6 +11012,12 @@ fails, but the token stays consistently active instead of disappearing only
 from the live process and silently returning after restart. Success and
 forced-write-failure coverage lives in
 `internal/monitoring/monitor_host_agent_removal_lifecycle_test.go`.
+A token counts as used elsewhere when a live record has it, or when another
+host enrolled with it was last seen within the continuity retention. After a
+Pulse restart a machine that has not reported yet is known only from that
+entry, and revoking its token would lock it out
+(`TestRemovalKeepsTokenOfHostSilentSinceRestart`,
+`TestRemoveHostAgentRevokesTokenOfLongGoneHost`).
 Collector self-uninstall is stricter than operator removal: while holding the
 host lifecycle write lock it verifies the exact live host/token binding,
 persists the removal tombstone, and durably revokes a dedicated credential

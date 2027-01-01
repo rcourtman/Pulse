@@ -869,14 +869,8 @@ func (m *Monitor) removeHostAgentLockedWithCredential(hostID, requiredTokenID st
 	tokenID := strings.TrimSpace(host.TokenID)
 	hostname := strings.TrimSpace(host.Hostname)
 	tokenStillUsed := m.hostAgentTokenUsedOutsideRemoval(tokenID, hostID, host, tombstone)
-	// A clone, or a renamed machine's current record, that has not reported
-	// since a restart is known only from its continuity entry, and revoking the
-	// token it shares with this record would lock it out.
-	for _, other := range otherHostAgents {
-		if tokenID != "" && other.TokenID == tokenID && other.LastSeen.After(m.hostContinuitySince(removedAt)) &&
-			hostAgentIdentifiersMatch(other.MachineID, tombstone.MachineID) {
-			tokenStillUsed = true
-		}
+	if m.agentTokenUsedByEnrolledHost(tokenID, hostID) {
+		tokenStillUsed = true
 	}
 	// High #1, #3 & Medium #1: For collector self-uninstall:
 	// 1) Require positive TokenHash proof + live owner/scope/org verification BEFORE
