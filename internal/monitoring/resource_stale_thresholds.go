@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -418,8 +419,25 @@ func (m *Monitor) pveNodeOfflineGracePeriod() time.Duration {
 	return m.resourceStaleThresholds()[unifiedresources.SourceProxmox]
 }
 
+// minPVEPollingInterval is the shortest cadence of the monitor loop.
+const minPVEPollingInterval = 10 * time.Second
+
+// pvePollingFloorForTest, when set, replaces minPVEPollingInterval.
+var pvePollingFloorForTest atomic.Int64
+
+// SetPVEPollingFloorForTest lets a test that runs the real monitor loop
+// configure a shorter cadence than the product accepts. It returns a function
+// that restores the product floor.
+func SetPVEPollingFloorForTest(floor time.Duration) func() {
+	previous := pvePollingFloorForTest.Swap(int64(floor))
+	return func() { pvePollingFloorForTest.Store(previous) }
+}
+
 func effectivePVEPollingIntervalForConfig(cfg *config.Config) time.Duration {
-	const minInterval = 10 * time.Second
+	minInterval := minPVEPollingInterval
+	if floor := time.Duration(pvePollingFloorForTest.Load()); floor > 0 {
+		minInterval = floor
+	}
 	const maxInterval = time.Hour
 
 	interval := minInterval
