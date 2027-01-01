@@ -5938,6 +5938,12 @@ poll merged into it.
 fallback and the poller end to end, and `TestProxmoxDiskAlertsRunOnMergedDiskState`
 in `canonical_guardrails_test.go` pins the signature and call.
 
+Between full disk polls, `mergeNVMeTempsIntoDisks` lets a new node sensor
+reading replace a carried one only when the carried one came from the same
+sensor lists. A reading matched to the disk by SMART identity or path is not
+replaced by the ordered NVMe list, and a temperature from any other source is
+left alone. `TestSkippedDiskPollRefreshesNodeSensorTemperatures` pins this.
+
 Switching mock mode fences the alert evaluations that read mode-dependent data
 (`mockModeFence`, `internal/monitoring/mock_mode_fence.go`). `GetState`, the
 fixture graph, the unified read view, the recovery rollups and the connection

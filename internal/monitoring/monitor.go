@@ -402,6 +402,18 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 	updated := make([]models.PhysicalDisk, len(disks))
 	copy(updated, disks)
 
+	// Between full disk polls the disks carry their last reading. One taken
+	// from these sensor lists is replaced by a newer one; a reading from
+	// another source is left alone.
+	refreshed := make([]bool, len(updated))
+	refreshable := func(i int, sources ...string) bool {
+		if refreshed[i] {
+			return false
+		}
+		return updated[i].Temperature == 0 ||
+			(updated[i].Collection != nil && slices.Contains(sources, updated[i].Collection.Temperature.Source))
+	}
+
 	// Process SMART temperatures first (preferred method)
 	for i := range updated {
 		smartTemps, ok := smartTempsByNode[updated[i].Node]
@@ -423,6 +435,7 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 					strings.EqualFold(candidate.WWN, updated[i].WWN)
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Str("wwn", updated[i].WWN).
@@ -432,12 +445,14 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 
 		// Fall back to serial number match (case-insensitive)
-		if diskinventory.IsUsableHardwareID(updated[i].Serial) && updated[i].Temperature == 0 {
+		if diskinventory.IsUsableHardwareID(updated[i].Serial) &&
+			refreshable(i, proxmoxNodeSMARTTemperatureSource, proxmoxNodeNVMeTemperatureSource) {
 			if temp := uniqueDiskTemperatureMatch(smartTemps, func(candidate models.DiskTemp) bool {
 				return diskinventory.IsUsableHardwareID(candidate.Serial) &&
 					strings.EqualFold(candidate.Serial, updated[i].Serial)
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Str("serial", updated[i].Serial).
@@ -447,13 +462,14 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 
 		// Last resort: match by device path (normalized)
-		if updated[i].Temperature == 0 {
+		if refreshable(i, proxmoxNodeSMARTTemperatureSource, proxmoxNodeNVMeTemperatureSource) {
 			normalizedDevPath := normalizeSMARTDeviceIdentifier(updated[i].DevPath)
 			if temp := uniqueDiskTemperatureMatch(smartTemps, func(candidate models.DiskTemp) bool {
 				normalizedTempDev := normalizeSMARTDeviceIdentifier(candidate.Device)
 				return normalizedTempDev != "" && normalizedTempDev == normalizedDevPath
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Int("temp", temp.Temperature).
@@ -465,7 +481,7 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 	// Process legacy NVMe temperatures for disks that didn't get SMART data
 	disksByNode := make(map[string][]int)
 	for i := range updated {
-		if strings.EqualFold(updated[i].Type, "nvme") && updated[i].Temperature == 0 {
+		if strings.EqualFold(updated[i].Type, "nvme") && refreshable(i, proxmoxNodeNVMeTemperatureSource) {
 			disksByNode[updated[i].Node] = append(disksByNode[updated[i].Node], i)
 		}
 	}
