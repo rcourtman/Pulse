@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -2250,6 +2251,19 @@ func newHTTPClient(insecure bool) *http.Client {
 	return client
 }
 
+// proxyFromEnvironment is a variable for tests: Go reads the environment once.
+var proxyFromEnvironment = http.ProxyFromEnvironment
+
+// controlPlaneProxy reaches Pulse the way the agent's host reports do: through
+// the operator's proxy for HTTPS, and directly for plain HTTP so that no proxy
+// sees the token.
+func controlPlaneProxy(request *http.Request) (*url.URL, error) {
+	if request == nil || request.URL == nil || strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return proxyFromEnvironment(request)
+}
+
 func newHTTPClientWithTrust(caCertPath string, insecure bool, serverFingerprint string) (*http.Client, error) {
 	tlsConfig, err := agenttls.NewClientTLSConfig(caCertPath, insecure, serverFingerprint)
 	if err != nil {
@@ -2259,6 +2273,7 @@ func newHTTPClientWithTrust(caCertPath string, insecure bool, serverFingerprint 
 	return &http.Client{
 		Timeout: 15 * time.Second,
 		Transport: &http.Transport{
+			Proxy:           controlPlaneProxy,
 			TLSClientConfig: tlsConfig,
 		},
 		// Disallow redirects for agent API calls. If a reverse proxy redirects
