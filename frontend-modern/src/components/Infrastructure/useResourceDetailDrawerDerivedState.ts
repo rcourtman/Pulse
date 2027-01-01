@@ -373,6 +373,14 @@ export const useResourceDetailDrawerDerivedState = (
   // A silent or failing agent's sensors, custom metrics, disks, and RAID arrays
   // are its last report, even on a row another source keeps online.
   const agentReadingsLastKnownReason = () => getAgentReadingsLastKnownReason(resource());
+  const resolveNativeSensorTone = (sensorId: string, celsius: number) =>
+    getAgentSensorTemperatureTone(
+      alertConfig(),
+      agentInfo()?.id,
+      alertsEnabled() ? Object.values(activeAlerts()) : [],
+      sensorId,
+      celsius,
+    );
   const temperatureRows = createMemo(() => {
     const current = resource();
     const agent = agentInfo();
@@ -399,6 +407,7 @@ export const useResourceDetailDrawerDerivedState = (
       lastKnownReason: agentReadingsLastKnownReason(),
       resolveTemperatureTone: (celsius) =>
         getTemperatureAlertTone(celsius, hostTempThresholds, hostTempAlertSeverity),
+      resolveNativeSensorTone,
       resolveDiskTemperatureTone: (disk) => {
         const thresholds =
           typeof alertsActivation.getDiskTemperatureThresholds === 'function'
@@ -415,12 +424,9 @@ export const useResourceDetailDrawerDerivedState = (
     });
   });
   const nativeSensorGroups = createMemo(() => {
-    const agent = agentInfo();
-    const allAlerts = alertsEnabled() ? Object.values(activeAlerts()) : [];
-    return buildNativeSensorChipGroups(agent?.sensors, {
+    return buildNativeSensorChipGroups(agentInfo()?.sensors, {
       lastKnownReason: agentReadingsLastKnownReason(),
-      resolveNativeSensorTone: (sensorId, celsius) =>
-        getAgentSensorTemperatureTone(alertConfig(), agent?.id, allAlerts, sensorId, celsius),
+      resolveNativeSensorTone,
     });
   });
   const nativeSensorRowCount = () =>
