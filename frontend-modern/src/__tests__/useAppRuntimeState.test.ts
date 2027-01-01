@@ -547,6 +547,21 @@ describe('useAppRuntimeState', () => {
     },
   );
 
+  it('leaves no startup request open behind it', async () => {
+    const fallbackFetch = apiFetchMock.getMockImplementation()!;
+    const answers: Record<string, Response> = {};
+    apiFetchMock.mockImplementation(
+      async (url: string) => (answers[url] = await fallbackFetch(url)),
+    );
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(hookState.isLoading()).toBe(false));
+
+    expect(answers['/api/security/status'].bodyUsed).toBe(true);
+    expect(answers['/api/state/summary'].bodyUsed).toBe(true);
+    dispose();
+  });
+
   it('reports a connection that stays lost', async () => {
     apiFetchMock.mockRejectedValue(new PulseUnreachableError('GET', undefined));
 

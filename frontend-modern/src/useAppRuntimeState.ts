@@ -414,6 +414,10 @@ export const useAppRuntimeState = () => {
       }),
     );
 
+    // Only the status matters here, but a body left unread keeps its request,
+    // and with it a connection, open for as long as the page lives.
+    void summaryResponse.text().catch(() => undefined);
+
     if (summaryResponse.status === 401) {
       setNeedsAuth(true);
       return false;
