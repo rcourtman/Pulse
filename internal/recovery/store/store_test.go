@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -566,6 +567,16 @@ func TestStore_OpenMigratesLegacySchemaMissingItemType(t *testing.T) {
 	}
 	if rollups[0].Display == nil || rollups[0].Display.ItemType != "pvc" {
 		t.Fatalf("ListRollups() display = %#v, want item type pvc", rollups[0].Display)
+	}
+
+	// The offset of such a page overflows, and a negative offset reads from the
+	// first row.
+	past := recovery.ListPointsOptions{Page: math.MaxInt/50 + 2, Limit: 50}
+	if points, total, err := store.ListPoints(context.Background(), past); err != nil || total != 1 || len(points) != 0 {
+		t.Fatalf("ListPoints() past the end = %d of %d, %v, want none of 1", len(points), total, err)
+	}
+	if rollups, total, err := store.ListRollups(context.Background(), past); err != nil || total != 1 || len(rollups) != 0 {
+		t.Fatalf("ListRollups() past the end = %d of %d, %v, want none of 1", len(rollups), total, err)
 	}
 }
 

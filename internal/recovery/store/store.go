@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1224,7 +1225,8 @@ func normalizePage(page int) int {
 	if page <= 0 {
 		return 1
 	}
-	return page
+	// Keep the row offset of a huge caller-supplied page from overflowing.
+	return min(page, math.MaxInt/recovery.MaxListPageLimit)
 }
 
 func (s *Store) existingSubjectKeysByPointID(

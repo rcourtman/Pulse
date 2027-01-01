@@ -883,6 +883,9 @@ rows/drawer with synthetic evidence; browser proof is retained separately and
 establishes no installed/native recovery.
 
 
+The resource list returns an empty page, with the real total, for any page number past the end, however large.
+Proof: `TestPaginateBoundsPastTheLastPage`.
+
 ### Workloads preserve platform guest interfaces — issue #2757
 
 Both the `/api/resources` and owning canonical-snapshot Workloads projections

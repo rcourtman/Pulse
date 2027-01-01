@@ -53,3 +53,16 @@ func TestAClientThatStopsReadingIsNotAnEncodingError(t *testing.T) {
 		t.Fatalf("err = %v, want none", err)
 	}
 }
+
+func TestPaginateBoundsPastTheLastPage(t *testing.T) {
+	for _, page := range []int{4, math.MaxInt/50 + 2, math.MaxInt} {
+		if start, end, meta := paginateBounds(120, page, 50); start != 120 || end != 120 || meta.TotalPages != 3 {
+			t.Errorf("page %d = [%d:%d] of %d pages, want an empty page past 3", page, start, end, meta.TotalPages)
+		}
+	}
+	for page, want := range map[int][2]int{1: {0, 50}, 3: {100, 120}} {
+		if start, end, _ := paginateBounds(120, page, 50); start != want[0] || end != want[1] {
+			t.Errorf("page %d = [%d:%d], want %v", page, start, end, want)
+		}
+	}
+}

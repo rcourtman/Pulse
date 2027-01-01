@@ -1709,6 +1709,9 @@ retained health, provider explanation or policy is published, while independent
 restore evidence remains inspectable. Explicit null Go collections normalise to
 empty lists; missing collections do not. Extra fields remain compatible.
 
+A posture page past the end is empty however large its number is, including when coverage exclusions are
+filtered in memory. Proof: `TestStore_ListProtectionPosturesWithCoverageExclusions`.
+
 The registered `protectionPostureResponse.test.ts`, `useProtectionPostures.test.ts`
 and consuming `ProxmoxBackupsTable.test.tsx` cover shape, ambiguity, whole-read
 withdrawal and recovery. The client does not recompute server posture, infer a

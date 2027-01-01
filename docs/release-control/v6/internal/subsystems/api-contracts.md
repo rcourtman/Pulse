@@ -6407,6 +6407,9 @@ the authoritative analysis outcome.
     non-positive limit meta normalization in the same slice as any handler
     change.
 
+A page number past the end of a resource, recovery or attention list returns an empty page with the real totals,
+however large the number is. It never fails the request.
+
 ### Patrol attention transport
 
 `internal/api/attention_handlers.go` and

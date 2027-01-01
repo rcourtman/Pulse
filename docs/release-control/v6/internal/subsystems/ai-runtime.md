@@ -775,6 +775,9 @@ results use Assistant's shared expandable evidence component. Historical calls
 without an explicit result bit do not gain an inferred success/failure state.
 Resolution copy cannot infer manual review from `needs_attention` or `cannot_fix`.
 
+`PaginateAttentionDetails` returns an empty page for any page number past the end, however large. Proof:
+`internal/ai/attention_test.go`.
+
 The shared pricing table includes reviewed standard Gemini 3.8 Flash rates for
 the exact direct and OpenRouter routes. OpenRouter variants and aliases remain
 unpriced until independently reviewed. Rates carry the review date and are

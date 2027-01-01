@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -1323,6 +1324,12 @@ func TestStore_ListProtectionPosturesWithCoverageExclusions(t *testing.T) {
 	})
 	if err != nil || total != 3 || len(batch) != 3 {
 		t.Fatalf("batch query = (%+v, %d, %v), want 3", batch, total, err)
+	}
+	past, total, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		ExcludedResourceIDs: excluded, Page: math.MaxInt/100 + 2, Limit: 100,
+	})
+	if err != nil || total != 1 || len(past) != 0 {
+		t.Fatalf("page past the end = (%+v, %d, %v), want no rows of 1", past, total, err)
 	}
 	byID := make(map[string]recovery.ProtectionPosture, len(batch))
 	for _, p := range batch {

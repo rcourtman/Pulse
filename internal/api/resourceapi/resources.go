@@ -2679,9 +2679,10 @@ func sortResourceIndices(resources []unified.Resource, indices []int, field, ord
 }
 
 func paginateBounds(total, page, limit int) (int, int, ResourcesMeta) {
-	start := (page - 1) * limit
-	if start > total {
-		start = total
+	// Compare before multiplying so a caller-supplied page cannot overflow.
+	start := total
+	if page-1 <= total/limit {
+		start = min((page-1)*limit, total)
 	}
 	end := start + limit
 	if end > total {
