@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "aab238e7d942e1d9193ec899603b3a27e3d8ea75",
+  "verified_at": "2027-01-01T18:11:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "790b272b10540e52d6c0d90dd5f37306b949dd64f4b60ef3998a5ee63264c2c5",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "64e4e14fa9677dbbf1dd589e0a3c511cd656f18cd452b599b6a4c2d7963467dc",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "cd4f0ffaec79287c6c7778bbeee8f7e7956bc478540bcca61961dadbc2219820"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications",
+    "/settings/infrastructure",
+    "/settings/system-network"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 1920,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Release-tagged build of this source with simulated Proxmox VE (two-node cluster), TrueNAS, Docker and Linux hosts, 2027-01-01, Chromium.",
+    "An ntfy server at 192.168.1.20 outside the allowed ranges: the setup dialog shows Private address blocked, the address, the setting and a link; no horizontal overflow at 1360 and 390px.",
+    "Connected systems with a cluster that needs node agents: the button's left edge is 15-16px inside its cell at 1280, 1360, 1440, 1600 and 1920px. Before the change it was 23-49px outside it and the Health column covered its start."
+  ],
+  "interactions": [
+    "Chose ntfy, entered a topic and the private server, and sent a test at both widths.",
+    "Opened the network settings link: a new tab showed the allowed private IP ranges field and the setup dialog kept the address typed in it.",
+    "Loaded Infrastructure settings at seven widths from 1024 to 1920px and measured the button against its cell."
+  ]
+}

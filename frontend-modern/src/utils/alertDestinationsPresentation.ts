@@ -1225,6 +1225,21 @@ export function getAlertEmailTestGuidance(
   return `This mail server does not accept STARTTLS. ${securityStep} if the server offers it. Choose None only for a server on a network you trust, because the message and password are then sent unencrypted.`;
 }
 
+const PRIVATE_ADDRESS_BLOCKED =
+  /(?:resolves to private IP (\S+?); )?private networks are not allowed by default/i;
+export const PRIVATE_WEBHOOK_SETTINGS_URL = '/settings/system-network';
+
+/** Name the one setting that lets Pulse reach a receiver on the user's own network. */
+export function getAlertPrivateAddressDiagnosis(result: AlertDestinationTestResult) {
+  if (result.status !== 'error' || result.failureClass !== 'configuration') return undefined;
+  const blocked = PRIVATE_ADDRESS_BLOCKED.exec(`${result.message} ${result.detail ?? ''}`);
+  if (!blocked) return undefined;
+  return {
+    label: 'Private address blocked',
+    step: `Pulse does not send to private addresses until you allow them. If you trust this receiver, add ${blocked[1] ?? 'its address'} to the allowed private IP ranges, save, then test again.`,
+  };
+}
+
 export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';
 export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';
 export const ALERT_DESTINATION_TEST_STALE_NOTE =
