@@ -17,8 +17,20 @@ import (
 const HostOfflineAlertType = "host-offline"
 
 type smartCounterSnapshot struct {
+	Serial        string
+	WWN           string
 	UDMACRCErrors int64
 	LastObserved  time.Time
+}
+
+// isAnotherDisk reports whether the snapshot was taken from a different disk.
+// An identity missing from either side proves nothing.
+func (s smartCounterSnapshot) isAnotherDisk(disk models.HostDiskSMART) bool {
+	if serial := strings.TrimSpace(disk.Serial); serial != "" && s.Serial != "" {
+		return !strings.EqualFold(serial, s.Serial)
+	}
+	wwn := strings.TrimSpace(disk.WWN)
+	return wwn != "" && s.WWN != "" && !strings.EqualFold(wwn, s.WWN)
 }
 
 func hostResourceID(hostID string) string {
@@ -1870,11 +1882,18 @@ func (m *Manager) hostSMARTCounterGrowthReasons(resourceID string, disk models.H
 	m.mu.Lock()
 	previous, observed := m.smartCounterSnapshots[resourceID]
 	m.smartCounterSnapshots[resourceID] = smartCounterSnapshot{
+		Serial:        strings.TrimSpace(disk.Serial),
+		WWN:           strings.TrimSpace(disk.WWN),
 		UDMACRCErrors: current,
 		LastObserved:  observedAt,
 	}
 	m.mu.Unlock()
 
+	// Device names can move to another disk after a reboot or a replacement.
+	// The other disk's counter is a new baseline, not growth.
+	if observed && previous.isAnotherDisk(disk) {
+		return nil
+	}
 	if !observed || minimumDelta <= 0 || current-previous.UDMACRCErrors < minimumDelta {
 		return nil
 	}

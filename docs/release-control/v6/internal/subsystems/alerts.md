@@ -1363,13 +1363,15 @@ increase contributes `crc_errors_increased` as a warning reason to that disk's
 canonical `disk-health` assessment; the next stable sample resolves the active
 growth event while normal alert and notification history retain it. A lower
 counter, including a reset or disk replacement, establishes a new baseline and
-must not alert. Missing or negative evidence cannot create a baseline or prove
+must not alert. So does a device name that now belongs to another disk, told by its
+serial number or WWN. Missing or negative evidence cannot create a baseline or prove
 growth. Baselines are bounded tracking state, are discarded by a full alert
 state reset, and expire after the standard stale-tracking window. Linked
 Proxmox host agents continue to defer SMART risk alert ownership to the
 provider-backed disk surface rather than creating a duplicate host alert.
 `TestCheckHostAlertsWhenSMARTCRCCountIncreases`,
-`TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline`, and
+`TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline`,
+`TestCheckHostSMARTCRCCountFollowsTheDiskNotItsName`, and
 `TestCleanupRemovesOnlyStaleSMARTCounterSnapshots` in
 `internal/alerts/alerts_test.go` pin the baseline, growth, reset, recovery, and
 retention boundaries.
