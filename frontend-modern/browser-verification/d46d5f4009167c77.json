@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "28b192f90b67dc9f38037cf6020e60003e12be6e",
+  "verified_at": "2027-01-01T11:05:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "f765dfbbcb8f369857607948188041f7a521b2a3b0333a6b8e6ada3bd1a412b5"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Recent delivery activity for an individual alert, a four-member group and 48 long multilingual names",
+    "Sent alerts and recoveries, successful retries after an interrupted response, technical details and an empty destination filter",
+    "Collapsed summaries with the count in view, two groups open independently, every full name visible on expansion and no remaining warning on Overview"
+  ],
+  "interactions": [
+    "Used Playwright Chromium with the production server and local receivers. Checked the one-line preview, visible count, accessible name and focus ring in pixels and in the page.",
+    "Hovered and focused the group button. Used Enter, Space and clicks to open and close groups. Checked all 48 names and scrolled to the last one.",
+    "Switched between all activity, retries and successful sends. Filtered by destination, used Escape, reset the empty result, expanded technical details, refreshed and reloaded."
+  ]
+}

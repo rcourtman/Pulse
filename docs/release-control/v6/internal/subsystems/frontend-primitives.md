@@ -10440,6 +10440,8 @@ the recipient check. Preserve the existing advice on interrupted replies
 without that evidence. See `alertDestinationsPresentation.test.ts`.
 The scrolling list reserves room at both edges for focus rings.
 The matching negative margins keep rows aligned with filters above.
+Within a group button, only the first name can take an ellipsis.
+Keep its full accessible name and let every expanded label wrap.
 See `AlertDeliveryLogCard.test.tsx`.
 Show each distinct instruction on its first visible attempt. Later rows
 keep it in Technical details even when a success or a different problem
