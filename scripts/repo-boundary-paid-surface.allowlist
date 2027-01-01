@@ -10,6 +10,9 @@ internal/api/sso_config_preservation.go
 # implementations. Exact paths only; private-import/bridge checks still apply.
 internal/api/sso_load_state.go
 internal/api/sso_management_admission.go
+# Pages for signed-out visitors and suspended organizations, with a link back to
+# the portal. No sign-up, billing or entitlement logic. Exact path only.
+internal/api/hosted_portal_sign_in.go
 internal/api/licensing_bridge.go
 internal/api/licensing_handlers.go
 # Shared checkout form and return pages rendered by the licensing handlers.
