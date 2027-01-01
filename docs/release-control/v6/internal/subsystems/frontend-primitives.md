@@ -4103,6 +4103,10 @@ not a replacement status card, CTA band, or page-local nested card.
    used/total sublabel would disappear. A weighted colgroup whose optional
    columns come and go is checked in every visible-column set, as the Docker
    container Updates column is in `dockerContainerTableModel.test.ts`.
+   The Docker Images remove button sits in the Used by cell, which reads only
+   Unused on those rows, and in the row's details, so no column is added. The
+   table and not the row keeps its review dialog, because the row goes away with
+   the image.
    Below a 360-pixel content width, the shared narrow layout promotes identity to
    40 percent and may remove one additional lowest-priority context column via
    `platform-table-narrow-hidden` rather than shrinking names and metric values

@@ -6124,6 +6124,13 @@ daemon's own event log, container events only, when the agent starts and finds a
 backup container without a record. The events are not reported to Pulse and feed
 no metric. The agent-lifecycle contract owns the recovery rule.
 
+### Image removal is not part of report collection
+
+`ImageRemove` in `internal/dockeragent/docker_client.go` serves only the image
+removal action. It takes an image ID and has no force option. The report is
+unchanged, and a removed image leaves the inventory with the host's next
+report. The agent-lifecycle contract owns the checks.
+
 ## Canonical Files
 
 1. `internal/monitoring/monitor.go`

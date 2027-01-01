@@ -178,6 +178,18 @@ func ValidateOperationQueryResultForIdentity(result operationreceipt.QueryResult
 			return fmt.Errorf("docker container update readback has invalid terminal chronology")
 		}
 		return nil
+	case DockerImageOperationRemove:
+		if result.Record.ResultKind != DockerImageRemoveReceiptKind || result.Record.ResultVersion != DockerImageRemoveReceiptVersion {
+			return fmt.Errorf("docker image remove query result envelope mismatch")
+		}
+		payload, err := DecodeDockerImageRemoveResultPayload(result.Record.Result)
+		if err != nil {
+			return err
+		}
+		if !DockerImageRemoveResultMatchesIdentity(identity, payload) {
+			return operationreceipt.ErrBindingConflict
+		}
+		return nil
 	case "start", "stop", "shutdown", "reboot":
 		if result.Record.ResultKind != ProxmoxGuestLifecycleReceiptKind || result.Record.ResultVersion != ProxmoxGuestLifecycleReceiptVersion {
 			return fmt.Errorf("proxmox guest lifecycle query result envelope mismatch")

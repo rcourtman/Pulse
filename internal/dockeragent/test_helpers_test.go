@@ -49,6 +49,7 @@ type fakeDockerClient struct {
 	secretListFn              func(ctx context.Context, opts dockerSecretListOptions) ([]swarmtypes.Secret, error)
 	configListFn              func(ctx context.Context, opts dockerConfigListOptions) ([]swarmtypes.Config, error)
 	imageInspectWithRawFn     func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error)
+	imageRemoveFn             func(context.Context, string) error
 	closeFn                   func() error
 }
 
@@ -233,6 +234,13 @@ func (f *fakeDockerClient) ConfigList(ctx context.Context, opts dockerConfigList
 		return nil, nil
 	}
 	return f.configListFn(ctx, opts)
+}
+
+func (f *fakeDockerClient) ImageRemove(ctx context.Context, imageID string) error {
+	if f.imageRemoveFn == nil {
+		return errors.New("unexpected ImageRemove call")
+	}
+	return f.imageRemoveFn(ctx, imageID)
 }
 
 func (f *fakeDockerClient) ImageInspectWithRaw(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {

@@ -2861,28 +2861,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 
 func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models.DockerHost, runtime string, now time.Time) []ResourceCapability {
 	runtime = normalizeDockerLifecycleRuntime(runtime, ct.Podman != nil)
-	if runtime == "" {
-		return nil
-	}
-	if strings.TrimSpace(host.AgentID) == "" {
-		return nil
-	}
-	if host.Security != nil && host.Security.MutatingCommandsBlocked {
-		return nil
-	}
-	if host.LastSeen.IsZero() {
-		return nil
-	}
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
-	}
-	var dockerSighting SourceStatus
-	if host.IntervalSeconds > 0 {
-		dockerSighting.ExpectedUpdateIntervalSeconds = int64(host.IntervalSeconds)
-	}
-	if threshold := sourceStaleThreshold(SourceDocker, dockerSighting, nil); threshold > 0 && now.Sub(host.LastSeen.UTC()) > threshold {
+	if runtime == "" || !dockerHostAcceptsActions(host, now) {
 		return nil
 	}
 
@@ -2941,6 +2920,23 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 		capabilities = append(capabilities, capability)
 	}
 	return capabilities
+}
+
+// dockerHostAcceptsActions reports whether the host's current report allows any
+// change at all: it names its agent, its daemon is not blocked, and it is fresh.
+func dockerHostAcceptsActions(host models.DockerHost, now time.Time) bool {
+	if strings.TrimSpace(host.AgentID) == "" || (host.Security != nil && host.Security.MutatingCommandsBlocked) || host.LastSeen.IsZero() {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	var dockerSighting SourceStatus
+	if host.IntervalSeconds > 0 {
+		dockerSighting.ExpectedUpdateIntervalSeconds = int64(host.IntervalSeconds)
+	}
+	threshold := sourceStaleThreshold(SourceDocker, dockerSighting, nil)
+	return threshold <= 0 || now.UTC().Sub(host.LastSeen.UTC()) <= threshold
 }
 
 // dockerContainerUpdateCapability describes the update as the agent performs
@@ -3099,6 +3095,8 @@ func resourceFromDockerImage(image models.DockerImage, host models.DockerHost) (
 	labels := cloneLabelMap(image.Labels)
 	docker := &DockerData{
 		HostSourceID:    host.ID,
+		AgentID:         strings.TrimSpace(host.AgentID),
+		TokenID:         strings.TrimSpace(host.TokenID),
 		Hostname:        host.Hostname,
 		ImageID:         strings.TrimSpace(image.ID),
 		Image:           name,
@@ -3122,6 +3120,7 @@ func resourceFromDockerImage(image models.DockerImage, host models.DockerHost) (
 		UpdatedAt:    time.Now().UTC(),
 		Docker:       docker,
 		Tags:         labelsToTags(labels),
+		Capabilities: dockerImageRemovalCapabilities(image, host, time.Now().UTC()),
 	}
 	identity := ResourceIdentity{
 		Hostnames: uniqueStrings([]string{name, host.Hostname + ":" + name}),

@@ -2532,6 +2532,7 @@ func formatHandoffResourceIncidentSummary(resource unifiedresources.Resource, po
 }
 
 func formatHandoffResourceCapabilities(resource unifiedresources.Resource, policy *unifiedresources.ResourcePolicy, limit int) string {
+	resource.Capabilities = unifiedresources.AutomationCapabilities(resource.Capabilities)
 	if len(resource.Capabilities) == 0 {
 		return ""
 	}

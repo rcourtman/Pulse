@@ -2184,6 +2184,32 @@ func (b *lateBoundDockerUpdater) TypedNetworkUpdate(ctx context.Context, p agent
 	return u.TypedNetworkUpdate(ctx, p, dir)
 }
 
+func (b *lateBoundDockerUpdater) imageRemover() (hostagent.DockerImageRemover, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	remover, ok := b.updater.(hostagent.DockerImageRemover)
+	if !ok {
+		return nil, agentexec.NewActionPreflightError(agentexec.ActionRefusalCapabilityUnavailable, fmt.Errorf("docker module is not running on this agent"))
+	}
+	return remover, nil
+}
+
+func (b *lateBoundDockerUpdater) TypedImageRemovePreflight(ctx context.Context, req agentexec.DockerImageRemovePayload) error {
+	remover, err := b.imageRemover()
+	if err != nil {
+		return err
+	}
+	return remover.TypedImageRemovePreflight(ctx, req)
+}
+
+func (b *lateBoundDockerUpdater) TypedImageRemove(ctx context.Context, req agentexec.DockerImageRemovePayload) (agentexec.DockerImageRemoveOutcome, error) {
+	remover, err := b.imageRemover()
+	if err != nil {
+		return agentexec.DockerImageRemoveOutcome{}, err
+	}
+	return remover.TypedImageRemove(ctx, req)
+}
+
 func (b *lateBoundDockerUpdater) composeUpdater() (hostagent.ComposeServiceUpdater, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()

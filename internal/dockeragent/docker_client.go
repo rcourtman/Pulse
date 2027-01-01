@@ -179,6 +179,7 @@ type dockerClient interface {
 	SecretList(ctx context.Context, options dockerSecretListOptions) ([]swarmtypes.Secret, error)
 	ConfigList(ctx context.Context, options dockerConfigListOptions) ([]swarmtypes.Config, error)
 	ImageInspectWithRaw(ctx context.Context, imageID string) (image.InspectResponse, []byte, error)
+	ImageRemove(ctx context.Context, imageID string) error
 	Close() error
 }
 
@@ -435,6 +436,12 @@ func (m *mobyDockerClient) ConfigList(ctx context.Context, options dockerConfigL
 		return nil, err
 	}
 	return result.Items, nil
+}
+
+// ImageRemove never forces a deletion and keeps untagged parent images.
+func (m *mobyDockerClient) ImageRemove(ctx context.Context, imageID string) error {
+	_, err := m.Client.ImageRemove(ctx, imageID, client.ImageRemoveOptions{Force: false, PruneChildren: false})
+	return err
 }
 
 func (m *mobyDockerClient) ImageInspectWithRaw(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {

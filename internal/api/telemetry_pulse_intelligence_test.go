@@ -486,6 +486,11 @@ func TestPulseIntelligenceApprovedActionRefusalCategory(t *testing.T) {
 		"future_reason":                 "other",
 
 		"package_index_refresh_dns_failed":  "prerequisite",
+		"docker_image_in_use":               "target_changed",
+		"docker_image_several_names":        "target_changed",
+		"docker_image_has_children":         "target_changed",
+		"docker_image_kept_for_rollback":    "prerequisite",
+		"docker_update_running":             "prerequisite",
 		"package_index_refresh_unreachable": "prerequisite",
 		"package_index_refresh_rejected":    "prerequisite",
 		"package_index_refresh_untrusted":   "prerequisite",

@@ -3329,6 +3329,18 @@ or unreadable replacement triggers rollback. Restoring the name uses the
 original ID. Delayed cleanup only removes that ID without force after checking
 the backup name, start time, stopped state and replacement health.
 
+An agent reports `docker_image_removal_version` at registration when its Docker
+module can remove one unused image. The server offers the action only for a live
+session that reports it, and checks the session again at dispatch. Right before
+the deletion the agent reads the image by ID, compares its tag with the reviewed
+one, and lists containers in every state. It refuses with `docker_image_in_use`,
+`docker_image_kept_for_rollback` (only a `_pulse_backup_` container still uses
+it), `docker_image_several_names`, `docker_image_has_children` or
+`docker_update_running`. An update pulls its image before a container uses it,
+so updates and image removal exclude each other for the whole update. The
+deletion is never forced, never prunes and never retries. Only a read that no
+longer finds the image counts as removed.
+
 Automatic Patrol action admission wired through `internal/api/` is API/action-
 lifecycle authority, not agent enrollment or command authority. Agent command
 transport may run only after the lifecycle-owned policy lease has been

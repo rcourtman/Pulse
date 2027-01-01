@@ -865,7 +865,7 @@ func (s *Service) CapabilityCatalog(ctx context.Context, orgID, resourceID strin
 	if checker != nil {
 		ctx = beginAvailabilityBatch(ctx, checker)
 	}
-	for _, capability := range resource.Capabilities {
+	for _, capability := range unified.AutomationCapabilities(resource.Capabilities) {
 		if checker != nil {
 			if refusal, refused := checkCapability(ctx, checker, resource, capability.Name); refused {
 				refusal.ReasonCode = boundedActionAvailabilityText(refusal.ReasonCode, actionAvailabilityReasonCodeMaxRunes)
@@ -1261,6 +1261,9 @@ func validateDecisionBinding(record unified.ActionAuditRecord, orgID string, dec
 		decision.Actor.OrgID != strings.TrimSpace(orgID) {
 		return ErrApprovalActorNotHuman
 	}
+	if unified.ActionRequiresPerson(record.Request.CapabilityName) && decision.Outcome != unified.OutcomeRejected && decision.Actor.Kind != unified.ActionActorUser {
+		return ErrApprovalActorNotHuman
+	}
 	requirement := unified.NormalizeApprovalRequirement(record.Plan.ApprovalRequirement, record.Plan.ApprovalPolicy)
 	if requirement.DisallowRequester && strings.EqualFold(decision.Actor.SubjectID, record.Request.Actor.SubjectID) {
 		return ErrApprovalSeparationRequired
@@ -1371,7 +1374,8 @@ func (s *Service) execute(ctx context.Context, orgID, actionID string, actor uni
 	actor = unified.NormalizeActionActor(actor)
 	if err := unified.ValidateActionActor(actor); err != nil ||
 		(actor.Kind != unified.ActionActorUser && actor.Kind != unified.ActionActorAPIToken) ||
-		actor.OrgID != strings.TrimSpace(orgID) {
+		actor.OrgID != strings.TrimSpace(orgID) ||
+		(unified.ActionRequiresPerson(record.Request.CapabilityName) && actor.Kind != unified.ActionActorUser) {
 		return unified.ActionAuditRecord{}, false, ErrApprovalActorNotHuman
 	}
 	if err := unified.ValidateHumanActionBinding(record, orgID); err != nil {
@@ -1522,6 +1526,9 @@ func (s *Service) beginPolicyExecution(ctx context.Context, orgID, actionID, act
 	}
 	if !found {
 		return unified.ActionAuditRecord{}, store, false, &ActionNotFoundError{ActionID: actionID}
+	}
+	if unified.ActionRequiresPerson(record.Request.CapabilityName) {
+		return unified.ActionAuditRecord{}, store, false, ErrApprovalActorNotHuman
 	}
 	if record.State == unified.ActionStateExecuting {
 		return record, store, true, nil

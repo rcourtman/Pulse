@@ -748,7 +748,9 @@ using your Pulse HTTPS origin with certificate verification enabled.
 The legacy `ai:execute` scope also permits planning, approval and execution,
 but use the narrower action scopes when possible. Approval and execution tokens
 must be bound to an authorised user; a scope alone does not bypass approval
-policy, separation of duties or step-up requirements. Audit reads through a
+policy, separation of duties or step-up requirements. Removing a Docker image
+(`remove_image`) needs a signed-in person: a token cannot plan, approve or
+execute it, and `/api/agent/resource-capabilities` does not list it. Audit reads through a
 browser session additionally require admin access. A `monitoring:read` token is
 not an action-control or audit token.
 

@@ -3467,7 +3467,7 @@ func canonicalAppContainerAdapter(resource unifiedresources.Resource) string {
 func canonicalCapabilityActions(resource unifiedresources.Resource) []string {
 	seen := make(map[string]struct{})
 	actions := make([]string, 0, len(resource.Capabilities))
-	for _, capability := range resource.Capabilities {
+	for _, capability := range unifiedresources.AutomationCapabilities(resource.Capabilities) {
 		name := strings.ToLower(strings.TrimSpace(capability.Name))
 		if name == "" {
 			continue

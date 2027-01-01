@@ -379,6 +379,7 @@ func buildAgentSafetyContextSection(resource unified.Resource, opts BuildOptions
 	addAgentContextCountFact(&section.Facts, "Active findings", opts.ActiveFindingCount, agentContextSourcePatrol, agentContextTrustRuntimeObserved, &now)
 	addAgentContextCountFact(&section.Facts, "Pending approvals", opts.PendingApprovalCount, agentContextSourceActionAudit, agentContextTrustRuntimeObserved, &now)
 	addAgentContextCountFact(&section.Facts, "Recent actions", opts.RecentActionCount, agentContextSourceActionAudit, agentContextTrustRuntimeObserved, &now)
+	resource.Capabilities = unified.AutomationCapabilities(resource.Capabilities)
 	if len(resource.Capabilities) > 0 {
 		addAgentContextCountFact(&section.Facts, "Governed capabilities", len(resource.Capabilities), agentContextSourceUnifiedResource, agentContextTrustPulseAuthored, observedAt)
 		for i, capability := range resource.Capabilities {

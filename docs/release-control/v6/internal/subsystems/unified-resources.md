@@ -5536,6 +5536,19 @@ policy field of the capability is unchanged. Proof: `TestDockerUpdateCapabilityS
 and, through the real registry, executor and Patrol broker,
 `TestPatrolCatalogForACrashedContainerSaysUpdateLeavesItStopped`.
 
+### Removing an unused Docker image
+
+`docker_image_removal.go` projects `remove_image` onto a `docker-image` only
+when the host's last report shows no container on it and the image has one tag
+or none. An image with several tags is left out because Docker deletes it only
+by force or name by name. Podman is left out until its image API is tested. The
+required `imageId` parameter has one allowed value, the full image ID, so a plan
+stays bound to the image the person saw. The image resource carries the host's
+agent and token IDs so that the action finds the same command session as a
+container action. `ActionRequiresPerson` names the capability as person only, and
+every list built for Assistant, Patrol or API clients passes through
+`AutomationCapabilities`, which leaves it out.
+
 ### Action refusals on websocket rows (4 November 2026)
 
 A refusal changes with the command agent's connection, which no REST read of a

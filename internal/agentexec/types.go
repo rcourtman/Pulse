@@ -28,6 +28,7 @@ const (
 	MsgTypeDockerContainerLifecycleResult MessageType = "docker_container_lifecycle_result"
 	MsgTypeDockerContainerUpdateResult    MessageType = "docker_container_update_result"
 	MsgTypeDockerContainerObserveResult   MessageType = "docker_container_observe_result"
+	MsgTypeDockerImageRemoveResult        MessageType = "docker_image_remove_result"
 	MsgTypeActionPreflightResult          MessageType = "action_preflight_result"
 	MsgTypeOperationQueryResult           MessageType = "agent_operation_query_result"
 	MsgTypeProxmoxAPIProxyResult          MessageType = "proxmox_api_proxy_result"
@@ -43,6 +44,7 @@ const (
 	MsgTypeDockerContainerLifecycle MessageType = "docker_container_lifecycle"
 	MsgTypeDockerContainerUpdate    MessageType = "docker_container_update"
 	MsgTypeDockerContainerObserve   MessageType = "docker_container_observe"
+	MsgTypeDockerImageRemove        MessageType = "docker_image_remove"
 	MsgTypeActionPreflight          MessageType = "action_preflight"
 	MsgTypeOperationQuery           MessageType = "agent_operation_query"
 	MsgTypeProxmoxAPIProxy          MessageType = "proxmox_api_proxy"
@@ -130,6 +132,9 @@ type AgentRegisterPayload struct {
 	ActionPreflightVersion   int      `json:"action_preflight_version,omitempty"`
 	DockerObservationVersion int      `json:"docker_observation_version,omitempty"`
 	GuestExecGuardVersion    int      `json:"guest_exec_guard_version,omitempty"`
+	// DockerImageRemovalVersion is set by an agent that can remove one unused
+	// image. See DockerImageRemovalProtocolVersion.
+	DockerImageRemovalVersion int `json:"docker_image_removal_version,omitempty"`
 	// ProxmoxGuestStartVersion is set by a collector's command session that
 	// can run one typed guest start. See ProxmoxGuestStartProtocolVersion.
 	ProxmoxGuestStartVersion int `json:"proxmox_guest_start_version,omitempty"`
@@ -654,6 +659,7 @@ type ActionPreflightPayload struct {
 	StorageCleanup  *HostStorageCleanupPayload       `json:"storage_cleanup,omitempty"`
 	DockerLifecycle *DockerContainerLifecyclePayload `json:"docker_lifecycle,omitempty"`
 	DockerUpdate    *DockerContainerUpdatePayload    `json:"docker_update,omitempty"`
+	DockerImage     *DockerImageRemovePayload        `json:"docker_image,omitempty"`
 }
 
 // ActionPreflightResultPayload is bounded agent evidence about the exact
@@ -719,6 +725,12 @@ const (
 	ActionRefusalImageUnchanged        = "image_unchanged"
 	ActionRefusalContainerStopFailed   = "container_stop_failed"
 	ActionRefusalContainerRenameFailed = "container_rename_failed"
+	// The image removal codes say why the agent left an image in place.
+	ActionRefusalDockerImageInUse           = "docker_image_in_use"
+	ActionRefusalDockerImageKeptForRollback = "docker_image_kept_for_rollback"
+	ActionRefusalDockerImageSeveralNames    = "docker_image_several_names"
+	ActionRefusalDockerImageHasChildren     = "docker_image_has_children"
+	ActionRefusalDockerUpdateRunning        = "docker_update_running"
 )
 
 // IsActionRefusalReasonCode validates the bounded machine-code shape accepted
@@ -753,6 +765,8 @@ type ConnectedAgent struct {
 	OperationReceiptVersion  int
 	ActionPreflightVersion   int
 	DockerObservationVersion int
+	// DockerImageRemovalVersion is zero for an agent that cannot remove images.
+	DockerImageRemovalVersion int
 	// ProxmoxGuestStartVersion and ProxmoxGuestStartUnavailable are what the
 	// session's agent reported about starting Proxmox guests. Both are empty
 	// for an action runner and for an agent that predates the protocol.

@@ -65,6 +65,7 @@ import {
 } from './dockerImagePresentation';
 import type { Resource } from '@/types/resource';
 import { getSimpleStatusIndicator } from '@/utils/status';
+import { useDockerImageRemoval } from './useDockerImageRemoval';
 
 const updateToneClass: Record<DockerImageUpdateTone, string> = {
   danger: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300',
@@ -86,8 +87,16 @@ const IMAGE_HOST_LAYOUT = [
 type DockerImageSortKey = (typeof DOCKER_IMAGE_SORT_KEYS)[number];
 
 export const DockerImagesTable: Component<
-  DockerNativeTableProps & { relatedContainers?: Resource[] }
+  DockerNativeTableProps & {
+    relatedContainers?: Resource[];
+    onImageRemovalSettled?: () => void | Promise<void>;
+  }
 > = (props) => {
+  const removal = useDockerImageRemoval({
+    images: () => props.resources,
+    onSettled: () => props.onImageRemovalSettled?.(),
+  });
+  const images = createMemo(() => props.resources.filter((image) => !removal.isRemoved(image)));
   const hostIdentities = useDockerHostIdentities();
   const filterResources = useDockerResourceFilter();
   const filterImages = (
@@ -108,12 +117,12 @@ export const DockerImagesTable: Component<
     });
   };
   const tableState = createPlatformTableFilterState({
-    resources: () => props.resources,
+    resources: images,
     initialStatus: 'all' as DockerImageFilter,
     filter: filterImages,
   });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-image-drawer' });
-  const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
+  const resolveResourceLabel = createPlatformResourceLabelResolver(images);
   const sort = createPlatformTableSortState({
     storageKey: 'dockerImages',
     sortKeys: DOCKER_IMAGE_SORT_KEYS,
@@ -177,7 +186,7 @@ export const DockerImagesTable: Component<
 
   return (
     <Show
-      when={props.resources.length > 0}
+      when={images().length > 0 || removal.isReviewing()}
       fallback={
         <PlatformTableEmptyState
           icon={props.emptyIcon}
@@ -187,6 +196,7 @@ export const DockerImagesTable: Component<
       }
     >
       <div class="space-y-3">
+        <removal.ReviewDialog />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -388,16 +398,23 @@ export const DockerImagesTable: Component<
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-phone-hidden`}
                           >
-                            <span
-                              class={`block truncate${staleNotice() ? ' opacity-50' : ''}`}
-                              title={consumerTitle()}
-                              data-consumers-reading={staleNotice() ? 'last-known' : 'current'}
-                            >
-                              {operational().consumerSummary}
-                              <Show when={staleNotice()}>
-                                <span class="sr-only">, last known</span>
-                              </Show>
-                            </span>
+                            <div class="flex items-center justify-between gap-2">
+                              <span
+                                class={`block truncate min-w-0${staleNotice() ? ' opacity-50' : ''}`}
+                                title={consumerTitle()}
+                                data-consumers-reading={staleNotice() ? 'last-known' : 'current'}
+                              >
+                                {operational().consumerSummary}
+                                <Show when={staleNotice()}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                              <removal.RemoveButton
+                                image={resource}
+                                label={actionLabel()}
+                                iconOnly
+                              />
+                            </div>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
@@ -458,7 +475,10 @@ export const DockerImagesTable: Component<
                           colSpan={5}
                           resolveResourceLabel={resolveResourceLabel}
                           context={
-                            <DockerStaleReadingsNotice notice={staleNotice()} class="mb-3" />
+                            <>
+                              <DockerStaleReadingsNotice notice={staleNotice()} class="mb-3" />
+                              <removal.RemoveButton image={resource} label={actionLabel()} />
+                            </>
                           }
                           onClose={() => drawer.close(resource)}
                         />

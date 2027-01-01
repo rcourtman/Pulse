@@ -108,6 +108,8 @@ func syncNetworkDirectory(path string) error {
 }
 
 func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerContainerUpdatePayload, stateDir string) (agentexec.DockerContainerUpdateOutcome, error) {
+	a.imageUseMu.RLock()
+	defer a.imageUseMu.RUnlock()
 	var result agentexec.DockerContainerUpdateOutcome
 	before, err := a.reviewedGroup(ctx, req)
 	if err != nil {
