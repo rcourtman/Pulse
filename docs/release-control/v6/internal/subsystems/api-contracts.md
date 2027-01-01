@@ -7079,6 +7079,9 @@ passes freshness explicitly to the manager and marks responses no-store. Manual
 checks send force=true without overriding the saved channel. UpdateInfo.releaseDate
 is optional when the provider has no publication date. Handler and client tests
 cover this transport contract.
+A failed check stays a plain-text 500. Its body is one fixed sentence chosen by
+failure category from `updates.UpdateCheckFailureMessage`, never the underlying
+error, which is only logged.
 
 
 ### Attention flapping summary and finding alert-mirror fields

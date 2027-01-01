@@ -253,7 +253,12 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                           <p class="mt-1 text-lg font-bold text-base-content">
                             {getUpdatePrimaryStatusLabel(availability())}
                           </p>
-                          <Show when={!props.versionInfo()?.isSourceBuild}>
+                          <Show
+                            when={
+                              !props.versionInfo()?.isSourceBuild &&
+                              (updateStore.lastCheckedAt() || !updateStore.lastError())
+                            }
+                          >
                             <p class="mt-0.5 text-xs text-muted">
                               {getUpdateCheckedLabel(updateStore.lastCheckedAt(), now())}
                             </p>
@@ -290,7 +295,7 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
 
             <Show when={updateStore.lastError()}>
               <p role="alert" class="px-4 py-3 text-sm text-red-600 dark:text-red-400">
-                Could not check for updates.
+                {updateStore.lastError()}
                 <Show when={props.updateInfo()}> Showing the last successful result.</Show>
               </p>
             </Show>
