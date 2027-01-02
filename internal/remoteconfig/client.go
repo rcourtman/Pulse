@@ -80,6 +80,15 @@ func decodeLimitedJSONResponse(resp *http.Response, maxBytes int64, destination 
 	return nil
 }
 
+// controlPlaneProxy keeps plaintext requests direct, as reports are: an ambient
+// proxy would receive the token, and often cannot reach a Pulse on the LAN.
+func controlPlaneProxy(request *http.Request) (*url.URL, error) {
+	if strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return http.ProxyFromEnvironment(request)
+}
+
 // New creates a new remote config client.
 func New(cfg Config) *Client {
 	cfg, cfgErr := normalizeConfig(cfg)
@@ -97,7 +106,7 @@ func New(cfg Config) *Client {
 		httpClient = &http.Client{
 			Timeout: 10 * time.Second,
 			Transport: &http.Transport{
-				Proxy:           http.ProxyFromEnvironment,
+				Proxy:           controlPlaneProxy,
 				TLSClientConfig: tlsConfig,
 			},
 			CheckRedirect: func(*http.Request, []*http.Request) error {

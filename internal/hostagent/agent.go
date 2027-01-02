@@ -1164,6 +1164,14 @@ func (a *Agent) deliverObserverReport(ctx context.Context, observer *observerRep
 	a.flushObserverBuffer(ctx, observer)
 }
 
+// reportRefusedAsTooLarge reports a 413 answer. Sending the same report again
+// gets the same answer, so a flush drops it instead of holding back every
+// report queued behind it.
+func reportRefusedAsTooLarge(err error) bool {
+	var statusErr *reportHTTPStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusRequestEntityTooLarge
+}
+
 func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerReporter) {
 	for !observer.reportBuffer.IsEmpty() {
 		report, ok := observer.reportBuffer.Peek()
@@ -1171,6 +1179,13 @@ func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerRepor
 			return
 		}
 		if err := a.sendReportToDestination(ctx, report, observer); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).
+					Str("destination", observer.target.Name).
+					Msg("Dropped a buffered report that this destination refuses as too large")
+				observer.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
 				for {
@@ -1229,6 +1244,11 @@ func (a *Agent) flushBuffer(ctx context.Context) {
 		}
 
 		if err := a.sendReport(ctx, report); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).Msg("Dropped a buffered report that Pulse refuses as too large")
+				a.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) &&
 				(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {

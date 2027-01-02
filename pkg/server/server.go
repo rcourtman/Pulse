@@ -888,11 +888,17 @@ func isAgentControlPlanePath(requestPath string) bool {
 	}
 	switch requestPath {
 	case "/api/agent/ws",
+		// A Proxmox agent registers its node and relays Pulse's read-only API
+		// requests. Both routes check the agent's own token.
+		"/api/agent/proxmox-proxy/ws",
+		"/api/auto-register",
 		"/api/agent/version",
 		"/api/server/info",
 		"/install.sh",
 		"/install.ps1",
-		"/download/pulse-agent":
+		"/download/pulse-agent",
+		"/download/pulse-agent-helper",
+		"/download/pulse-agent-runner":
 		return true
 	default:
 		return false

@@ -225,10 +225,12 @@ granting `agent:exec`, opening inbound firewall ports, or running a VPN:
   loopback (`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS),
   and pins the local daemon's leaf certificate when readable
   (`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS).
+  A custom or ACME certificate in `/etc/pve/local/pveproxy-ssl.pem` is used instead
+  when the PVE node has one.
 - **Direct API-only remains preferred when reachable:** Use direct API-only
-  connections when Pulse can reach PVE or PBS over your LAN or VPN. Note also
-  that split-port agent ingest currently routes `/api/agent/ws` and
-  `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
+  connections when Pulse can reach PVE or PBS over your LAN or VPN. Split-port
+  agent ingest carries `/api/agent/proxmox-proxy/ws` as well, so this also works
+  when the host can reach only the agent port.
 
 #### Choose the polling route in Settings
 
