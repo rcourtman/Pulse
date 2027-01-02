@@ -1732,7 +1732,7 @@ func TestInstallSHSupportsSavedStateUpdateMode(t *testing.T) {
 		`recover_connection_state_from_arg_stream`,
 		`recover_token_from_default_agent_token_file() {`,
 		`normalize_recovered_agent_arg_key() {`,
-		`-url|-pulse-url|-token|-token-file|-interval|-agent-id|-hostname|-report-ip|-cacert|-server-fingerprint|-observers-file|-command-authority|-health-addr|-state-dir|-kubeconfig|-proxmox-type|-disk-exclude|-disk-include)`,
+		`-url|-pulse-url|-token|-token-file|-interval|-agent-id|-hostname|-report-ip|-cacert|-server-fingerprint|-observers-file|-command-authority|-health-addr|-state-dir|-kubeconfig|-proxmox-type|-docker-http-registry|-disk-exclude|-disk-include)`,
 		`--enable-host|-enable-host|--enable-host=true|-enable-host=true)`,
 		`recover_connection_state_from_env_stream`,
 		`recovered_connection_state_ready() {`,
@@ -11113,6 +11113,7 @@ func TestInstallSHKeepsServiceOptOutsAcrossUpdates(t *testing.T) {
 		{"single dash with a value", singleDash, 1},
 		{"set to false", off, 0},
 		{"absent", []string{"--enable-host"}, 0},
+		{"plain HTTP registries", []string{"--docker-http-registry", "registry.lan:5000", "-docker-http-registry=nas.lan"}, 0},
 	} {
 		script := `
 		fail() { echo "FAIL:$1"; exit 99; }
@@ -11177,6 +11178,16 @@ ARGS
 		out, err := exec.Command("bash", "-c", script).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: bash: %v\n%s", tc.name, err, out)
+		}
+		// Registries allowed over plain HTTP are kept once each, never added.
+		for _, kept := range []string{"--docker-http-registry registry.lan:5000", "--docker-http-registry nas.lan"} {
+			want := 0
+			if tc.name == "plain HTTP registries" {
+				want = 1
+			}
+			if got := strings.Count(string(out), kept); got != want {
+				t.Errorf("%s: updated service carries %s %d times, want %d:\n%s", tc.name, kept, got, want, out)
+			}
 		}
 		for _, optOut := range optOuts {
 			if got := strings.Count(string(out), optOut); got != tc.want {

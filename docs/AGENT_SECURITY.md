@@ -119,7 +119,10 @@ both for image update checks and to pass Docker's `X-Registry-Auth` header to
 the local daemon during governed container `ImagePull` updates (introduced in
 v6.11.0-beta.3). Those host credentials stay on the agent host and are never
 sent to the Pulse server, and enabling `DisableRegistryCredentials` disables
-host credential reads for both update checks and pulls. Image-update registry
+host credential reads for both update checks and pulls. Registry checks use HTTPS
+unless a local operator names a registry with `--docker-http-registry` or
+`PULSE_DOCKER_HTTP_REGISTRIES`, which sends any saved login for that registry in
+clear text. The Pulse server cannot set that list. Image-update registry
 lookups share a bounded 2-minute per-cycle budget (at most 60 seconds per
 lookup), and an incomplete cycle fails rather than sending a partial container
 list so a slow or unreachable registry does not drop containers from the host. When signed remote configuration is required

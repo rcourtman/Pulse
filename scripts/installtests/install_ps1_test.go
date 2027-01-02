@@ -687,6 +687,42 @@ func TestInstallPS1KeepsServiceOptOuts(t *testing.T) {
 	}
 }
 
+// A registry allowed over plain HTTP is part of the same hand-edited service.
+func TestInstallPS1KeepsPlainHTTPRegistries(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatalf("read install.ps1: %v", err)
+	}
+	script := strings.ReplaceAll(string(content), "\r\n", "\n")
+	if !strings.Contains(script, "\n$ServiceArgs += $KeptHttpRegistries\n") {
+		t.Fatal("install.ps1 does not write the kept plain HTTP registries")
+	}
+	found := regexp.MustCompile(`\[regex\]::Matches\(\$ExistingServicePath, '(.*docker-http-registry.*)'\)`).FindStringSubmatch(script)
+	if found == nil {
+		t.Fatal("install.ps1 does not read the plain HTTP registries from the installed service")
+	}
+	// Go has no lookahead; consuming the separator is equivalent for one flag.
+	pattern := regexp.MustCompile(strings.Replace(found[1], "(?=", "(?:", 1))
+	for argument, want := range map[string]string{
+		`--docker-http-registry registry.lan:5000`:    "registry.lan:5000",
+		`--docker-http-registry "registry.lan:5000"`:  "registry.lan:5000",
+		`-docker-http-registry=nas.lan`:               "nas.lan",
+		`--docker-http-registry [fd00::1]:5000`:       "[fd00::1]:5000",
+		`--docker-http-registry-other registry.lan`:   "",
+		`--docker-http-registry "nas.lan & calc.exe"`: "",
+		`--enable-docker`:                             "",
+	} {
+		got := ""
+		if match := pattern.FindStringSubmatch(`"C:\Pulse\pulse-agent.exe" ` + argument + ` --log-file "C:\Pulse\agent.log"`); match != nil {
+			got = match[1] + match[2]
+		}
+		if got != want {
+			t.Errorf("%s: registry read as %q, want %q", argument, got, want)
+		}
+	}
+}
+
 // Failure logs are a local opt-in on Windows as on Unix: off unless asked for,
 // passed to the service, and kept by an update that does not name the choice.
 func TestInstallPS1CarriesFailureLogsOptIn(t *testing.T) {

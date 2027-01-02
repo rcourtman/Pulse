@@ -43,7 +43,9 @@ agent's displayed hostname is not its unique Agent ID.
   checks and local `X-Registry-Auth` pull forwarding) stay local to each host.
   Neither is a supported profile key. Profile validation flags unknown keys as
   warnings and the agent ignores them. Configure those opt-outs on the host
-  service itself.
+  service itself. The `--docker-http-registry` /
+  `PULSE_DOCKER_HTTP_REGISTRIES` list, which allows plain-HTTP registry update
+  checks, is host-local in the same way and has no profile key.
 
 ## Supported Configuration Keys
 
