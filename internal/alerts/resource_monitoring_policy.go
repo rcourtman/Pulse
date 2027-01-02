@@ -48,11 +48,28 @@ func (m *Manager) operatorDecisionForAlertNoLock(alert *Alert, now time.Time) in
 	if !found {
 		return intentDecision{}
 	}
+	decision := intentDecision{}
 	if operator.MaintenanceActiveAt(now) {
-		return intentDecision{Suppressed: true, Reason: "operator_maintenance", EligibleAt: *operator.MaintenanceEndAt}
+		decision = intentDecision{Suppressed: true, Reason: "operator_maintenance", EligibleAt: *operator.MaintenanceEndAt}
+	} else {
+		decision.Suppressed, decision.Reason = operator.suppressionForSignal(alertIntentSignalForRecord(alert))
 	}
-	suppressed, reason := operator.suppressionForSignal(alertIntentSignalForRecord(alert))
-	return intentDecision{Suppressed: suppressed, Reason: reason}
+	// The rule is read only for an alert that would be held, so an ordinary
+	// alert write costs nothing extra.
+	if decision.Suppressed && m.alertIgnoresOperatorStateNoLock(alert) {
+		return intentDecision{}
+	}
+	return decision
+}
+
+// alertIgnoresOperatorStateNoLock reports whether the saved rule for this
+// alert's resource and signal says to alert during maintenance and muting.
+func (m *Manager) alertIgnoresOperatorStateNoLock(alert *Alert) bool {
+	signal := alertIntentSignalForRecord(alert)
+	if signal == string(AlertIntentSignalDefault) && isMetricThresholdAlertType(alert.Type) {
+		signal = MetricAlertIntentSignal(alert.Type)
+	}
+	return !m.resolveEffectiveIntentPolicyNoLock(alert.ResourceID, alertMetadataString(alert, "resourceType"), signal).HonorOperatorState
 }
 
 // ReconcileResourceOperatorState immediately resolves active alerts that the

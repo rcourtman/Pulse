@@ -535,6 +535,10 @@ without rewriting the recovery files or changing their retirement state. JSON
 recovery and event-log authority remain unchanged. Array-capacity evidence is not
 whole-process RSS or attribution of a reported installation's memory growth.
 
+Clearing the history waits for a save in progress before it removes the
+files, so that save cannot put the cleared rows back
+(`history_clear_save_test.go`).
+
 
 ### Webhook list changes share the editor's acknowledged writer
 
@@ -1407,7 +1411,9 @@ candidates. A resource that appears in both sections therefore has two different
 override keys, and a threshold saved from the wrong one is written where
 alerting never reads it, leaving the machine on the global default with nothing
 on screen to explain it. A resource must appear in exactly one threshold section,
-the one whose identity alerting honours. Standalone Pulse-agent machines belong
+the one whose identity alerting honours. A blank wait
+shows the one the type inherits: the page walks the related types in the order
+of `CanonicalResourceTypeKeys` before it falls back to the factory wait. Standalone Pulse-agent machines belong
 to Machines, so the Virtualization Hosts section is fed by provider-owned
 Proxmox PVE nodes rather than by every resource of type `agent`. Canonical
 TrueNAS and vSphere hosts are also represented as `agent` resources, but they
@@ -1427,6 +1433,11 @@ guest default and silently defeat a disabled or relaxed mount. The visible
 threshold row keeps the live `guestID-disk-*` alert resource identity for
 active-state and intent-policy linkage while persisting through the stable
 `guest-disk:*` override identity.
+A guest on the node that shares its connection's name looks standalone, so its
+settings are keyed by node there and by the stable guest key on every other
+cluster node. Whole-guest and filesystem lookups, in the evaluator and the UI
+candidate chain, also try the other form last, so a move either way keeps them
+(`TestGuestOverridesFollowGuestOntoNodeNamedLikeItsConnection`).
 
 Numeric threshold editing is owned by
 `frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx`.
@@ -2996,6 +3007,13 @@ Docker container alerts must clear the active image-update alert plus resource
 and identity first-seen tracking. Generic threshold reevaluation must not keep
 or resurrect image-update alerts after their owning Docker alert configuration
 has disabled them.
+
+Overrides for Proxmox guests, PBS servers and datastores, and PMG gateways are
+keyed by connection name. When a connection is renamed in Settings,
+`RenameConnectionOverrides` (`internal/alerts/connection_rename.go`) moves the
+keys that can belong to no other resource to the new name. Node and storage
+overrides are not moved. Proof:
+`internal/api/configapi/config_node_rename_test.go`.
 
 Docker container alert overrides key on stable container identity. The
 canonical override key is `docker:{hostID}/{containerName}`; container IDs
@@ -5275,6 +5293,10 @@ Clearing an alert through the canonical alerts runtime must remove both legacy
 public-id tracking and canonical-state acknowledgement records so old aliases
 cannot keep an alert acknowledged after the canonical alert has been removed.
 
+The analysis callback for an offline Docker host gets a copy made under the
+manager lock, because the alert is already listed and can be acknowledged at
+that moment (`docker_offline_callback_test.go`).
+
 ### Operational Trust writable lifecycle
 
 `internal/alerts/active_lifecycle.go` is the single writable owner for
@@ -5558,11 +5580,16 @@ lifecycle and deduplication matrix.
 
 The canonical unified-resource operator state is honored without requiring an
 explicit versioned alert-intent rule. Factory behavior enables operator-state
-evaluation, and a signal rule cannot weaken a persisted resource monitoring or
-lifecycle policy. `expected_offline` suppresses only `state.offline` and
+evaluation. Only a saved rule with `honorOperatorState=false` ("Alert anyway") lets
+its own signal through that gate, as the policy preview reports
+(`TestAlertAnywayAlertsDuringMaintenanceAndMuting`). `expected_offline` suppresses only `state.offline` and
 `incident.availability`; `muted`, `retired`, and active maintenance suppress all
 signals. Unknown alert families fail safe to the default signal and cannot be
 hidden by expected-offline.
+
+A rule for a `metric.` signal that only chooses whether to respect maintenance and
+muting keeps that metric's built-in timing: critical memory still alerts at once
+and recovery still has to hold (`TestMaintenanceChoiceAloneKeepsMetricTiming`).
 
 Every active-alert writer passes through the same operator-state gate, and
 notification delivery consults the same decision before quiet-hours policy.
@@ -7329,6 +7356,17 @@ Proof: `useNotificationDeliveryHealth.test.tsx`.
 - Closed remaining observation-gap and Docker cleanup leaks: `CheckDiskHealth` (`internal/alerts/disk_health.go`) interrupts in-flight wearout recovery confirmations when `!storagehealth.WearoutReported`; `SyncUnifiedResourceIncidents` (`internal/alerts/unified_incidents.go`) resets `unifiedIncidentRecoveries` when a resource is omitted from a sync; and `reconcileMutedDockerContainersNoLock`, `cleanupDockerContainerAlertsWithTracking`, and `clearDockerHostContainerAlerts` clear matching `intentPending` entries.
 - Removed duplicate `ThresholdConfig`/pointer-cloning helpers in `internal/alerts/config_runtime.go` in favor of `alertconfig.ThresholdConfig.Clone()`, `BackupAlertConfig.Clone()`, and generic `clonePtr`/`copyPtr`, and consolidated `applyGlobalOfflineSettingsLocked` into a single pass over `m.activeAlerts` (net `-25` production Go lines).
 - Verified by `TestInterruptAllRuns`, `TestGlobalDisableBetweenPollsInterruptsPendingActivationAndRecoveryRuns`, `TestDiskHealthWearoutGapInterruptsRecoveryConfirmations`, `TestUnifiedProviderIncidentMissingResourceRestartsRecoveryRun`, `TestDockerMuteAndRemovalClearIntentPending`, and the full `internal/alerts/...` `-race` suite.
+
+Metric evaluation checks the global setting again once it holds the manager
+lock, as lifecycle and stateful evaluation do. A reading that was being
+evaluated when alerts were turned off therefore opens no alert
+(`disable_during_evaluation_test.go`).
+
+The hourly tracking cleanup also drops what the reducer remembers about closed
+incidents (`reducer.State.PruneClosed`): acknowledgements after 24 hours, and
+resolved occurrences once they are older than the 30-day history, so the same
+occurrence can still reopen its history row
+(`reducer_record_retention_test.go`).
 
 ### The Alerts page holds Actions (23 December 2026)
 

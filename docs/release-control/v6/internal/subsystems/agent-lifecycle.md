@@ -5879,6 +5879,9 @@ and not lifecycle surface. No agent lifecycle surface consumes the
 MUST NOT treat that pagination meta as an agent enrollment, admission, or
 report-ingestion contract.
 
+Recovery and resource lists return an empty page for any page number past the end, however large. No agent
+lifecycle surface changes.
+
 Connection handlers under `internal/api/configapi/` resolve an organization's
 configuration before they take `config.Mu`, which agent report checks also need.
 Registration, token scopes and agent commands are unchanged.
@@ -13156,6 +13159,12 @@ temporary mount can disappear.
 Apprise enabled/configured status alongside Email and Webhooks. No agent token,
 onboarding command, or lifecycle authority changes.
 
+The notification settings writes in that file read the request body before they
+take their lock. Agent routes are not affected.
+
+External watchdog saves in `internal/api/alerting/alerts.go` run one at a time.
+Agent routes are not affected.
+
 ### Pre-generation agent install controls parity (21 November 2026)
 
 `POST /api/agent-install-command` (`internal/api/configapi/config_setup_handlers.go`)
@@ -13993,6 +14002,14 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 `New` in `internal/monitoring/monitor.go` restores what each push check last
 heard. Jobs report to push checks directly, so no agent runs one, and agent
 reports, assignment and enrolment are unchanged.
+The lock that keeps a ping from being overwritten by a deadline judged at the same
+moment belongs to push checks alone; agent reports do not take it.
+
+### Scheduler health copies backup warnings under the lock (1 January 2027)
+
+`SchedulerHealth` in `internal/monitoring/monitor.go` copies the backup permission warnings of
+Proxmox connections under the monitor's lock. Agents have no such warnings, and the details
+listed for a connection are unchanged.
 
 ### Docker and Kubernetes reports can confirm an update (30 December 2026)
 

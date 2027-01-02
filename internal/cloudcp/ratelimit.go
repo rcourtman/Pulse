@@ -19,6 +19,7 @@ const (
 type CPRateLimiter struct {
 	mu       sync.Mutex
 	attempts map[string][]time.Time
+	swept    time.Time
 	limit    int
 	window   time.Duration
 }
@@ -45,6 +46,7 @@ func (rl *CPRateLimiter) Allow(ip string) bool {
 
 	now := time.Now()
 	cutoff := now.Add(-rl.window)
+	rl.forgetIdle(now, cutoff)
 
 	// Filter expired entries
 	valid := rl.attempts[ip][:0]
@@ -61,6 +63,21 @@ func (rl *CPRateLimiter) Allow(ip string) bool {
 
 	rl.attempts[ip] = append(valid, now)
 	return true
+}
+
+// forgetIdle drops addresses with no attempt left in the window. Most visitors
+// never come back, so pruning only on an address's next request would keep
+// every one of them in memory. Runs at most once per window.
+func (rl *CPRateLimiter) forgetIdle(now, cutoff time.Time) {
+	if now.Sub(rl.swept) < rl.window {
+		return
+	}
+	rl.swept = now
+	for ip, attempts := range rl.attempts {
+		if len(attempts) == 0 || !attempts[len(attempts)-1].After(cutoff) {
+			delete(rl.attempts, ip)
+		}
+	}
 }
 
 // Middleware wraps an http.Handler with rate limiting.

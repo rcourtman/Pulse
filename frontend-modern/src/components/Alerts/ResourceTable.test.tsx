@@ -12,6 +12,9 @@ import {
   normalizeAlertResourceMetricKey,
   resolveAlertResourceMetricEnableValue,
 } from '@/components/Alerts/alertResourceTableModel';
+import { ThresholdsTableAgentsResourcesSection } from '@/components/Alerts/ThresholdsTableAgentsResourcesSection';
+import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+import { ALERT_THRESHOLDS_SECTION_TITLES } from '@/utils/alertThresholdsPresentation';
 
 // --- Mocks (must be before component import) ---
 const mockIsMobile = vi.fn(() => false);
@@ -3248,4 +3251,58 @@ describe('ResourceTable', () => {
       },
     );
   });
+});
+
+// The server uses the Virtualization Hosts wait for a machine without its own
+// (getMetricTimeThreshold in internal/alerts/metric_runtime.go).
+it('shows the host wait a blank Machines field inherits', () => {
+  const noop = vi.fn();
+  render(() => (
+    <ThresholdsTableAgentsResourcesSection
+      state={
+        {
+          editingId: () => null,
+          editingThresholds: () => ({}),
+          editingNote: () => '',
+          hasActiveAlert: () => false,
+          hasActiveFilters: () => false,
+          hasSection: () => true,
+          isCollapsed: () => false,
+          registerSection: () => () => undefined,
+          sectionTitles: ALERT_THRESHOLDS_SECTION_TITLES,
+          updateMetricDelay: noop,
+          handleBulkEdit: noop,
+          agentsWithOverrides: () => [
+            {
+              id: 'nas',
+              name: 'nas',
+              type: 'agent',
+              resourceType: 'Agent',
+              thresholds: {},
+              defaults: { cpu: 80, memory: 85 },
+            },
+          ],
+        } as unknown as ThresholdsTableSectionProps['state']
+      }
+      tableProps={
+        {
+          agentDefaults: { cpu: 80, memory: 85, disk: 90, diskTemperature: 55 },
+          setAgentDefaults: noop,
+          disableAllAgents: () => false,
+          disableAllAgentsOffline: () => false,
+          diskTempByType: { nvme: 70, sas: 65, sata: 55 },
+          setHasUnsavedChanges: noop,
+          timeThresholds: () => ({ agent: 5, node: 5 }),
+          metricTimeThresholds: () => ({ node: { cpu: 60, disk: 90 }, agent: { disk: 30 } }),
+        } as unknown as ThresholdsTableSectionProps['tableProps']
+      }
+    />
+  ));
+
+  fireEvent.click(screen.getByLabelText('Show alert delay settings'));
+  const field = (name: string) =>
+    screen.getByLabelText(`${name} alert delay in seconds`) as HTMLInputElement;
+  expect(field('CPU %').placeholder).toBe('60');
+  expect(field('Memory %').placeholder).toBe('300');
+  expect(field('Disk %').value).toBe('30');
 });

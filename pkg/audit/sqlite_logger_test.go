@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -854,5 +856,52 @@ func assertSharedPageCacheBound(t *testing.T, name string, conn interface {
 	}
 	if size != -pdb.MaxPageCacheKiB {
 		t.Fatalf("%s: cache_size = %d, want %d from pdb.PageCachePragma", name, size, -pdb.MaxPageCacheKiB)
+	}
+}
+
+// Audit events keep arriving while an administrator edits the webhook list, and
+// two administrators can save at once.
+func TestSQLiteLoggerWebhookUpdatesDuringRecords(t *testing.T) {
+	t.Parallel()
+	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
+		DataDir:       t.TempDir(),
+		CryptoMgr:     newMockCryptoManager(),
+		RetentionDays: 30,
+	})
+	if err != nil {
+		t.Fatalf("NewSQLiteLogger failed: %v", err)
+	}
+	defer logger.Close()
+
+	const rounds = 40
+	// Blocked by the URL policy, so no delivery leaves the process.
+	lists := [][]string{{"http://127.0.0.1/a"}, {"http://127.0.0.1/b"}, nil}
+
+	var wg sync.WaitGroup
+	for writer := 0; writer < 2; writer++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < rounds; i++ {
+				event := Event{ID: uuid.NewString(), Timestamp: time.Now(), EventType: "login", Success: true}
+				if err := logger.Record(event); err != nil {
+					t.Errorf("Record failed: %v", err)
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for i := 0; i < rounds; i++ {
+				if err := logger.UpdateWebhookURLs(lists[(writer+i)%len(lists)]); err != nil {
+					t.Errorf("UpdateWebhookURLs failed: %v", err)
+				}
+				logger.GetWebhookURLs()
+			}
+		}()
+	}
+	wg.Wait()
+
+	if active, saved := logger.GetWebhookURLs(), logger.loadWebhookURLs(); !slices.Equal(active, saved) {
+		t.Errorf("active webhooks %v differ from the saved ones %v", active, saved)
 	}
 }

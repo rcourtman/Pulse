@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
@@ -34,7 +35,8 @@ type SQLiteLogger struct {
 	db              *sql.DB
 	dbPath          string
 	signer          *Signer
-	webhookDelivery *WebhookDelivery
+	webhookDelivery atomic.Pointer[WebhookDelivery]
+	webhookUpdateMu sync.Mutex // serializes saving the webhook list and replacing webhookDelivery
 	retentionDays   int
 	cleanupInterval time.Duration
 	stopChan        chan struct{}
@@ -241,8 +243,9 @@ func NewSQLiteLogger(cfg SQLiteLoggerConfig) (*SQLiteLogger, error) {
 	// Load webhook URLs from config table
 	urls := l.loadWebhookURLs()
 	if len(urls) > 0 {
-		l.webhookDelivery = NewWebhookDelivery(urls)
-		l.webhookDelivery.Start()
+		delivery := NewWebhookDelivery(urls)
+		delivery.Start()
+		l.webhookDelivery.Store(delivery)
 	}
 
 	// Start retention worker if retention is enabled
@@ -599,8 +602,8 @@ func (l *SQLiteLogger) Record(event Event) error {
 	}
 
 	// Send to webhooks if configured
-	if l.webhookDelivery != nil {
-		l.webhookDelivery.Enqueue(event)
+	if delivery := l.webhookDelivery.Load(); delivery != nil {
+		delivery.Enqueue(event)
 	}
 
 	return nil
@@ -882,14 +885,17 @@ func countAuditEvents(reader auditSQLReader, filter QueryFilter) (int, error) {
 
 // GetWebhookURLs returns the configured webhook URLs.
 func (l *SQLiteLogger) GetWebhookURLs() []string {
-	if l.webhookDelivery != nil {
-		return l.webhookDelivery.GetURLs()
+	if delivery := l.webhookDelivery.Load(); delivery != nil {
+		return delivery.GetURLs()
 	}
 	return l.loadWebhookURLs()
 }
 
 // UpdateWebhookURLs updates the webhook configuration.
 func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
+	l.webhookUpdateMu.Lock()
+	defer l.webhookUpdateMu.Unlock()
+
 	// Save to config table
 	value := strings.Join(urls, ",")
 	var err error
@@ -908,16 +914,18 @@ func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 	}
 
 	// Update delivery worker
+	delivery := l.webhookDelivery.Load()
 	if len(urls) > 0 {
-		if l.webhookDelivery == nil {
-			l.webhookDelivery = NewWebhookDelivery(urls)
-			l.webhookDelivery.Start()
+		if delivery == nil {
+			delivery = NewWebhookDelivery(urls)
+			delivery.Start()
+			l.webhookDelivery.Store(delivery)
 		} else {
-			l.webhookDelivery.UpdateURLs(urls)
+			delivery.UpdateURLs(urls)
 		}
-	} else if l.webhookDelivery != nil {
-		l.webhookDelivery.Stop()
-		l.webhookDelivery = nil
+	} else if delivery != nil {
+		l.webhookDelivery.Store(nil)
+		delivery.Stop()
 	}
 
 	return nil
@@ -933,8 +941,11 @@ func (l *SQLiteLogger) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.stopChan)
 
-		if l.webhookDelivery != nil {
-			l.webhookDelivery.Stop()
+		// Held until the database is closed, so a late update cannot start new workers.
+		l.webhookUpdateMu.Lock()
+		defer l.webhookUpdateMu.Unlock()
+		if delivery := l.webhookDelivery.Load(); delivery != nil {
+			delivery.Stop()
 		}
 
 		l.wg.Wait()

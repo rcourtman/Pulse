@@ -31,6 +31,22 @@ func WriteJSONResponse(w http.ResponseWriter, data interface{}) error {
 	return nil
 }
 
+// EncodableUnixSeconds returns seconds, or 0 when they fall outside the years
+// that time.Time can encode as JSON in every zone. One such time, for instance
+// from a file with a damaged modification time, fails the whole document it is
+// part of.
+func EncodableUnixSeconds(seconds int64) int64 {
+	const (
+		yearOne   = -62135596800 // 0001-01-01T00:00:00Z
+		lastDay   = 253402214400 // 9999-12-31T00:00:00Z
+		secondDay = yearOne + 86400
+	)
+	if seconds < secondDay || seconds >= lastDay {
+		return 0
+	}
+	return seconds
+}
+
 // ParseBool interprets common boolean strings, returning true for typical truthy values.
 func ParseBool(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {

@@ -131,6 +131,17 @@ func clusteredGuestOverrideKey(ident guestOverrideIdentity) string {
 	return stableGuestOverrideKey(ident.instance, ident.vmid)
 }
 
+// movedGuestOverrideKey is the key an override of the same guest carries when it
+// was saved on the other side of a move to or from the node that shares its
+// connection's name. Such a guest looks standalone, so it is keyed by node there
+// and by the stable key on every other cluster node.
+func movedGuestOverrideKey(ident guestOverrideIdentity) string {
+	if ident.instance == ident.node {
+		return stableGuestOverrideKey(ident.instance, ident.vmid)
+	}
+	return fmt.Sprintf("%s:%s:%d", ident.instance, ident.instance, ident.vmid)
+}
+
 func guestOverridePrimaryKey(guest any, guestID string) string {
 	ident, ok := guestOverrideIdentityFromGuestOrID(guest, guestID)
 	if !ok {
@@ -153,7 +164,7 @@ func guestDiskOverrideKey(guest any, guestID, diskKey string) string {
 
 func lookupGuestDiskOverride(overrides map[string]ThresholdConfig, guest any, guestID, diskKey string) (ThresholdConfig, bool) {
 	ident, hasIdentity := guestOverrideIdentityFromGuestOrID(guest, guestID)
-	candidates := make([]string, 0, 5)
+	candidates := make([]string, 0, 6)
 	sanitizedDiskKey := sanitizeAlertKey(diskKey)
 	addCandidate := func(base string) {
 		base = strings.TrimSpace(base)
@@ -180,6 +191,9 @@ func lookupGuestDiskOverride(overrides map[string]ThresholdConfig, guest any, gu
 		}
 	}
 	addCandidate(strings.TrimSpace(guestID))
+	if hasIdentity {
+		addCandidate(movedGuestOverrideKey(ident))
+	}
 
 	for _, candidate := range candidates {
 		if override, ok := overrides[candidate]; ok {
@@ -216,7 +230,8 @@ func lookupGuestOverride(overrides map[string]ThresholdConfig, guest any, guestI
 	}
 
 	if ident.instance == ident.node {
-		return ThresholdConfig{}, false
+		override, exists := overrides[movedGuestOverrideKey(ident)]
+		return override, exists
 	}
 
 	legacyClusterKey := legacyClusterGuestOverrideKey(ident.instance, ident.node, ident.vmid)

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "5c12b497bc8d85802c4d5b954ffe2049d819d562",
+  "verified_at": "2027-01-02T00:21:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/guestOverrideIdentity.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/guestOverrideIdentity.ts": "2f57aa3a876b82d285373e0d9a39fc425f3e25243544385c5a6c5e5362f5ba58"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with a simulated estate, Chromium.",
+    "A guest on the node that shares its connection's name has a CPU limit of 42 percent saved under the key used on other nodes.",
+    "The guest row shows Custom and CPU 42%, with the defaults for memory and disk.",
+    "No page errors at either width."
+  ],
+  "interactions": [
+    "Searched for the guest at both widths, expanded every section and read its row."
+  ]
+}

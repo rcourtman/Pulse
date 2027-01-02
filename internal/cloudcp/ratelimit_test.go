@@ -1,6 +1,7 @@
 package cloudcp
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,6 +43,27 @@ func TestCPRateLimiterAllow_PrunesExpiredAttempts(t *testing.T) {
 	}
 	if got := len(rl.attempts[ip]); got != 1 {
 		t.Fatalf("expected one retained attempt, got %d", got)
+	}
+}
+
+func TestCPRateLimiterAllow_ForgetsAddressesThatDoNotReturn(t *testing.T) {
+	t.Parallel()
+
+	rl := NewCPRateLimiter(1, time.Minute)
+	old := time.Now().Add(-2 * time.Minute)
+	for i := 0; i < 1000; i++ {
+		rl.attempts[fmt.Sprintf("2001:db8::%x", i)] = []time.Time{old}
+	}
+	rl.attempts["203.0.113.30"] = []time.Time{old, time.Now()}
+
+	if !rl.Allow("203.0.113.31") {
+		t.Fatal("expected a new address to be allowed")
+	}
+	if got := len(rl.attempts); got != 2 {
+		t.Fatalf("limiter remembers %d addresses, want 2", got)
+	}
+	if rl.Allow("203.0.113.30") {
+		t.Fatal("expected an address still at its limit to be rejected")
 	}
 }
 

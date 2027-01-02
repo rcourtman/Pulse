@@ -570,7 +570,9 @@ func (s *Scanner) runPhaseWithProgress(ctx context.Context, phase string, phaseN
 	}
 
 	ipChan := make(chan string, len(ips))
-	resultChan := make(chan discoveredResult, len(ips))
+	// Each address can give one result per port. Room for all of them lets the
+	// workers finish when a cancelled scan has stopped reading.
+	resultChan := make(chan discoveredResult, len(ips)*len(proxmoxProbePorts))
 	progressChan := make(chan int, len(ips)) // Signal when an IP is processed
 
 	var wg sync.WaitGroup

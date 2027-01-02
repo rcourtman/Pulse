@@ -418,6 +418,11 @@ checks equal queue counts before and after a scheduled time, selection of the
 oldest, claim exclusion and retry boundaries. `TestHandleSchedulerHealth_ReturnsQueuedOverdueAge`
 checks the same distinction through the HTTP response.
 
+`SchedulerHealth` copies the backup permission warnings in the same critical section as the
+other per-connection maps. Backup polls write them under `m.mu`, and Go stops the process
+when a map is read while it is being written. Proof:
+`TestSchedulerHealthIsSafeWithBackupPermissionWarnings`.
+
 Refreshing an already queued poll updates its cadence and metadata without
 repairing the heap when its effective deadline and priority stay the same.
 This shortens the queue critical section during periodic planning without
@@ -1345,6 +1350,12 @@ ordinary eligible provider poll after that scan finishes may start one catch-up
 scan. A longer interval does not request a catch-up.
 `TestBackupPollCompletionRespectsSavedCadence` covers both providers with an
 active scan during the save, a tick before it finishes, and ticks afterwards.
+
+Times read from Proxmox VE, PBS, PMG and TrueNAS that JSON cannot carry (past year 9999, such as a damaged
+file date or milliseconds where seconds belong) count as missing. The record keeps its other fields, so one bad
+time cannot fail a backup list or remove its guest from the resource list. Proof:
+`TestProviderTimesPastYear9999KeepBackupsAndResourcesEncodable` and
+`TestTimesPastYear9999KeepSnapshotAndHistoryEncodable`.
 
 Client replacement (including fallback), runtime replacement and connection
 retirement cancel/invalidate that owner. Each local acceptance boundary checks
@@ -2412,6 +2423,17 @@ alone, while polls read the same connection under `m.mu`. `Monitor.EditConfig` t
 monitor first, because building one takes `config.Mu`. It normalises and saves copies,
 and writes the file after releasing both locks. Proof:
 `TestEditConfigIsSafeWithPollReaders`, `TestClusterDetectionSurvivesMonitorReload`.
+
+A poll's own changes go through `Monitor.EditConfig` too: node status after every cluster
+poll, cluster membership, merged duplicates and a working port. They took `m.mu` alone,
+which does not keep out requests. Polls read the discovery settings under `config.Mu`,
+where a settings save replaces them. Proof: `TestPollConfigWritesAreSafeWithRequestReaders`,
+`TestDiscoverySettingsSaveIsSafeWithPolls`.
+
+Recording polled backups copies the names of the configured PBS connections under both locks
+before it forgets what removed connections reported. Removing a connection shrinks that list
+in place, so a read outside the locks could index past its end. Proof:
+`TestBackupIngestIsSafeWithPBSConnectionRemoval`.
 
 ### Repeatable resource wiring publishes a complete binding once
 
@@ -10545,6 +10567,10 @@ the temperature SSH key on disk) and from every system-settings save
 settings API), so repairing the key — or saving settings after repairing SSH
 access any other way — is retried on the next cycle rather than after a window
 that has compounded to fifteen minutes.
+An SSH command that ended or passed its deadline is given two more seconds for its
+output to close. A jump host or proxy helper it started inherits that output and can
+outlive it, and the node's poll would otherwise wait for the helper. Proof:
+`TestDefaultCommandRunnerDoesNotWaitForLeftoverHelper`.
 The shared socket dialler also tries the usable addresses in that one cached
 answer rather than discarding all but the first. It preserves answer order,
 filters explicit IPv4/IPv6 networks and deduplicates equivalent literals.
@@ -12137,6 +12163,12 @@ pings sent while Pulse was down are lost and frequent jobs must be able to
 report first. A resumed check owes its next ping counted from the moment it
 resumes; pings are ignored while it is paused, so neither the pause nor a
 failure from before it counts against the job.
+
+A ping can arrive while its deadline is being judged. `availabilityPushMu` is held from
+a push check's change of state until its status is published, and a missed deadline
+counts only if nothing was heard since it was judged. The job's last report therefore
+always wins. The lock is taken before `m.mu` and never held while saving. Proof:
+`TestMonitorPushAvailabilityPingWinsOverConcurrentDeadlineCheck`.
 
 
 ### PBS and PMG poll truthfulness, pause isolation, and unified storage reconciliation

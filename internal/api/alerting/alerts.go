@@ -88,6 +88,7 @@ type AlertHandlers struct {
 	stateMu        sync.RWMutex
 	intentPolicyMu sync.Mutex
 	configSaveMu   sync.Mutex
+	deadManSaveMu  sync.Mutex
 	mtMonitor      *monitoring.MultiTenantMonitor
 	defaultMonitor AlertMonitor
 	wsHub          *websocket.Hub
@@ -298,6 +299,10 @@ func (h *AlertHandlers) UpdateDeadManConfig(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
+	// One save at a time: an unchanged save writes back the URL it reads here,
+	// which must not replace one that another save stored in between.
+	h.deadManSaveMu.Lock()
+	defer h.deadManSaveMu.Unlock()
 	pingURL := strings.TrimSpace(request.PingURL)
 	if pingURL == deadManRedactedPingURL {
 		pingURL = monitor.DeadManConfig().PingURL

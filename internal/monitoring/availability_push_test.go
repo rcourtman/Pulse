@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -353,4 +354,35 @@ func TestMonitorPushAvailabilityStateIsEncryptedAndForgetsRemovedChecks(t *testi
 	require.NoError(t, install.persist.SaveAvailabilityTargets(nil))
 	require.True(t, m.refreshAvailabilityRuntime())
 	require.Empty(t, install.start(now).availabilityPushStates)
+}
+
+// A ping can arrive in the same moment as the check for missed deadlines. In
+// either order, a job that has just reported success must end up available.
+func TestMonitorPushAvailabilityPingWinsOverConcurrentDeadlineCheck(t *testing.T) {
+	t.Parallel()
+	target := dailyPushTarget(1)
+	base := time.Date(2026, 11, 24, 3, 2, 0, 0, time.UTC)
+	late := base.Add(24*time.Hour + 30*time.Minute)
+
+	for range 2000 {
+		m := newPushTestMonitor()
+		m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, base)
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			<-start
+			m.evaluatePushAvailabilityTarget(dailyPushTarget(1), late)
+		})
+		wg.Go(func() {
+			<-start
+			m.RecordAvailabilityPushPing(dailyPushTarget(1), AvailabilityPushEventSuccess, "", nil, late)
+		})
+		close(start)
+		wg.Wait()
+
+		status := m.availabilityStatuses[target.ID]
+		require.True(t, status.Available, "last error: %s", status.LastError)
+		require.True(t, m.availabilityPushStates[target.ID].LastMissedDeadline.IsZero())
+	}
 }

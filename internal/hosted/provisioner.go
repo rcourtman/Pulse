@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -110,6 +111,11 @@ func NewProvisioner(persistence OrgPersistence, authProvider AuthProvider) *Prov
 	}
 }
 
+// signupMu covers looking an owner up and creating their organization, so two
+// signups for one address cannot both find nothing. Every request builds its
+// own Provisioner, so the lock cannot live on it.
+var signupMu sync.Mutex
+
 func (p *Provisioner) ProvisionHostedSignup(ctx context.Context, req HostedSignupRequest) (*ProvisionResult, error) {
 	if err := p.ensureReady(); err != nil {
 		return nil, err
@@ -123,6 +129,8 @@ func (p *Provisioner) ProvisionHostedSignup(ctx context.Context, req HostedSignu
 		return nil, err
 	}
 
+	signupMu.Lock()
+	defer signupMu.Unlock()
 	if existing, err := p.findExistingOrganizationByOwnerEmail(req.Email); err != nil {
 		return nil, err
 	} else if existing != nil {

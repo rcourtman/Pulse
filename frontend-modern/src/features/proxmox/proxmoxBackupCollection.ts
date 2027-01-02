@@ -15,7 +15,7 @@ export interface DisabledBackupCollectionNotice {
   body: string;
   shortCue: string;
   coverageProtectedLabel: string;
-  showGeneralSettingsLink: boolean;
+  showRecoverySettingsLink: boolean;
   showInfrastructureSettingsLink: boolean;
 }
 
@@ -126,7 +126,7 @@ export function describeDisabledBackupCollection(
       body: `Pulse is not polling Proxmox VE or PBS backups, so protection counts and restore points may be empty or out of date.${perConnectionNote}`,
       shortCue: 'Polling off',
       coverageProtectedLabel: 'Protected at last read',
-      showGeneralSettingsLink: true,
+      showRecoverySettingsLink: true,
       showInfrastructureSettingsLink: disabledEntries.length > 0,
     };
   }
@@ -144,7 +144,7 @@ export function describeDisabledBackupCollection(
       body: `Pulse is not reading backups from ${single.instance} because ${reasonText}, so coverage and restore points may be incomplete.`,
       shortCue: 'Collection off',
       coverageProtectedLabel: 'Protected (active sources)',
-      showGeneralSettingsLink: false,
+      showRecoverySettingsLink: false,
       showInfrastructureSettingsLink: true,
     };
   }
@@ -154,7 +154,7 @@ export function describeDisabledBackupCollection(
     body: `Pulse is not reading backups from ${formatConnectionsList(disabledEntries)}, so coverage and restore points may be incomplete.`,
     shortCue: 'Collection off',
     coverageProtectedLabel: 'Protected (active sources)',
-    showGeneralSettingsLink: false,
+    showRecoverySettingsLink: false,
     showInfrastructureSettingsLink: true,
   };
 }
@@ -168,7 +168,7 @@ export function getPBSBackupCollectionOffPresentation(
   const perConnection = trimmed ? state.disabledPbsConnections.get(trimmed) : undefined;
   const alsoPollingOff =
     state.pollingDisabled && perConnection
-      ? ' Global backup polling is also turned off in Settings → General.'
+      ? ' Global backup polling is also turned off in Settings → Recovery.'
       : '';
 
   if (perConnection === 'backups_disabled') {
@@ -196,7 +196,7 @@ export function getPBSBackupCollectionOffPresentation(
       cellLabel: 'Polling off',
       statusSuffix: 'Backup polling off',
       detail:
-        'Global backup polling is turned off in Settings → General. Pulse is not updating PBS backup entries, and 0 listed does not mean this datastore is empty.',
+        'Global backup polling is turned off in Settings → Recovery. Pulse is not updating PBS backup entries, and 0 listed does not mean this datastore is empty.',
     };
   }
   return null;

@@ -1045,6 +1045,10 @@ func (hm *HistoryManager) ClearAllHistory() error {
 }
 
 func (hm *HistoryManager) clearAllHistory() error {
+	// A save in progress holds a snapshot of the old history and would write
+	// it back after the files are removed.
+	hm.saveMu.Lock()
+	defer hm.saveMu.Unlock()
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 

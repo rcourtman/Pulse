@@ -113,13 +113,11 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	ps.SetBaselineStore(bs)
 
 	series := func(start float64) []models.MetricPoint {
-		return []models.MetricPoint{
-			{Value: start, Timestamp: now.Add(-5 * time.Hour)},
-			{Value: start + 2, Timestamp: now.Add(-4 * time.Hour)},
-			{Value: start + 4, Timestamp: now.Add(-3 * time.Hour)},
-			{Value: start + 6, Timestamp: now.Add(-2 * time.Hour)},
-			{Value: start + 8, Timestamp: now.Add(-1 * time.Hour)},
+		points := make([]models.MetricPoint, 60)
+		for i := range points {
+			points[i] = models.MetricPoint{Value: start + float64(i)*0.15, Timestamp: now.Add(-time.Duration(len(points)-i) * time.Hour)}
 		}
+		return points
 	}
 	mh := &precomputeMetricsHistoryProvider{
 		metrics: map[string][]models.MetricPoint{
@@ -374,13 +372,11 @@ func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
 	ps.SetBaselineStore(bs)
 
 	series := func(start float64) []models.MetricPoint {
-		return []models.MetricPoint{
-			{Value: start, Timestamp: now.Add(-5 * time.Hour)},
-			{Value: start + 2, Timestamp: now.Add(-4 * time.Hour)},
-			{Value: start + 4, Timestamp: now.Add(-3 * time.Hour)},
-			{Value: start + 6, Timestamp: now.Add(-2 * time.Hour)},
-			{Value: start + 8, Timestamp: now.Add(-1 * time.Hour)},
+		points := make([]models.MetricPoint, 60)
+		for i := range points {
+			points[i] = models.MetricPoint{Value: start + float64(i)*0.15, Timestamp: now.Add(-time.Duration(len(points)-i) * time.Hour)}
 		}
+		return points
 	}
 	ps.SetMetricsHistoryProvider(&precomputeMetricsHistoryProvider{
 		metrics: map[string][]models.MetricPoint{

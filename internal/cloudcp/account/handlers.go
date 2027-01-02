@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
@@ -21,6 +22,15 @@ type WorkspaceAccessLimiter interface {
 	RevokeWorkspaceAccess(ctx context.Context, accountID, userID string) error
 	LowerWorkspaceAccess(ctx context.Context, accountID, userID string, role registry.MemberRole) error
 	SyncWorkspaceAccess(ctx context.Context, accountID, userID string, role registry.MemberRole) error
+}
+
+// memberChangeLocks lets one member of an account be changed or removed at a
+// time, so that the check for its last owner still holds when the change is saved.
+var memberChangeLocks sync.Map // map[string]*sync.Mutex
+
+func memberChangeLock(accountID string) *sync.Mutex {
+	val, _ := memberChangeLocks.LoadOrStore(accountID, &sync.Mutex{})
+	return val.(*sync.Mutex)
 }
 
 // memberRoleLowered reports whether an account role change takes workspace
@@ -460,6 +470,10 @@ func HandleUpdateMemberRole(reg *registry.TenantRegistry, workspaces ...Workspac
 			return
 		}
 
+		// Two owners changed at the same moment would each still count the other.
+		changing := memberChangeLock(accountID)
+		changing.Lock()
+		defer changing.Unlock()
 		target, err := loadAccountAccessTarget(reg, accountID, userID)
 		if err != nil {
 			auditEvent(r, "cp_account_member_role_update", "failure").
@@ -659,6 +673,10 @@ func HandleRemoveMember(reg *registry.TenantRegistry, workspaces ...WorkspaceAcc
 			return
 		}
 
+		// Two owners changed at the same moment would each still count the other.
+		changing := memberChangeLock(accountID)
+		changing.Lock()
+		defer changing.Unlock()
 		target, err := loadAccountAccessTarget(reg, accountID, userID)
 		if err != nil {
 			auditEvent(r, "cp_account_member_remove", "failure").

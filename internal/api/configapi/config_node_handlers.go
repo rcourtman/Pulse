@@ -1752,6 +1752,11 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	previousName := ""
+	if names := connectionNames(h.getConfig(r.Context()), nodeType); index >= 0 && index < len(names) {
+		previousName = names[index]
+	}
+
 	// Update the node
 	if nodeType == "pve" && index < len(h.getConfig(r.Context()).PVEInstances) {
 		pve := &h.getConfig(r.Context()).PVEInstances[index]
@@ -2095,6 +2100,8 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		}
 		config.Mu.Unlock()
 	}
+
+	h.followConnectionRename(r.Context(), nodeType, previousName, req.Name)
 
 	// IMPORTANT: Preserve alert overrides when updating nodes
 	// This fixes issue #440 where PBS alert thresholds were being reset

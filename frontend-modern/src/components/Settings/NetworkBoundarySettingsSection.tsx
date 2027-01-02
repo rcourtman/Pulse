@@ -251,8 +251,9 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               more={
                 <>
                   Enter trusted CIDR ranges to allow webhooks to internal services. For example,{' '}
-                  <code>192.168.1.0/24,10.0.0.0/8</code> allows both of those networks. Localhost
-                  and cloud metadata services stay blocked.
+                  <code>192.168.1.0/24,10.0.0.0/8</code> allows both of those networks. Add{' '}
+                  <code>127.0.0.1</code> for a receiver on the Pulse machine itself. Cloud metadata
+                  services always stay blocked.
                 </>
               }
             >

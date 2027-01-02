@@ -1007,15 +1007,22 @@ func (h *recoveryDigestWriter) unsettled(evaluated, unsettled []string) [32]byte
 // have been removed, because a removed connection never polls again to replace its
 // own answer. It runs on ingest, where the store is already open.
 func (m *Monitor) retireUnsettledBackupScopes(ctx context.Context, store *recoverystore.Store, orgID string) {
+	// Removing a connection shrinks the list in place, so it is read whole
+	// under the locks its writers hold.
+	config.Mu.RLock()
 	m.mu.RLock()
 	cfg := m.config
+	var scopes []string
+	if cfg != nil {
+		scopes = make([]string, 0, len(cfg.PBSInstances))
+		for i := range cfg.PBSInstances {
+			scopes = append(scopes, cfg.PBSInstances[i].Name)
+		}
+	}
 	m.mu.RUnlock()
+	config.Mu.RUnlock()
 	if cfg == nil {
 		return
-	}
-	scopes := make([]string, 0, len(cfg.PBSInstances))
-	for i := range cfg.PBSInstances {
-		scopes = append(scopes, cfg.PBSInstances[i].Name)
 	}
 	if err := store.RetainUnsettledProtectionScopes(ctx, scopes); err != nil {
 		log.Warn().Err(err).Str("org_id", orgID).Msg("Failed to retire unsettled backup scopes")

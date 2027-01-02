@@ -222,7 +222,11 @@ func (m *Manager) resolveEffectiveIntentPolicyNoLock(resourceID, resourceType, s
 		if rule.HonorOperatorState != nil {
 			effective.HonorOperatorState = *rule.HonorOperatorState
 			effective.Sources["honorOperatorState"] = source
-			effective.Explicit = true
+			// On its own this leaves a metric's built-in timing alone. The
+			// alert write checks the choice for every alert.
+			if !strings.HasPrefix(signal, "metric.") {
+				effective.Explicit = true
+			}
 		}
 		if rule.BackupOffline != nil {
 			backup := *rule.BackupOffline

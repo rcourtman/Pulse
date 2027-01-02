@@ -147,6 +147,14 @@ export const guestOverrideIdCandidates = (resource: GuestOverrideResourceLike): 
       ? stableGuestOverrideKey(identity.instance, identity.vmid)
       : canonicalId;
 
+  // A guest on the node that shares its connection's name looks standalone, so
+  // its override is keyed differently there than on the other cluster nodes.
+  // Match the other form too, so the override survives a move either way.
+  const movedId =
+    identity.instance !== identity.node
+      ? `${identity.instance}:${identity.instance}:${identity.vmid}`
+      : stableGuestOverrideKey(identity.instance, identity.vmid);
+
   return uniqueIds(
     stableId,
     canonicalId,
@@ -155,6 +163,7 @@ export const guestOverrideIdCandidates = (resource: GuestOverrideResourceLike): 
     identity.instance !== identity.node
       ? legacyClusterGuestOverrideKey(identity.instance, identity.node, identity.vmid)
       : undefined,
+    movedId,
   );
 };
 

@@ -61,6 +61,7 @@ describe('guestThresholdOverrideMutationModel', () => {
         'res-1',
         'cluster-a-100',
         'cluster-a-node-1-100',
+        'cluster-a:cluster-a:100',
       ]);
     });
 
@@ -74,7 +75,7 @@ describe('guestThresholdOverrideMutationModel', () => {
       });
 
       expect(identity.storageId).toBe('pve:pve:100');
-      expect(identity.candidateIds).toEqual(['pve:pve:100', 'res-1', 'pve-100']);
+      expect(identity.candidateIds).toEqual(['pve:pve:100', 'res-1', 'pve-100', 'guest:pve:100']);
     });
 
     it('falls back to the resource id when no guest identity can be derived', () => {

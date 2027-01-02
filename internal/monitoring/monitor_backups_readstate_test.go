@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1224,5 +1225,65 @@ func TestBackupArchivePlacementKeepsGuestKind(t *testing.T) {
 				t.Fatalf("archive kind borrowed wrong placement or lost read origin: %+v want=%s", rows, tc.want)
 			}
 		})
+	}
+}
+
+// damagedTimeClient reports one file, snapshot and task whose times are
+// milliseconds where seconds belong, which lands in the year 55840.
+type damagedTimeClient struct {
+	mockPVEClientExtra
+}
+
+const damagedUnixSeconds = int64(1_700_000_000_000)
+
+func (damagedTimeClient) GetStorage(context.Context, string) ([]pveapi.Storage, error) {
+	return []pveapi.Storage{{Storage: "local", Content: "backup", Type: "dir", Enabled: 1, Active: 1}}, nil
+}
+
+func (damagedTimeClient) GetStorageContent(context.Context, string, string) ([]pveapi.StorageContent, error) {
+	return []pveapi.StorageContent{{Volid: "backup/vzdump-qemu-100.vma.zst", VMID: 100, Size: 1024, CTime: damagedUnixSeconds, Content: "backup"}}, nil
+}
+
+func (damagedTimeClient) GetVMSnapshots(context.Context, string, int) ([]pveapi.Snapshot, error) {
+	return []pveapi.Snapshot{{Name: "before-upgrade", SnapTime: damagedUnixSeconds}}, nil
+}
+
+func (damagedTimeClient) GetBackupTasks(context.Context) ([]pveapi.Task, error) {
+	return []pveapi.Task{{UPID: "UPID:a", Node: "node1", Type: "vzdump", ID: "100", Status: "OK", StartTime: damagedUnixSeconds, EndTime: damagedUnixSeconds + 1}}, nil
+}
+
+func TestProviderTimesPastYear9999KeepBackupsAndResourcesEncodable(t *testing.T) {
+	t.Parallel()
+	state := models.NewState()
+	state.UpdateVMsForInstance("pve1", []models.VM{{ID: "pve1:node1:100", VMID: 100, Name: "vm100", Node: "node1", Instance: "pve1", Type: "qemu", Status: "running", LastSeen: time.Now()}})
+	m := &Monitor{state: state}
+	client := &damagedTimeClient{}
+
+	m.pollStorageBackupsWithNodes(context.Background(), "pve1", client, []pveapi.Node{{Node: "node1", Status: "online"}}, map[string]string{"node1": "online"})
+	m.pollGuestSnapshots(context.Background(), "pve1", client)
+	m.pollBackupTasks(context.Background(), "pve1", client)
+	state.SyncGuestBackupTimes()
+
+	backups := state.GetSnapshot().PVEBackups
+	if len(backups.StorageBackups) != 1 || len(backups.GuestSnapshots) != 1 || len(backups.BackupTasks) != 1 {
+		t.Fatalf("backups = %+v, want the archive, the snapshot and the task kept", backups)
+	}
+	if _, err := json.Marshal(backups); err != nil {
+		t.Errorf("encode PVE backups: %v", err)
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(state.GetSnapshot())
+	if _, err := json.Marshal(registry.List()); err != nil {
+		t.Errorf("encode resources: %v", err)
+	}
+	if _, err := json.Marshal(convertPBSSnapshots("pbs", "store", "", []pbs.BackupSnapshot{{BackupType: "vm", BackupID: "100", BackupTime: damagedUnixSeconds}})); err != nil {
+		t.Errorf("encode PBS backups: %v", err)
+	}
+	jobs := pbsJobHealthEvidenceFromFacts([]pbs.JobHealthEvidence{{ID: "sync-1", LastRunEndtime: damagedUnixSeconds, NextRun: damagedUnixSeconds}}, time.Now())
+	if _, err := json.Marshal(jobs); err != nil {
+		t.Errorf("encode PBS jobs: %v", err)
+	}
+	if state := jobs[0].Freshness.State; state != "unknown" {
+		t.Errorf("PBS job freshness = %q, want unknown for unreadable times", state)
 	}
 }

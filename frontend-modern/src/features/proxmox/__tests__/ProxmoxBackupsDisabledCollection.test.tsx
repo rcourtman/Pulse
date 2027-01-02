@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
@@ -194,7 +194,7 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
     const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
     expect(banner).toHaveTextContent('Backup collection is turned off for PBS connection pbs-dr.');
     expect(banner).toHaveTextContent('Open Infrastructure settings');
-    expect(banner).not.toHaveTextContent('Open General settings');
+    expect(banner).not.toHaveTextContent('Open Recovery settings');
 
     // Coverage strip must not display a green protected verdict while collection is off.
     expect(document.querySelector('[data-backup-verdict]')).toHaveAttribute(
@@ -223,6 +223,55 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
     expect(document.body).toHaveTextContent('Backup collection');
     expect(document.body).toHaveTextContent(
       'Backup snapshot collection is turned off for this PBS connection in Settings → Infrastructure.',
+    );
+  });
+
+  it('links to the Recovery page, which holds the backup polling switch', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const pathname = new URL(String(url), 'https://pulse.invalid').pathname;
+      if (pathname === '/api/backups/pve') {
+        return json({
+          data: { backupTasks: [], storageBackups: [], guestSnapshots: [] },
+          meta: {
+            totalBackupTasks: 0,
+            totalStorageBackups: 0,
+            totalGuestSnapshots: 0,
+            collection: { pollingEnabled: false },
+          },
+        });
+      }
+      if (pathname === '/api/backups/pbs') {
+        return json({
+          data: { backups: [] },
+          meta: {
+            totalBackups: 0,
+            collection: { pollingEnabled: false },
+          },
+        });
+      }
+      if (pathname === '/api/recovery/postures') {
+        return json({ data: [], policy: protectionPolicy });
+      }
+      return json({});
+    });
+
+    render(() => (
+      <Router>
+        <Route
+          path="/*"
+          component={() => (
+            <ProxmoxBackupsTable emptyIcon={<span />} workloads={[]} servers={[pbsMain]} />
+          )}
+        />
+      </Router>
+    ));
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
+    expect(within(banner).getByRole('link', { name: 'Open Recovery settings' })).toHaveAttribute(
+      'href',
+      '/settings/system-recovery',
     );
   });
 
@@ -272,7 +321,7 @@ describe('ProxmoxBackupsTable disabled backup collection truth', () => {
 
     const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
     expect(banner).toHaveTextContent('Backup polling is turned off.');
-    expect(banner).not.toHaveTextContent('Open General settings');
+    expect(banner).not.toHaveTextContent('Open Recovery settings');
     expect(banner).not.toHaveTextContent('Open Infrastructure settings');
 
     const byDateTab = screen.getByRole('link', { name: 'By date' });

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "ef1f1fa38d37b47ef4c726f22e3e19efe00dae1f",
+  "verified_at": "2027-01-02T00:15:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "388e39a5d89d26bb0b306de53d68e7e1022d4b6ca509f56fa49264eeda5dffaa",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts": "320077481df8a7a7c52e6e1fd13ccd90a21869fc60a91f8bdbf81f510600e875"
+  },
+  "routes": [
+    "/proxmox/backups",
+    "/settings/system-recovery"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with a simulated estate, Chromium.",
+    "Backup polling is off, so the Backups page shows its notice with Open Recovery settings.",
+    "No page errors and no horizontal overflow at either width."
+  ],
+  "interactions": [
+    "Followed Open Recovery settings at both widths and saw the Backup polling switch on the page it opens."
+  ]
+}

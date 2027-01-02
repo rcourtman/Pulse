@@ -1,6 +1,9 @@
 package audit
 
 import (
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -38,5 +41,52 @@ func TestAsyncLoggerPreservesPersistentReadAndVerificationContracts(t *testing.T
 	}
 	if _, ok := any(logger).(PersistentLogger); !ok {
 		t.Fatal("async persistent logger no longer satisfies export contract")
+	}
+}
+
+type countingLogger struct {
+	ConsoleLogger
+	recorded atomic.Int64
+}
+
+func (l *countingLogger) Record(Event) error {
+	l.recorded.Add(1)
+	return nil
+}
+
+// Request handlers can still record while the server shuts down. An event that
+// Record accepted must reach the backend, whichever side of Close it lands on.
+func TestAsyncLoggerKeepsEventsRecordedDuringClose(t *testing.T) {
+	const rounds, recorders, perRecorder = 300, 8, 100
+	for round := 0; round < rounds; round++ {
+		backend := &countingLogger{}
+		logger := NewAsyncLogger(backend, AsyncLoggerConfig{BufferSize: recorders * perRecorder})
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for i := 0; i < recorders; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				for j := 0; j < perRecorder; j++ {
+					if err := logger.Record(Event{EventType: "login"}); err != nil {
+						t.Errorf("Record failed: %v", err)
+					}
+				}
+			}()
+		}
+		close(start)
+		for backend.recorded.Load() < perRecorder {
+			runtime.Gosched()
+		}
+		if err := logger.Close(); err != nil {
+			t.Fatalf("Close failed: %v", err)
+		}
+		wg.Wait()
+
+		if got, want := backend.recorded.Load(), int64(recorders*perRecorder); got != want {
+			t.Fatalf("round %d: backend recorded %d of %d accepted events", round, got, want)
+		}
 	}
 }

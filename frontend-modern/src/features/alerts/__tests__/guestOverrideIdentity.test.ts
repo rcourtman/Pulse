@@ -245,13 +245,21 @@ describe('guestOverrideIdentity', () => {
         'res-1',
         'cluster-a-100',
         'cluster-a-node-1-100',
+        'cluster-a:cluster-a:100',
       ]);
     });
 
     it('omits the legacy cluster key for standalone guests and dedupes stable/canonical', () => {
       expect(
         guestOverrideIdCandidates({ id: 'res-1', instance: 'pve', node: 'pve', vmid: 100 }),
-      ).toEqual(['pve:pve:100', 'res-1', 'pve-100']);
+      ).toEqual(['pve:pve:100', 'res-1', 'pve-100', 'guest:pve:100']);
+    });
+
+    it('matches an override saved before a move to or from the node named like the connection', () => {
+      const onNamedNode = { instance: 'pve', node: 'pve', vmid: 100 };
+      const onOtherNode = { instance: 'pve', node: 'pve2', vmid: 100 };
+      expect(guestOverrideIdCandidates(onNamedNode)).toContain(guestOverrideStorageId(onOtherNode));
+      expect(guestOverrideIdCandidates(onOtherNode)).toContain(guestOverrideStorageId(onNamedNode));
     });
 
     it('omits the id candidate when resource.id is missing or blank', () => {
@@ -262,10 +270,11 @@ describe('guestOverrideIdentity', () => {
         'cluster-a:node-1:100',
         'cluster-a-100',
         'cluster-a-node-1-100',
+        'cluster-a:cluster-a:100',
       ]);
       expect(
         guestOverrideIdCandidates({ id: '  ', instance: 'pve', node: 'pve', vmid: 100 }),
-      ).toEqual(['pve:pve:100', 'pve-100']);
+      ).toEqual(['pve:pve:100', 'pve-100', 'guest:pve:100']);
     });
   });
 
@@ -317,6 +326,7 @@ describe('guestOverrideIdentity', () => {
         'guest-disk:cluster-a:node-1:100/disk:boot-dev-vda1',
         'guest-disk:cluster-a-100/disk:boot-dev-vda1',
         'guest-disk:cluster-a-node-1-100/disk:boot-dev-vda1',
+        'guest-disk:cluster-a:cluster-a:100/disk:boot-dev-vda1',
       ]);
     });
 

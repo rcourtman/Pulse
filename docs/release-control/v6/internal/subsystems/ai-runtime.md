@@ -755,6 +755,9 @@ read must not become an invocation with no visible result on the way to Patrol
 or Assistant history. The adapter regression includes a `NO_AGENT` result and
 `success: false`, and provider serialization retains its existing narrower shape.
 
+Patrol analysis drops `<think>`, `<thought>` and `<|reasoning|>` blocks in any letter case without shifting the
+text around them, in every language. Proof: `internal/ai/patrol_ai_test.go`.
+
 Capturing a typed proposal does not create an action. The proposal response
 discloses that broker validation is still pending, without forcing the model to
 stop investigating. If the broker later refuses submission, the enterprise
@@ -771,6 +774,9 @@ control has one detail target and returns keyboard focus when closed. Merged too
 results use Assistant's shared expandable evidence component. Historical calls
 without an explicit result bit do not gain an inferred success/failure state.
 Resolution copy cannot infer manual review from `needs_attention` or `cannot_fix`.
+
+`PaginateAttentionDetails` returns an empty page for any page number past the end, however large. Proof:
+`internal/ai/attention_test.go`.
 
 The shared pricing table includes reviewed standard Gemini 3.8 Flash rates for
 the exact direct and OpenRouter routes. OpenRouter variants and aliases remain
@@ -1445,8 +1451,11 @@ on any storage, and read as storage siblings the two were merged into one
 finding with the disk title and the backup investigation. Proof:
 `internal/ai/patrol_finding_distinct_problems_test.go`.
 Capacity forecasts (days-to-full, current utilization, daily change rate) are
-computed deterministically by linear regression over a resource's utilization
-history and must persist as structured data on the Finding
+computed deterministically by `alerts.EstimateCapacityTrend`, the rule the
+storage capacity alert uses, over up to seven days of a resource's utilization
+history. Rates come from observation times, never from the number of samples,
+and the stored hourly history is read as well as the in-memory readings. A
+history too short or too old to judge yields no forecast. Forecasts must persist as structured data on the Finding
 (`capacity_forecast`), stamped by the finding store after a successful Patrol
 analysis via `StampCapacityForecasts`. That structured field is the canonical
 operator urgency source for capacity-relevant findings; the model-authored

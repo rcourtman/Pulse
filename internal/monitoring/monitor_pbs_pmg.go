@@ -15,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
@@ -96,6 +97,9 @@ func pbsJobHealthEvidenceFromFacts(facts []pbs.JobHealthEvidence, observedAt tim
 	}
 	out := make([]models.PBSJobHealthEvidence, 0, len(facts))
 	for _, fact := range facts {
+		fact.LastRunEndtime = utils.EncodableUnixSeconds(fact.LastRunEndtime)
+		fact.TaskEndTime = utils.EncodableUnixSeconds(fact.TaskEndTime)
+		fact.NextRun = utils.EncodableUnixSeconds(fact.NextRun)
 		evidence := models.PBSJobHealthEvidence{
 			ID:             fact.ID,
 			Family:         fact.Family,
@@ -1454,7 +1458,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 
 		for _, b := range backups {
 			timestamp := b.Timestamp.Int64()
-			backupTime := time.Unix(timestamp, 0)
+			backupTime := time.Unix(utils.EncodableUnixSeconds(timestamp), 0)
 			backupID := fmt.Sprintf("pmg-%s-%s-%d", instanceName, nodeName, timestamp)
 			if _, exists := seenBackupIDs[backupID]; exists {
 				continue
@@ -1538,7 +1542,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				if entry.Index.Int() >= pmgMailCountHours {
 					continue
 				}
-				ts := time.Unix(entry.Time.Int64(), 0)
+				ts := time.Unix(utils.EncodableUnixSeconds(entry.Time.Int64()), 0)
 				points = append(points, models.PMGMailCountPoint{
 					Timestamp:   ts,
 					Count:       entry.Count.Float64(),

@@ -75,6 +75,8 @@ export interface ResourceTableProps {
   hardGlobalDisableOfflineFlag?: () => boolean;
   onToggleGlobalDisableOffline?: () => void;
   metricDelaySeconds?: Record<string, number>;
+  /** Waits taken from related resource types where this type has none. */
+  inheritedMetricDelaySeconds?: Record<string, number>;
   onMetricDelayChange?: (metricKey: string, value: number | null) => void;
   groupHeaderMeta?: Record<string, GroupHeaderMeta>;
   factoryDefaults?: Record<string, number | undefined>;

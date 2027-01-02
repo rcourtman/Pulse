@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -1034,6 +1035,66 @@ func TestRollingFileWriter_RotateCompress(t *testing.T) {
 		t.Fatal("expected compress to be triggered")
 	}
 	_ = w.closeLocked()
+}
+
+// Two rotations can carry the same timestamp: a small size limit under debug
+// logging, or the hour repeated when the clocks go back.
+func TestRollingFileWriter_RotateKeepsEarlierFileWithSameTimestamp(t *testing.T) {
+	for _, compress := range []bool{false, true} {
+		t.Run(fmt.Sprintf("compress_%t", compress), func(t *testing.T) {
+			t.Cleanup(resetLoggingState)
+			fixed := time.Date(2026, 10, 25, 2, 30, 0, 0, time.Local)
+			nowFn = func() time.Time { return fixed }
+			compressed := make(chan struct{})
+			compressFn = func(path string, warn fileWarning) {
+				compressAndRemove(path, warn)
+				compressed <- struct{}{}
+			}
+
+			dir := t.TempDir()
+			path := filepath.Join(dir, "app.log")
+			w := &rollingFileWriter{path: path, maxBytes: 6, compress: compress}
+			t.Cleanup(func() { _ = w.Close() })
+			lines := []string{"one\n", "two\n", "three\n", "four\n"}
+			for i, line := range lines {
+				if _, err := w.Write([]byte(line)); err != nil {
+					t.Fatalf("write %q: %v", line, err)
+				}
+				if compress && i > 0 {
+					<-compressed
+				}
+			}
+
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatalf("read log directory: %v", err)
+			}
+			var kept strings.Builder
+			for _, entry := range entries {
+				file, err := os.Open(filepath.Join(dir, entry.Name()))
+				if err != nil {
+					t.Fatalf("open %s: %v", entry.Name(), err)
+				}
+				var reader io.Reader = file
+				if strings.HasSuffix(entry.Name(), ".gz") {
+					if reader, err = gzip.NewReader(file); err != nil {
+						t.Fatalf("gunzip %s: %v", entry.Name(), err)
+					}
+				}
+				data, err := io.ReadAll(reader)
+				_ = file.Close()
+				if err != nil {
+					t.Fatalf("read %s: %v", entry.Name(), err)
+				}
+				kept.Write(data)
+			}
+			for _, line := range lines {
+				if !strings.Contains(kept.String(), line) {
+					t.Errorf("rotation lost %q; kept %q", line, kept.String())
+				}
+			}
+		})
+	}
 }
 
 func TestRollingFileWriter_RotateRenameError(t *testing.T) {

@@ -6297,6 +6297,9 @@ storage rows onto the storage metrics target id before the thresholds table
 derives rows, so old Ceph override records and newly projected Ceph pool
 overrides survive the v6 feature-shell path instead of silently disappearing
 from the live editor.
+Guest override lookups in `features/alerts/guestOverrideIdentity.ts` also try the
+key the guest had before it moved to or from the node named like its connection,
+so its limits stay visible and editable after the move.
 Docker container override identity follows the same single-owner rule.
 `dockerContainerOverrideIdCandidates` in
 `frontend-modern/src/features/alerts/alertOverridesModel.ts` is the only
