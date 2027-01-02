@@ -1,12 +1,12 @@
 package monitoring
 
 import (
-	"github.com/rcourtman/pulse-go-rewrite/internal/models"
-	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 func TestTrackDockerHostIdentityTranslatesConflict(t *testing.T) {
