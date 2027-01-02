@@ -11,6 +11,7 @@ import (
 // These limits come from Discord's message and embed reference; character
 // counts are Unicode code points.
 const (
+	discordUsernameLimit         = 80
 	discordContentLimit          = 2000
 	discordEmbedsLimit           = 10
 	discordEmbedTitleLimit       = 256
@@ -24,8 +25,6 @@ const (
 	// names of every embed in one message together share this budget.
 	discordMessageEmbedTextLimit = 6000
 )
-
-const discordTruncationMarker = "…"
 
 // discordGroupedOmissionReserve leaves room for the omission note below at any
 // realistic group size.
@@ -44,34 +43,24 @@ func discordGroupedResolvedMessage(verb string, total int, entries []string) str
 // out, so the recipient knows the message is partial and the count still
 // covers the whole group. The other alerts stay in Pulse's alert list.
 func discordGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, discordEmbedDescriptionLimit, discordGroupedOmissionReserve, discordTruncationMarker, " | ", " ", ", ", chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, discordEmbedDescriptionLimit, discordGroupedOmissionReserve, webhookBudgetTruncationMarker, " | ", " ", ", ", chatTextSize)
 }
 
 // fitDiscordPayload returns a rendered Discord webhook body that Discord can
-// accept. Two shapes are rejected otherwise and reach nobody:
-//
-//   - an embed field with an empty value. The built-in template always emits
-//     a Node field, and alerts with no node (Pulse's own system alerts, such
-//     as stalled monitoring or a missed heartbeat) render it as "".
-//   - a grouped alert whose description lists more alerts than 4,096
-//     characters can hold.
-//
-// Empty fields carry no information and are dropped; oversized text is cut
-// with a trailing ellipsis. A body that is already within limits, or that is
-// not a JSON object, is returned unchanged byte for byte, so custom templates
-// that Discord already accepts are left exactly as the user wrote them.
+// accept. Empty fields, blank footer/author labels, invalid embed timestamps,
+// and oversized text/usernames are rejected otherwise and reach nobody.
+// A body that is already within limits, or that is not a JSON object, is
+// returned unchanged byte for byte, so custom templates that Discord already
+// accepts are left exactly as the user wrote them.
 func fitDiscordPayload(payload []byte) []byte {
 	message, ok := decodeWebhookJSONBody(payload)
 	if !ok {
 		return payload
 	}
 
-	changed := false
-	if content, ok := message["content"].(string); ok {
-		if cut, truncated := truncateDiscordText(content, discordContentLimit); truncated {
-			message["content"] = cut
-			changed = true
-		}
+	changed := fitDiscordStringKey(message, "username", discordUsernameLimit)
+	if fitDiscordStringKey(message, "content", discordContentLimit) {
+		changed = true
 	}
 
 	if embeds, ok := message["embeds"].([]any); ok {
@@ -105,10 +94,13 @@ func fitDiscordEmbed(embed map[string]any) bool {
 	if fitDiscordStringKey(embed, "description", discordEmbedDescriptionLimit) {
 		changed = true
 	}
-	if footer, ok := embed["footer"].(map[string]any); ok && fitDiscordStringKey(footer, "text", discordFooterTextLimit) {
+	if fitDiscordLabeledSubObject(embed, "footer", "text", discordFooterTextLimit) {
 		changed = true
 	}
-	if author, ok := embed["author"].(map[string]any); ok && fitDiscordStringKey(author, "name", discordAuthorNameLimit) {
+	if fitDiscordLabeledSubObject(embed, "author", "name", discordAuthorNameLimit) {
+		changed = true
+	}
+	if fitWebhookRFC3339Timestamp(embed, "timestamp") {
 		changed = true
 	}
 
@@ -145,6 +137,26 @@ func fitDiscordEmbed(embed map[string]any) bool {
 	return changed
 }
 
+func fitDiscordLabeledSubObject(embed map[string]any, key, labelKey string, limit int) bool {
+	raw, exists := embed[key]
+	if !exists {
+		return false
+	}
+	obj, ok := raw.(map[string]any)
+	if !ok {
+		if raw == nil {
+			delete(embed, key)
+			return true
+		}
+		return false
+	}
+	if discordFieldTextEmpty(obj[labelKey]) {
+		delete(embed, key)
+		return true
+	}
+	return fitDiscordStringKey(obj, labelKey, limit)
+}
+
 // discordFieldTextEmpty reports a field name or value that Discord rejects as
 // missing. Non-string values (a number from a custom template, say) are left
 // for Discord to judge.
@@ -178,12 +190,12 @@ func fitDiscordMessageEmbedText(embeds []any) ([]any, bool) {
 		}
 		length := utf8.RuneCountInString(description)
 		keep := length - over
-		if keep <= utf8.RuneCountInString(discordTruncationMarker) {
+		if keep <= utf8.RuneCountInString(webhookBudgetTruncationMarker) {
 			delete(embed, "description")
 			over -= length
 			continue
 		}
-		embed["description"], _ = truncateDiscordText(description, keep)
+		embed["description"], _ = truncateWebhookText(description, keep, webhookBudgetTruncationMarker)
 		over -= length - utf8.RuneCountInString(embed["description"].(string))
 	}
 	for i := len(embeds) - 1; i >= 0 && over > 0; i-- {
@@ -244,15 +256,9 @@ func fitDiscordStringKey(object map[string]any, key string, limit int) bool {
 	if !ok {
 		return false
 	}
-	cut, truncated := truncateDiscordText(text, limit)
+	cut, truncated := truncateWebhookText(text, limit, webhookBudgetTruncationMarker)
 	if truncated {
 		object[key] = cut
 	}
 	return truncated
-}
-
-// truncateDiscordText cuts text to at most limit code points, ending with an
-// ellipsis when anything was removed. It never splits a UTF-8 sequence.
-func truncateDiscordText(text string, limit int) (string, bool) {
-	return truncateWebhookText(text, limit, discordTruncationMarker)
 }

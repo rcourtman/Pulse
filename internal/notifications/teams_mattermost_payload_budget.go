@@ -66,16 +66,18 @@ func mattermostGroupedResolvedMessage(verb string, total int, entries []string) 
 // A JSON body that already satisfies these rules, or a non-object body, is
 // returned unchanged byte for byte.
 func fitTeamsPayload(payload []byte) []byte {
+	return fitTeamsJSONPayload(payload, sanitizeTeamsMessageCard, shrinkTeamsMessageCardToByteLimit)
+}
+
+func fitTeamsJSONPayload(payload []byte, sanitize func(map[string]any) bool, shrink func(map[string]any, int)) []byte {
 	body, ok := decodeWebhookJSONBody(payload)
 	if !ok {
 		return payload
 	}
-
-	changed := sanitizeTeamsMessageCard(body)
+	changed := sanitize(body)
 	if !changed && len(payload) <= teamsPayloadByteLimit {
 		return payload
 	}
-
 	encoded, ok := encodeWebhookJSONBody(body)
 	if !ok {
 		return payload
@@ -83,14 +85,11 @@ func fitTeamsPayload(payload []byte) []byte {
 	if len(encoded) <= teamsPayloadByteLimit {
 		return encoded
 	}
-
-	// Shrink text fields progressively until the encoded payload fits within 28 KB.
-	shrinkTeamsMessageCardToByteLimit(body, teamsPayloadByteLimit)
-	encoded, ok = encodeWebhookJSONBody(body)
-	if !ok {
-		return payload
+	shrink(body, teamsPayloadByteLimit)
+	if encoded, ok = encodeWebhookJSONBody(body); ok {
+		return encoded
 	}
-	return encoded
+	return payload
 }
 
 func sanitizeTeamsMessageCard(body map[string]any) bool {
@@ -170,39 +169,72 @@ type webhookStringFieldRef struct {
 	set func(string)
 }
 
-func collectTeamsMessageCardStringFields(body map[string]any) []webhookStringFieldRef {
-	var refs []webhookStringFieldRef
-	addKey := func(obj map[string]any, key string) {
+func appendWebhookStringRef(refs []webhookStringFieldRef, obj map[string]any, keys ...string) []webhookStringFieldRef {
+	for _, key := range keys {
 		if _, ok := obj[key].(string); ok {
+			k := key
 			refs = append(refs, webhookStringFieldRef{
-				get: func() string { v, _ := obj[key].(string); return v },
-				set: func(v string) { obj[key] = v },
+				get: func() string { v, _ := obj[k].(string); return v },
+				set: func(v string) { obj[k] = v },
 			})
 		}
 	}
+	return refs
+}
+
+func appendWebhookFactValueRefs(refs []webhookStringFieldRef, obj map[string]any) []webhookStringFieldRef {
+	facts, _ := obj["facts"].([]any)
+	for _, rawFact := range facts {
+		if fact, ok := rawFact.(map[string]any); ok {
+			refs = appendWebhookStringRef(refs, fact, "value")
+		}
+	}
+	return refs
+}
+
+func collectTeamsMessageCardStringFields(body map[string]any) []webhookStringFieldRef {
+	var refs []webhookStringFieldRef
 	if sections, ok := body["sections"].([]any); ok {
 		for _, rawSec := range sections {
-			sec, ok := rawSec.(map[string]any)
-			if !ok {
-				continue
-			}
-			addKey(sec, "activitySubtitle")
-			addKey(sec, "text")
-			addKey(sec, "activityTitle")
-			if facts, ok := sec["facts"].([]any); ok {
-				for _, rawFact := range facts {
-					fact, ok := rawFact.(map[string]any)
-					if !ok {
-						continue
-					}
-					addKey(fact, "value")
-				}
+			if sec, ok := rawSec.(map[string]any); ok {
+				refs = appendWebhookStringRef(refs, sec, "activitySubtitle", "text", "activityTitle")
+				refs = appendWebhookFactValueRefs(refs, sec)
 			}
 		}
 	}
-	addKey(body, "text")
-	addKey(body, "summary")
-	return refs
+	return appendWebhookStringRef(refs, body, "text", "summary")
+}
+
+func trimWebhookContainerTailToByteLimit(body, owner map[string]any, arrayKey string, minKeep, limit int) bool {
+	items, ok := owner[arrayKey].([]any)
+	if !ok {
+		return false
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		if item, ok := items[i].(map[string]any); ok {
+			if facts, ok := item["facts"].([]any); ok {
+				for len(facts) > 0 {
+					facts = facts[:len(facts)-1]
+					if len(facts) == 0 {
+						delete(item, "facts")
+					} else {
+						item["facts"] = facts
+					}
+					if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
+						return true
+					}
+				}
+			}
+		}
+		if i > minKeep {
+			items = items[:i]
+			owner[arrayKey] = items
+			if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func shrinkTeamsMessageCardToByteLimit(body map[string]any, limit int) {
@@ -210,32 +242,8 @@ func shrinkTeamsMessageCardToByteLimit(body map[string]any, limit int) {
 	if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
 		return
 	}
-	// If still over budget (for example hundreds of facts/sections), trim tails.
-	if sections, ok := body["sections"].([]any); ok {
-		for i := len(sections) - 1; i >= 0; i-- {
-			if sec, ok := sections[i].(map[string]any); ok {
-				if facts, ok := sec["facts"].([]any); ok && len(facts) > 0 {
-					for len(facts) > 0 {
-						facts = facts[:len(facts)-1]
-						if len(facts) == 0 {
-							delete(sec, "facts")
-						} else {
-							sec["facts"] = facts
-						}
-						if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
-							return
-						}
-					}
-				}
-			}
-			if i > 0 {
-				sections = sections[:i]
-				body["sections"] = sections
-				if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
-					return
-				}
-			}
-		}
+	if trimWebhookContainerTailToByteLimit(body, body, "sections", 0, limit) {
+		return
 	}
 	shrinkWebhookBodyStringsToByteLimit(body, collectTeamsMessageCardStringFields(body), limit)
 }
@@ -253,30 +261,7 @@ func shrinkTeamsMessageCardToByteLimit(body map[string]any, limit int) {
 // A JSON body that already satisfies these rules, or a non-object body, is
 // returned unchanged byte for byte.
 func fitTeamsAdaptivePayload(payload []byte) []byte {
-	body, ok := decodeWebhookJSONBody(payload)
-	if !ok {
-		return payload
-	}
-
-	changed := sanitizeTeamsAdaptiveBody(body)
-	if !changed && len(payload) <= teamsPayloadByteLimit {
-		return payload
-	}
-
-	encoded, ok := encodeWebhookJSONBody(body)
-	if !ok {
-		return payload
-	}
-	if len(encoded) <= teamsPayloadByteLimit {
-		return encoded
-	}
-
-	shrinkTeamsAdaptiveToByteLimit(body, teamsPayloadByteLimit)
-	encoded, ok = encodeWebhookJSONBody(body)
-	if !ok {
-		return payload
-	}
-	return encoded
+	return fitTeamsJSONPayload(payload, sanitizeTeamsAdaptiveBody, shrinkTeamsAdaptiveToByteLimit)
 }
 
 func collectAdaptiveCardObjects(body map[string]any) []map[string]any {
@@ -368,30 +353,12 @@ func sanitizeAdaptiveCardActions(container map[string]any) bool {
 
 func collectTeamsAdaptiveStringFields(body map[string]any) []webhookStringFieldRef {
 	var refs []webhookStringFieldRef
-	addKey := func(obj map[string]any, key string) {
-		if _, ok := obj[key].(string); ok {
-			refs = append(refs, webhookStringFieldRef{
-				get: func() string { v, _ := obj[key].(string); return v },
-				set: func(v string) { obj[key] = v },
-			})
-		}
-	}
 	for _, card := range collectAdaptiveCardObjects(body) {
 		if elements, ok := card["body"].([]any); ok {
 			for _, rawEl := range elements {
-				el, ok := rawEl.(map[string]any)
-				if !ok {
-					continue
-				}
-				addKey(el, "text")
-				if facts, ok := el["facts"].([]any); ok {
-					for _, rawFact := range facts {
-						fact, ok := rawFact.(map[string]any)
-						if !ok {
-							continue
-						}
-						addKey(fact, "value")
-					}
+				if el, ok := rawEl.(map[string]any); ok {
+					refs = appendWebhookStringRef(refs, el, "text")
+					refs = appendWebhookFactValueRefs(refs, el)
 				}
 			}
 		}
@@ -404,35 +371,9 @@ func shrinkTeamsAdaptiveToByteLimit(body map[string]any, limit int) {
 	if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
 		return
 	}
-	// If still over budget (for example hundreds of facts/elements), trim tails.
 	for _, card := range collectAdaptiveCardObjects(body) {
-		elements, ok := card["body"].([]any)
-		if !ok {
-			continue
-		}
-		for i := len(elements) - 1; i >= 0; i-- {
-			if el, ok := elements[i].(map[string]any); ok {
-				if facts, ok := el["facts"].([]any); ok && len(facts) > 0 {
-					for len(facts) > 0 {
-						facts = facts[:len(facts)-1]
-						if len(facts) == 0 {
-							delete(el, "facts")
-						} else {
-							el["facts"] = facts
-						}
-						if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
-							return
-						}
-					}
-				}
-			}
-			if i > 1 {
-				elements = elements[:i]
-				card["body"] = elements
-				if encoded, ok := encodeWebhookJSONBody(body); ok && len(encoded) <= limit {
-					return
-				}
-			}
+		if trimWebhookContainerTailToByteLimit(body, card, "body", 1, limit) {
+			return
 		}
 	}
 	shrinkWebhookBodyStringsToByteLimit(body, collectTeamsAdaptiveStringFields(body), limit)
