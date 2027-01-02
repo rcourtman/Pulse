@@ -1830,8 +1830,12 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 // joinStoredSeries adds the readings of prior to current in time order. Where
 // both have a point for the same time, current's is kept.
 func joinStoredSeries(current, prior []metricstore.MetricPoint) []metricstore.MetricPoint {
-	if len(current) == 0 || len(prior) == 0 {
-		return append(current, prior...)
+	// Most guests have one series, so hand it back without copying it.
+	if len(prior) == 0 {
+		return current
+	}
+	if len(current) == 0 {
+		return prior
 	}
 	joined := append(slices.Clone(current), prior...)
 	slices.SortStableFunc(joined, func(a, b metricstore.MetricPoint) int {
