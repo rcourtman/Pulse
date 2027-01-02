@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,6 +124,53 @@ func TestConcludeInvestigationRefusesInvalidArguments(t *testing.T) {
 		assert.True(t, result.IsError, "%s must be refused: %s", name, result.Content[0].Text)
 	}
 	assert.False(t, exec.InvestigationConcluded(), "refused calls must not record a conclusion")
+	assert.False(t, exec.InvestigationDecisionRecorded(), "refused calls must not record a decision")
+}
+
+func TestInvestigationDecisionRecordedReflectsAcceptedProposalOrConclusion(t *testing.T) {
+	var nilExec *PulseToolExecutor
+	assert.False(t, nilExec.InvestigationDecisionRecorded())
+
+	bare := NewPulseToolExecutor(ExecutorConfig{})
+	assert.False(t, bare.InvestigationDecisionRecorded())
+
+	concludeExec := newInvestigationExecutor(t, NewProposalCapture(ProposalIdentity{ProposalID: "p1", FindingID: "f1", InvestigationID: "i1"}, nil))
+	var toolDesc string
+	for _, tool := range concludeExec.ListTools() {
+		if tool.Name == agentcapabilities.PatrolConcludeInvestigationToolName {
+			toolDesc = tool.Description
+		}
+	}
+	assert.Contains(t, toolDesc, "handoff_reason")
+	assert.False(t, concludeExec.InvestigationDecisionRecorded())
+	require.False(t, executeConclude(t, concludeExec, "call-ok", map[string]interface{}{"outcome": "cannot_fix", "reason": "no action", "handoff_reason": "unsupported_remediation"}).IsError)
+	assert.True(t, concludeExec.InvestigationDecisionRecorded())
+
+	proposalCapture := NewProposalCapture(ProposalIdentity{ProposalID: "p2", FindingID: "f2", InvestigationID: "i2"}, nil)
+	proposalCapture.SetPlanner(func(_ context.Context, p CapturedProposal) (unified.ActionAuditRecord, error) {
+		if p.CapabilityName != "restart" {
+			return unified.ActionAuditRecord{}, assert.AnError
+		}
+		return unified.ActionAuditRecord{ID: "act_1", State: unified.ActionStatePending}, nil
+	})
+	proposalExec := newInvestigationExecutor(t, proposalCapture)
+	rejected, err := proposalExec.ExecuteInvocation(context.Background(), ToolInvocation{
+		ID:        "prop-bad",
+		Name:      agentcapabilities.PatrolProposeActionToolName,
+		Arguments: map[string]interface{}{"resource_id": "vm:42", "capability_name": "reboot", "reason": "try reboot"},
+	})
+	require.NoError(t, err)
+	assert.True(t, rejected.IsError)
+	assert.False(t, proposalExec.InvestigationDecisionRecorded(), "rejected proposal must not count as a recorded decision")
+
+	accepted, err := proposalExec.ExecuteInvocation(context.Background(), ToolInvocation{
+		ID:        "prop-ok",
+		Name:      agentcapabilities.PatrolProposeActionToolName,
+		Arguments: map[string]interface{}{"resource_id": "vm:42", "capability_name": "restart", "reason": "restart crashed worker"},
+	})
+	require.NoError(t, err)
+	assert.False(t, accepted.IsError)
+	assert.True(t, proposalExec.InvestigationDecisionRecorded(), "persisted proposal must count as a recorded decision")
 }
 
 func TestConcludeInvestigationHandoffAttributionIsClosedAndReplaySafe(t *testing.T) {
