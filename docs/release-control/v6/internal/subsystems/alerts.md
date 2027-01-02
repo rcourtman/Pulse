@@ -5577,6 +5577,10 @@ lifecycle policy. `expected_offline` suppresses only `state.offline` and
 signals. Unknown alert families fail safe to the default signal and cannot be
 hidden by expected-offline.
 
+A rule for a `metric.` signal that only chooses whether to respect maintenance and
+muting keeps that metric's built-in timing: critical memory still alerts at once
+and recovery still has to hold (`TestMaintenanceChoiceAloneKeepsMetricTiming`).
+
 Every active-alert writer passes through the same operator-state gate, and
 notification delivery consults the same decision before quiet-hours policy.
 The active-store writer reports admission explicitly. Detectors must not add
