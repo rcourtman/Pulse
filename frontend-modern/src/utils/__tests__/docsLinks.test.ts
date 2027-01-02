@@ -327,6 +327,14 @@ describe('docsLinks', () => {
     expect(api).toContain('clear `probeAgentId` to `""`');
   });
 
+  it('documents the availability check group and the tags it falls back to', () => {
+    const checks = shippedGuide('API.md').split('## Availability Checks\n')[1].split('\n## ')[0];
+    const group = checks.split('\n').find((line) => line.startsWith('- `group`'));
+    expect(group).toContain('up to 64 characters');
+    expect(group).toContain('Send `""` to clear it');
+    expect(group).toContain('`linkedTags`');
+  });
+
   it('documents alert history entries carrying only the newest evidence envelope', () => {
     const api = apiReference();
     expect(api).toContain(

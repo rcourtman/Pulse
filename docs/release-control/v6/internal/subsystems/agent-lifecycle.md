@@ -4941,6 +4941,8 @@ those checks without them. Administrator sessions keep the complete read.
    target-kind label may make an agentless server, desktop, laptop, or Mac mini
    visible in Standalone Machines, but lifecycle code must still treat it as
    reachability evidence rather than an enrolled host.
+   A check's `group` is a page heading, not fleet or agent-profile membership,
+   and agent `--tag` values are not inherited as one.
    Global resource timeline API changes are likewise adjacent when they touch
    shared `internal/api/` route wiring: `/api/resources/timeline` may expose
    monitoring-read provider activity for platform pages, but it must not create

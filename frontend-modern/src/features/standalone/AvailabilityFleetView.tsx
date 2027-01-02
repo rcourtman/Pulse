@@ -56,11 +56,14 @@ import {
   getAvailabilityCheckResultToneClassName,
   getAvailabilityCheckStatusIndicator,
   getAvailabilityProbeSourceLabel,
+  type AvailabilityCheckGroup,
 } from './availabilityViewPresentation';
 import { AvailabilityCheckStaleNotice } from './AvailabilityCheckStaleNotice';
+import { AvailabilityGroupHeading } from './AvailabilityGroupHeading';
 
 const AVAILABILITY_FLEET_DETAIL_ID = 'availability-fleet-detail';
 const FLEET_TILE = '[data-availability-fleet-tile]';
+const FLEET_TILES = '[data-availability-fleet-tiles]';
 
 function recoverWithdrawnTileFocus(
   tile: HTMLButtonElement,
@@ -69,7 +72,8 @@ function recoverWithdrawnTileFocus(
 ) {
   const doc = tile.ownerDocument;
   const focused = doc.activeElement;
-  const grid = tile.parentElement;
+  // Spans every group, so focus can move on when a group's last tile goes.
+  const grid = tile.closest(FLEET_TILES);
   if (!grid || !focused || (!tile.contains(focused) && !detail?.contains(focused))) return;
 
   const tiles = Array.from(grid.querySelectorAll<HTMLButtonElement>(FLEET_TILE));
@@ -217,6 +221,8 @@ const AvailabilityLatencyLine: Component<{ buckets: readonly AvailabilityHistory
 
 export const AvailabilityFleetView: Component<{
   resources: readonly Resource[];
+  /** The same checks split into groups. Absent, the fleet is one grid. */
+  groups?: readonly AvailabilityCheckGroup[];
   historyByTarget: ReadonlyMap<string, AvailabilityHistoryTarget>;
   historyLoading: boolean;
   historyError?: string;
@@ -259,6 +265,194 @@ export const AvailabilityFleetView: Component<{
       if (tile.isConnected) tile.focus({ preventScroll: true });
     });
   };
+
+  const groupById = createMemo(() => new Map(props.groups?.map((group) => [group.id, group])));
+  const groupIds = createMemo(() => [...groupById().keys()]);
+  // Tiles come from the reconciled fleet, so a group's update does not remount them.
+  const groupTiles = (groupId: string) => {
+    const tiles = new Map(fleet.map((resource) => [resource.id, resource]));
+    return (groupById().get(groupId)?.checks ?? []).flatMap(({ id }) => tiles.get(id) ?? []);
+  };
+
+  const renderTile = (resource: Resource) => {
+    let tile!: HTMLButtonElement;
+    let detail: HTMLDivElement | undefined;
+    // The keyed tile is still attached during disposal, even when the
+    // Fleet view itself gives way to an empty state or the table.
+    onCleanup(() => {
+      if (tile) recoverWithdrawnTileFocus(tile, detail, () => props.getFocusFallback?.());
+    });
+    const tileData = createMemo(() => {
+      const nowMs = now();
+      const availability = availabilityFor(resource);
+      const probe = getAvailabilityProbePresentation(resource, new Date(nowMs));
+      const indicator = getAvailabilityCheckStatusIndicator(resource, nowMs, probe);
+      const attentionCue = getAvailabilityCheckAttentionCue(resource, probe, nowMs);
+      const latencyValue = availability?.latencyMillis;
+      return {
+        availability,
+        probe,
+        indicator,
+        attentionCue,
+        resultToneClass: getAvailabilityCheckResultToneClassName(
+          probe,
+          indicator,
+          availability,
+          'text-muted',
+          attentionCue?.kind === 'stale',
+        ),
+        source:
+          getAvailabilityProbeSourceLabel(availability, props.probeAgentOptions ?? []) ??
+          'Local Pulse',
+        endpoint:
+          (availability && getAvailabilityProbeEndpointLabel(availability)) || resource.name,
+        checked: availability?.lastChecked
+          ? `Checked ${formatRelativeTime(availability.lastChecked, { compact: true, now: nowMs })}`
+          : availability?.enabled === false
+            ? ''
+            : 'Not checked yet',
+        latency:
+          typeof latencyValue === 'number' && Number.isFinite(latencyValue) && latencyValue > 0
+            ? `${latencyValue.toLocaleString()} ms`
+            : undefined,
+        targetID: availability?.targetId ?? resource.platformId ?? resource.id,
+      };
+    });
+    const history = () => props.historyByTarget.get(tileData().targetID);
+    const buckets = () => history()?.buckets ?? [];
+    const isSelected = () => selectedResourceId() === resource.id;
+
+    return (
+      <>
+        <button
+          ref={tile}
+          type="button"
+          class="group min-w-0 rounded-md border bg-surface p-3 text-left shadow-xs transition hover:border-blue-400/60 hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          classList={{
+            'border-border': !isSelected(),
+            'border-blue-500 bg-surface-hover ring-1 ring-blue-500/40': isSelected(),
+          }}
+          aria-label={`Open details for ${resource.name}`}
+          aria-expanded={isSelected()}
+          aria-controls={AVAILABILITY_FLEET_DETAIL_ID}
+          data-availability-fleet-tile={resource.id}
+          onClick={() => toggleResource(resource.id)}
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-2">
+                <StatusDot
+                  size="sm"
+                  variant={tileData().indicator.variant}
+                  title={tileData().indicator.label}
+                  ariaHidden
+                />
+                <span
+                  class="truncate text-sm font-semibold text-base-content"
+                  title={resource.name}
+                >
+                  {resource.name}
+                </span>
+              </div>
+              <div class="mt-1 truncate text-[11px] text-muted" title={tileData().endpoint}>
+                {tileData().endpoint}
+              </div>
+            </div>
+            <div class="flex shrink-0 flex-col items-end text-right">
+              <span class={tileData().resultToneClass} title={tileData().probe?.detailLabel}>
+                {tileData().probe?.resultLabel ?? tileData().indicator.label}
+              </span>
+              <Show when={tileData().attentionCue}>
+                {(cue) => (
+                  <span
+                    class="text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300"
+                    title={cue().title}
+                    data-availability-attention-cue={cue().kind}
+                  >
+                    {formatAvailabilityAttentionCueLabel(cue())}
+                  </span>
+                )}
+              </Show>
+            </div>
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+            <MetadataBadge tone="muted" size="xs" appearance="outline">
+              {tileData().probe?.methodLabel ?? tileData().availability?.protocol ?? 'Probe'}
+            </MetadataBadge>
+            <MetadataBadge tone="muted" size="xs" appearance="outline">
+              {tileData().source}
+            </MetadataBadge>
+            <Show when={tileData().checked}>{(checked) => <span>{checked()}</span>}</Show>
+            <Show when={tileData().latency}>{(value) => <span>{value()}</span>}</Show>
+          </div>
+
+          <div class="mt-3 space-y-1.5">
+            <Show
+              when={!props.historyLoading}
+              fallback={
+                <div
+                  class="h-3 animate-pulse rounded-xs bg-surface-hover"
+                  aria-label="Loading history"
+                />
+              }
+            >
+              <AvailabilityStateStrip
+                buckets={buckets()}
+                evidenceLabel={rangeMeta().evidenceLabel}
+              />
+            </Show>
+            <AvailabilityLatencyLine buckets={buckets()} />
+            <div class="flex items-center justify-between gap-2 text-[10px] text-muted">
+              <span>{availabilityText(history(), range())}</span>
+              <Show when={getAvailabilityConfigChanges(history()).length}>
+                <span title="The check configuration changed during this window">
+                  {getAvailabilityConfigChanges(history()).length} revision
+                  {getAvailabilityConfigChanges(history()).length === 1 ? '' : 's'}
+                </span>
+              </Show>
+            </div>
+          </div>
+        </button>
+        {/* The same check reads the same here as in the table view: the
+          table-row drawer, headed by the dot its tile shows. Keyed by
+          id, so switching tiles resets the drawer's tabs. */}
+        <Show when={isSelected()}>
+          <div
+            ref={detail}
+            id={AVAILABILITY_FLEET_DETAIL_ID}
+            data-testid="availability-fleet-detail"
+            class="col-span-full rounded-sm border border-border bg-surface px-2 py-3 sm:px-4 sm:py-4"
+          >
+            <AvailabilityCheckStaleNotice cue={tileData().attentionCue} />
+            <Suspense>
+              <LazyResourceDetailDrawer
+                resource={resource}
+                statusIndicator={tileData().indicator}
+                presentation="table-row"
+                resolveResourceLabel={resolveResourceLabel}
+                headerActions={props.renderDetailActions?.(resource)}
+                onClose={() => closeResource(tile)}
+              />
+            </Suspense>
+          </div>
+        </Show>
+      </>
+    );
+  };
+
+  // The open check's drawer is a full-width grid item right after its tile.
+  // Dense packing lets the rest of that tile's row fill in first, so the
+  // drawer opens directly beneath the tile at every column count instead of
+  // below the whole fleet.
+  const renderGrid = (resources: () => readonly Resource[]) => (
+    <div
+      class="grid grid-flow-row-dense grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+      data-testid="availability-fleet-grid"
+    >
+      <For each={resources()}>{renderTile}</For>
+    </div>
+  );
 
   return (
     <section aria-label="Availability fleet" class="space-y-3">
@@ -316,190 +510,24 @@ export const AvailabilityFleetView: Component<{
         </div>
       </div>
 
-      {/* The open check's drawer is a full-width grid item right after its
-          tile. Dense packing lets the rest of that tile's row fill in first,
-          so the drawer opens directly beneath the tile at every column count
-          instead of below the whole fleet. */}
-      <div
-        class="grid grid-flow-row-dense grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
-        data-testid="availability-fleet-grid"
-      >
-        <For each={fleet}>
-          {(resource) => {
-            let tile!: HTMLButtonElement;
-            let detail: HTMLDivElement | undefined;
-            // The keyed tile is still attached during disposal, even when the
-            // Fleet view itself gives way to an empty state or the table.
-            onCleanup(() => {
-              if (tile) recoverWithdrawnTileFocus(tile, detail, () => props.getFocusFallback?.());
-            });
-            const tileData = createMemo(() => {
-              const nowMs = now();
-              const availability = availabilityFor(resource);
-              const probe = getAvailabilityProbePresentation(resource, new Date(nowMs));
-              const indicator = getAvailabilityCheckStatusIndicator(resource, nowMs, probe);
-              const attentionCue = getAvailabilityCheckAttentionCue(resource, probe, nowMs);
-              const latencyValue = availability?.latencyMillis;
-              return {
-                availability,
-                probe,
-                indicator,
-                attentionCue,
-                resultToneClass: getAvailabilityCheckResultToneClassName(
-                  probe,
-                  indicator,
-                  availability,
-                  'text-muted',
-                  attentionCue?.kind === 'stale',
-                ),
-                source:
-                  getAvailabilityProbeSourceLabel(availability, props.probeAgentOptions ?? []) ??
-                  'Local Pulse',
-                endpoint:
-                  (availability && getAvailabilityProbeEndpointLabel(availability)) ||
-                  resource.name,
-                checked: availability?.lastChecked
-                  ? `Checked ${formatRelativeTime(availability.lastChecked, { compact: true, now: nowMs })}`
-                  : availability?.enabled === false
-                    ? ''
-                    : 'Not checked yet',
-                latency:
-                  typeof latencyValue === 'number' &&
-                  Number.isFinite(latencyValue) &&
-                  latencyValue > 0
-                    ? `${latencyValue.toLocaleString()} ms`
-                    : undefined,
-                targetID: availability?.targetId ?? resource.platformId ?? resource.id,
-              };
-            });
-            const history = () => props.historyByTarget.get(tileData().targetID);
-            const buckets = () => history()?.buckets ?? [];
-            const isSelected = () => selectedResourceId() === resource.id;
-
-            return (
-              <>
-                <button
-                  ref={tile}
-                  type="button"
-                  class="group min-w-0 rounded-md border bg-surface p-3 text-left shadow-xs transition hover:border-blue-400/60 hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-                  classList={{
-                    'border-border': !isSelected(),
-                    'border-blue-500 bg-surface-hover ring-1 ring-blue-500/40': isSelected(),
-                  }}
-                  aria-label={`Open details for ${resource.name}`}
-                  aria-expanded={isSelected()}
-                  aria-controls={AVAILABILITY_FLEET_DETAIL_ID}
-                  data-availability-fleet-tile={resource.id}
-                  onClick={() => toggleResource(resource.id)}
-                >
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <StatusDot
-                          size="sm"
-                          variant={tileData().indicator.variant}
-                          title={tileData().indicator.label}
-                          ariaHidden
-                        />
-                        <span
-                          class="truncate text-sm font-semibold text-base-content"
-                          title={resource.name}
-                        >
-                          {resource.name}
-                        </span>
-                      </div>
-                      <div class="mt-1 truncate text-[11px] text-muted" title={tileData().endpoint}>
-                        {tileData().endpoint}
-                      </div>
-                    </div>
-                    <div class="flex shrink-0 flex-col items-end text-right">
-                      <span
-                        class={tileData().resultToneClass}
-                        title={tileData().probe?.detailLabel}
-                      >
-                        {tileData().probe?.resultLabel ?? tileData().indicator.label}
-                      </span>
-                      <Show when={tileData().attentionCue}>
-                        {(cue) => (
-                          <span
-                            class="text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300"
-                            title={cue().title}
-                            data-availability-attention-cue={cue().kind}
-                          >
-                            {formatAvailabilityAttentionCueLabel(cue())}
-                          </span>
-                        )}
-                      </Show>
-                    </div>
-                  </div>
-
-                  <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
-                    <MetadataBadge tone="muted" size="xs" appearance="outline">
-                      {tileData().probe?.methodLabel ??
-                        tileData().availability?.protocol ??
-                        'Probe'}
-                    </MetadataBadge>
-                    <MetadataBadge tone="muted" size="xs" appearance="outline">
-                      {tileData().source}
-                    </MetadataBadge>
-                    <Show when={tileData().checked}>{(checked) => <span>{checked()}</span>}</Show>
-                    <Show when={tileData().latency}>{(value) => <span>{value()}</span>}</Show>
-                  </div>
-
-                  <div class="mt-3 space-y-1.5">
-                    <Show
-                      when={!props.historyLoading}
-                      fallback={
-                        <div
-                          class="h-3 animate-pulse rounded-xs bg-surface-hover"
-                          aria-label="Loading history"
-                        />
-                      }
-                    >
-                      <AvailabilityStateStrip
-                        buckets={buckets()}
-                        evidenceLabel={rangeMeta().evidenceLabel}
-                      />
+      <div data-availability-fleet-tiles class="space-y-4">
+        <Show when={props.groups} fallback={renderGrid(() => fleet)}>
+          <For each={groupIds()}>
+            {(groupId, index) => {
+              const headingId = () => `availability-fleet-group-${index()}`;
+              return (
+                <section aria-labelledby={headingId()} class="space-y-2">
+                  <h2 id={headingId()} class="text-sm font-semibold text-base-content">
+                    <Show when={groupById().get(groupId)}>
+                      {(group) => <AvailabilityGroupHeading heading={group().heading} />}
                     </Show>
-                    <AvailabilityLatencyLine buckets={buckets()} />
-                    <div class="flex items-center justify-between gap-2 text-[10px] text-muted">
-                      <span>{availabilityText(history(), range())}</span>
-                      <Show when={getAvailabilityConfigChanges(history()).length}>
-                        <span title="The check configuration changed during this window">
-                          {getAvailabilityConfigChanges(history()).length} revision
-                          {getAvailabilityConfigChanges(history()).length === 1 ? '' : 's'}
-                        </span>
-                      </Show>
-                    </div>
-                  </div>
-                </button>
-                {/* The same check reads the same here as in the table view: the
-                  table-row drawer, headed by the dot its tile shows. Keyed by
-                  id, so switching tiles resets the drawer's tabs. */}
-                <Show when={isSelected()}>
-                  <div
-                    ref={detail}
-                    id={AVAILABILITY_FLEET_DETAIL_ID}
-                    data-testid="availability-fleet-detail"
-                    class="col-span-full rounded-sm border border-border bg-surface px-2 py-3 sm:px-4 sm:py-4"
-                  >
-                    <AvailabilityCheckStaleNotice cue={tileData().attentionCue} />
-                    <Suspense>
-                      <LazyResourceDetailDrawer
-                        resource={resource}
-                        statusIndicator={tileData().indicator}
-                        presentation="table-row"
-                        resolveResourceLabel={resolveResourceLabel}
-                        headerActions={props.renderDetailActions?.(resource)}
-                        onClose={() => closeResource(tile)}
-                      />
-                    </Suspense>
-                  </div>
-                </Show>
-              </>
-            );
-          }}
-        </For>
+                  </h2>
+                  {renderGrid(() => groupTiles(groupId))}
+                </section>
+              );
+            }}
+          </For>
+        </Show>
       </div>
     </section>
   );

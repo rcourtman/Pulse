@@ -1104,3 +1104,67 @@ func TestLinkFoldIndexFollowsItsHolders(t *testing.T) {
 		}
 	})
 }
+
+func TestAvailabilityCheckCarriesTheTagsOfItsLinkedWorkload(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name     string
+		source   DataSource
+		resource Resource
+		want     []string
+	}{
+		{
+			name:     "proxmox guest",
+			source:   SourceProxmox,
+			resource: Resource{Type: ResourceTypeVM, Proxmox: &ProxmoxData{VMID: 101}, Tags: []string{"media", "prod"}},
+			want:     []string{"media", "prod"},
+		},
+		{
+			name:   "vsphere guest without its adapter keywords",
+			source: SourceVMware,
+			resource: Resource{
+				Type:   ResourceTypeVM,
+				Tags:   []string{"vmware", "vsphere", "Tier:Gold"},
+				VMware: &VMwareData{Tags: []VMwareTagData{{Name: "Gold", Category: "Tier", Label: "Tier:Gold"}}},
+			},
+			want: []string{"Gold"},
+		},
+		{
+			name:     "container labels are not tags",
+			source:   SourceDocker,
+			resource: Resource{Type: ResourceTypeAppContainer, Docker: &DockerData{}, Tags: []string{"com.example.build:7"}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rr := NewRegistry(nil)
+			test.resource.Name = "workload"
+			test.resource.Status = StatusOnline
+			test.resource.LastSeen = time.Now().UTC()
+			rr.IngestRecords(test.source, []IngestRecord{{
+				SourceID: "workload-1",
+				Resource: test.resource,
+				Identity: ResourceIdentity{IPAddresses: []string{"192.0.2.40"}},
+			}})
+			rr.IngestRecords(SourceAvailability, []IngestRecord{availabilityProbeRecord("probe-1", "192.0.2.40", nil)})
+
+			check := availabilityEndpointByTarget(t, rr, "probe-1")
+			if check.Availability.CorrelationState != AvailabilityCorrelationAttached {
+				t.Fatalf("correlation = %q, want attached", check.Availability.CorrelationState)
+			}
+			if !slices.Equal(check.Availability.LinkedTags, test.want) {
+				t.Fatalf("linked tags = %v, want %v", check.Availability.LinkedTags, test.want)
+			}
+			for _, workload := range rr.ListByType(test.resource.Type) {
+				if workload.Availability == nil || workload.Availability.LinkedTags != nil {
+					t.Fatalf("workload facet = %+v, want it without a copy of its own tags", workload.Availability)
+				}
+			}
+
+			// A check that no longer matches the workload drops its tags.
+			rr.IngestRecords(SourceAvailability, []IngestRecord{availabilityProbeRecord("probe-1", "192.0.2.41", nil)})
+			if tags := availabilityEndpointByTarget(t, rr, "probe-1").Availability.LinkedTags; len(tags) != 0 {
+				t.Fatalf("linked tags after the link ended = %v, want none", tags)
+			}
+		})
+	}
+}

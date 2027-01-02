@@ -17,6 +17,15 @@ import PlusIcon from 'lucide-solid/icons/plus';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import { Button } from '@/components/shared/Button';
 import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
+import {
+  GroupedTableModeSegmentedControl,
+  type GroupedTableMode,
+} from '@/components/shared/GroupedTableModeSegmentedControl';
+import {
+  getGroupedTableRowCellClass,
+  getGroupedTableRowClass,
+} from '@/components/shared/groupedTableRowPresentation';
+import { createVisibleTableColumnSpan } from '@/components/shared/tableVisibleColumnSpan';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
@@ -65,12 +74,16 @@ import {
   availabilityFor,
   formatAvailabilityAttentionCueLabel,
   getAvailabilityCheckAttentionCue,
+  getAvailabilityCheckGroupLabel,
   getAvailabilityCheckResultToneClassName,
   getAvailabilityCheckStatusIndicator,
   getAvailabilityProbeSourceLabel,
+  groupAvailabilityChecks,
   summarizeStaleAvailabilityChecks,
+  type AvailabilityCheckGroupHeading,
 } from './availabilityViewPresentation';
 import { AvailabilityCheckStaleNotice } from './AvailabilityCheckStaleNotice';
+import { AvailabilityGroupHeading } from './AvailabilityGroupHeading';
 import { sortStandaloneResourcesByAttention } from './standalonePageModel';
 import {
   AVAILABILITY_HISTORY_RANGE_OPTIONS,
@@ -121,6 +134,33 @@ export const resolveAvailabilityChecksView = (
   if (isAvailabilityChecksView(selectedValue)) return selectedValue;
   if (isAvailabilityChecksView(savedPreference)) return savedPreference;
   return checkCount >= AVAILABILITY_FLEET_DEFAULT_MIN_CHECKS ? 'fleet' : 'table';
+};
+
+export const resolveAvailabilityGroupingMode = (
+  routeValue: string | string[] | undefined,
+  savedPreference: GroupedTableMode,
+): GroupedTableMode => {
+  const selectedValue = Array.isArray(routeValue) ? routeValue[0] : routeValue;
+  return selectedValue === 'grouped' || selectedValue === 'flat' ? selectedValue : savedPreference;
+};
+
+type AvailabilityGroupRow = { id: string; heading: AvailabilityCheckGroupHeading };
+
+const isGroupRow = (row: Resource | AvailabilityGroupRow): row is AvailabilityGroupRow =>
+  'heading' in row;
+
+const AvailabilityGroupTableRow: Component<{ heading: AvailabilityCheckGroupHeading }> = (
+  props,
+) => {
+  const [row, setRow] = createSignal<HTMLTableRowElement>();
+  const columnSpan = createVisibleTableColumnSpan(row);
+  return (
+    <TableRow ref={setRow} class={getGroupedTableRowClass()} data-availability-group>
+      <TableCell colspan={columnSpan()} class={getGroupedTableRowCellClass()}>
+        <AvailabilityGroupHeading heading={props.heading} />
+      </TableCell>
+    </TableRow>
+  );
 };
 
 const settingsLinkClass =
@@ -185,6 +225,8 @@ export const AvailabilityChecksTable: Component<{
   probeAgentOptions?: readonly ProbeAgentOption[];
   view?: AvailabilityChecksView;
   onViewChange?: (view: AvailabilityChecksView) => void;
+  groupingMode?: GroupedTableMode;
+  onGroupingModeChange?: (mode: GroupedTableMode) => void;
   /** A check a link asked for by id: its detail opens once it has loaded. */
   focusCheckId?: string;
   externalSearch?: () => string;
@@ -217,18 +259,30 @@ export const AvailabilityChecksTable: Component<{
       );
     }
   };
+  // The choice is offered only when some check has a group to show.
+  const isGroupable = createMemo(() =>
+    props.resources.some((resource) => getAvailabilityCheckGroupLabel(resource) !== ''),
+  );
+  const isGrouped = () => isGroupable() && props.groupingMode === 'grouped';
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterPlatformResources(resources, search, status, (resource) => {
-        const variant = getAvailabilityCheckStatusIndicator(resource, now()).variant;
-        if (variant === 'success') return 'online';
-        if (variant === 'danger') return 'offline';
-        // A paused check is listed under All, not as a problem.
-        if (variant === 'muted') return 'unknown';
-        return 'degraded';
-      }),
+      filterPlatformResources(
+        resources,
+        search,
+        status,
+        (resource) => {
+          const variant = getAvailabilityCheckStatusIndicator(resource, now()).variant;
+          if (variant === 'success') return 'online';
+          if (variant === 'danger') return 'offline';
+          // A paused check is listed under All, not as a problem.
+          if (variant === 'muted') return 'unknown';
+          return 'degraded';
+        },
+        // A heading on screen is a word people search for.
+        (resource) => (isGrouped() ? [getAvailabilityCheckGroupLabel(resource)] : []),
+      ),
     externalSearch: props.externalSearch,
     onExternalSearchChange: props.onExternalSearchChange,
     externalStatus: props.externalStatus,
@@ -348,6 +402,13 @@ export const AvailabilityChecksTable: Component<{
   });
   // Until a header is pressed, checks that need attention lead.
   const sortedChecks = createMemo(() => sort.sortRows(orderedChecks(), getCheckSortValue));
+  const tableRows = createMemo<readonly (Resource | AvailabilityGroupRow)[]>(() =>
+    isGrouped()
+      ? groupAvailabilityChecks(sortedChecks(), now(), props.focusCheckId).flatMap(
+          ({ id, heading, checks }) => [{ id, heading }, ...checks],
+        )
+      : sortedChecks(),
+  );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'availability-check-detail' });
   useEscapeToClosePlatformResourceDetail(drawer);
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
@@ -459,6 +520,19 @@ export const AvailabilityChecksTable: Component<{
               ]}
             />
           }
+          viewOptions={
+            isGroupable() && props.onGroupingModeChange ? (
+              <div>
+                <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                  Layout
+                </div>
+                <GroupedTableModeSegmentedControl
+                  value={props.groupingMode ?? 'flat'}
+                  onChange={props.onGroupingModeChange}
+                />
+              </div>
+            ) : undefined
+          }
         />
 
         <Show when={staleChecks().length > 0}>
@@ -501,6 +575,11 @@ export const AvailabilityChecksTable: Component<{
               <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
                 <AvailabilityFleetView
                   resources={orderedChecks()}
+                  groups={
+                    isGrouped()
+                      ? groupAvailabilityChecks(orderedChecks(), now(), props.focusCheckId)
+                      : undefined
+                  }
                   historyByTarget={historyByTarget()}
                   historyLoading={history.loading}
                   historyError={history()?.error}
@@ -629,8 +708,12 @@ export const AvailabilityChecksTable: Component<{
                 </>
               }
               body={
-                <PlatformWindowedRows items={sortedChecks} estimatedRowHeight={32}>
-                  {(check) => {
+                <PlatformWindowedRows items={tableRows} estimatedRowHeight={32}>
+                  {(item) => {
+                    if (isGroupRow(item)) {
+                      return <AvailabilityGroupTableRow heading={item.heading} />;
+                    }
+                    const check = item;
                     const row = createMemo(() => {
                       const nowMs = now();
                       const availability = availabilityFor(check);

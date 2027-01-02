@@ -44,6 +44,7 @@ type AvailabilityTargetFixture struct {
 	ID               string
 	Name             string
 	TargetKind       string
+	Group            string
 	LinkedResourceID string
 	Address          string
 	Protocol         string
@@ -160,6 +161,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-docker-frontend-service",
 				Name:             "Frontend Swarm service",
 				TargetKind:       mockAvailabilityTargetService,
+				Group:            "Storefront",
 				LinkedResourceID: "mock-swarm-cluster-1:service:svc-frontend-0",
 				Address:          "https://frontend.demo.pulse.local",
 				Protocol:         mockAvailabilityProbeHTTPS,
@@ -179,6 +181,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-k8s-checkout-api",
 				Name:             "Checkout API service",
 				TargetKind:       mockAvailabilityTargetService,
+				Group:            "Storefront",
 				LinkedResourceID: "k8s-production-1:service:k8s-production-1-svc-checkout-api",
 				Address:          "checkout-api.services.svc.cluster.local",
 				Protocol:         mockAvailabilityProbeTCP,
@@ -198,6 +201,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-ups",
 				Name:             "Rack UPS network card",
 				TargetKind:       mockAvailabilityTargetDevice,
+				Group:            "Power",
 				Address:          "ups-rack-a.lab.local",
 				Protocol:         mockAvailabilityProbeICMP,
 				Enabled:          true,
@@ -215,6 +219,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-mqtt-meter",
 				Name:             "MQTT power meter",
 				TargetKind:       mockAvailabilityTargetDevice,
+				Group:            "Power",
 				Address:          "power-meter-01.lab.local",
 				Protocol:         mockAvailabilityProbeTCP,
 				Port:             1883,
@@ -233,6 +238,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-esphome-greenhouse",
 				Name:             "ESPHome greenhouse sensor",
 				TargetKind:       mockAvailabilityTargetDevice,
+				Group:            "Workshop",
 				Address:          "greenhouse-sensor.lab.local",
 				Protocol:         mockAvailabilityProbeTCP,
 				Port:             6053,
@@ -251,6 +257,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-solar-inverter",
 				Name:             "Solar inverter web panel",
 				TargetKind:       mockAvailabilityTargetDevice,
+				Group:            "Power",
 				Address:          "http://solar-inverter.lab.local/",
 				Protocol:         mockAvailabilityProbeHTTP,
 				Path:             "/status",
@@ -270,6 +277,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-door-controller",
 				Name:             "Workshop door controller",
 				TargetKind:       mockAvailabilityTargetDevice,
+				Group:            "Workshop",
 				Address:          "10.24.40.45",
 				Protocol:         mockAvailabilityProbeICMP,
 				Enabled:          true,
@@ -290,6 +298,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-edge-router",
 				Name:             "Edge router",
 				TargetKind:       mockAvailabilityTargetRouter,
+				Group:            "Network",
 				Address:          mockEdgeRouterAddress,
 				Protocol:         mockAvailabilityProbeICMP,
 				Enabled:          true,
@@ -307,6 +316,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-core-switch",
 				Name:             "Core switch",
 				TargetKind:       mockAvailabilityTargetSwitch,
+				Group:            "Network",
 				Address:          "192.168.10.2",
 				Protocol:         mockAvailabilityProbeICMP,
 				Enabled:          true,
@@ -324,6 +334,7 @@ func defaultAvailabilityFixtures(now time.Time) []AvailabilityFixture {
 				ID:               "mock-availability-office-ap",
 				Name:             "Office access point",
 				TargetKind:       mockAvailabilityTargetAccessPoint,
+				Group:            "Network",
 				Address:          "192.168.10.3",
 				Protocol:         mockAvailabilityProbeICMP,
 				Enabled:          true,
@@ -396,6 +407,7 @@ func availabilityFixtureRecord(fixture AvailabilityFixture, now time.Time) (unif
 		LinkedResourceID:    target.LinkedResourceID,
 		Name:                target.displayName(),
 		TargetKind:          target.TargetKind,
+		Group:               target.Group,
 		Address:             target.Address,
 		Protocol:            string(target.Protocol),
 		Port:                target.Port,

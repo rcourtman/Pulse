@@ -11,6 +11,7 @@ import { createSignal, onCleanup } from 'solid-js';
 import type { AvailabilityHistoryTarget } from '@/api/availabilityHistory';
 import type { Resource } from '@/types/resource';
 import { AvailabilityFleetView } from '../AvailabilityFleetView';
+import { groupAvailabilityChecks } from '../availabilityViewPresentation';
 import { getStandaloneResourceStatusIndicator } from '../standalonePageModel';
 
 const drawerMounts = vi.hoisted(() => ({ count: 0 }));
@@ -291,6 +292,36 @@ describe('AvailabilityFleetView', () => {
     await Promise.resolve();
     expect(tile(2)).toHaveFocus();
     expect(tile(2)).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps grouped tiles mounted through live updates and moves focus on when a group empties', async () => {
+    const inGroup = (index: number, group: string): Resource => {
+      const check = resource(index);
+      return { ...check, availability: { ...check.availability!, group } };
+    };
+    const [resources, setResources] = createSignal([inGroup(1, 'Media'), inGroup(2, 'Network')]);
+    render(() => (
+      <AvailabilityFleetView
+        resources={resources()}
+        groups={groupAvailabilityChecks(resources(), Date.parse('2026-08-30T12:00:00Z'))}
+        historyByTarget={new Map()}
+        historyLoading={false}
+      />
+    ));
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      expect.stringMatching(/^Media1 check/),
+      expect.stringMatching(/^Network1 check/),
+    ]);
+    const tile = screen.getByRole('button', { name: 'Open details for Service 2' });
+    tile.focus();
+
+    setResources([inGroup(1, 'Media'), { ...inGroup(2, 'Network'), lastSeen: Date.now() }]);
+    expect(screen.getByRole('button', { name: 'Open details for Service 2' })).toBe(tile);
+    expect(tile).toHaveFocus();
+
+    setResources([inGroup(1, 'Media')]);
+    await Promise.resolve();
+    expect(screen.getByRole('button', { name: 'Open details for Service 1' })).toHaveFocus();
   });
 
   it('does not recover focus when another control owns it or takes it before recovery', async () => {

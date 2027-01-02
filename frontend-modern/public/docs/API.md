@@ -3320,6 +3320,7 @@ Target payload fields:
 - `timeoutMillis` - Minimum 250 milliseconds; defaults to 2000.
 - `failureThreshold` - Number of consecutive failures before alerting; defaults to 2.
 - `linkedResourceId` - Optional resource id hint for attaching the probe facet to an existing resource.
+- `group` - Optional heading for the check when the Availability page is grouped, up to 64 characters. Presentation only. Send `""` to clear it. In `/api/resources` the check's `availability` facet returns it as `group`, with `linkedTags` holding the tags of the Proxmox guest or vSphere VM or host the check is attached to.
 - `certificateMonitoringDisabled` - Explicit HTTPS-only opt-out; certificate validity monitoring is enabled by default.
 - `certificateExpiryWarningDays` - HTTPS certificate expiry warning window; defaults to 30 days.
 - `http.tlsFingerprintSha256` - Optional SHA-256 fingerprint of the HTTPS server's leaf certificate. An HTTPS check whose `http` contract sends authentication, header values or a body verifies the server's certificate chain and host name before sending them, and fails without sending them otherwise. Set this to pin a certificate that the host running the check (this server or the assigned agent) does not trust. The refused certificate is returned as `certificate.fingerprintSha256` by the test endpoints and in `status`. Colons and upper case are accepted.

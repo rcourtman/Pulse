@@ -4642,6 +4642,9 @@ recovery scope, or a storage/recovery-owned secret source.
     freshness, and `checks` relationship remain monitoring context; they do not
     mint a second storage row or become backup coverage, recovery readiness, or
     restore evidence.
+    A check's `group` and `linkedTags` on that facet only name headings on the
+    Availability page; storage and recovery must not read them as protection
+    groups, storage pools or backup scope.
     That neutrality includes availability targets whose `targetKind` is
     `machine`. A Linux server, desktop, laptop, or Mac mini monitored by an
     agentless reachability check still belongs to Availability checks rather

@@ -8232,6 +8232,8 @@ before those kinds existed would refuse them and report the check unreachable
 without probing. The agent does nothing else with the kind. Missing legacy target kinds
 default to `service`, and monitoring must not promote a ping, TCP, or HTTP probe
 to a machine solely from address shape, protocol, name, or successful reachability.
+A saved target's optional `group` is copied to the same resource data as it is
+saved. It names a heading and never affects probing, status or alerts.
 Mock-mode availability targets must use that same provider vocabulary. The
 mock fixture graph may author ping/TCP/HTTP endpoint examples, but monitoring
 and API consumers must receive them through `SourceAvailability` supplemental

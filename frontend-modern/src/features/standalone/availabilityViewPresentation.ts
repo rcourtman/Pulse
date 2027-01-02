@@ -24,9 +24,13 @@ import {
 } from '@/utils/availabilityProbePresentation';
 import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { compareNatural } from '@/utils/naturalCompare';
 import type { StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
+import {
+  buildStandalonePostureSummary,
+  getStandaloneResourceStatusIndicator,
+} from './standalonePageModel';
 import { parseStandaloneTimestampMs } from './standaloneStaleness';
 
 type AvailabilityCheckAttentionCueKind = 'stale' | 'freshness-unknown' | 'identity-unresolved';
@@ -312,4 +316,99 @@ export const getAvailabilityProbeSourceLabel = (
     return `${availability?.reportingLocations ?? 0}/${availability?.expectedLocations ?? availability?.locations?.length ?? 0} locations reporting`;
   }
   return getProbeSourceChipLabel(probeAgentOptions, availability?.probeAgentId) ?? undefined;
+};
+
+/**
+ * The one group a check is shown under: the name its owner gave it, or else
+ * the first tag of the workload it is attached to. One group per check keeps
+ * the counts true and an outage from reading as several.
+ */
+export const getAvailabilityCheckGroupLabel = (resource: Resource): string => {
+  const availability = availabilityFor(resource);
+  return (
+    asTrimmedString(availability?.group) ??
+    availability?.linkedTags?.map(asTrimmedString).find(Boolean) ??
+    ''
+  );
+};
+
+export interface AvailabilityCheckGroupHeading {
+  label: string;
+  count: number;
+  /** The group's worst state, for its dot. */
+  variant: StatusIndicator['variant'];
+  /** What needs attention in it, in the page summary's words. */
+  summary: string;
+}
+
+export interface AvailabilityCheckGroup {
+  id: string;
+  heading: AvailabilityCheckGroupHeading;
+  checks: Resource[];
+}
+
+/**
+ * Splits checks into groups, keeping the order they arrive in within each.
+ * Groups with a problem lead, as checks with one do, then groups go by name.
+ * Checks without a group come last among their equals.
+ */
+export const groupAvailabilityChecks = (
+  checks: readonly Resource[],
+  nowMs: number,
+  leadingCheckId?: string,
+): AvailabilityCheckGroup[] => {
+  const groups = new Map<string, Resource[]>();
+  for (const check of checks) {
+    // Proxmox stores tags in lower case, so "Media" and "media" are one group.
+    const key = getAvailabilityCheckGroupLabel(check).toLowerCase();
+    const members = groups.get(key);
+    if (members) members.push(check);
+    else groups.set(key, [check]);
+  }
+
+  return [...groups]
+    .map(([key, members]) => {
+      const counts = buildStandalonePostureSummary(members, nowMs);
+      // A typed name keeps its spelling over a tag's.
+      const typed = members.filter((check) => asTrimmedString(availabilityFor(check)?.group));
+      const label = (typed.length > 0 ? typed : members)
+        .map(getAvailabilityCheckGroupLabel)
+        .sort()[0];
+      const variant: StatusIndicator['variant'] =
+        counts.critical > 0
+          ? 'danger'
+          : counts.warning > 0
+            ? 'warning'
+            : counts.unknown > 0 || counts.normal === 0
+              ? 'muted'
+              : 'success';
+      const summary =
+        [
+          counts.critical > 0 && `${counts.critical} offline`,
+          counts.warning > 0 &&
+            `${counts.warning} ${counts.warning === 1 ? 'needs' : 'need'} attention`,
+          counts.unknown > 0 && `${counts.unknown} unknown`,
+          counts.paused && `${counts.paused} paused`,
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'All healthy';
+      return {
+        group: {
+          id: `availability-group:${key}`,
+          heading: { label: label || 'Ungrouped', count: members.length, variant, summary },
+          checks: members,
+        },
+        leads: members.some((check) => check.id === leadingCheckId),
+        rank: counts.critical > 0 ? 0 : counts.warning > 0 ? 1 : 2,
+        ungrouped: key === '',
+      };
+    })
+    .sort(
+      (left, right) =>
+        Number(right.leads) - Number(left.leads) ||
+        left.rank - right.rank ||
+        Number(left.ungrouped) - Number(right.ungrouped) ||
+        compareNatural(left.group.heading.label, right.group.heading.label),
+    )
+    .map(({ group }) => group);
 };

@@ -90,6 +90,29 @@ reports it unreachable.
 
 See [Add your router, switch or access point](MAP.md#add-your-router-switch-or-access-point).
 
+## Show checks in groups
+
+On **Availability**, open **View** and choose **Grouped** to put related checks
+under one heading, in both **Table** and **Fleet**. **List** returns to the
+plain view, which is the default. The choice is kept in the page address, so a
+bookmark for a wall screen opens the same way, and in this browser. The option
+appears once at least one check has a group.
+
+Each check appears in one group:
+
+1. The **Group** set in the check's own settings, if there is one.
+2. Otherwise, the first tag of the Proxmox VM or container, or vSphere VM or
+   host, the check is attached to. Set a **Group** when a workload has several
+   tags and you want a different one.
+3. Otherwise, **Ungrouped**.
+
+Names that differ only in upper and lower case are one group. Container labels
+and agent tags are not used. Groups with an offline check come first, then
+groups that need attention, then the rest by name. Each heading shows how many
+checks it holds and what is wrong. Inside a group, problems lead until you sort
+by a column. Filters apply as usual, headings count only the checks shown, and
+search also matches group names while checks are grouped.
+
 ## Read uptime over longer ranges
 
 Pulse shows an uptime percentage once it has observed at least 90% of the

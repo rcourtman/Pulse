@@ -591,6 +591,7 @@ describe('AvailabilityTargetSlot', () => {
         enabled: true,
         port: 8443,
         linkedResourceId: 'agent:nas',
+        group: 'Orders',
         http: {
           method: 'GET',
           authentication: { type: 'none' },
@@ -606,8 +607,10 @@ describe('AvailabilityTargetSlot', () => {
       <AvailabilityTargetSlot editingTargetId="target-1" onCancel={vi.fn()} onSaved={vi.fn()} />
     ));
     await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('8443'));
+    expect(screen.getByLabelText(/^Group/)).toHaveValue('Orders');
     for (const label of [
       'Port',
+      /^Group/,
       'Response contains text (optional)',
       /^JSON path/,
       'JSON value equals (optional)',
@@ -624,6 +627,7 @@ describe('AvailabilityTargetSlot', () => {
       expect.objectContaining({
         port: 0,
         linkedResourceId: '',
+        group: '',
         http: expect.objectContaining({ textContains: '', jsonPath: '', jsonEquals: '' }),
       }),
     );

@@ -87,6 +87,7 @@ interface AvailabilityForm {
   dnsTransport: AvailabilityDNSTransport;
   dnsExpectedValue: string;
   linkedResourceId: string;
+  group: string;
   observationLocationIds: string[];
   enabled: boolean;
   pollIntervalSeconds: string;
@@ -162,6 +163,7 @@ const newAvailabilityForm = (
   dnsTransport: 'udp',
   dnsExpectedValue: '',
   linkedResourceId: '',
+  group: '',
   observationLocationIds: [LOCAL_OBSERVATION_LOCATION_ID],
   enabled: true,
   pollIntervalSeconds: '60',
@@ -214,6 +216,7 @@ const formFromTarget = (target: AvailabilityTarget): AvailabilityForm => {
     dnsTransport: target.dns?.transport ?? 'udp',
     dnsExpectedValue: target.dns?.expectedValue ?? '',
     linkedResourceId: target.linkedResourceId ?? '',
+    group: target.group ?? '',
     observationLocationIds: target.observationLocationIds?.length
       ? [...target.observationLocationIds]
       : target.probeAgentId
@@ -293,6 +296,7 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
     udpRequest: form.protocol === 'udp' ? form.udpRequest : undefined,
     udpExpectedResponse: form.protocol === 'udp' ? form.udpExpectedResponse : undefined,
     linkedResourceId: form.linkedResourceId.trim(),
+    group: form.group.trim(),
     // Always serialized, never `undefined`: the server decodes updates onto the
     // existing record, so an explicit empty string is what clears a probe
     // assignment and moves the check back to the local Pulse server.
@@ -855,6 +859,20 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               )}
             </For>
           </FormSelect>
+          <label class={`${formField} sm:col-span-2`}>
+            <span class={formLabel}>Group (optional)</span>
+            <input
+              class={formControl}
+              value={form().group}
+              maxLength={64}
+              onInput={(event) => updateForm({ group: event.currentTarget.value })}
+              placeholder="Network"
+            />
+            <span class={formHelpText}>
+              A heading for this check when the Availability page is grouped. Leave empty to use the
+              first tag of a linked Proxmox or vSphere workload.
+            </span>
+          </label>
           <Show when={!isPushProtocol()}>
             <fieldset class="space-y-3 sm:col-span-2">
               <legend class={formLabel}>Observation locations</legend>

@@ -3851,6 +3851,10 @@ func (rr *ResourceRegistry) ingestAvailabilityCheckLocked(
 	operationaltrust.GetMetrics().ObserveIdentityCorrelation(string(resolution.State))
 	applyAvailabilityResolution(resource.Availability, resolution)
 
+	if resource.Availability != nil {
+		resource.Availability.LinkedTags = operatorWorkloadTags(rr.resources[resolution.ResourceID])
+	}
+
 	resource.ID = checkResourceID
 	resource.Identity = identity
 	bindAvailabilityEvidence(resource.Availability, checkResourceID, resolution)
@@ -3892,6 +3896,7 @@ func (rr *ResourceRegistry) projectAvailabilityCheckLocked(
 	if projected == nil {
 		return
 	}
+	projected.LinkedTags = nil
 	bindAvailabilityEvidence(projected, target.ID, resolution)
 	target.AvailabilityChecks = mergeAvailabilityChecks(
 		target.AvailabilityChecks,

@@ -12373,6 +12373,15 @@ retaining the existing 90% coverage and determinate-share honesty guards
 and range callbacks alongside desktop (`1440x900` light/dark) and narrow
 (`390x844`) browser proof.
 
+Both views can be grouped through the toolbar's shared View menu and
+`GroupedTableModeSegmentedControl`. The choice is offered only when some check
+has a group, defaults to the flat list, and lives in the `grouping` query value
+and this browser. `groupAvailabilityChecks` puts each check in exactly one
+group (its `group`, else the first `linkedTags` entry, else Ungrouped), keeps
+the incoming row order inside it, and orders groups by worst state, then name.
+`AvailabilityGroupHeading` renders the heading for the table's grouped row and
+the fleet's labelled sections.
+
 
 ### Email branding & subject fields under Destinations advanced options
 

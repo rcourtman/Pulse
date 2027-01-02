@@ -493,6 +493,50 @@ func TestAvailabilityTargetLinkedResourceIDRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAvailabilityTargetGroupRoundTrip(t *testing.T) {
+	persistence := config.NewConfigPersistence(t.TempDir())
+	handler := NewAvailabilityHandlers(
+		func(_ context.Context) *config.ConfigPersistence { return persistence },
+		nil,
+		nil,
+	)
+	// A check saved before groups existed.
+	if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{{
+		ID: "check-1", Name: "Router", Address: "192.0.2.1", Protocol: config.AvailabilityProbeICMP, Enabled: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	listRec := httptest.NewRecorder()
+	handler.HandleList(listRec, httptest.NewRequest(http.MethodGet, "/api/availability-targets", nil))
+	if listRec.Code != http.StatusOK || strings.Contains(listRec.Body.String(), `"group"`) {
+		t.Fatalf("list = %d %s, want no group field", listRec.Code, listRec.Body.String())
+	}
+
+	for _, step := range []struct {
+		body   string
+		status int
+		want   string
+	}{
+		{`{"group":" Network "}`, http.StatusOK, "Network"},
+		{`{"enabled":false}`, http.StatusOK, "Network"},
+		{`{"group":"` + strings.Repeat("a", 65) + `"}`, http.StatusBadRequest, "Network"},
+		{`{"group":""}`, http.StatusOK, ""},
+	} {
+		rec := httptest.NewRecorder()
+		handler.HandleUpdate(rec, httptest.NewRequest(http.MethodPut, "/api/availability-targets/check-1", strings.NewReader(step.body)))
+		if rec.Code != step.status {
+			t.Fatalf("update %s status = %d, body=%s", step.body, rec.Code, rec.Body.String())
+		}
+		loaded, err := persistence.LoadAvailabilityTargets()
+		if err != nil || len(loaded) != 1 {
+			t.Fatalf("load = %+v, %v", loaded, err)
+		}
+		if loaded[0].Group != step.want {
+			t.Fatalf("after %s stored group = %q, want %q", step.body, loaded[0].Group, step.want)
+		}
+	}
+}
+
 // Pulse writes down which container a check belongs to. A client can neither
 // set that nor lose it by leaving it out.
 func TestAvailabilityHandlersKeepTheLinkedContainerToThemselves(t *testing.T) {

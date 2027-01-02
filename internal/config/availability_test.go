@@ -272,6 +272,43 @@ func TestAvailabilityTargetValidateRejectsUnsupportedTargetKind(t *testing.T) {
 	}
 }
 
+func TestAvailabilityTargetGroup(t *testing.T) {
+	t.Parallel()
+	target := AvailabilityTarget{
+		Name:       "Router",
+		TargetKind: AvailabilityTargetRouter,
+		Address:    "192.0.2.1",
+		Protocol:   AvailabilityProbeICMP,
+		Group:      "  Büro  ",
+	}
+	target = NormalizeAvailabilityTarget(target)
+	if target.Group != "Büro" {
+		t.Fatalf("normalized group = %q, want Büro", target.Group)
+	}
+
+	for _, test := range []struct {
+		name  string
+		group string
+		valid bool
+	}{
+		{"empty", "", true},
+		{"longest", strings.Repeat("ü", MaxAvailabilityGroupLength), true},
+		{"too long", strings.Repeat("a", MaxAvailabilityGroupLength+1), false},
+		{"line break", "Home\nlab", false},
+	} {
+		target.Group = test.group
+		if err := target.Validate(); (err == nil) != test.valid {
+			t.Errorf("%s: Validate() error = %v, want valid %t", test.name, err, test.valid)
+		}
+	}
+
+	renamed := target
+	renamed.Group = "Office"
+	if AvailabilityExecutionConfigChanged(target, renamed) {
+		t.Fatal("renaming a group must not start a new check revision")
+	}
+}
+
 func TestAvailabilityTargetsRoundTripThroughPersistence(t *testing.T) {
 	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())

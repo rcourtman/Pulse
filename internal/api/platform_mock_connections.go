@@ -283,6 +283,7 @@ func mockAvailabilityConfigTarget(target mock.AvailabilityTargetFixture) config.
 		ID:               target.ID,
 		Name:             target.Name,
 		TargetKind:       config.AvailabilityTargetKind(target.TargetKind),
+		Group:            target.Group,
 		Address:          target.Address,
 		Protocol:         config.AvailabilityProbeProtocol(target.Protocol),
 		Port:             target.Port,

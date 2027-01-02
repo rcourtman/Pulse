@@ -15,6 +15,7 @@ import {
 } from '@/api/availabilityTargets';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
+import type { GroupedTableMode } from '@/components/shared/GroupedTableModeSegmentedControl';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { AvailabilityTargetSlot } from '@/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot';
 import {
@@ -33,6 +34,7 @@ import {
   AvailabilityChecksTable,
   readSavedAvailabilityChecksView,
   resolveAvailabilityChecksView,
+  resolveAvailabilityGroupingMode,
   saveAvailabilityChecksView,
   type AvailabilityChecksView,
 } from '@/features/standalone/AvailabilityChecksTable';
@@ -41,6 +43,7 @@ import {
   buildStandalonePageModel,
   buildStandalonePostureSummary,
 } from '@/features/standalone/standalonePageModel';
+import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import { AVAILABILITY_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { notificationStore } from '@/stores/notifications';
@@ -78,6 +81,11 @@ export const AvailabilityPageSurface: Component = () => {
   const [initialLoadComplete, setInitialLoadComplete] = createSignal(false);
   const [savedView, setSavedView] = createSignal<AvailabilityChecksView | undefined>(
     readSavedAvailabilityChecksView(),
+  );
+  const [savedGrouping, setSavedGrouping] = usePersistentSignal<GroupedTableMode>(
+    'pulse_availability_checks_grouping_v1',
+    'flat',
+    { deserialize: (raw) => (raw === 'grouped' ? raw : 'flat') },
   );
   const [targetsById, setTargetsById] = createSignal<Map<string, AvailabilityTarget>>(new Map());
   const [dialog, setDialog] = createSignal<AvailabilityInlineDialogState>(null);
@@ -131,6 +139,16 @@ export const AvailabilityPageSurface: Component = () => {
     saveAvailabilityChecksView(nextView);
     setSavedView(nextView);
     setSearchParams({ [AVAILABILITY_QUERY_PARAMS.view]: nextView }, { replace: true });
+  };
+  const groupingMode = createMemo<GroupedTableMode>(() =>
+    resolveAvailabilityGroupingMode(
+      searchParams[AVAILABILITY_QUERY_PARAMS.grouping],
+      savedGrouping(),
+    ),
+  );
+  const setGroupingMode = (mode: GroupedTableMode) => {
+    setSavedGrouping(mode);
+    setSearchParams({ [AVAILABILITY_QUERY_PARAMS.grouping]: mode }, { replace: true });
   };
   const focusedCheckId = createMemo(() => {
     const value = searchParams[AVAILABILITY_QUERY_PARAMS.check];
@@ -405,6 +423,8 @@ export const AvailabilityPageSurface: Component = () => {
               probeAgentOptions={probeAgentOptions()}
               view={view()}
               onViewChange={setView}
+              groupingMode={groupingMode()}
+              onGroupingModeChange={setGroupingMode}
               focusCheckId={focusedCheckId()}
               externalSearch={searchFilter}
               onExternalSearchChange={setSearchFilter}

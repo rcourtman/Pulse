@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
@@ -31,6 +33,7 @@ const (
 	MaxAvailabilityHTTPBodyBytes               = 8192
 	MaxAvailabilityHTTPResponseBytes           = 65536
 	MaxAvailabilityUDPExpectedResponseBytes    = 4096
+	MaxAvailabilityGroupLength                 = 64
 	AvailabilityObservationLocationLocal       = "pulse:local"
 	AvailabilityObservationLocationAgentPrefix = "agent:"
 )
@@ -227,6 +230,10 @@ type AvailabilityTarget struct {
 	TimeoutMillis    int                       `json:"timeoutMillis,omitempty"`
 	FailureThreshold int                       `json:"failureThreshold,omitempty"`
 	LinkedResourceID string                    `json:"linkedResourceId,omitempty"`
+	// Group is an optional heading for this check on the Availability page. It
+	// is presentation only. Empty means the page may use the tags of the
+	// workload the check is linked to.
+	Group string `json:"group,omitempty"`
 	// CertificateMonitoringDisabled is an explicit opt-out. HTTPS targets
 	// monitor certificate validity by default so existing saved targets gain
 	// the 30-day warning without a migration rewrite.
@@ -552,6 +559,12 @@ func (t AvailabilityTarget) Validate() error {
 	default:
 		return fmt.Errorf("unsupported availability target kind %q", t.TargetKind)
 	}
+	if utf8.RuneCountInString(t.Group) > MaxAvailabilityGroupLength {
+		return fmt.Errorf("availability target group must be %d characters or less", MaxAvailabilityGroupLength)
+	}
+	if strings.ContainsFunc(t.Group, unicode.IsControl) {
+		return fmt.Errorf("availability target group must not contain control characters")
+	}
 	switch protocol {
 	case AvailabilityProbeICMP:
 		if t.Port != 0 {
@@ -717,6 +730,7 @@ func (t AvailabilityTarget) HTTPURL() (*url.URL, error) {
 func NormalizeAvailabilityTarget(target AvailabilityTarget) AvailabilityTarget {
 	target.ID = strings.TrimSpace(target.ID)
 	target.Name = strings.TrimSpace(target.Name)
+	target.Group = strings.TrimSpace(target.Group)
 	target.TargetKind = AvailabilityTargetKind(strings.ToLower(strings.TrimSpace(string(target.TargetKind))))
 	target.Protocol = normalizeAvailabilityProbeProtocol(target.Protocol)
 	if target.Protocol == AvailabilityProbeHTTP || target.Protocol == AvailabilityProbeHTTPS {

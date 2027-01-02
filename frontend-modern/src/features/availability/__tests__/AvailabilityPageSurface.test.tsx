@@ -280,4 +280,107 @@ describe('AvailabilityPageSurface', () => {
     renderPage('/availability');
     expect(await screen.findByTestId('availability-fleet-grid')).toBeInTheDocument();
   });
+
+  describe('grouping', () => {
+    const makeCheck = (
+      id: string,
+      name: string,
+      availability: object,
+      overrides = {},
+    ): Resource => {
+      const base = makeEndpointResource();
+      return makeEndpointResource({
+        id: `availability:${id}`,
+        name,
+        displayName: name,
+        platformId: id,
+        availability: {
+          ...base.availability!,
+          targetId: id,
+          lastChecked: new Date().toISOString(),
+          ...availability,
+        },
+        ...overrides,
+      });
+    };
+    const down = { available: false, aggregateState: 'unavailable', consecutiveFailures: 3 };
+    const groupedChecks = () => [
+      makeCheck('1', 'Jellyfin', { linkedTags: ['media', 'prod'] }),
+      makeCheck('2', 'Sonarr', { group: 'Media' }),
+      makeCheck('3', 'Router', { group: 'Network', ...down }, { status: 'offline' }),
+      makeCheck('4', 'Blog', {}),
+    ];
+    const tableRows = () =>
+      [
+        ...document.querySelectorAll('[data-availability-group], [data-availability-check-row]'),
+      ].map((row) => row.querySelector('span.truncate')?.textContent?.trim());
+    const chooseLayout = async (name: 'Grouped' | 'List') => {
+      fireEvent.click(await screen.findByRole('button', { name: /^View/ }));
+      fireEvent.click(await screen.findByRole('button', { name }));
+    };
+
+    it('offers no grouping and changes nothing when no check has a group or a tag', async () => {
+      window.localStorage.setItem('pulse_availability_checks_grouping_v1', 'grouped');
+      setMockResources([makeEndpointResource()]);
+      renderPage('/availability?grouping=grouped');
+
+      expect(await screen.findByText('Jellyfin')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^View/ })).toBeNull();
+      expect(document.querySelector('[data-availability-group]')).toBeNull();
+    });
+
+    it('stays a flat list until Grouped is chosen, then remembers it', async () => {
+      setMockResources(groupedChecks());
+      const first = renderPage();
+      expect(await screen.findByText('Router')).toBeInTheDocument();
+      expect(document.querySelector('[data-availability-group]')).toBeNull();
+
+      await chooseLayout('Grouped');
+      await waitFor(() =>
+        expect(document.querySelectorAll('[data-availability-group]')).toHaveLength(3),
+      );
+      expect(window.localStorage.getItem('pulse_availability_checks_grouping_v1')).toBe('grouped');
+      first.unmount();
+
+      const second = renderPage();
+      await waitFor(() =>
+        expect(document.querySelectorAll('[data-availability-group]')).toHaveLength(3),
+      );
+      second.unmount();
+
+      // A link to the flat list wins over what this browser remembers.
+      renderPage('/availability?grouping=flat');
+      expect(await screen.findByText('Router')).toBeInTheDocument();
+      expect(document.querySelector('[data-availability-group]')).toBeNull();
+    });
+
+    it('shows each check once, under groups that lead with problems', async () => {
+      setMockResources(groupedChecks());
+      renderPage('/availability?grouping=grouped');
+      await screen.findByText('Router');
+
+      expect(tableRows()).toEqual([
+        'Network',
+        'Router',
+        'Media',
+        'Jellyfin',
+        'Sonarr',
+        'Ungrouped',
+        'Blog',
+      ]);
+      const headings = [...document.querySelectorAll('[data-availability-group]')];
+      expect(headings[0]).toHaveTextContent('1 check1 offline');
+      expect(headings[1]).toHaveTextContent('2 checksAll healthy');
+    });
+
+    it('searches by the group names it shows, in both views', async () => {
+      setMockResources(groupedChecks());
+      renderPage('/availability?grouping=grouped&view=fleet&q=media');
+
+      const group = await screen.findByRole('region', { name: /^Media/ });
+      expect(group).toContainElement(screen.getByRole('button', { name: /Jellyfin/ }));
+      expect(group).toContainElement(screen.getByRole('button', { name: /Sonarr/ }));
+      expect(screen.queryByRole('region', { name: /^Network/ })).toBeNull();
+    });
+  });
 });

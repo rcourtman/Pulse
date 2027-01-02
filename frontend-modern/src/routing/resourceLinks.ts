@@ -42,6 +42,7 @@ export const AVAILABILITY_QUERY_PARAMS = {
   query: 'q',
   status: 'status',
   view: 'view',
+  grouping: 'grouping',
   /** The availability check whose detail a link opens. */
   check: 'check',
 } as const;
