@@ -1989,6 +1989,17 @@ func (m *Monitor) proxmoxGuestMetricSiblingKeys(resourceType, resourceID string)
 	return newProxmoxGuestSiblingIndexForVMID(m.GetUnifiedReadState(), vmid).keys(resourceType, resourceID)
 }
 
+// PriorGuestMetricKeys returns the keys under which a Proxmox guest's readings
+// from before a live migration may be stored, for readers of the metrics store
+// outside this package. storeType is the store's own resource type; only "vm"
+// and "container" series have such keys.
+func (m *Monitor) PriorGuestMetricKeys(storeType, resourceID string) []string {
+	if storeType != "vm" && storeType != "container" {
+		return nil
+	}
+	return m.proxmoxGuestMetricSiblingKeys(storeType, resourceID)
+}
+
 type proxmoxSiblingGuest struct {
 	resourceType unifiedresources.ResourceType
 	instance     string

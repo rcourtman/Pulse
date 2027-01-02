@@ -176,7 +176,7 @@ type BreakerSnapshot struct {
 	Type     string    `json:"type"`
 	State    string    `json:"state"`
 	Failures int       `json:"failures"`
-	RetryAt  time.Time `json:"retryAt,omitempty"`
+	RetryAt  time.Time `json:"retryAt,omitzero"`
 }
 
 // State returns a snapshot of the circuit breaker state for API exposure.

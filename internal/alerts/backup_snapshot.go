@@ -366,6 +366,13 @@ func canonicalBackupSubjectResourceID(alertKey string, record backupRecord) stri
 
 // CheckSnapshotsForInstance evaluates guest snapshots for age-based alerts.
 func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []models.GuestSnapshot, guestsByKey map[string]GuestLookup) {
+	m.CheckSnapshotsWithUnreadGuests(instanceName, snapshots, guestsByKey, nil)
+}
+
+// CheckSnapshotsWithUnreadGuests evaluates guest snapshots when the listings of
+// some guests could not be read. unreadVMIDs names the guests about whose
+// snapshots nothing is known. Their open alerts stay as they are.
+func (m *Manager) CheckSnapshotsWithUnreadGuests(instanceName string, snapshots []models.GuestSnapshot, guestsByKey map[string]GuestLookup, unreadVMIDs map[int]struct{}) {
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	snapshotCfg := m.config.SnapshotDefaults
@@ -381,7 +388,7 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 		m.clearSnapshotAlertsForInstance(instanceName)
 		return
 	}
-	m.evaluateSnapshots(instanceName, snapshots, guestsByKey, snapshotCfg, nil)
+	m.evaluateSnapshots(instanceName, snapshots, guestsByKey, snapshotCfg, &recoveryEvalOptions{unreadVMIDs: unreadVMIDs})
 }
 
 // BackupAlertPreviewDraft carries unsaved backup and snapshot alert settings to
@@ -407,6 +414,8 @@ type recoveryPreviewCandidate struct {
 type recoveryEvalOptions struct {
 	draft   *BackupAlertPreviewDraft
 	preview func(candidate recoveryPreviewCandidate)
+	// unreadVMIDs names guests whose snapshot listing failed in this poll.
+	unreadVMIDs map[int]struct{}
 }
 
 func normalizedPreviewBackupConfig(defaults BackupAlertConfig) BackupAlertConfig {
@@ -839,7 +848,32 @@ func (m *Manager) evaluateSnapshots(instanceName string, snapshots []models.Gues
 	}
 
 	if !isPreview {
+		if opts != nil {
+			m.keepUnreadSnapshotAlerts(instanceName, opts.unreadVMIDs, validAlerts)
+		}
 		m.clearUnretainedRecoveryAlerts("snapshot-age", instanceName, validAlerts)
+	}
+}
+
+// keepUnreadSnapshotAlerts retains the open snapshot alerts of guests whose
+// listing failed. Nothing is known about their snapshots in this poll.
+func (m *Manager) keepUnreadSnapshotAlerts(instanceName string, unreadVMIDs map[int]struct{}, retained map[string]struct{}) {
+	if len(unreadVMIDs) == 0 {
+		return
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for storageKey, alert := range m.activeAlerts {
+		if alert == nil || alert.Type != "snapshot-age" || alert.Instance != instanceName {
+			continue
+		}
+		guest, ok := parseGuestAlertIdentity(alert.ResourceID)
+		if !ok {
+			continue
+		}
+		if _, unread := unreadVMIDs[guest.vmid]; unread {
+			retained[storageKey] = struct{}{}
+		}
 	}
 }
 

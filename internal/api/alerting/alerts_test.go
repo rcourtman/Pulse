@@ -456,6 +456,41 @@ func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
 	assert.True(t, notificationMgr.IsEnabled())
 }
 
+func TestActivateAlerts_RetryAfterFailedSaveIsStored(t *testing.T) {
+	t.Parallel()
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	defer manager.Stop()
+	cfg := manager.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = alerts.ActivationPending
+	manager.UpdateConfig(cfg)
+	notificationMgr := notifications.NewNotificationManagerWithDataDir("", t.TempDir())
+	defer notificationMgr.Stop()
+
+	mockMonitor := new(MockAlertMonitor)
+	mockPersist := new(MockConfigPersistence)
+	mockMonitor.On("GetAlertManager").Return(manager)
+	mockMonitor.On("GetConfigPersistence").Return(mockPersist)
+	mockMonitor.On("GetNotificationManager").Return(notificationMgr)
+	mockPersist.On("SaveAlertConfig", testifymock.Anything).Return(errors.New("no space left on device")).Once()
+	h := NewAlertHandlers(nil, mockMonitor, nil)
+
+	activate := func() int {
+		w := httptest.NewRecorder()
+		h.ActivateAlerts(w, httptest.NewRequest("POST", "/api/alerts/activate", nil))
+		return w.Code
+	}
+	assert.Equal(t, 500, activate())
+
+	stored := alerts.ActivationPending
+	mockPersist.On("SaveAlertConfig", testifymock.Anything).Run(func(args testifymock.Arguments) {
+		stored = args.Get(0).(alerts.AlertConfig).ActivationState
+	}).Return(nil)
+	assert.Equal(t, 200, activate())
+	assert.Equal(t, alerts.ActivationActive, stored, "retry answered success without saving the activation")
+	assert.True(t, notificationMgr.IsEnabled())
+}
+
 func TestGetActiveAlerts(t *testing.T) {
 	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
@@ -663,6 +698,10 @@ func TestValidateAlertIdentifier(t *testing.T) {
 		{name: "empty", id: "", valid: false},
 		{name: "too long", id: string(make([]byte, 501)), valid: false},
 		{name: "control char", id: "bad\nvalue", valid: false},
+		{name: "non-ASCII connection name", id: "Büro:pve1:101::metric-threshold:cpu", valid: true},
+		{name: "DEL", id: "bad\x7fvalue", valid: false},
+		{name: "C1 control char", id: "bad\u0085value", valid: false},
+		{name: "invalid UTF-8", id: "bad\xffvalue", valid: false},
 		{name: "path traversal", id: "../etc/passwd", valid: false},
 		{name: "path traversal middle", id: "pve/../secret", valid: false},
 	}
@@ -1394,6 +1433,23 @@ func TestAcknowledgeAlertByBody_Success(t *testing.T) {
 	h.AcknowledgeAlertByBody(w, req)
 
 	assert.Equal(t, 200, w.Code)
+}
+
+func TestAcknowledgeAlertByBody_NonASCIIConnectionName(t *testing.T) {
+	t.Parallel()
+	mockMonitor := new(MockAlertMonitor)
+	mockManager := new(MockAlertManager)
+	mockMonitor.On("GetAlertManager").Return(mockManager)
+	mockMonitor.On("SyncAlertState").Return()
+	h := NewAlertHandlers(nil, mockMonitor, nil)
+
+	for _, id := range []string{"Büro:pve1:101::metric-threshold:cpu", "東京:pve1:101::metric-threshold:cpu"} {
+		mockManager.On("AcknowledgeAlert", id, testifymock.Anything).Return(nil).Once()
+		req := httptest.NewRequest("POST", "/api/alerts/acknowledge", strings.NewReader(`{"alertIdentifier": "`+id+`"}`))
+		w := httptest.NewRecorder()
+		h.AcknowledgeAlertByBody(w, req)
+		assert.Equal(t, 200, w.Code, "%s: %s", id, w.Body.String())
+	}
 }
 
 func TestAcknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {

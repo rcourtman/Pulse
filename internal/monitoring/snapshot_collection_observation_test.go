@@ -221,3 +221,36 @@ func TestSnapshotCollectionBrowserProducer(t *testing.T) {
 		fmt.Printf("SNAPSHOT_COLLECTION_FRAMES=%s\n", data)
 	}
 }
+
+// After a restart nothing is known about a guest whose first listing fails, so
+// its snapshot alert has to stay until a listing succeeds.
+func TestSnapshotAlertSurvivesFailedFirstListingAfterRestart(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"qemu", "lxc"} {
+		t.Run(kind, func(t *testing.T) {
+			m := snapshotCollectionMonitor(t, kind, true)
+			old := proxmox.Snapshot{Name: "weekly", SnapTime: time.Now().Add(-16 * 24 * time.Hour).Unix()}
+			key, peerKey := kind+"/node-a/101", kind+"/node-b/202"
+			client := &snapshotCollectionClient{replies: map[string]snapshotCollectionReply{
+				key: {snapshots: []proxmox.Snapshot{old}}, peerKey: {snapshots: []proxmox.Snapshot{old}}}}
+			m.pollGuestSnapshots(context.Background(), "site", client)
+			initial := snapshotCollectionAlert(t, m, "site:node-a:101")
+
+			// The alerts are restored from disk. The listings are not.
+			m.state.UpdateGuestSnapshotsForInstance("site", nil)
+			client.replies[key] = snapshotCollectionReply{err: errors.New("API error 596: node offline")}
+			client.replies[peerKey] = snapshotCollectionReply{}
+			m.pollGuestSnapshots(context.Background(), "site", client)
+			open := m.GetState().ActiveAlerts
+			if len(open) != 1 || open[0].ID != initial.ID {
+				t.Fatalf("open after the failed listing: %+v, want only %s", open, initial.ID)
+			}
+
+			client.replies[key] = snapshotCollectionReply{}
+			m.pollGuestSnapshots(context.Background(), "site", client)
+			if open := m.GetState().ActiveAlerts; len(open) != 0 {
+				t.Fatalf("open after an empty listing: %+v", open)
+			}
+		})
+	}
+}

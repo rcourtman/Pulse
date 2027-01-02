@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1476,20 +1477,31 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 	}
 
 	store := monitor.GetMetricsStore()
+	// A guest's stored series names the node it ran on, so its readings from
+	// before a live migration sit under the other nodes' keys. The charts join
+	// them the same way.
+	seriesIDs := []string{resourceID}
+	if len(storeResourceTypes) == 1 {
+		seriesIDs = append(seriesIDs, monitor.PriorGuestMetricKeys(storeResourceTypes[0], resourceID)...)
+	}
 	queryStoreMetric := func(metric string) ([]metricstore.MetricPoint, string, error) {
 		if len(storeResourceTypes) == 0 {
 			return nil, runtimeResourceType, nil
 		}
 		for _, storeType := range storeResourceTypes {
 			var points []metricstore.MetricPoint
-			var err error
-			if hasCustomWindow {
-				points, err = store.QueryExact(storeType, resourceID, metric, start, end, stepSecs)
-			} else {
-				points, err = store.Query(storeType, resourceID, metric, start, end, stepSecs)
-			}
-			if err != nil {
-				return nil, storeType, err
+			for _, seriesID := range seriesIDs {
+				var series []metricstore.MetricPoint
+				var err error
+				if hasCustomWindow {
+					series, err = store.QueryExact(storeType, seriesID, metric, start, end, stepSecs)
+				} else {
+					series, err = store.Query(storeType, seriesID, metric, start, end, stepSecs)
+				}
+				if err != nil {
+					return nil, storeType, err
+				}
+				points = joinStoredSeries(points, series)
 			}
 			if len(points) > 0 {
 				return points, storeType, nil
@@ -1502,15 +1514,21 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			return nil, runtimeResourceType, nil
 		}
 		for _, storeType := range storeResourceTypes {
-			var metricsMap map[string][]metricstore.MetricPoint
-			var err error
-			if hasCustomWindow {
-				metricsMap, err = store.QueryAllExact(storeType, resourceID, start, end, stepSecs)
-			} else {
-				metricsMap, err = store.QueryAll(storeType, resourceID, start, end, stepSecs)
-			}
-			if err != nil {
-				return nil, storeType, err
+			metricsMap := make(map[string][]metricstore.MetricPoint)
+			for _, seriesID := range seriesIDs {
+				var series map[string][]metricstore.MetricPoint
+				var err error
+				if hasCustomWindow {
+					series, err = store.QueryAllExact(storeType, seriesID, start, end, stepSecs)
+				} else {
+					series, err = store.QueryAll(storeType, seriesID, start, end, stepSecs)
+				}
+				if err != nil {
+					return nil, storeType, err
+				}
+				for metric, points := range series {
+					metricsMap[metric] = joinStoredSeries(metricsMap[metric], points)
+				}
 			}
 			if len(metricsMap) > 0 {
 				return metricsMap, storeType, nil
@@ -1807,6 +1825,25 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		log.Error().Err(err).Msg("Failed to encode metrics history response")
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 	}
+}
+
+// joinStoredSeries adds the readings of prior to current in time order. Where
+// both have a point for the same time, current's is kept.
+func joinStoredSeries(current, prior []metricstore.MetricPoint) []metricstore.MetricPoint {
+	// Most guests have one series, so hand it back without copying it.
+	if len(prior) == 0 {
+		return current
+	}
+	if len(current) == 0 {
+		return prior
+	}
+	joined := append(slices.Clone(current), prior...)
+	slices.SortStableFunc(joined, func(a, b metricstore.MetricPoint) int {
+		return a.Timestamp.Compare(b.Timestamp)
+	})
+	return slices.CompactFunc(joined, func(a, b metricstore.MetricPoint) bool {
+		return a.Timestamp.Equal(b.Timestamp)
+	})
 }
 
 func canonicalizeMetricsHistoryResourceID(runtimeResourceType, resourceID string) string {

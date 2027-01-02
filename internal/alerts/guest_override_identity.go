@@ -31,26 +31,14 @@ func legacyClusterGuestOverrideKey(instance, node string, vmid int) string {
 	return fmt.Sprintf("%s-%s-%d", strings.TrimSpace(instance), strings.TrimSpace(node), vmid)
 }
 
+// parseCanonicalGuestKey reads "instance:node:vmid". The instance is the
+// connection's name, which may contain colons itself (an IPv6 address).
 func parseCanonicalGuestKey(guestID string) (guestOverrideIdentity, bool) {
-	parts := strings.Split(strings.TrimSpace(guestID), ":")
-	if len(parts) != 3 || strings.EqualFold(parts[0], "guest") {
+	instance, node, vmid, ok := parseGuestID(guestID)
+	if !ok || strings.EqualFold(instance, "guest") || strings.HasPrefix(strings.ToLower(instance), "guest:") {
 		return guestOverrideIdentity{}, false
 	}
-
-	vmid, err := strconv.Atoi(parts[2])
-	if err != nil || vmid <= 0 {
-		return guestOverrideIdentity{}, false
-	}
-
-	instance := strings.TrimSpace(parts[0])
-	node := strings.TrimSpace(parts[1])
 	if !isCanonicalGuestKeyPart(instance) || !isCanonicalGuestKeyPart(node) {
-		return guestOverrideIdentity{}, false
-	}
-	if instance == "" {
-		instance = node
-	}
-	if instance == "" || node == "" {
 		return guestOverrideIdentity{}, false
 	}
 
@@ -62,17 +50,21 @@ func parseCanonicalGuestKey(guestID string) (guestOverrideIdentity, bool) {
 }
 
 func parseStableGuestOverrideKey(key string) (guestOverrideIdentity, bool) {
-	parts := strings.Split(strings.TrimSpace(key), ":")
-	if len(parts) != 3 || parts[0] != "guest" {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(key), "guest:")
+	if !ok {
+		return guestOverrideIdentity{}, false
+	}
+	separator := strings.LastIndex(rest, ":")
+	if separator < 0 {
 		return guestOverrideIdentity{}, false
 	}
 
-	vmid, err := strconv.Atoi(parts[2])
+	vmid, err := strconv.Atoi(rest[separator+1:])
 	if err != nil || vmid <= 0 {
 		return guestOverrideIdentity{}, false
 	}
 
-	instance := strings.TrimSpace(parts[1])
+	instance := strings.TrimSpace(rest[:separator])
 	if !isCanonicalGuestKeyPart(instance) {
 		return guestOverrideIdentity{}, false
 	}

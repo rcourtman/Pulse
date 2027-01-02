@@ -117,6 +117,28 @@ func TestClassifyAPIErrorLog(t *testing.T) {
 			wantLevel: apiErrorLogDebug,
 			wantMsg:   "Proxmox permission error (optional endpoint)",
 		},
+		// The caller warns about these once an hour and logs repeats at debug.
+		{
+			name:      "refused node status is left to the caller",
+			status:    http.StatusForbidden,
+			path:      "/api2/json/nodes/proxmox1/status",
+			wantLevel: apiErrorLogDebug,
+			wantMsg:   "Proxmox permission error (node not readable)",
+		},
+		{
+			name:      "refused disk list is left to the caller",
+			status:    http.StatusForbidden,
+			path:      "/api2/json/nodes/proxmox1/disks/list",
+			wantLevel: apiErrorLogDebug,
+			wantMsg:   "Proxmox permission error (node not readable)",
+		},
+		{
+			name:      "refused guest status still warns",
+			status:    http.StatusForbidden,
+			path:      "/api2/json/nodes/proxmox1/qemu/100/status/current",
+			wantLevel: apiErrorLogWarn,
+			wantMsg:   "Proxmox authentication error",
+		},
 		{
 			name:      "server error is not logged here",
 			status:    http.StatusInternalServerError,

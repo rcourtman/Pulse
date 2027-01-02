@@ -651,6 +651,7 @@ func convertMessagesToOpenAI(req ChatRequest, includeReasoningContent bool) ([]o
 		})
 	}
 
+	leftOutReply := false
 	for _, m := range req.Messages {
 		msg := openaiMessage{
 			Role: m.Role,
@@ -687,9 +688,25 @@ func convertMessagesToOpenAI(req ChatRequest, includeReasoningContent bool) ([]o
 			if includeReasoningContent && m.ReasoningContent != "" {
 				msg.ReasoningContent = m.ReasoningContent
 			}
+			// The model can end a turn without saying anything. Some compatible
+			// servers refuse an empty assistant message, so leave it out. Others
+			// want user and assistant to alternate, so join the two questions
+			// that are then left side by side.
+			if m.Role == "assistant" && strings.TrimSpace(m.Content) == "" && msg.ReasoningContent == "" {
+				leftOutReply = true
+				continue
+			}
+			if last := len(messages) - 1; leftOutReply && m.Role == "user" && last >= 0 && messages[last].Role == "user" {
+				if question, ok := messages[last].Content.(string); ok {
+					messages[last].Content = question + "\n\n" + m.Content
+					leftOutReply = false
+					continue
+				}
+			}
 		}
 
 		messages = append(messages, msg)
+		leftOutReply = false
 	}
 
 	return messages, nil

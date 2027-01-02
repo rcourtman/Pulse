@@ -3,6 +3,7 @@ package monitoring
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -920,4 +921,23 @@ func TestAdaptivePollFreshnessStaysWithOwningMonitor(t *testing.T) {
 		snapshot(quiet, recordSuccess(quiet), 0)
 		snapshot(peer, peerAt, 0.2)
 	})
+}
+
+// A connection that never failed has no failure time to report.
+func TestSchedulerHealthOmitsTimesThatNeverHappened(t *testing.T) {
+	t.Parallel()
+	tracker := NewStalenessTracker(nil)
+	tracker.UpdateSuccess(InstanceTypePBS, "backup", nil)
+	for name, entry := range map[string]any{
+		"staleness": tracker.Snapshot(),
+		"breaker":   BreakerSnapshot{Instance: "backup", State: "closed"},
+	} {
+		body, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), "0001-01-01") {
+			t.Errorf("%s = %s, want no year 1 time", name, body)
+		}
+	}
 }

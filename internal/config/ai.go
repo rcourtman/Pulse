@@ -11,6 +11,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 // AuthMethod represents how Anthropic authentication is performed
@@ -534,9 +535,10 @@ func IsCustomOpenAICompatibleEndpoint(raw string) bool {
 }
 
 // IsLocalModelEndpoint reports whether raw points at a model server an operator
-// would run themselves (loopback, RFC1918, link-local, single-label or local DNS
-// suffix). The check is syntactic: telemetry and model listing use it and must
-// never resolve DNS or open a connection to classify an endpoint.
+// would run themselves (loopback, RFC1918, the carrier-grade NAT range Tailscale
+// uses, link-local, single-label or local DNS suffix). The check is syntactic:
+// telemetry and model listing use it and must never resolve DNS or open a
+// connection to classify an endpoint.
 func IsLocalModelEndpoint(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -547,7 +549,7 @@ func IsLocalModelEndpoint(raw string) bool {
 		return false
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+		return ip.IsUnspecified() || securityutil.IsLocalNetworkHost(host)
 	}
 	if host == "localhost" || !strings.Contains(host, ".") {
 		return true

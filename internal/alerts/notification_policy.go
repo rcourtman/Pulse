@@ -394,11 +394,6 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 	}
 	m.dispatchAlertFiring(alert, firingCallbacks, async)
 
-	// Record metric for fired alert
-	if recordAlertFired != nil {
-		recordAlertFired(alert)
-	}
-
 	reminder := alert.LastNotified != nil && m.shouldNotifyAfterCooldown(alert)
 	notifiedAt := m.policyNow()
 	backToCritical := m.recordAlertNotifiedNoLock(alert, notifiedAt, reminder)
@@ -1550,6 +1545,10 @@ func (m *Manager) checkRateLimit(alertID string) bool {
 
 	// Check if we've hit the limit
 	if len(recentAlerts) >= m.config.Schedule.MaxAlertsHour {
+		// A held alert asks again on every pass. It is one suppressed alert.
+		if active, ok := m.getActiveAlertNoLock(alertID); ok && !active.NotificationHeld && recordAlertSuppressed != nil {
+			recordAlertSuppressed("rate_limit")
+		}
 		m.holdNotificationNoLock(alertID)
 		return false
 	}

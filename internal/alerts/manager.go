@@ -385,6 +385,7 @@ func NewManagerWithDataDir(dataDir string, options ...ManagerOption) *Manager {
 		defer m.workerWG.Done()
 		m.trackingMapCleanup()
 	}()
+	m.countActiveAlerts()
 
 	return m
 }

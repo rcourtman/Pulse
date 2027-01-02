@@ -519,7 +519,10 @@ snapshot observation does not independently update either metric. It introduces
 no guest, snapshot, backup, filesystem or freeze/thaw operation.
 `snapshot_date_observation_test.go` checks repeated gaps, epoch conversion,
 exact occurrence/evidence preservation, lifecycle events, independent instances,
-policy changes, trustworthy recovery and removal. The real manager's exported
+policy changes, trustworthy recovery and removal.
+A guest whose snapshot listing failed, with nothing retained from an earlier
+poll, is unknown in the same way: `CheckSnapshotsWithUnreadGuests` keeps its open
+snapshot alerts and raises none. The real manager's exported
 frames feed the production Alerts API adapter and Overview/card browser fixture
 at desktop and narrow viewports; this is not installed guest recovery.
 
@@ -1368,13 +1371,15 @@ increase contributes `crc_errors_increased` as a warning reason to that disk's
 canonical `disk-health` assessment; the next stable sample resolves the active
 growth event while normal alert and notification history retain it. A lower
 counter, including a reset or disk replacement, establishes a new baseline and
-must not alert. Missing or negative evidence cannot create a baseline or prove
+must not alert. So does a device name that now belongs to another disk, told by its
+serial number or WWN. Missing or negative evidence cannot create a baseline or prove
 growth. Baselines are bounded tracking state, are discarded by a full alert
 state reset, and expire after the standard stale-tracking window. Linked
 Proxmox host agents continue to defer SMART risk alert ownership to the
 provider-backed disk surface rather than creating a duplicate host alert.
 `TestCheckHostAlertsWhenSMARTCRCCountIncreases`,
-`TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline`, and
+`TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline`,
+`TestCheckHostSMARTCRCCountFollowsTheDiskNotItsName`, and
 `TestCleanupRemovesOnlyStaleSMARTCounterSnapshots` in
 `internal/alerts/alerts_test.go` pin the baseline, growth, reset, recovery, and
 retention boundaries.
@@ -1425,7 +1430,9 @@ the Proxmox default.
 QEMU guest-agent filesystems have their own threshold identity:
 `guest-disk:<stable-guest-key>/disk:<mount-device-key>`. The stable guest key
 must use the same cluster-aware alias chain as guest thresholds so a VM node
-move does not strand its filesystem settings. A filesystem override may disable
+move does not strand its filesystem settings. The connection part of a guest
+key is the connection's name and may itself contain colons, as an IPv6 address
+does, so guest and override keys are always split from the right. A filesystem override may disable
 that mount or supply its own disk threshold. Once a mount has a dedicated
 override, it is evaluated only against that override and is excluded from the
 guest aggregate disk alert; otherwise the aggregate would still fire at the
@@ -2778,7 +2785,8 @@ previous resource ID. When a guest metric alert survives a node move, alerts
 runtime must migrate the active alert, history entry, acknowledgment record,
 suppression/rate-limit/flapping tracking, and guest per-disk metric identity
 to the current canonical state instead of reopening a duplicate alert or
-resolving only the stale node-scoped identity.
+resolving only the stale node-scoped identity. A snapshot alert moves the same way:
+its spec ID names the node a second time, so snapshots are matched by name.
 The alert keeps the ID it first fired with in `DeliveryID`. Delivery receipts,
 queued messages and receiver incident keys use that ID for the whole occurrence,
 through `Alert.ForDelivery`, so the recovery reaches whoever got the alert and
@@ -5586,6 +5594,12 @@ lifecycle policy. `expected_offline` suppresses only `state.offline` and
 `incident.availability`; `muted`, `retired`, and active maintenance suppress all
 signals. Unknown alert families fail safe to the default signal and cannot be
 hidden by expected-offline.
+
+The Prometheus alert series describe alerts, not messages. `pulse_alerts_active` is
+read at scrape time from each running manager's recovery projection
+(`ActiveAlertCounts`), `pulse_alerts_fired_total` counts each new occurrence where
+its fired event is recorded, and a held alert adds one rate-limit suppression
+however often it is retried (`TestAlertMetricsFollowAnAlertThatIsNeverSent`).
 
 Every active-alert writer passes through the same operator-state gate, and
 notification delivery consults the same decision before quiet-hours policy.

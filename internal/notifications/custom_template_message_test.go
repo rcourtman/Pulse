@@ -45,12 +45,13 @@ func TestTemplatesKeepAlertsWithQuotesAndLineBreaks(t *testing.T) {
 	_, payload, err := manager.prepareEnhancedWebhookExecution(BuildEnhancedWebhookTestConfig(WebhookConfig{URL: "http://receiver.test/"}, "unknown-service"), alert)
 	require.NoError(t, err)
 	var fallback struct {
-		Alert     struct{ ResourceName, Message string }
-		Timestamp string
+		Alerts    []struct{ ResourceName, Message string }
+		Timestamp int64
 	}
 	require.NoError(t, json.Unmarshal(payload, &fallback))
-	require.Equal(t, alert.ResourceName, fallback.Alert.ResourceName)
-	require.Equal(t, alert.Message, fallback.Alert.Message)
+	require.Len(t, fallback.Alerts, 1)
+	require.Equal(t, alert.ResourceName, fallback.Alerts[0].ResourceName)
+	require.Equal(t, alert.Message, fallback.Alerts[0].Message)
 	require.NotEmpty(t, fallback.Timestamp)
 }
 

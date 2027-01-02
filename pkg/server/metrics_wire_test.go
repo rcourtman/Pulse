@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 )
 
@@ -20,11 +21,12 @@ import (
 // does not opt into promhttp/zstd. Protobuf remains a transitive dependency.
 func TestAlertExporterWireFormats(t *testing.T) {
 	const kind = "wire_contract"
-	metrics.AlertsActive.WithLabelValues("warning", kind).Set(7)
-	t.Cleanup(func() { metrics.AlertsActive.DeleteLabelValues("warning", kind) })
+	active := metrics.NewActiveAlertsCollector(func() []alerts.ActiveAlertCount {
+		return []alerts.ActiveAlertCount{{Level: alerts.AlertLevelWarning, Type: kind, Count: 7}}
+	})
 	registry := prometheus.NewPedanticRegistry()
-	registry.MustRegister(metrics.AlertsActive)
-	if err := registry.Register(metrics.AlertsActive); err == nil {
+	registry.MustRegister(active)
+	if err := registry.Register(active); err == nil {
 		t.Fatal("duplicate collector registration accepted")
 	}
 	handler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})

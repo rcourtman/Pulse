@@ -2673,10 +2673,10 @@ func recordChangeSQL(execer sqlExecutor, change ResourceChange, includeTimestamp
 	metaJSON, _ := json.Marshal(change.Metadata)
 
 	columns := []string{"id", "canonical_id", "observed_at"}
-	values := []any{change.ID, CanonicalResourceID(change.ResourceID), change.ObservedAt}
+	values := []any{change.ID, CanonicalResourceID(change.ResourceID), change.ObservedAt.UTC()}
 	if includeTimestamp {
 		columns = append(columns, "timestamp")
-		values = append(values, change.ObservedAt)
+		values = append(values, change.ObservedAt.UTC())
 	}
 	columns = append(columns,
 		"occurred_at",
@@ -2761,11 +2761,11 @@ func (s *SQLiteResourceStore) GetRecentChangesFiltered(canonicalID string, since
 		conditions, args = s.appendRecentChangeResourceCondition(conditions, args, ids, filters.IncludeRelated)
 	} else {
 		conditions = append(conditions, observedAtExpr+" >= ?")
-		args = append(args, since)
+		args = append(args, since.UTC())
 	}
 	if !since.IsZero() && canonicalID != "" {
 		conditions = append(conditions, observedAtExpr+" >= ?")
-		args = append(args, since)
+		args = append(args, since.UTC())
 	}
 	conditions, args = s.appendRecentChangeFilterConditions(conditions, args, filters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
 	if len(conditions) > 0 {
@@ -3139,7 +3139,7 @@ func actionAuditSQLArgs(record ActionAuditRecord) ([]any, error) {
 		originJSON = string(encoded)
 	}
 
-	return []any{record.ID, record.ID, CanonicalResourceID(record.Request.ResourceID), record.Request.RequestID, record.CreatedAt, record.UpdatedAt, string(record.State), record.DecisionRevision, string(requestJSON), string(planJSON), string(approvalsJSON), string(resultJSON), string(verificationOutcomeJSON), originJSON}, nil
+	return []any{record.ID, record.ID, CanonicalResourceID(record.Request.ResourceID), record.Request.RequestID, record.CreatedAt.UTC(), record.UpdatedAt.UTC(), string(record.State), record.DecisionRevision, string(requestJSON), string(planJSON), string(approvalsJSON), string(resultJSON), string(verificationOutcomeJSON), originJSON}, nil
 }
 
 func insertActionAuditSQL(exec sqlExecutor, record ActionAuditRecord) (bool, error) {
@@ -3629,11 +3629,11 @@ func (s *SQLiteResourceStore) GetActionAudits(canonicalID string, since time.Tim
 	if canonicalID != "" {
 		query += `
 		WHERE canonical_id = ? AND created_at >= ?`
-		args = append(args, canonicalID, since)
+		args = append(args, canonicalID, since.UTC())
 	} else {
 		query += `
 		WHERE created_at >= ?`
-		args = append(args, since)
+		args = append(args, since.UTC())
 	}
 	query += `
 		ORDER BY created_at DESC`
@@ -3674,7 +3674,7 @@ func recordActionLifecycleEventSQL(exec sqlExecutor, event ActionLifecycleEvent)
 	_, err := exec.Exec(`
 		INSERT INTO action_lifecycle_events (action_id, timestamp, state, kind, decision_revision, decision_json, actor, message)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, event.ActionID, event.Timestamp, string(event.State), string(event.Kind), event.DecisionRevision, decisionJSON, event.Actor, event.Message)
+	`, event.ActionID, event.Timestamp.UTC(), string(event.State), string(event.Kind), event.DecisionRevision, decisionJSON, event.Actor, event.Message)
 	if err != nil {
 		return fmt.Errorf("insert action lifecycle event: %w", err)
 	}
@@ -3966,11 +3966,11 @@ func (s *SQLiteResourceStore) GetActionLifecycleEvents(actionID string, since ti
 	if actionID != "" {
 		query += `
 		WHERE action_id = ? AND timestamp >= ?`
-		args = append(args, actionID, since)
+		args = append(args, actionID, since.UTC())
 	} else {
 		query += `
 		WHERE timestamp >= ?`
-		args = append(args, since)
+		args = append(args, since.UTC())
 	}
 	query += `
 	ORDER BY timestamp DESC, decision_revision DESC, id DESC`
@@ -4030,7 +4030,7 @@ func (s *SQLiteResourceStore) RecordExportAudit(record ExportAuditRecord) error 
 			decision=excluded.decision,
 			destination=excluded.destination,
 			redactions_json=excluded.redactions_json
-	`, record.ID, record.Timestamp, record.Actor, record.EnvelopeHash, string(record.Decision), record.Destination, string(redactionsJSON))
+	`, record.ID, record.Timestamp.UTC(), record.Actor, record.EnvelopeHash, string(record.Decision), record.Destination, string(redactionsJSON))
 	if err != nil {
 		return fmt.Errorf("insert export audit: %w", err)
 	}
@@ -4044,7 +4044,7 @@ func (s *SQLiteResourceStore) GetExportAudits(since time.Time, limit int) ([]Exp
 		WHERE timestamp >= ?
 		ORDER BY timestamp DESC`
 
-	args := []any{since}
+	args := []any{since.UTC()}
 	if limit > 0 {
 		query += ` LIMIT ?`
 		args = append(args, limit)
@@ -4859,7 +4859,7 @@ func (s *SQLiteResourceStore) buildRecentChangeCountQuery(canonicalIDs []string,
 	query := selectClause
 	args := []any{}
 	conditions := []string{observedAtExpr + " >= ?"}
-	args = append(args, since)
+	args = append(args, since.UTC())
 	if len(canonicalIDs) > 0 {
 		conditions, args = s.appendRecentChangeResourceCondition(conditions, args, canonicalIDs, filters.IncludeRelated)
 	}
@@ -4873,7 +4873,8 @@ func (s *SQLiteResourceStore) buildRecentChangeCountQuery(canonicalIDs []string,
 func (s *SQLiteResourceStore) appendRecentChangeFilterConditions(conditions []string, args []any, filters ResourceChangeFilters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr string) ([]string, []any) {
 	if filters.ObservedBefore != nil {
 		conditions = append(conditions, observedAtExpr+" < ?")
-		args = append(args, *filters.ObservedBefore)
+		// Stored times are UTC text, so every bound has to be UTC as well.
+		args = append(args, filters.ObservedBefore.UTC())
 	}
 	if len(filters.AlertIdentifiers) > 0 {
 		if s.resourceChangesMissingMetadataJSON {

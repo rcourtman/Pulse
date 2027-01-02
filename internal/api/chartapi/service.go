@@ -2409,8 +2409,11 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 	query := req.URL.Query()
 	rangeMinutes := 60 // default 1 hour
 	if rangeStr := query.Get("range"); rangeStr != "" {
-		if _, err := fmt.Sscanf(rangeStr, "%d", &rangeMinutes); err != nil {
-			log.Warn().Err(err).Str("range", rangeStr).Msg("Invalid range parameter; using default")
+		if minutes, err := strconv.Atoi(rangeStr); err == nil {
+			rangeMinutes = minutes
+		} else {
+			// The other chart routes name their ranges, such as 24h.
+			rangeMinutes = int(parseChartsRangeDuration(rangeStr) / time.Minute)
 		}
 	}
 

@@ -1,11 +1,14 @@
 package metrics
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func TestRecordAlertFired(t *testing.T) {
@@ -81,11 +84,9 @@ func TestAlertMetricsIncrements(t *testing.T) {
 	}
 
 	fired := AlertsFiredTotal.WithLabelValues(string(alert.Level), alert.Type)
-	active := AlertsActive.WithLabelValues(string(alert.Level), alert.Type)
 	resolved := AlertsResolvedTotal.WithLabelValues(alert.Type)
 
 	firedBefore := testutil.ToFloat64(fired)
-	activeBefore := testutil.ToFloat64(active)
 	resolvedBefore := testutil.ToFloat64(resolved)
 
 	RecordAlertFired(alert)
@@ -93,17 +94,11 @@ func TestAlertMetricsIncrements(t *testing.T) {
 	if testutil.ToFloat64(fired) != firedBefore+1 {
 		t.Fatalf("expected fired counter increment")
 	}
-	if testutil.ToFloat64(active) != activeBefore+1 {
-		t.Fatalf("expected active gauge increment")
-	}
 
 	RecordAlertResolved(alert)
 
 	if testutil.ToFloat64(resolved) != resolvedBefore+1 {
 		t.Fatalf("expected resolved counter increment")
-	}
-	if testutil.ToFloat64(active) != activeBefore {
-		t.Fatalf("expected active gauge to return to baseline")
 	}
 
 	ackBefore := testutil.ToFloat64(AlertsAcknowledgedTotal)
@@ -117,5 +112,63 @@ func TestAlertMetricsIncrements(t *testing.T) {
 	RecordAlertSuppressed("unit_test_reason")
 	if testutil.ToFloat64(suppressed) != suppressedBefore+1 {
 		t.Fatalf("expected suppressed counter increment")
+	}
+}
+
+// The figures describe alerts, so they must not depend on whether a message was
+// sent. Here delivery is not turned on yet.
+func TestAlertMetricsFollowAnAlertThatIsNeverSent(t *testing.T) {
+	alerts.SetMetricHooks(RecordAlertFired, RecordAlertResolved, RecordAlertSuppressed, RecordAlertAcknowledged)
+	t.Cleanup(func() { alerts.SetMetricHooks(nil, nil, nil, nil) })
+	m := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	const kind = "powered-off"
+	active := func() (total float64) {
+		t.Helper()
+		families, err := prometheus.DefaultGatherer.Gather()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, family := range families {
+			if family.GetName() != "pulse_alerts_active" {
+				continue
+			}
+			for _, sample := range family.Metric {
+				if strings.Contains(sample.String(), kind) {
+					total += sample.GetGauge().GetValue()
+				}
+			}
+		}
+		return total
+	}
+	fired := func() float64 {
+		return testutil.ToFloat64(AlertsFiredTotal.WithLabelValues("warning", kind)) +
+			testutil.ToFloat64(AlertsFiredTotal.WithLabelValues("critical", kind))
+	}
+	resolved := AlertsResolvedTotal.WithLabelValues(kind)
+	firedBefore, resolvedBefore := fired(), testutil.ToFloat64(resolved)
+	check := func(status string) {
+		for range 5 {
+			m.CheckGuest(models.VM{ID: "lab:pve1:100", Name: "db", Node: "pve1", Instance: "lab", VMID: 100,
+				Type: "qemu", Status: status, LastSeen: time.Now()}, "lab")
+		}
+	}
+
+	check("stopped")
+	if open := len(m.GetActiveAlerts()); open != 1 {
+		t.Fatalf("%d open alerts, want 1", open)
+	}
+	if active() != 1 || fired() != firedBefore+1 {
+		t.Errorf("open alert: active %v, fired +%v, want 1 and +1", active(), fired()-firedBefore)
+	}
+	check("running")
+	if active() != 0 || testutil.ToFloat64(resolved) != resolvedBefore+1 {
+		t.Errorf("after recovery: active %v, resolved +%v, want 0 and +1", active(), testutil.ToFloat64(resolved)-resolvedBefore)
+	}
+
+	check("stopped")
+	m.Stop()
+	if active() != 0 {
+		t.Errorf("a stopped manager still counts %v alerts", active())
 	}
 }

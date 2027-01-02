@@ -22503,6 +22503,39 @@ func TestCheckHostUsesConfiguredSMARTCounterThresholds(t *testing.T) {
 	}
 }
 
+func TestCheckHostSMARTCRCCountFollowsTheDiskNotItsName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		a, b models.HostDiskSMART
+	}{
+		{"serial", models.HostDiskSMART{Serial: "A"}, models.HostDiskSMART{Serial: "B"}},
+		{"wwn", models.HostDiskSMART{WWN: "0x1"}, models.HostDiskSMART{WWN: "0x2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newTestManager(t)
+			report := func(first, second models.HostDiskSMART, firstCRC, secondCRC int64) {
+				first.Device, second.Device = "/dev/sda", "/dev/sdb"
+				first.Health, second.Health = "PASSED", "PASSED"
+				first.Attributes = &models.SMARTAttributes{UDMACRCErrors: &firstCRC}
+				second.Attributes = &models.SMARTAttributes{UDMACRCErrors: &secondCRC}
+				m.CheckHost(models.Host{ID: "swap", Sensors: models.HostSensorSummary{SMART: []models.HostDiskSMART{first, second}}})
+			}
+			sda := buildCanonicalStateID("agent:swap/disk:sda", "agent:swap/disk:sda-disk-health")
+
+			report(tc.a, tc.b, 0, 312)
+			report(tc.b, tc.a, 312, 0) // a reboot swapped the names
+			if testHasActiveAlert(t, m, sda) {
+				t.Fatalf("swapped disk names raised: %s", testRequireActiveAlert(t, m, sda).Message)
+			}
+			report(tc.b, tc.a, 313, 0)
+			if !testHasActiveAlert(t, m, sda) {
+				t.Fatal("a real increase after the swap must alert")
+			}
+		})
+	}
+}
+
 func TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)

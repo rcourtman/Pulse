@@ -11,6 +11,10 @@ func TestIsLocalModelEndpoint(t *testing.T) {
 		"http://0.0.0.0:8000/v1":         true,
 		"http://[::1]:8000/v1":           true,
 		"http://[fd00::5]:8000/v1":       true,
+		"http://100.64.0.1:8000/v1":      true, // Tailscale and other carrier-grade NAT
+		"http://100.127.255.254/v1":      true,
+		"http://100.63.255.255/v1":       false,
+		"http://100.128.0.1/v1":          false,
 		"http://vllm.lan:8000/v1":        true,
 		"http://VLLM.Home.Arpa.:8000/v1": true,
 		"http://llama-box:8080/v1":       true,

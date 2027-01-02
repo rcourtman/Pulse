@@ -905,3 +905,22 @@ func TestStore_LooksUpBaselinesByAnyKnownID(t *testing.T) {
 		t.Fatal("found a baseline for an unrelated ID")
 	}
 }
+
+// An idle machine has a baseline of nothing, and no number is "times nothing".
+func TestAnomalyDescriptionOfAnIdleMachineIsReadable(t *testing.T) {
+	store := NewStore(StoreConfig{MinSamples: 10})
+	idle := make([]MetricPoint, 24)
+	for i := range idle {
+		idle[i] = MetricPoint{Timestamp: time.Now().Add(-time.Duration(24-i) * time.Hour)}
+	}
+	if err := store.Learn("vm-1", "vm", "cpu", idle); err != nil {
+		t.Fatal(err)
+	}
+	reports := store.CheckResourceAnomaliesReadOnly("vm-1", map[string]float64{"cpu": 90})
+	if len(reports) != 1 {
+		t.Fatalf("reports = %+v, want one", reports)
+	}
+	if want := "Moderate anomaly: CPU usage is more than 100x above normal baseline"; reports[0].Description != want {
+		t.Fatalf("description = %q, want %q", reports[0].Description, want)
+	}
+}

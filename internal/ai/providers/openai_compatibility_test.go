@@ -231,3 +231,20 @@ func TestOpenAICompatibleMalformedBufferedToolArgumentsEmitNothing(t *testing.T)
 	require.Contains(t, err.Error(), "invalid arguments")
 	require.Zero(t, eventCount)
 }
+
+// Some servers refuse an empty assistant message and others want user and
+// assistant messages to alternate. Both have to accept the history.
+func TestConvertMessagesToOpenAI_LeavesOutEmptyAssistantMessages(t *testing.T) {
+	messages, err := convertMessagesToOpenAI(ChatRequest{Messages: []Message{
+		{Role: "user", Content: "How is the disk?"},
+		{Role: "assistant"},
+		{Role: "user", Content: "Is it fine?"},
+		{Role: "assistant", Content: "The disk is fine."},
+		{Role: "user", Content: "Thanks."},
+	}}, false)
+	require.NoError(t, err)
+	require.Len(t, messages, 3)
+	require.Equal(t, "How is the disk?\n\nIs it fine?", messages[0].Content)
+	require.Equal(t, "The disk is fine.", messages[1].Content)
+	require.Equal(t, "Thanks.", messages[2].Content)
+}

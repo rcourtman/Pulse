@@ -1313,7 +1313,8 @@ Returns time-series data for CPU, Memory, and Storage.
 
 `GET` returns `pools` and `disks` keyed by metric resource ID, plus `stats`.
 Pool series include `usage`, `used` and `avail`. Disk series include `temperature`.
-The optional `range` is in minutes (default `60`).
+The optional `range` is in minutes (default `60`) or one of `5m`, `15m`, `30m`,
+`1h`, `4h`, `8h`, `12h`, `24h`, `7d` and `30d`.
 
 Omit `node` or leave it blank for all storage in the current tenant. Supply a
 unified resource ID or provider node ID to select a host. Pools and disks

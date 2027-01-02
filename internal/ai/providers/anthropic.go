@@ -255,6 +255,12 @@ func convertMessagesToAnthropic(reqMessages []Message) ([]anthropicMessage, erro
 			continue
 		}
 
+		// The model can end a turn without saying anything. Anthropic refuses
+		// a request whose history holds an empty message, so leave it out.
+		if m.Role == "assistant" && strings.TrimSpace(m.Content) == "" {
+			continue
+		}
+
 		// Simple text message
 		messages = append(messages, anthropicMessage{
 			Role:    m.Role,

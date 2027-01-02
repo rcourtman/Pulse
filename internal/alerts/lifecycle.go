@@ -12,6 +12,7 @@ func (m *Manager) Stop() {
 		closeSignalChannel(m.escalationStop)
 		closeSignalChannel(m.cleanupStop)
 		m.stopMu.Unlock()
+		m.stopCountingActiveAlerts()
 
 		m.workerWG.Wait()
 

@@ -100,27 +100,3 @@ func TestStorageStatus_HealthyRisk(t *testing.T) {
 		t.Errorf("healthy risk should preserve base, got %q", got)
 	}
 }
-
-// --- isInternalHostRAIDDevice ---
-
-func TestIsInternalHostRAIDDevice(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		device   string
-		expected bool
-	}{
-		{"/dev/md0", true},
-		{"/dev/md1", true},
-		{"md0", true},
-		{"MD0", true},
-		{"/dev/md2", false},
-		{"/dev/sda", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		got := isInternalHostRAIDDevice(tt.device)
-		if got != tt.expected {
-			t.Errorf("isInternalHostRAIDDevice(%q) = %v, want %v", tt.device, got, tt.expected)
-		}
-	}
-}

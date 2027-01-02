@@ -9102,6 +9102,11 @@ the canonical cluster source key, node history on
 `k8s:<cluster>:pod:<uid-or-namespace/name>`, and deployment history on
 `<cluster>:deployment:<uid-or-namespace/name>`, so demo and live workload
 detail charts all resolve through one governed identity contract.
+A Proxmox guest's stored series names the node it ran on.
+`/api/metrics-store/history` therefore also reads the keys from
+`Monitor.PriorGuestMetricKeys`, as the charts do, so one stored reading after a
+live migration does not hide the history from before it. The reused-VMID guard of
+that lookup applies here too.
 That same metrics-history contract owns history-range parsing.
 `frontend-modern/src/api/charts.ts` may expose `14d` as a first-class
 `HistoryTimeRange`. Before inventory or store work,

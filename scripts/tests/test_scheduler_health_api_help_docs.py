@@ -93,7 +93,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(field=field):
                 self.assertIn(field, section)
-                self.assertRegex(source, rf'json:"{re.escape(field)}(?:,omitempty)?"')
+                self.assertRegex(source, rf'json:"{re.escape(field)}(?:,omit(?:empty|zero))?"')
 
     def test_runtime_boundaries_and_retirement_notes_present(self) -> None:
         section = " ".join(scheduler_section().split())
@@ -205,7 +205,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         for field in ("instance", "type", "score", "lastSuccess", "lastError"):
             with self.subTest(staleness_field=field):
                 self.assertIn(f"`{field}`", section)
-                self.assertRegex(staleness, rf'json:"{re.escape(field)}(?:,omitempty)?"')
+                self.assertRegex(staleness, rf'json:"{re.escape(field)}(?:,omit(?:empty|zero))?"')
         for phrase in (
             "computed locally inside this monitor",
             "ages from `0` right after a successful poll up to `1` at the maximum staleness window",
@@ -216,7 +216,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
 
         for field in ("lastSuccessAt", "lastAttemptAt"):
             with self.subTest(deadman_field=field):
-                self.assertRegex(deadman, rf'json:"{re.escape(field)}(?:,omitempty)?"')
+                self.assertRegex(deadman, rf'json:"{re.escape(field)}(?:,omit(?:empty|zero))?"')
                 self.assertIn(f"`{field}`", api_text)
         self.assertIn("func (d *deadManRuntime) recordHealthyProgress(", deadman)
         self.assertIn("func (d *deadManRuntime) notifyConfigChangedFor(", deadman)

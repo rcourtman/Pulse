@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -696,6 +697,81 @@ func TestHandleMetricsHistory_PresetRangeNeverDatesAReadingInTheFuture(t *testin
 			}
 			if i > 0 && point.Timestamp <= points[i-1].Timestamp {
 				t.Errorf("maxPoints=%d: point %d does not follow the one before it", maxPoints, i)
+			}
+		}
+	}
+}
+
+// A guest's stored series names the node it ran on, so a live migration starts
+// a new one. The drawer chart must still show the readings from before.
+func TestHandleMetricsHistory_KeepsReadingsFromBeforeALiveMigration(t *testing.T) {
+	monitor, _, _ := newTestMonitor(t)
+	store, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatalf("metrics.NewStore error: %v", err)
+	}
+	defer store.Close()
+	setUnexportedField(t, monitor, "metricsStore", store)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Nodes: []models.Node{
+			{ID: "lab-a", Name: "a", Instance: "lab", ClusterName: "lab", IsClusterMember: true, Status: "online", LastSeen: now},
+			{ID: "lab-b", Name: "b", Instance: "lab", ClusterName: "lab", IsClusterMember: true, Status: "online", LastSeen: now},
+		},
+		VMs: []models.VM{{ID: "lab:b:100", VMID: 100, Name: "app", Node: "b", Instance: "lab", Status: "running", LastSeen: now}},
+		Containers: []models.Container{
+			{ID: "lab:b:200", VMID: 200, Name: "db", Node: "b", Instance: "lab", Type: "lxc", Status: "running", LastSeen: now},
+		},
+	})
+	setUnexportedField(t, monitor, "resourceStore", unifiedresources.NewMonitorAdapter(registry))
+
+	for storeType, vmid := range map[string]string{"vm": "100", "container": "200"} {
+		store.Write(storeType, "lab:a:"+vmid, "cpu", 20, now.Add(-40*time.Minute))
+		store.Write(storeType, "lab:a:"+vmid, "memory", 50, now.Add(-40*time.Minute))
+		store.Write(storeType, "lab:a:"+vmid, "cpu", 21, now.Add(-30*time.Minute))
+		store.Write(storeType, "lab:b:"+vmid, "cpu", 30, now.Add(-10*time.Minute))
+	}
+	// Nor do readings from before the range, or the chart would stretch.
+	store.Write("vm", "lab:a:100", "cpu", 98, now.Add(-30*time.Hour))
+	// Another guest's readings never join in.
+	store.Write("vm", "lab:a:101", "cpu", 99, now.Add(-20*time.Minute))
+	store.Flush()
+
+	router := &Router{monitor: monitor, chartService: chartapi.NewService(&customWindowObserverResolver{})}
+	get := func(query string, response any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.handleMetricsHistory(rec, httptest.NewRequest(http.MethodGet, "/api/metrics-store/history?"+query, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d; body=%s", query, rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), response); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+	}
+	values := func(points []metricsHistoryPoint) (out []float64) {
+		for _, point := range points {
+			out = append(out, point.Value)
+		}
+		return out
+	}
+	exact := fmt.Sprintf("start=%d&end=%d", now.Add(-time.Hour).UnixMilli(), now.UnixMilli())
+	for _, guest := range []string{"resourceType=vm&resourceId=lab:b:100", "resourceType=system-container&resourceId=lab:b:200"} {
+		for _, window := range []string{"range=1h", exact} {
+			var single metricsHistorySingleResponse
+			get(guest+"&metric=cpu&"+window, &single)
+			if got := values(single.Points); !slices.Equal(got, []float64{20, 21, 30}) {
+				t.Errorf("%s %s: cpu = %v, want 20, 21 and 30", guest, window, got)
+			}
+			var all metricsHistoryAllResponse
+			get(guest+"&"+window, &all)
+			if got := values(all.Metrics["cpu"]); !slices.Equal(got, []float64{20, 21, 30}) {
+				t.Errorf("%s %s: all metrics cpu = %v, want 20, 21 and 30", guest, window, got)
+			}
+			if got := values(all.Metrics["memory"]); !slices.Equal(got, []float64{50}) {
+				t.Errorf("%s %s: all metrics memory = %v, want 50", guest, window, got)
 			}
 		}
 	}

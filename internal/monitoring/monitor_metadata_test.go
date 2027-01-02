@@ -78,6 +78,7 @@ func TestEnrichWithPersistedMetadata_Detail(t *testing.T) {
 	// 1. Add some metadata
 	_ = store.Set("pve1:node1:100", &config.GuestMetadata{ID: "pve1:node1:100", LastKnownName: "PersistedVM", LastKnownType: "qemu"})
 	_ = store.Set("pve1:node1:101", &config.GuestMetadata{ID: "pve1:node1:101", LastKnownName: "LiveVM", LastKnownType: "qemu"})
+	_ = store.Set("fd00::1:node1:102", &config.GuestMetadata{ID: "fd00::1:node1:102", LastKnownName: "IPv6VM", LastKnownType: "qemu"})
 	_ = store.Set("invalid:key", &config.GuestMetadata{ID: "invalid:key", LastKnownName: "BadKey", LastKnownType: "qemu"})          // coverage for bad key
 	_ = store.Set("pve1:node1:badid", &config.GuestMetadata{ID: "pve1:node1:badid", LastKnownName: "BadID", LastKnownType: "qemu"}) // coverage for atoi error
 
@@ -99,6 +100,11 @@ func TestEnrichWithPersistedMetadata_Detail(t *testing.T) {
 		if entries[0].Name != "PersistedVM" {
 			t.Errorf("Expected name PersistedVM, got %s", entries[0].Name)
 		}
+	}
+
+	// The connection name itself may contain colons, as an IPv6 address does.
+	if entries := lookup["102"]; len(entries) != 1 || entries[0].Instance != "fd00::1" || entries[0].Node != "node1" {
+		t.Errorf("VM 102 lookup = %+v, want one entry on fd00::1/node1", entries)
 	}
 
 	// 101 should not be duplicated (it was live)

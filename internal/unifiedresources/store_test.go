@@ -4780,3 +4780,54 @@ func TestSoftwareUpdatesGuestHistoryStorage(t *testing.T) {
 	require.Equal(t, want, NewRegistry(db).guestHistory != nil)
 	require.Equal(t, want, NewRegistry(NewMemoryStore()).guestHistory != nil)
 }
+
+// Stored times are compared as text, so a bound given in the server's local
+// zone must select the same instants as one given in UTC.
+func TestSQLiteStoreTimeBoundsIgnoreCallerTimeZone(t *testing.T) {
+	t.Parallel()
+	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
+	if err != nil {
+		t.Fatalf("NewSQLiteResourceStore: %v", err)
+	}
+	defer store.Close()
+
+	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	for id, age := range map[string]time.Duration{"recent": time.Hour, "old": 10 * time.Hour} {
+		if err := store.RecordChange(ResourceChange{ID: id, ObservedAt: now.Add(-age), ResourceID: "vm:100", Kind: ChangeStateTransition, SourceType: SourcePulseDiff, Confidence: ConfidenceHigh}); err != nil {
+			t.Fatalf("RecordChange(%s): %v", id, err)
+		}
+		if err := store.RecordActionAudit(ActionAuditRecord{ID: id, CreatedAt: now.Add(-age), UpdatedAt: now.Add(-age), State: ActionStateCompleted, Request: ActionRequest{RequestID: id, ResourceID: "vm:100", CapabilityName: "restart", Reason: "test", RequestedBy: "agent:test"}, Plan: ActionPlan{ActionID: id}}); err != nil {
+			t.Fatalf("RecordActionAudit(%s): %v", id, err)
+		}
+		if err := store.RecordExportAudit(ExportAuditRecord{ID: id, Timestamp: now.Add(-age), Actor: "tester", Decision: ExportAllowed, Destination: "local"}); err != nil {
+			t.Fatalf("RecordExportAudit(%s): %v", id, err)
+		}
+	}
+
+	for _, zone := range []*time.Location{time.UTC, time.FixedZone("east", 10*3600), time.FixedZone("west", -8*3600)} {
+		since := now.Add(-6 * time.Hour).In(zone)
+		for _, resourceID := range []string{"vm:100", ""} {
+			changes, err := store.GetRecentChanges(resourceID, since, 0)
+			if err != nil {
+				t.Fatalf("GetRecentChanges: %v", err)
+			}
+			if len(changes) != 1 || changes[0].ID != "recent" {
+				t.Errorf("%s: changes for %q = %+v, want only the recent one", zone, resourceID, changes)
+			}
+		}
+		if count, err := store.CountRecentChanges("vm:100", since); err != nil || count != 1 {
+			t.Errorf("%s: change count = %d (%v), want 1", zone, count, err)
+		}
+		before := now.Add(-6 * time.Hour).In(zone)
+		older, err := store.GetRecentChangesFiltered("vm:100", time.Time{}, 0, ResourceChangeFilters{ObservedBefore: &before})
+		if err != nil || len(older) != 1 || older[0].ID != "old" {
+			t.Errorf("%s: changes before the bound = %+v (%v), want only the old one", zone, older, err)
+		}
+		if audits, err := store.GetActionAudits("", since, 0); err != nil || len(audits) != 1 {
+			t.Errorf("%s: action audits = %d (%v), want 1", zone, len(audits), err)
+		}
+		if exports, err := store.GetExportAudits(since, 0); err != nil || len(exports) != 1 {
+			t.Errorf("%s: export audits = %d (%v), want 1", zone, len(exports), err)
+		}
+	}
+}

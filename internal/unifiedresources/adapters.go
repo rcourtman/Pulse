@@ -433,7 +433,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 				Operation:       r.Operation,
 				Risk:            storageRiskFromAssessment(assessment),
 			}
-			if !isInternalHostRAIDDevice(r.Device) {
+			if !storagehealth.IsVendorManagedSystemRAIDArray(host, r) {
 				storageAssessments = append(storageAssessments, assessment)
 			}
 		}

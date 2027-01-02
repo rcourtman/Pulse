@@ -3789,6 +3789,9 @@ left the configuration, and closes them all at shutdown, where the existing
 drain limit still applies. An event still queued for a removed URL is discarded,
 not sent. A full queue drops only that destination's event, and logs it with the
 URL redacted. Delivery stays best effort with no replay.
+A 301, 302 or 303 from the receiver is a failed delivery, as for alert webhooks,
+because following it sends an empty request
+(`TestAuditWebhookRedirectNeverCountsAnEmptyRequestAsDelivery`).
 `TestWebhookDeliveryHangingReceiverDoesNotHoldBackOthers` in
 `pkg/audit/webhook_delivery_test.go` pins this.
 
