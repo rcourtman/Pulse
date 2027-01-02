@@ -806,7 +806,7 @@ describe('docsLinks', () => {
   });
 
   it('documents what agent and forecast reads answer', () => {
-    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
+    const apiReference = shippedGuide('API.md');
     for (const fact of [
       '`pendingApprovals` includes planned actions that wait for a decision',
       '`404` `metric_history_not_recorded` if Pulse records none',
