@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "c09e208c045a114d73a3cc31683c45541c30fb03",
+  "verified_at": "2027-01-01T08:08:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx",
+    "frontend-modern/src/utils/securityScorePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx": "bb30e077d6848234a25da9e7f78dc7c84c4039a1e4dbd6574838cda032366385",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx": "f01fd2cf4be253665acdf1b0a4958033fd4de8a0f9d4e4d4b8e99115df7604d7",
+    "frontend-modern/src/utils/securityScorePresentation.ts": "7ba605313214f856e5748659fcfceeace36e54c96addd5094bf2fa1cbafdcebe"
+  },
+  "routes": [
+    "/settings/security-overview",
+    "/settings/security-auth"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "SecurityOverviewPanel / SecurityPostureSummary (exportProtected: false, unprotectedExportAllowed omitted, publicAccess: true, hasHTTPS: false, clientIP: 100.64.0.5) at 1280x900 light and 390x844 light/dark: preserves edfa711c4b7 ruled-list layout, renders Unprotected instead of Token + passphrase required, exposes 7 per-row sr-only Enabled/Disabled labels, and keeps 0px horizontal overflow with compact narrow header spacing.",
+    "QuickSecuritySetup initial mode inside /settings/security-auth (hasAuthentication: false) at 1280x900 and 390x844 light: Bootstrap setup token field and host retrieval command hint visible, empty submission blocked locally with Bootstrap setup token is required (0 HTTP requests vs 1 refused request before), valid token submission reveals Username/Password/API token with distinct Copy accessible names.",
+    "QuickSecuritySetup rotate mode inside /settings/security-auth (hasAuthentication: true, 60-char email username) at 1280x900 light and 390x844 light/dark: aria-pressed on Auto-Generate/Custom, blank Custom username rejected inline before opening Rotate confirmation dialog, Auto-Generate restores defaultUsername, and 60-char revealed username wraps cleanly with visible Copy button instead of overflowing off-screen."
+  ],
+  "interactions": [
+    "Loaded /settings/security-overview against dist-base vs dist-after in Chromium 141.0.7390.37 (Playwright 1.56.1) across desktop light and phone light/dark, verifying Export protection description, sr-only status labels, zero page errors, and zero overflow.",
+    "Opened Settings -> Authentication -> Setup, clicked Enable Security Now with empty bootstrap token (verified 0 HTTP requests and local validation alert), then submitted fixture bootstrap token verifying X-Setup-Token header, setupToken body, and revealed credential controls.",
+    "Opened Settings -> Authentication -> Rotate credentials, toggled Auto-Generate/Custom verifying aria-pressed, submitted whitespace Custom username verifying Rotate confirmation dialog stayed closed, switched back to Auto-Generate, confirmed rotation in Dialog, and verified wrapped 60-char username and Copy username/Copy password/Copy API token aria-labels across desktop and phone light/dark."
+  ]
+}
