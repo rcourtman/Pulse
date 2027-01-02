@@ -6,7 +6,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
@@ -46,6 +49,61 @@ var (
 	errVMwareAddressNeedsSecret  = errors.New("Changing the connection address requires entering the password again")
 )
 
+// dialablePlatformAddress checks the parts of a resolved address that its
+// platform client leaves to the connection attempt.
+func dialablePlatformAddress(identity string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(identity)
+	if err != nil || parsed.Hostname() == "" {
+		return "", errors.New("host is not a valid address")
+	}
+	if port, err := strconv.Atoi(parsed.Port()); parsed.Port() != "" && (err != nil || port < 1 || port > 65535) {
+		return "", errors.New("port must be between 1 and 65535")
+	}
+	return identity, nil
+}
+
+// validateNewPlatformConnection checks what only a new connection can get
+// wrong: a secret copied from a response, which shows a mask in its place, an
+// address that could never be dialled, and an ID that the item routes could not
+// name, so that the connection could not be changed or deleted again.
+func validateNewPlatformConnection(id string, maskedSecret bool, addressErr error) error {
+	if maskedSecret {
+		return errors.New("The password or API key is the masked placeholder that Pulse returns. Enter the real one")
+	}
+	if addressErr != nil {
+		return addressErr
+	}
+	if strings.ContainsAny(id, "/%") || id == "." || id == ".." {
+		return errors.New("id must not contain / or %. Leave it out and Pulse chooses one")
+	}
+	return nil
+}
+
+// platformConnectionEdits gives each change of the saved connections its turn.
+// A change reads all connections and writes them all back, so two at the same
+// time would keep only one of them.
+type platformConnectionEdits struct {
+	mu sync.Mutex
+}
+
+// begin reads the request body and then waits for the turn, so that a slow
+// client cannot hold up other changes. Callers defer release when ok.
+func (e *platformConnectionEdits) begin(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
+	if r.Body != nil {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32*1024))
+		if err != nil {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", map[string]string{"error": err.Error()})
+			return nil, false
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	e.mu.Lock()
+	return e.mu.Unlock, true
+}
+
 // platformConnectionUpdateSpec wires the per-platform pieces of the shared
 // connection-update flow. The flow itself — locate by trimmed ID, decode with
 // the stored record as fallback, normalize, preserve masked secrets,
@@ -68,8 +126,11 @@ type platformConnectionUpdateSpec[T any] struct {
 	// destination is the address the connection makes this server dial,
 	// held to the request's tenant outbound policy before saving.
 	destination func(T) string
-	redacted    func(T) any
-	save        func([]T) error
+	// address reads the address the connection is saved with, or says why it
+	// cannot be used.
+	address  func(T) (string, error)
+	redacted func(T) any
+	save     func([]T) error
 }
 
 // updatePlatformConnection runs the shared platform connection update flow
@@ -100,6 +161,14 @@ func updatePlatformConnection[T any](w http.ResponseWriter, r *http.Request, con
 	if err := spec.validate(instance); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 		return
+	}
+	// An unusable address is refused only when it is new, so that an old broken
+	// connection can still be renamed or disabled.
+	if _, err := spec.address(instance); err != nil {
+		if _, storedErr := spec.address(instances[index]); storedErr == nil || spec.destination(instance) != strings.TrimSpace(spec.destination(instances[index])) {
+			writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+			return
+		}
 	}
 	if refuseTenantOutboundDestination(w, r, spec.destination(instance)) {
 		return

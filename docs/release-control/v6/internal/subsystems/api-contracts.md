@@ -6716,7 +6716,100 @@ auto-register mutation boundary.
     groups list, is never replaced, and an unusable userinfo answer leaves the
     claim missing.
 
+Account requests that cannot do what they say return `400` and change nothing.
+A role assignment whose body has members but no `roleIds` is refused with
+`missing_role_ids`, while `{}`, `null` and `[]` still clear the roles. Recovery
+refuses an unknown action and a token `duration` outside 1 to 60 minutes, and
+still accepts 0 as the default. A lockout reset needs a nonblank identifier.
+Verified by `account_request_validation_test.go`.
+
 ## Current State
+
+### Connections changed at the same time (1 January 2027)
+
+Requests that add, change or delete a connection under `/api/config/nodes`,
+`/api/truenas/connections` and `/api/vmware/connections` take turns, so parallel ones
+are all kept. Node requests use the node edit gate, and a new server is contacted
+before the turn starts. A node is used only after it was saved. TrueNAS
+`pollIntervalSeconds` above 86400 answers `400`, and zero or less means 60. Proof:
+`internal/api/configapi/config_node_requests_test.go` and
+`internal/api/platform_connection_validation_test.go`.
+
+### Left-out fields in agent, profile and relay updates (1 January 2027)
+
+A left-out field is never read as clearing a setting. `PATCH
+/api/agents/agent/{id}/config` needs `commandsEnabled` (`null` removes the override),
+and the Docker and Kubernetes `display-name` routes need `displayName` (empty goes
+back to the reported name). `PUT /api/admin/profiles/{id}` keeps `config` and
+`parent_id` when they are left out. `PUT /api/settings/relay` refuses an address the
+relay client refuses and a severity other than `all` or `critical`. `GET
+/api/updates/plan` needs a release version. Deployment candidates are always lists.
+Proof: `internal/api/partial_update_requests_test.go`.
+
+### TrueNAS and vCenter connections that cannot work (1 January 2027)
+
+`POST /api/truenas/connections` and `POST /api/vmware/connections` answer `400`
+`validation_error` for a masked secret, an address the platform client refuses, and
+an `id` with `/` or `%`, which no item route could name. Updates refuse such an
+address only when it is new, so an old broken connection can still be renamed or
+disabled. vCenter with all three collections off answers `400`, because a stored
+record like that means all on. Proof:
+`internal/api/platform_connection_validation_test.go`.
+
+### Node connection requests (1 January 2027)
+
+`/api/config/nodes` refuses what it could not save as sent. A numbered ID must be
+only its type and number. `host` takes `http` or `https` in any case, or no scheme.
+`physicalDiskPollingMinutes` is 0 to 10080. A password needs a user, and a password
+sent alone keeps the saved one. `enabled: false` is honoured when adding. A name
+that another connection of the type has gets the address added, on rename as well as
+on add, because monitoring keys its clients by name. `POST /api/config/import`
+accepts 32 MiB and answers `413` above that. Proof:
+`internal/api/configapi/config_node_requests_test.go`.
+
+### Forecasts and AI list answers (1 January 2027)
+
+`GET /api/ai/forecast` accepts a canonical resource id and finds the history its
+source records. Both forecast reads answer `400` `invalid_forecast_request` for a
+horizon or threshold they cannot use, cut the horizon to 720 hours and report the
+horizon used. The AI session, dismissed finding, suppression, finding history,
+intelligence, forecast and Proxmox event lists are `[]` when empty. An unreadable
+`start_time` on the finding history is `400` `invalid_request`. A chat request
+with no prompt, finding or handoff is `400`.
+
+### Field names in action request errors (1 January 2027)
+
+When a plan, decision, execute or force-fail body has an unknown field or a value
+of the wrong type, `details.body` names that field. The error code, the status and
+the fields that are accepted are unchanged.
+
+### Agent read errors (1 January 2027)
+
+The agent context, fleet, capabilities, changes, metric history, topology and
+Patrol control reads answer every error they write as `{"error","message"}`. Bad
+input is `invalid_request`, an unknown resource `resource_not_found`, and a
+resource without recorded metrics `metric_history_not_recorded`. The manifest
+declares these codes, and the error code contract test reads the files that send
+them. Statuses are unchanged.
+
+### MCP error codes (1 January 2027)
+
+`internal/agentcapabilities` marks errors a caller can fix as invalid params, and
+the MCP dispatcher maps only those to `-32602`. `set_operator_state` refuses
+undeclared arguments except the fields `get_operator_state` returns. An upstream
+answer without a body becomes a text block that says whether the call worked.
+
+### Planned actions in agent context (1 January 2027)
+
+A planned action that waits for a decision counts as a pending approval in
+`pendingApprovals` of `/api/agent/resource-context/{id}`, in
+`pendingApprovalCount` of `/api/agent/fleet-context` and in the Patrol control
+status, as `GET /api/actions/pending` lists it. Plans past their expiry are left
+out, and an action that an approval record already stands for is counted once.
+In `recentActions` an action without an executor result reports execution
+`not_run` with a reason code (`action_planned`, `awaiting_approval`,
+`awaiting_execution`, `action_rejected`, `plan_expired`), or `inconclusive` with
+`execution_in_progress` while it runs, and no error message.
 
 ### Setup keys (27 December 2026)
 
@@ -16816,3 +16909,28 @@ The Proxmox connection editor sends `disableGuestAgentReads` on edits only
 when touched. Saving an unrelated edit in an older form cannot turn reads
 back on. Guided setup omits this option. Verified by `nodes.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`PUT /api/notifications/email` and `PUT /api/notifications/apprise` keep every setting the body
+leaves out. An empty value or `null` clears one. The saved password and API key are decided
+separately, so a partial save never moves them to another server. `PUT` of a webhook still
+replaces it apart from its routing fields. Bodies that are not objects, and values that cannot
+work (port, rate limit, severity, tag mode, Apprise mode, HTTP method, template, header), return
+`400`. A value a webhook already has does not block other edits. `PUT /api/alerts/deadman/config`
+needs `pingUrl`, and an empty string removes the watchdog.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+`POST /api/notifications/dlq/retry` and `/dlq/delete` return `404` for an unknown `id` and `409` for
+a delivery that was sent or is being sent. Both were `500`. A failed webhook test sends its JSON
+body as `application/json`.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+Adding, updating or testing an availability check with a negative `pollIntervalSeconds`,
+`timeoutMillis`, `failureThreshold` or `push.intervalSeconds` returns `400` `validation_error`.
+These became defaults before. Zero and omitted values still mean the default.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.

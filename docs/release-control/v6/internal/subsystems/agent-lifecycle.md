@@ -5939,6 +5939,9 @@ Role writes in `internal/api/access_control_handlers.go` now refuse an ID that i
 in use and say why a change was rejected. They touch no agent registration,
 token, install or profile route.
 
+Role assignment, recovery and lockout validation does not alter agent
+enrollment, reporting or credentials. It affects account administration only.
+
 ## Forbidden Paths
 
 1. New install or update continuity behavior hidden only inside broad monitoring ownership.
@@ -6471,6 +6474,54 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
+
+### Node edits share one gate (1 January 2027)
+
+Adding and deleting a node in `internal/api/configapi/config_node_handlers.go` now
+takes the same edit gate as node updates, cluster refresh and agent auto-register, so
+a registration that arrives meanwhile is not overwritten.
+
+### Agent settings change only when named (1 January 2027)
+
+`internal/api/agent_ingest.go` refuses a config change without `commandsEnabled`, so a
+misspelled request cannot remove an administrator's command override. A profile keeps
+its settings and its parent when an update leaves them out, so agents do not lose
+inherited settings when someone edits a profile in the web UI, which does not send
+the parent.
+
+### TrueNAS and vCenter connections (1 January 2027)
+
+The address and ID checks in `internal/api/platform_connection_shared.go` apply to
+connections that Pulse polls itself. Agents do not use them.
+
+### Node connection requests (1 January 2027)
+
+Node add and update checks in `internal/api/configapi/config_node_handlers.go` do
+not change agent registration. Auto-register still names a connection through
+`disambiguateNodeNameInSlices`, which now also adds the port when the address alone
+does not tell two connections apart.
+
+### Forecasts and AI list answers (1 January 2027)
+
+The router maps a machine or container to the key its agent's metrics are kept under
+in the live history, so forecasts find them. Agent reports are unchanged.
+
+### Field names in action request errors (1 January 2027)
+
+Action request errors name the field that was wrong. Nothing is sent to an agent for
+a body that is refused.
+
+### Agent read errors (1 January 2027)
+
+The `agent_*.go` context reads send their errors through
+`writeAgentContextError`. These are reads for external agents. Enrolment, command
+delivery and agent reports keep their own error answers.
+
+### Planned actions in agent context (1 January 2027)
+
+`agent_resource_context.go` counts planned actions that wait for a decision as
+pending approvals. It reads the action store only, and changes nothing about how
+agents enrol, connect or receive commands.
 
 ### Agents installed with a setup key (27 December 2026)
 
@@ -14024,3 +14075,30 @@ inside its reporting lease as `online` when only its machine is in warning, for 
 risk or a Kubernetes node that isn't ready. A lapsed lease still reads `offline` and a saved
 enrolment `pending`. Enrolment, commands, updates and removal are unchanged.
 Proof: `TestNodeThatIsNotReadyKeepsItsAgentReadings`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`internal/api/alerting/destination_update.go` fills in the email and Apprise settings that a save
+leaves out, and refuses values that cannot work. `internal/api/alerting/alerts.go` refuses an
+external watchdog save without `pingUrl`.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+`internal/api/alerting/notification_queue.go` answers `404` or `409` when a dead-letter retry or
+delete names a delivery that is unknown or finished.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+`internal/api/availability_handlers.go` refuses a negative interval, timeout or failure threshold
+in a submitted availability check. Saved checks load as before.
+Agent enrolment, reporting, heartbeat, update and command dispatch are unchanged.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.
+
+### State reports the running version (1 January 2027)
+
+`internal/monitoring/monitor.go` reports the server's own release in the state stats. Agent versions, liveness and
+update targets are unchanged. Proof: `TestStateStatsReportTheRunningVersion`.

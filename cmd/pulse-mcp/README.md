@@ -360,12 +360,21 @@ The MCP tool result wraps that JSON in a text content block with
 `isError: true`. Branch on `error` (snake_case stable codes); use
 `message` for surfacing to humans, never for branching.
 
+Calls the adapter cannot send come back as JSON-RPC errors instead:
+`-32602` for an unknown tool or prompt, a missing path argument or an
+argument the tool does not accept, `-32601` for an unknown method,
+`-32600` for a batch or other line that is not one request object, and
+`-32700` for broken JSON. `-32603` means Pulse could not be reached or its
+answer could not be read.
+
 Capability-specific stable codes are advertised by the manifest:
 
 <!-- pulse-mcp-errors:start -->
 - `get_resource_context`: `resource_not_found`
 - `list_resource_capabilities`: `resource_not_found`
-- `get_topology`: `resource_not_found`
+- `get_topology`: `invalid_request` and `resource_not_found`
+- `list_recent_changes`: `invalid_request`
+- `get_metric_history`: `invalid_request`, `resource_not_found`, and `metric_history_not_recorded`
 - `get_operator_state`: `operator_state_not_set`
 - `set_operator_state`: `operator_state_invalid`
 - `acknowledge_finding`: `invalid_finding_request`, `finding_not_found`, `finding_action_not_allowed`, and `patrol_unavailable`

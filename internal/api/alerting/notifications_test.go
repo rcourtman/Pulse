@@ -1587,6 +1587,7 @@ func TestTestWebhookReturnsAuthoritativeFailureClass(t *testing.T) {
 				h.TestWebhook(w, req)
 
 				assert.Equal(t, http.StatusBadRequest, w.Code)
+				assert.Equal(t, "application/json", w.Result().Header.Get("Content-Type"))
 				var resp map[string]interface{}
 				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 				assert.Equal(t, string(tc.wantClass), resp["failureClass"])

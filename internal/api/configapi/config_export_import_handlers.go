@@ -31,6 +31,12 @@ type ImportConfigRequest struct {
 	Passphrase string `json:"passphrase"`
 }
 
+// maxConfigImportBytes bounds an import request. An archive holds the guest
+// notes, alert overrides, webhooks and report logo of the whole installation
+// and grows by about a third when encoded, so a large installation exports
+// more than a megabyte. Import has to accept what export produces.
+const maxConfigImportBytes = 32 * 1024 * 1024
+
 // importStorageFailure explains an import that stopped because the server could
 // not write its files. By then the backup had been decrypted and checked, so
 // telling someone to verify the passphrase would send them the wrong way. It
@@ -100,8 +106,8 @@ func (h *ConfigHandlers) handleExportConfig(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Request) {
-	// Limit request body to 1MB to prevent memory exhaustion (config imports can be large)
-	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
+	// Bound the request body to prevent memory exhaustion.
+	r.Body = http.MaxBytesReader(w, r.Body, maxConfigImportBytes)
 
 	// SECURITY: Validating scope for config import
 	if !apihttp.EnsureScope(w, r, config.ScopeSettingsWrite) {
@@ -111,6 +117,11 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	var req ImportConfigRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		log.Error().Err(err).Msg("Failed to decode import request")
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			http.Error(w, "The backup is larger than this server accepts. Nothing was imported.", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
@@ -444,6 +455,7 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 
 	log.Info().Bool("access_credentials_kept", keepAccessCredentials).Msg("Configuration imported successfully")
 
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":                    "success",

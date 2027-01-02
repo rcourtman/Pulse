@@ -851,7 +851,9 @@ func (r *Router) handleResetLockout(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 
-		if resetReq.Identifier == "" {
+		// Lockouts are recorded under the exact name or address, so only the
+		// check trims it: a blank one names no account.
+		if strings.TrimSpace(resetReq.Identifier) == "" {
 			writeErrorResponse(w, http.StatusBadRequest, "missing_identifier",
 				"Identifier (username or IP) is required", nil)
 			return

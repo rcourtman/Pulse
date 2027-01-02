@@ -2564,6 +2564,14 @@ func (h *AIHandler) HandleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A finding or handoff can stand on its own. Nothing at all would only
+	// spend a provider call on an empty message.
+	if strings.TrimSpace(req.Prompt) == "" && req.FindingID == "" && req.HandoffContext == "" &&
+		len(req.HandoffResources) == 0 && len(req.HandoffActions) == 0 {
+		http.Error(w, "Prompt is required", http.StatusBadRequest)
+		return
+	}
+
 	// Support bundles carry the log, so it holds no chat text.
 	log.Info().
 		Str("sessionId", req.SessionID).
@@ -2891,7 +2899,7 @@ func (h *AIHandler) HandleSessions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(sessions)
+	json.NewEncoder(w).Encode(emptyIfNil(sessions))
 }
 
 func filterAIChatSessionsForSearch(sessions []chat.Session, query string) []chat.Session {

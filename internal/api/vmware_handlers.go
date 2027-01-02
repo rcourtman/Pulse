@@ -21,6 +21,8 @@ const vmwareConnectionsPathPrefix = "/api/vmware/connections/"
 
 // VMwareHandlers manages VMware vCenter connection CRUD and connectivity checks.
 type VMwareHandlers struct {
+	edits platformConnectionEdits
+
 	getPersistence func(ctx context.Context) *config.ConfigPersistence
 	getMonitor     func(ctx context.Context) *monitoring.Monitor
 	getPoller      func(ctx context.Context) *monitoring.VMwarePoller
@@ -68,11 +70,16 @@ func (h *VMwareHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 	defer r.Body.Close()
 
-	instance, ok := decodeVMwareInstanceRequest(w, r, config.NewVMwareVCenterInstance())
+	instance, ok := decodeVMwareInstanceToSave(w, r, config.NewVMwareVCenterInstance())
 	if !ok {
 		return
 	}
@@ -84,6 +91,11 @@ func (h *VMwareHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 	normalizeVMwareInstance(&instance)
 
 	if err := instance.Validate(); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+		return
+	}
+	_, addressErr := vmwareConnectionAddress(instance)
+	if err := validateNewPlatformConnection(instance.ID, config.IsVMwareSensitiveMask(instance.Password), addressErr); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
 		return
 	}
@@ -177,6 +189,11 @@ func (h *VMwareHandlers) HandleDelete(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := vmwareConnectionIDFromPath(r.URL.Path)
 	if !ok {
@@ -233,6 +250,11 @@ func (h *VMwareHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusForbidden, "mock_mode_enabled", "Cannot modify connections in mock mode", nil)
 		return
 	}
+	release, ok := h.edits.begin(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 
 	connectionID, ok := vmwareConnectionIDFromPath(r.URL.Path)
 	if !ok {
@@ -256,13 +278,14 @@ func (h *VMwareHandlers) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		saveFailCode: "vmware_save_failed",
 		saveFailMsg:  "Failed to save VMware configuration",
 		id:           func(inst config.VMwareVCenterInstance) string { return inst.ID },
-		decode:       decodeVMwareInstanceRequest,
+		decode:       decodeVMwareInstanceToSave,
 		setID:        func(inst *config.VMwareVCenterInstance, id string) { inst.ID = id },
 		normalize:    normalizeVMwareInstance,
 		masked:       func(inst config.VMwareVCenterInstance) config.VMwareVCenterInstance { return inst.Redacted() },
 		preserve:     preserveVMwareSecrets,
 		validate:     func(inst config.VMwareVCenterInstance) error { return inst.Validate() },
 		destination:  func(inst config.VMwareVCenterInstance) string { return inst.Host },
+		address:      vmwareConnectionAddress,
 		redacted:     func(inst config.VMwareVCenterInstance) any { return inst.Redacted() },
 		save:         persistence.SaveVMwareConfig,
 	})
@@ -651,6 +674,28 @@ func normalizeVMwareInstance(instance *config.VMwareVCenterInstance) {
 	instance.Username = strings.TrimSpace(instance.Username)
 	instance.Password = strings.TrimSpace(instance.Password)
 	instance.ApplyDefaults()
+}
+
+func vmwareConnectionAddress(instance config.VMwareVCenterInstance) (string, error) {
+	return dialablePlatformAddress(vmware.EndpointIdentity(instance.Host, instance.Port))
+}
+
+// decodeVMwareInstanceToSave refuses a request that turns every collection off.
+// A stored record with all three off is read as one from before the choice
+// existed, so saving it would turn everything on instead.
+func decodeVMwareInstanceToSave(
+	w http.ResponseWriter,
+	r *http.Request,
+	base config.VMwareVCenterInstance,
+) (config.VMwareVCenterInstance, bool) {
+	base.ApplyDefaults()
+	instance, ok := decodeVMwareInstanceRequest(w, r, base)
+	if ok && !instance.MonitorVMs && !instance.MonitorHosts && !instance.MonitorDatastores {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error",
+			"Turn on at least one of monitorVms, monitorHosts and monitorDatastores, or set enabled to false to stop monitoring", nil)
+		return config.VMwareVCenterInstance{}, false
+	}
+	return instance, ok
 }
 
 func decodeVMwareInstanceRequest(

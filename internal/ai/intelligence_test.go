@@ -519,6 +519,29 @@ func TestIntelligence_DescribeResource_UsesUnifiedProvider(t *testing.T) {
 	}
 }
 
+func TestIntelligence_DescribeResources_ReadsTheProviderOnce(t *testing.T) {
+	t.Parallel()
+	reads := 0
+	intel := NewIntelligence(IntelligenceConfig{})
+	intel.SetUnifiedResourceProvider(&mockUnifiedResourceProvider{
+		getAllFunc: func() []ur.Resource {
+			reads++
+			return []ur.Resource{
+				{ID: "vm-1", Name: "one", Type: ur.ResourceTypeVM},
+				{ID: "vm-2", Name: "two", Type: ur.ResourceTypeVM},
+			}
+		},
+	})
+
+	got := intel.DescribeResources([]string{"vm-1", " vm-2 ", "vm-1", "gone", ""})
+	if reads != 1 {
+		t.Fatalf("provider read %d times; want once", reads)
+	}
+	if len(got) != 2 || got["vm-1"].Name != "one" || got["vm-2"].Name != "two" || got["vm-2"].Type != string(ur.ResourceTypeVM) {
+		t.Fatalf("descriptions = %+v", got)
+	}
+}
+
 func TestIntelligence_FormatContext_WithKnowledge(t *testing.T) {
 	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})

@@ -3026,7 +3026,17 @@ evaluation and stored roles are unchanged.
     operator already holds. Regression coverage:
     `TestStartupWatchdogLogsPhaseAndStack` in `pkg/server/service_health_test.go`.
 
+Sign-in recovery answers an unknown action with `400` and keeps the
+`success` and `message` members its callers read. A recovery token is not
+written for a duration outside 1 to 60 minutes, so its file never outlives or
+undercuts the lifetime the operator asked for.
+
 ## Current State
+
+### Forecasts and AI list answers (1 January 2027)
+
+`router.go` gives the forecast handler a resolver that reads the registry of the
+organization in the request. Routes, scopes and authentication are unchanged.
 
 ### Setup keys (27 December 2026)
 

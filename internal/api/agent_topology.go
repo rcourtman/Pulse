@@ -104,25 +104,25 @@ const maxAgentTopologyResponseBytes = 4 << 20
 // authenticated organization.
 func (h *AgentContextHandler) HandleTopology(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
 	now := time.Now().UTC()
 	opts, parseErr := parseAgentTopologyOptions(r, now)
 	if parseErr != "" {
-		http.Error(w, parseErr, http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, parseErr)
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, provenance, err := h.resources.buildRegistryWithProvenance(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 

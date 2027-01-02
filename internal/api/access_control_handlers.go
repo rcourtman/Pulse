@@ -464,9 +464,21 @@ func (h *RBACHandlers) HandleUserRoleActions(w http.ResponseWriter, r *http.Requ
 		var req struct {
 			RoleIDs []string `json:"roleIds"`
 		}
-		if err := decodeAdminJSONObject(w, r, &req, 64*1024); err != nil {
+		body, err := decodeAdminJSONObjectData(w, r, &req, 64*1024)
+		if err != nil {
 			writeErrorResponse(w, http.StatusBadRequest, "invalid_json", "Invalid request body", nil)
 			return
+		}
+
+		// No roles means remove every role. A body that names the list wrongly,
+		// such as {"roles": [...]}, asks for roles and must not do that.
+		var members map[string]json.RawMessage
+		if err := json.Unmarshal(body, &members); err == nil && req.RoleIDs == nil {
+			delete(members, "roleIds")
+			if len(members) > 0 {
+				writeErrorResponse(w, http.StatusBadRequest, "missing_role_ids", "Send the roles in roleIds; an empty list removes every role", nil)
+				return
+			}
 		}
 
 		// Validate all role IDs

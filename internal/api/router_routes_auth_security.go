@@ -591,6 +591,9 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 				duration := 15
 				if recoveryRequest.Duration > 0 && recoveryRequest.Duration <= 60 {
 					duration = recoveryRequest.Duration
+				} else if recoveryRequest.Duration != 0 {
+					http.Error(w, "duration must be a whole number of minutes from 1 to 60", http.StatusBadRequest)
+					return
 				}
 
 				// The token goes to the data directory, never into the response.
@@ -651,8 +654,13 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 				}
 
 			default:
-				response["success"] = false
-				response["message"] = "Invalid action. Use 'disable_auth' or 'enable_auth'"
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"success": false,
+					"message": "Invalid action. Use 'generate_token', 'disable_auth' or 'enable_auth'",
+				})
+				return
 			}
 
 			w.Header().Set("Content-Type", "application/json")

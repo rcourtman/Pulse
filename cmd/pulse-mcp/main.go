@@ -68,6 +68,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -273,6 +274,10 @@ func (s *mcpServer) writeJSON(out io.Writer, v any) error {
 	return nil
 }
 
+// sseHealthyStreamDuration is how long an event stream must last before its
+// end is treated as a new interruption instead of a repeated failure.
+const sseHealthyStreamDuration = 30 * time.Second
+
 // consumeSSEEvents opens a long-lived SSE connection to Pulse's
 // /api/agent/events stream and translates each non-keepalive event
 // into a JSON-RPC notification on stdout. Notifications use the
@@ -289,24 +294,29 @@ func (s *mcpServer) writeJSON(out io.Writer, v any) error {
 func (s *mcpServer) consumeSSEEvents(ctx context.Context) {
 	backoff := time.Second
 	for ctx.Err() == nil {
-		if err := s.streamSSEOnce(ctx, agentcapabilities.AgentEventsPath); err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			log.Printf("SSE bridge: %v (reconnecting in %s)", err, backoff)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(backoff):
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
-			}
-			continue
+		opened := time.Now()
+		err := s.streamSSEOnce(ctx, agentcapabilities.AgentEventsPath)
+		if ctx.Err() != nil {
+			return
 		}
-		// Clean exit (e.g. server closed the stream); reset the
-		// backoff so the next reconnect is immediate.
-		backoff = time.Second
+		// A stream that lived for a while was healthy, so its end starts a
+		// fresh backoff. One that ends right away, even cleanly, keeps
+		// backing off so a proxy that closes streams is not hammered.
+		if time.Since(opened) >= sseHealthyStreamDuration {
+			backoff = time.Second
+		}
+		if err == nil {
+			err = errors.New("stream closed by server")
+		}
+		log.Printf("SSE bridge: %v (reconnecting in %s)", err, backoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
 	}
 }
 

@@ -997,6 +997,10 @@ After reviewing this one intended configuration change, send the file:
 pulse_api POST /api/config/nodes < "$node_request_file"
 ```
 
+`host` takes a name or address with an optional port and `http://` or `https://`.
+Other schemes return `400`. `physicalDiskPollingMinutes` is 0 to 10080, where 0 is
+the default. `"enabled": false` saves the connection without starting collection.
+
 The helper retains the response privately and makes one bounded request,
 without retries. A lost response can follow a successful save: re-read the
 saved inventory before deciding whether another request is needed. HTTP success
@@ -1045,6 +1049,10 @@ A saved password or token value is never sent to a new address. A request that
 changes the scheme, host or port of `host`, or sets a cluster member's
 connection address, must include `password` or `tokenValue` again. Otherwise
 the request is refused with `400` and the saved connection is left unchanged.
+
+Fields you leave out keep their saved values. Sending only `password` keeps the
+saved user. When another connection of the same type already has `name`, Pulse adds
+the address to it, as it does when a connection is added.
 
 ### Delete Node
 `DELETE /api/config/nodes/{id}` (admin, `settings:write`)
@@ -1131,6 +1139,8 @@ address [organization admins cannot use](MULTI_TENANT.md) (including an
 External watchdog `deadMan.pingUrl` excluded by tenant outbound policy), or
 that adds Apprise command-line targets. An instance administrator can import it.
 
+HTTP 413 means the request is larger than 32 MiB. Nothing was imported.
+
 HTTP 409 can mean an import is still running or the same backup was submitted
 recently. It does not establish the original attempt's outcome. The duplicate
 guard is temporary and process-local; waiting or restarting does not make a
@@ -1153,7 +1163,7 @@ token in a copied command or URL.
 
 Query params:
 - `type` (required): `pve` or `pbs`. Other values are rejected.
-- `host` (required): the node address. Pulse normalizes it.
+- `host` (required): the node address, starting with `http://` or `https://`. Pulse adds the default port.
 - `pulse_url` (required): the address of this Pulse server.
 - `backup_perms=true` (optional): only for `type=pve`.
 
@@ -1249,11 +1259,11 @@ while every underlying endpoint enforces its own authentication and scopes.
 ### Agent Context, History & Live Events
 These read-only endpoints expose Pulse's fleet context, change history, metric history, live topology, Patrol control readiness, and Server-Sent Events stream for external agents and automation. All require `monitoring:read`. For `monitoring:read` API tokens without `ai:execute`, command text, output, and free-text execution metadata are redacted.
 
-- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
-- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID.
+- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). `pendingApprovalCount` includes planned actions that wait for a decision. Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
+- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID. `pendingApprovals` includes planned actions that wait for a decision, the ones `GET /api/actions/pending` lists. An action in `recentActions` that has not run reports execution `not_run` with the reason.
 - `GET /api/agent/topology` (`monitoring:read`): returns the live infrastructure topology and dependency graph (`generatedAt`, `summary`, `networks`, `nodes`, `edges`, `exposed`), capped at 4 MiB (`413` `topology_response_too_large`). Accepts strict query parameters `resourceId`, `platform`, `network`, `relationshipType`, `anonymize=true|false`, `summaryOnly=true|false`, and positive integer `limit` (unknown parameters return `400`).
 - `GET /api/agent/changes` (`monitoring:read`): returns observed fleet change history newest first (`changes`, `count`, `truncated`, `since`, `before`, `limit`, `generatedAt`). Optional query parameters: `since` (RFC 3339, defaults to 24 hours ago), `before` (RFC 3339, must be later than `since`), `limit` (defaults to `50`, capped at `200`), `resourceId` (includes related changes), `kind`, and `sourceType`. Malformed values return `400`. Redacted command or runbook entries set `commandRedacted: true`.
-- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` if missing, `404` if unknown or unrecorded). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
+- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` `invalid_request` if missing, `404` `resource_not_found` if unknown, `404` `metric_history_not_recorded` if Pulse records none). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
 - `GET /api/agent/patrol-control/status` (`monitoring:read`, compatibility alias `GET /api/agent/operations-loop/status`): returns a content-safe Patrol, Assistant, governed action, verification, and external-agent readiness summary (`steps`, `externalAgentReady`, `windowStart`, `generatedAt`) containing counts and stage state only (no finding IDs, action IDs, commands, prompts, output, or resource names).
 - `GET /api/agent/events` (`monitoring:read`): Server-Sent Events stream (`text/event-stream`, `X-Accel-Buffering: no`) delivering an initial `stream.connected` frame, periodic `heartbeat` frames, and org-scoped live events. Live token authority is revalidated before each frame, closing the stream on revocation or expiry.
 
@@ -1398,12 +1408,14 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
 - `PUT /api/notifications/email` (admin, `settings:write`)
   - Accepts up to 32 KiB. Sending an empty `password` keeps the saved password
     only when the SMTP host, effective port, and encrypted transport stay the
-    same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS`
+    same. Changing `server`, `port`, or turning off `tls`/`startTLS`
     encryption on an encrypted destination requires entering `password` again
     (`400`). Manual SMTP on port `587` uses STARTTLS (`tls: false`,
     `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).
-    Omitted `rateLimit`, `tagFilter`, `tagFilterMode`, `minimumSeverity`,
-    `subjectPrefix`, `brandName`, and `footerNote` fields are preserved.
+    Omitted fields are preserved, so `{"enabled": false}` only turns email off.
+    An empty value or `null` clears a field. An invalid `port`, a negative
+    `rateLimit`, or an unknown `minimumSeverity` or `tagFilterMode` returns
+    `400`.
     Organization administrators without instance authority receive `403` for
     SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
@@ -1414,8 +1426,8 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
   - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
     when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
     enabled. Changing the server or turning off certificate verification
-    requires entering `apiKey` again (`400`). Omitted `minimumSeverity` is
-    preserved. Adding or changing Apprise command-line targets (`mode: "cli"`)
+    requires entering `apiKey` again (`400`). Omitted fields are
+    preserved. An unknown `mode` or `minimumSeverity` returns `400`. Adding or changing Apprise command-line targets (`mode: "cli"`)
     requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
   - Masks stored `headers`, `customFields`, and `signingSecret` values as
@@ -1428,6 +1440,12 @@ with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
     secret value. Keeping saved `headers` or `customFields` requires the webhook
     URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only
     signs the payload and never leaves the server.
+  - Replaces the webhook. Send every field you want to keep, as returned by
+    `GET`: only `tagFilter`, `tagFilterMode`, and `minimumSeverity` are
+    preserved when omitted. An omitted `enabled` turns the webhook off.
+  - Create and update return `400` for an unknown `method`, `minimumSeverity`,
+    or `tagFilterMode`, a `template` that cannot be parsed, and a header that
+    HTTP cannot carry.
 - `DELETE /api/notifications/webhooks/<id>` (admin, `settings:write`)
 - `POST /api/notifications/webhooks/test` (admin, `settings:write`)
   - Tests the webhook configuration sent in the body (the same fields as
@@ -1574,7 +1592,8 @@ Common reporting error codes:
     that the row is in the dead-letter queue.
   - Returns `{ "success": true, "message": "Notification deleted from DLQ",
     "id": "<notification id>" }`. An empty or missing `id`, or an invalid JSON
-    body, returns `400`. An unknown `id` returns `500`.
+    body, returns `400`. For both endpoints an unknown `id` returns `404`, and
+    one that was already delivered or is being delivered returns `409`.
 - `POST /api/notifications/terminal-failures/retry` (admin, `settings:write`)
   - Returns every retained `failed` or `dlq` delivery to `pending` with a fresh
     retry budget. Existing per-attempt delivery history is preserved.
@@ -1935,7 +1954,7 @@ For POST, send the chosen `action` in the JSON body:
 
 | Action | Effect |
 |---|---|
-| `generate_token` | Direct loopback only. Writes a token to `.recovery_token` in the Pulse data directory, readable by its owner only, and never returns it in the response. The token is valid for 15 minutes by default. An integer `duration` from 1 to 60 selects its lifetime in minutes. It does not create a browser session. |
+| `generate_token` | Direct loopback only. Writes a token to `.recovery_token` in the Pulse data directory, readable by its owner only, and never returns it in the response. The token is valid for 15 minutes by default. An integer `duration` from 1 to 60 selects its lifetime in minutes, and any other value except 0 returns `400`. It does not create a browser session. |
 | `disable_auth` | Despite its legacy name, creates a recovery session for the requesting client, using its session cookie. Requires the token as `X-Recovery-Token`, including from loopback. It does not remove configured authentication or unlock other clients. The session is usable only on matching direct loopback requests. |
 | `enable_auth` | Clears the requesting client's session. It does not reset a password, revoke other clients' sessions or change IdP access. |
 
@@ -2581,6 +2600,9 @@ Returns all users with their role assignments and, when available, mutable SSO p
 ```json
 { "roleIds": ["alert-manager", "viewer"] }
 ```
+This replaces the user's roles, and `[]` removes them all. A request that names
+the list wrongly, such as `{"roles": [...]}`, returns `400` (`missing_role_ids`)
+and changes nothing.
 
 Every role in the list must exist, or the request returns `400`
 (`unknown_role`) and changes nothing. An empty list removes all of the user's
@@ -2743,7 +2765,7 @@ agent, connect an MCP client through `pulse-mcp` instead.
 
 API tokens need `ai:chat` or, except on `/api/ai/status`, `relay:mobile:access`.
 - `GET /api/ai/status` reports whether the chat service is running
-- `POST /api/ai/chat` (streaming). Every signed-in user can ask about Pulse data. Running a
+- `POST /api/ai/chat` (streaming). Needs a `prompt` unless a finding or handoff is attached (`400`). Every signed-in user can ask about Pulse data. Running a
   command on a host needs permission to execute actions, and planning an action needs
   permission to plan actions, as on the Actions routes.
 - `GET /api/ai/sessions` returns session summaries; scoped handoffs may include a safe `handoff_summary` marker without model-only context text or command payloads.
@@ -2958,7 +2980,7 @@ Runs a focused investigation for an alert payload (used by the UI).
     or Patrol can't update it.
 - `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
   permission to approve and execute actions)
-- `GET /api/ai/patrol/history` (`ai:execute`)
+- `GET /api/ai/patrol/history` (`ai:execute`, optional RFC 3339 `start_time`, `400` `invalid_request` when it cannot be read)
 - `GET /api/ai/patrol/runs` (`ai:execute`)
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)
   - Returns one retained Patrol run by the `id` from `GET /api/ai/patrol/runs`.
@@ -3042,8 +3064,11 @@ API tokens need `ai:execute`.
 - `GET /api/ai/intelligence/remediations`
 - `GET /api/ai/intelligence/anomalies`
 - `GET /api/ai/intelligence/learning`
-- `GET /api/ai/forecast` (params: `resource_id`, `metric`, optional `resource_name`, `horizon_hours`, `threshold`)
+- `GET /api/ai/forecast` (params: `resource_id`, `metric`, optional `resource_name`, `horizon_hours`, `threshold`). `resource_id` takes the canonical id. When there is too little history, `forecast` is `null` and `error` says so
 - `GET /api/ai/forecasts/overview` (params: `metric`, `horizon_hours`, `threshold`)
+  - On both, `horizon_hours` is a positive whole number, cut to 720, and
+    `threshold` is a positive number. Other values return `400`
+    `invalid_forecast_request`
 - `GET /api/ai/learning/preferences` (optional `resource_id`)
 - `GET /api/ai/proxmox/events`
 - `GET /api/ai/proxmox/correlations`
@@ -3213,7 +3238,7 @@ clients to recompute and compare.
 ```
 
 `PATCH /api/agents/agent/{agent_id}/config` (admin, `agent:manage`)  
-Updates server-side config for an agent (e.g., `commandsEnabled`).
+Sets the command-execution override for an agent: `{"commandsEnabled": true}`, `false`, or `null` to follow the agent's own setting. A request without `commandsEnabled` returns `400`.
 
 ### Agent Enrollment and Cluster Deployment
 - `POST /api/agents/agent/enroll` (`agent:enroll` bootstrap token): exchanges a single-use, job- and target-bound bootstrap deploy token for a long-lived, host-bound runtime token (`runtimeToken`, `runtimeTokenId`, `reportInterval`). Accepts up to 1 MiB JSON (`hostname` required, and `commandsEnabled: true` adds `agent:exec` alongside `agent:report`, `agent:config:read`, `docker:report`, and `kubernetes:report`). Validates expected node binding when set and returns `409 Conflict` if the target is not `enrolling`/`installing` or the bootstrap token was already consumed.
@@ -3245,7 +3270,7 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `POST /api/agents/docker/runtimes/{agentId}/allow-reenroll` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/unhide` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)
-- `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`)
+- `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`): JSON body `{"displayName": "..."}`. An empty name goes back to the reported one.
 - `POST /api/agents/docker/runtimes/{agentId}/check-updates` (`docker:manage`)
 - `POST /api/agents/docker/log-tail` (org admin, `docker:manage`): reads a bounded live container log tail (`Cache-Control: no-store`, JSON `{ "lines": [...], "truncated": false }`, with no history or persistence). Accepts up to 2 KiB JSON (`{ "hostId": "...", "containerId": "<64-char ID>" }`) and requires live logs enabled on the host with no identity conflict (`409` if unavailable, `429` if a log read is already in progress on that host or the 16 per-org / 128 global slot cap is reached, `504` after 90 seconds if the runtime does not respond, `403` if access expires while waiting).
 - `POST /api/agents/docker/log-tail/result` (`docker:report` reporting token): agent callback delivering a bounded container log tail (up to 32 KiB JSON body, returning `204 No Content`, or `404` if the waiting log read expired).
@@ -3257,14 +3282,14 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `POST /api/agents/kubernetes/clusters/{clusterId}/allow-reenroll` (`kubernetes:manage`)
 - `PUT /api/agents/kubernetes/clusters/{clusterId}/unhide` (`kubernetes:manage`)
 - `PUT /api/agents/kubernetes/clusters/{clusterId}/pending-uninstall` (`kubernetes:manage`)
-- `PUT /api/agents/kubernetes/clusters/{clusterId}/display-name` (`kubernetes:manage`)
+- `PUT /api/agents/kubernetes/clusters/{clusterId}/display-name` (`kubernetes:manage`): JSON body `{"displayName": "..."}`. An empty name goes back to the reported one.
 
 ### Agent Profiles (Pro)
 Requires the `agent_profiles` capability (included in Pulse Pro, Business, and Enterprise).
 `GET /api/admin/profiles/` (admin, `settings:write`, Pro)
 `POST /api/admin/profiles/` (admin, `settings:write`, Pro)
 `GET /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
-`PUT /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
+`PUT /api/admin/profiles/{id}` (admin, `settings:write`, Pro): send `name` every time. `config` and `parent_id` keep their saved values when left out, and a left-out `description` is cleared.
 `DELETE /api/admin/profiles/{id}` (admin, `settings:write`, Pro)
 `GET /api/admin/profiles/schema` (admin, `settings:write`, Pro)
 `POST /api/admin/profiles/validate` (admin, `settings:write`, Pro)
@@ -3293,7 +3318,7 @@ for automation.
 ### Target Management
 
 - `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
-- `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
+- `POST /api/availability-targets` (admin, `settings:write`) - Add a target. A negative interval, timeout or failure threshold returns `400`. `0` or an omitted value uses the default.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.
 - `POST /api/availability-targets/test` (admin, `settings:write`) - Test an unsaved target. If the body includes the `id` of a saved target, that target's stored HTTP credentials are reused, but only while the HTTP scheme, host and port are unchanged.
@@ -3371,7 +3396,7 @@ TrueNAS connection management endpoints for adding, testing, and removing TrueNA
 
 ### Connection Management (Admin)
 - `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum. On TrueNAS CORE over legacy REST, FreeBSD GPT partition entries (`<disk>p<n>`) are excluded from the whole-disk total and `diskTotalMissingDevices` when their parent whole disk is listed in the same reporting catalogue, while missing parent readings remain unknown and unpaired members and TrueNAS SCALE are unchanged.
-- `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
+- `POST /api/truenas/connections` (admin, `settings:write`): Add a new TrueNAS connection. `pollIntervalSeconds` is at most 86400, and zero or less means 60. Returns `201` with the redacted connection, or `400` (`validation_error`) for a masked secret, an address that cannot be used, or an `id` containing `/` or `%`. Leave `id` out and Pulse chooses one.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
 - `POST /api/truenas/connections/{id}/test` (admin, `settings:write`): Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Overriding the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`). Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
 - `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes. Previewing a changed address of a saved connection needs its secret again, as saving does.
@@ -3388,7 +3413,7 @@ VMware vCenter connection management endpoints for adding, testing, previewing, 
 
 ### Connection Management (Admin)
 - `GET /api/vmware/connections` (admin, `settings:read`) - List configured vCenter connections with secrets redacted plus `poll` and `observed` runtime status summaries.
-- `POST /api/vmware/connections` (admin, `settings:write`) - Add a new vCenter connection. Returns `201` with the redacted connection, `400` `validation_error`, or `403` `mock_mode_enabled` in mock mode.
+- `POST /api/vmware/connections` (admin, `settings:write`) - Add a new vCenter connection. Leave `id` out and Pulse chooses one. Returns `201` with the redacted connection, `400` `validation_error` (also for a masked password or when `monitorVms`, `monitorHosts` and `monitorDatastores` are all `false`), or `403` `mock_mode_enabled` in mock mode.
 - `PUT /api/vmware/connections/{id}` (admin, `settings:write`) - Update a saved vCenter connection using a private JSON file. Unchanged masked passwords are preserved from the stored record, so never send a masked placeholder as a new secret. The stored password is only kept for the same address: changing the host or port without entering `password` again returns `400` (`validation_error`), also for a disabled connection. Returns `200` with the redacted connection, `400` `validation_error`, `404` `vmware_not_found`, or `403` `mock_mode_enabled` in mock mode.
 - `DELETE /api/vmware/connections/{id}` (admin, `settings:write`) - Remove a configured vCenter connection. Returns `404` `vmware_not_found` for an unknown ID or `403` `mock_mode_enabled` in mock mode.
 - `POST /api/vmware/connections/test` (admin, `settings:write`) - Test a draft vCenter connection before saving. Returns host, VM, datastore, and network counts, `viRelease`, and any `degraded` or `issues` enrichment diagnostics, or `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
@@ -3407,7 +3432,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 ### Relay Configuration (Relay and Above, admin session or instance token)
 - `GET /api/settings/relay` (instance admin session or instance token with `settings:read`, Relay+): get current relay configuration.
-- `PUT /api/settings/relay` (instance admin session or instance token with `settings:write`, Relay+): update relay configuration.
+- `PUT /api/settings/relay` (instance admin session or instance token with `settings:write`, Relay+): update relay configuration. Fields you leave out keep their values. `server_url` must start with `ws://` or `wss://`, and `alert_minimum_severity` is `all` or `critical`.
 - `GET /api/settings/relay/status` (instance admin session or instance token with `settings:read`, Relay+): get relay connection status.
 
 ### Mobile Onboarding (Relay and Above, admin session or scoped token)

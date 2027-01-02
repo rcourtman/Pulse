@@ -5185,6 +5185,11 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Update plan versions (1 January 2027)
+
+`GET /api/updates/plan` in `internal/api/updates.go` answers `400` for a version that
+is not a release version. Plans for real versions are unchanged.
+
 `SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK` holds one known feature name
 in the checkout tab so the user can resume after the switch to Pulse Pro.
 A new checkout tab can have separate session storage. Only when the user

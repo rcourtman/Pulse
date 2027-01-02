@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -488,6 +489,10 @@ func decodeAvailabilityTargetRequest(w http.ResponseWriter, r *http.Request, bas
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid JSON body", nil)
 		return config.AvailabilityTarget{}, false
 	}
+	if err := checkAvailabilityDurations(target); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", err.Error(), nil)
+		return config.AvailabilityTarget{}, false
+	}
 	var compatibility struct {
 		ProbeAgentID           *string   `json:"probeAgentId"`
 		ObservationLocationIDs *[]string `json:"observationLocationIds"`
@@ -509,6 +514,32 @@ func decodeAvailabilityTargetRequest(w http.ResponseWriter, r *http.Request, bas
 		}
 	}
 	return target, true
+}
+
+// checkAvailabilityDurations refuses negative numbers, which normalization
+// would otherwise replace with a default the client did not ask for. Zero
+// means the default.
+func checkAvailabilityDurations(target config.AvailabilityTarget) error {
+	settings := []struct {
+		name  string
+		value int
+	}{
+		{"pollIntervalSeconds", target.PollIntervalSecs},
+		{"timeoutMillis", target.TimeoutMillis},
+		{"failureThreshold", target.FailureThreshold},
+	}
+	if target.Push != nil {
+		settings = append(settings, struct {
+			name  string
+			value int
+		}{"push.intervalSeconds", target.Push.IntervalSeconds})
+	}
+	for _, setting := range settings {
+		if setting.value < 0 {
+			return fmt.Errorf("%s must not be negative", setting.name)
+		}
+	}
+	return nil
 }
 
 func availabilityTargetAPIResponse(target config.AvailabilityTarget) availabilityTargetResponse {

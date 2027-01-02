@@ -186,7 +186,7 @@ type SetLogLevelRequest struct {
 func (h *LogHandlers) HandleSetLevel(w http.ResponseWriter, r *http.Request) {
 	var req SetLogLevelRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 

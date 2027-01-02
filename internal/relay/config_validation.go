@@ -51,6 +51,11 @@ func normalizeClientInputs(cfg Config, deps ClientDeps) (Config, ClientDeps, []s
 	return cfg, deps, warnings, nil
 }
 
+// ValidateServerURL reports why the relay client could not use a server address.
+func ValidateServerURL(rawURL string) error {
+	return validateRelayServerURL(strings.TrimSpace(rawURL))
+}
+
 func validateRelayServerURL(rawURL string) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {

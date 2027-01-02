@@ -5000,6 +5000,10 @@ separate Actions route is gone. Storage and recovery routes, their preloading
 and their redirects are unchanged, and storage actions keep their existing
 review addresses under `/actions`.
 
+Backup recovery is separate from sign-in recovery. Only
+`/api/security/recovery` refuses unknown actions and unusable durations. The
+`/api/recovery/*` routes are unchanged.
+
 ## Forbidden Paths
 
 1. Reintroducing storage or recovery product logic as ad hoc dashboard-only summaries without a canonical page-surface owner
@@ -5477,6 +5481,50 @@ vdev layout is reported` in
     `pkg/auth/sqlite_manager_test.go`.
 
 ## Current State
+
+### Connections changed at the same time (1 January 2027)
+
+Connection lists are saved one change at a time, so parallel requests no longer
+overwrite each other's entry in `nodes.enc`, `truenas.enc` or `vmware.enc`. The files
+keep their form.
+
+### Left-out fields in agent and profile updates (1 January 2027)
+
+Stored agent profiles, agent overrides and relay settings keep their form. Only how an
+update treats a left-out field changed, so existing backups restore as before.
+
+### TrueNAS and vCenter connections (1 January 2027)
+
+Saved TrueNAS and vCenter connections keep their form and load as before, also with
+an address or ID that `internal/api/vmware_handlers.go` or
+`internal/api/truenas_handlers.go` would refuse for a new one.
+
+### Configuration import size (1 January 2027)
+
+`POST /api/config/import` accepts a request of up to 32 MiB. It was 1 MiB, which an
+export of a large installation exceeds, so such a backup could not be restored. A
+larger one answers `413` and nothing is imported.
+
+### Forecasts and AI list answers (1 January 2027)
+
+Forecasts resolve resources by canonical id. Storage and backup history, and the
+capacity forecast on storage findings, are unchanged.
+
+### Field names in action request errors (1 January 2027)
+
+Action request errors name the field that was wrong, also for actions on storage.
+Which actions storage resources offer is unchanged.
+
+### Agent read errors (1 January 2027)
+
+The agent context reads answer errors in the shared JSON envelope, also for storage
+and backup resources. Backup and recovery endpoints are unchanged.
+
+### Planned actions in agent context (1 January 2027)
+
+`agent_resource_context.go` counts planned actions that wait for a decision as
+pending approvals, for storage and backup resources as for any other. Backup and
+recovery reads are unchanged.
 
 The purchase form and return pages do not own license persistence. The
 activation handler verifies the signed handoff and uses the same local
@@ -11480,3 +11528,25 @@ Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 (`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
 migration is needed. Backup archives and restore paths are unchanged. Verified by
 `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.
+
+### Partial notification saves keep the rest (1 January 2027)
+
+`internal/api/alerting/destination_update.go` fills in the email and Apprise settings that a save
+leaves out, and refuses values that cannot work. `internal/api/alerting/alerts.go` refuses an
+external watchdog save without `pingUrl`.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `internal/api/alerting/destination_update_test.go`, `TestDeadManUpdateWithoutURLIsRefused`.
+
+### Dead-letter actions on finished deliveries (1 January 2027)
+
+`internal/api/alerting/notification_queue.go` answers `404` or `409` when a dead-letter retry or
+delete names a delivery that is unknown or finished.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `TestNotificationQueueHandlers_UnknownAndSettledRows`, `TestTestWebhookReturnsAuthoritativeFailureClass`.
+
+### Negative availability intervals are refused (1 January 2027)
+
+`internal/api/availability_handlers.go` refuses a negative interval, timeout or failure threshold
+in a submitted availability check. Saved checks load as before.
+Recovery stores, backup archives and restore paths are unchanged.
+Proof: `TestAvailabilityRequestsRefuseNegativeDurations`.

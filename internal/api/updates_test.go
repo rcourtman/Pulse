@@ -1224,6 +1224,15 @@ func TestHandleGetUpdatePlan(t *testing.T) {
 		t.Errorf("Expected 400, got %d", w.Code)
 	}
 
+	for _, version := range []string{"abc", "../..", "6"} {
+		r = httptest.NewRequest("GET", "/api/updates/plan?version="+version, nil)
+		w = httptest.NewRecorder()
+		h.HandleGetUpdatePlan(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("version %q: expected 400, got %d", version, w.Code)
+		}
+	}
+
 	// Test success
 	r = httptest.NewRequest("GET", "/api/updates/plan?version=v1.2.3", nil)
 	w = httptest.NewRecorder()

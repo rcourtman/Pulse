@@ -41,6 +41,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
@@ -2346,7 +2347,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// Initialize state stats
 	m.state.Stats = models.Stats{
 		StartTime: m.startTime,
-		Version:   "2.0.0-go",
+		Version:   serverVersion(),
 	}
 
 	// Agent endpoints can receive reports as soon as New returns, before the
@@ -5457,11 +5458,21 @@ func (m *Monitor) resumeAfterMockModeSwitch(enable, running bool) {
 	}
 }
 
+// serverVersion is the running release, as /api/version reports it. Reading it
+// can run git in a source checkout, so it is resolved once.
+var serverVersion = sync.OnceValue(func() string {
+	info, err := updates.GetCurrentVersion()
+	if err != nil || info == nil {
+		return "unknown"
+	}
+	return info.Version
+})
+
 func (m *Monitor) resetStateLocked() {
 	m.state = models.NewState()
 	m.state.Stats = models.Stats{
 		StartTime: m.startTime,
-		Version:   "2.0.0-go",
+		Version:   serverVersion(),
 	}
 	m.installNodeAgentSplitDeciderLocked()
 }

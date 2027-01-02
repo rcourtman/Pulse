@@ -563,6 +563,32 @@ func (h *DockerAgentHandlers) HandleMarkPendingUninstall(w http.ResponseWriter, 
 		})
 }
 
+// decodeCustomDisplayName reads the name from a display-name request. An empty
+// or null name goes back to the reported one. A request without the field is
+// refused, because reading it as empty would erase the name.
+func decodeCustomDisplayName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var req struct {
+		DisplayName json.RawMessage `json:"displayName"`
+	}
+	var name *string
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err == nil && len(req.DisplayName) > 0 {
+		err = json.Unmarshal(req.DisplayName, &name)
+	}
+	if err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_json", "Failed to decode request body", map[string]string{"error": err.Error()})
+		return "", false
+	}
+	if len(req.DisplayName) == 0 {
+		writeErrorResponse(w, http.StatusBadRequest, "missing_display_name", "displayName is required. Send an empty one to go back to the reported name", nil)
+		return "", false
+	}
+	if name == nil {
+		return "", true
+	}
+	return strings.TrimSpace(*name), true
+}
+
 // HandleSetCustomDisplayName updates the custom display name for a Docker / Podman host.
 func (h *DockerAgentHandlers) HandleSetCustomDisplayName(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
@@ -580,15 +606,10 @@ func (h *DockerAgentHandlers) HandleSetCustomDisplayName(w http.ResponseWriter, 
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
 	defer r.Body.Close()
 
-	var req struct {
-		DisplayName string `json:"displayName"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_json", "Failed to decode request body", map[string]string{"error": err.Error()})
+	customName, ok := decodeCustomDisplayName(w, r)
+	if !ok {
 		return
 	}
-
-	customName := strings.TrimSpace(req.DisplayName)
 
 	monitor := h.requireMonitor(w, r)
 	if monitor == nil {

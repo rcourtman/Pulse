@@ -17,7 +17,7 @@ type AgentCapabilitiesManifest = agentcapabilities.Manifest
 // learn what's available.
 func HandleAgentCapabilitiesManifest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

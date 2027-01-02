@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -181,7 +182,7 @@ func (h *ResourceHandlers) HandlePlanAction(w http.ResponseWriter, r *http.Reque
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&publicReq); err != nil {
 		writeJSONErrorWithDetails(w, http.StatusBadRequest, agentcapabilities.AgentErrCodeInvalidActionRequest, "Invalid action planning request", map[string]string{
-			"body": "request body must be a valid ActionRequest JSON object",
+			"body": describeJSONBodyError("request body must be a valid ActionRequest JSON object", err),
 		})
 		return
 	}
@@ -493,7 +494,7 @@ func (h *ResourceHandlers) HandleDecideAction(w http.ResponseWriter, r *http.Req
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&decision); err != nil {
 		writeJSONErrorWithDetails(w, http.StatusBadRequest, agentcapabilities.AgentErrCodeInvalidActionDecision, "Invalid action decision request", map[string]string{
-			"body": "request body must be a valid action decision JSON object",
+			"body": describeJSONBodyError("request body must be a valid action decision JSON object", err),
 		})
 		return
 	}
@@ -716,7 +717,7 @@ func (h *ResourceHandlers) HandleExecuteAction(w http.ResponseWriter, r *http.Re
 	if err := decoder.Decode(&execution); err != nil {
 		if !errors.Is(err, io.EOF) {
 			writeJSONErrorWithDetails(w, http.StatusBadRequest, agentcapabilities.AgentErrCodeInvalidActionExecution, "Invalid action execution request", map[string]string{
-				"body": "request body must be a valid action execution JSON object",
+				"body": describeJSONBodyError("request body must be a valid action execution JSON object", err),
 			})
 			return
 		}
@@ -808,7 +809,7 @@ func (h *ResourceHandlers) HandleForceFailAction(w http.ResponseWriter, r *http.
 	if err := decoder.Decode(&override); err != nil {
 		if !errors.Is(err, io.EOF) {
 			writeJSONErrorWithDetails(w, http.StatusBadRequest, agentcapabilities.AgentErrCodeInvalidActionExecution, "Invalid action force-fail request", map[string]string{
-				"body": "request body must be a valid action force-fail JSON object",
+				"body": describeJSONBodyError("request body must be a valid action force-fail JSON object", err),
 			})
 			return
 		}
@@ -1096,4 +1097,17 @@ func writeActionExecutionPersistError(w http.ResponseWriter, err error) {
 	default:
 		writeJSONError(w, http.StatusInternalServerError, "action_execution_persist_failed", sanitizeErrorForClient(err, "Failed to persist action execution"))
 	}
+}
+
+// describeJSONBodyError adds which field of a strictly decoded body was wrong,
+// so a caller does not have to guess among the fields it sent.
+func describeJSONBodyError(message string, err error) string {
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) && wrongType.Field != "" {
+		return fmt.Sprintf("%s: %s cannot be a JSON %s", message, wrongType.Field, wrongType.Value)
+	}
+	if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return fmt.Sprintf("%s: unknown field %s", message, field)
+	}
+	return message
 }

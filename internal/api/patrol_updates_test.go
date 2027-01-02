@@ -801,3 +801,32 @@ func TestPatrolDoesNotUpdateWhereAnInstallStoppedHalfway(t *testing.T) {
 		t.Fatalf("status = %+v", status)
 	}
 }
+
+func TestPatrolUpdateRegistryReadsGuestAgentsOncePerQuestion(t *testing.T) {
+	registry := unified.NewRegistry(nil)
+	agent := func(id, guest string, status unified.ResourceStatus) unified.Resource {
+		return unified.Resource{ID: id, Type: unified.ResourceTypeAgent, Name: id, Status: status,
+			Agent: &unified.AgentData{AgentID: id, LinkedVMID: guest}}
+	}
+	guest := func(id string) unified.Resource {
+		return unified.Resource{ID: id, Type: unified.ResourceTypeVM, Name: id, Status: unified.StatusOnline}
+	}
+	registry.IngestResources([]unified.Resource{
+		guest("vm-1"), guest("vm-2"), guest("vm-3"),
+		agent("agent-1", "vm-1", unified.StatusOnline), agent("agent-2", "vm-2", unified.StatusOffline),
+	})
+	view := newPatrolUpdateRegistry(registry)
+	if online, silent := view.linkedAgents(guest("vm-1")); len(online) != 1 || online[0].ID != "agent-1" || len(silent) != 0 {
+		t.Fatalf("vm-1: online = %v, silent = %v", online, silent)
+	}
+	if online, silent := view.linkedAgents(guest("vm-2")); len(online) != 0 || len(silent) != 1 || silent[0].ID != "agent-2" {
+		t.Fatalf("vm-2: online = %v, silent = %v", online, silent)
+	}
+	registry.IngestResources([]unified.Resource{agent("agent-3", "vm-3", unified.StatusOnline)})
+	if online, _ := view.linkedAgents(guest("vm-3")); len(online) != 0 {
+		t.Fatal("the agents were read again for every guest")
+	}
+	if online, _ := newPatrolUpdateRegistry(registry).linkedAgents(guest("vm-3")); len(online) != 1 {
+		t.Fatal("a new question must see the new agent")
+	}
+}

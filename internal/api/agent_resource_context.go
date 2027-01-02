@@ -606,23 +606,23 @@ func (h *AgentContextHandler) SetExternalAgentReadinessProvider(p AgentExternalA
 // available via the existing per-resource action audit endpoints.
 func (h *AgentContextHandler) HandleResourceContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	resourceID := extractAgentResourceContextID(r.URL.Path)
 	if resourceID == "" {
-		http.Error(w, "Resource ID required", http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, "Resource ID required")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	resource, resourceID, ok := resourceapi.PresentationResourceByReference(registry, resourceID)
@@ -634,7 +634,7 @@ func (h *AgentContextHandler) HandleResourceContext(w http.ResponseWriter, r *ht
 
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 
@@ -683,6 +683,11 @@ func (h *AgentContextHandler) HandleResourceContext(w http.ResponseWriter, r *ht
 			bundle.PendingApprovals = []AgentResourceApprovalSummary{}
 		}
 	}
+	for _, audit := range h.pendingGovernedActions(store, orgID, bundle.GeneratedAt) {
+		if unified.CanonicalResourceID(audit.Request.ResourceID) == resourceID {
+			bundle.PendingApprovals = append(bundle.PendingApprovals, projectAgentPendingAction(audit))
+		}
+	}
 
 	// Recent action audits — limit to 10 by default; agents that need
 	// deeper history can call the existing per-resource action audit
@@ -729,23 +734,23 @@ func buildAgentResourceContextSections(resource unified.Resource, store unified.
 // plan_action validates against.
 func (h *AgentContextHandler) HandleResourceCapabilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	resourceID := extractAgentResourceCapabilitiesID(r.URL.Path)
 	if resourceID == "" {
-		http.Error(w, "Resource ID required", http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, "Resource ID required")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	resource, resourceID, ok := resourceapi.PresentationResourceByReference(registry, resourceID)
@@ -826,22 +831,22 @@ func extractAgentResourceCapabilitiesID(path string) string {
 // reads, not O(N*M) approval scans.
 func (h *AgentContextHandler) HandleFleetContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 
@@ -857,13 +862,7 @@ func (h *AgentContextHandler) HandleFleetContext(w http.ResponseWriter, r *http.
 	// resource id. Beats N independent provider calls because the
 	// bounded approval list (MaxApprovals=100) is the same regardless
 	// of fleet size — one scan suffices.
-	pendingByResource := map[string]int{}
-	if h.approvalsProvider != nil {
-		counts := h.approvalsProvider.PendingApprovalCountsByResource(orgID)
-		if counts != nil {
-			pendingByResource = counts
-		}
-	}
+	pendingByResource := h.pendingApprovalCounts(store, orgID, now)
 
 	// Optional additive filters. All empty/unset = current behavior (return
 	// the full fleet). Unknown values match nothing and return an empty
@@ -993,23 +992,23 @@ func fleetContextFilterMatches(f fleetContextFilter, s AgentFleetResourceSummary
 // output, or resource names.
 func (h *AgentContextHandler) HandleOperationsLoopStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	if h.resources == nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
 	orgID := GetOrgID(r.Context())
 	registry, err := h.resources.buildRegistry(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 	store, err := h.resources.getStore(orgID)
 	if err != nil {
-		http.Error(w, sanitizeErrorForClient(err, "Internal server error"), http.StatusInternalServerError)
+		writeAgentContextError(w, http.StatusInternalServerError, sanitizeErrorForClient(err, "Internal server error"))
 		return
 	}
 
@@ -1023,12 +1022,7 @@ func (h *AgentContextHandler) HandleOperationsLoopStatus(w http.ResponseWriter, 
 		GeneratedAt:        now,
 	}
 
-	pendingByResource := map[string]int{}
-	if h.approvalsProvider != nil {
-		if counts := h.approvalsProvider.PendingApprovalCountsByResource(orgID); counts != nil {
-			pendingByResource = counts
-		}
-	}
+	pendingByResource := h.pendingApprovalCounts(store, orgID, now)
 
 	for _, resource := range registry.List() {
 		canonical := unified.CanonicalResourceID(resource.ID)
@@ -1499,6 +1493,13 @@ func projectAgentResourceActions(
 		if cmd, ok := audit.Request.Params["command"].(string); ok {
 			summary.Command = cmd
 		}
+		if audit.Result == nil {
+			if notRun := agentActionWithoutResult(audit, time.Now()); notRun != nil {
+				summary.ActionResultV2 = notRun
+				out = append(out, summary)
+				continue
+			}
+		}
 		canonical := unified.CanonicalActionResultV2(audit)
 		summary.ActionResultV2 = &canonical
 		legacy := unified.LegacyActionResultProjection(audit)
@@ -1513,6 +1514,132 @@ func projectAgentResourceActions(
 		out = append(out, summary)
 	}
 	return out
+}
+
+// agentActionWithoutResult describes an action that has no executor result
+// because it has not reached, or never reached, a finished execution. Without
+// it the legacy projection reports a missing result, which reads as an attempt
+// that went wrong. It returns nil for states that should carry a result.
+func agentActionWithoutResult(audit unified.ActionAuditRecord, now time.Time) *unified.ActionResultV2 {
+	execution := unified.ActionExecutionTruth{Status: unified.ActionExecutionNotRun}
+	state := audit.State
+	switch state {
+	case unified.ActionStatePlanned, unified.ActionStatePending, unified.ActionStateApproved:
+		// Reads do not expire plans, so the stored state can lag behind.
+		if !audit.Plan.ExpiresAt.IsZero() && !now.Before(audit.Plan.ExpiresAt) {
+			state = unified.ActionStateExpired
+		}
+	}
+	switch state {
+	case unified.ActionStatePlanned:
+		execution.ReasonCode, execution.Summary = "action_planned", "The action is planned and has not run."
+	case unified.ActionStatePending:
+		execution.ReasonCode, execution.Summary = "awaiting_approval", "The action is waiting for approval and has not run."
+	case unified.ActionStateApproved:
+		execution.ReasonCode, execution.Summary = "awaiting_execution", "The action is approved and has not run."
+	case unified.ActionStateRejected:
+		execution.ReasonCode, execution.Summary = "action_rejected", "The action was rejected and did not run."
+	case unified.ActionStateExpired:
+		execution.ReasonCode, execution.Summary = "plan_expired", "The plan expired before the action ran."
+	case unified.ActionStateExecuting:
+		execution.Status = unified.ActionExecutionInconclusive
+		execution.ReasonCode, execution.Summary = "execution_in_progress", "The action is running and has no result yet."
+	default:
+		return nil
+	}
+	result := unified.CanonicalActionResultV2(audit)
+	result.Execution = execution
+	normalized, err := unified.NormalizeActionResultV2(result)
+	if err != nil {
+		return nil
+	}
+	return &normalized
+}
+
+// maxAgentPendingActions bounds the pending action read behind the agent
+// context endpoints, matching GET /api/actions/pending.
+const maxAgentPendingActions = maxPendingActionAudits
+
+// pendingGovernedActions returns planned actions that wait for a decision,
+// the same set GET /api/actions/pending lists. Reads here do not expire plans,
+// so plans past their expiry are skipped. An action that a pending approval
+// record already stands for is skipped too, so it is not counted twice.
+func (h *AgentContextHandler) pendingGovernedActions(store unified.ResourceStore, orgID string, now time.Time) []unified.ActionAuditRecord {
+	if store == nil {
+		return nil
+	}
+	audits, err := store.GetPendingActionAudits(maxAgentPendingActions)
+	if err != nil {
+		return nil
+	}
+	represented := map[string]struct{}{}
+	if provider, ok := h.approvalsProvider.(agentApprovalActionIDProvider); ok {
+		represented = provider.PendingApprovalActionIDs(orgID)
+	}
+	out := make([]unified.ActionAuditRecord, 0, len(audits))
+	for _, audit := range audits {
+		if !audit.Plan.ExpiresAt.IsZero() && !now.Before(audit.Plan.ExpiresAt) {
+			continue
+		}
+		if _, ok := represented[audit.ID]; ok {
+			continue
+		}
+		out = append(out, audit)
+	}
+	return out
+}
+
+// pendingApprovalCounts groups everything that waits for a decision by
+// canonical resource id: approval records plus planned actions.
+func (h *AgentContextHandler) pendingApprovalCounts(store unified.ResourceStore, orgID string, now time.Time) map[string]int {
+	counts := map[string]int{}
+	if h.approvalsProvider != nil {
+		for resourceID, count := range h.approvalsProvider.PendingApprovalCountsByResource(orgID) {
+			counts[resourceID] += count
+		}
+	}
+	for _, audit := range h.pendingGovernedActions(store, orgID, now) {
+		counts[unified.CanonicalResourceID(audit.Request.ResourceID)]++
+	}
+	return counts
+}
+
+func projectAgentPendingAction(audit unified.ActionAuditRecord) AgentResourceApprovalSummary {
+	risk := approval.RiskMedium
+	if audit.Plan.ApprovalPolicy == unified.ApprovalMultiFactor {
+		risk = approval.RiskHigh
+	}
+	summary := AgentResourceApprovalSummary{
+		ID:          audit.ID,
+		RiskLevel:   string(risk),
+		RequestedBy: audit.Request.RequestedBy,
+		RequestedAt: audit.CreatedAt,
+		ExpiresAt:   audit.Plan.ExpiresAt,
+	}
+	if command, ok := audit.Request.Params["command"].(string); ok {
+		summary.Command = command
+	}
+	return summary
+}
+
+// agentApprovalActionIDProvider names the planned actions that pending
+// approval records already stand for.
+type agentApprovalActionIDProvider interface {
+	PendingApprovalActionIDs(orgID string) map[string]struct{}
+}
+
+func (agentApprovalStoreProvider) PendingApprovalActionIDs(orgID string) map[string]struct{} {
+	ids := map[string]struct{}{}
+	store := approval.GetStore()
+	if store == nil {
+		return ids
+	}
+	for _, req := range store.GetPendingApprovals() {
+		if req != nil && req.Plan != nil && approval.BelongsToOrg(req, orgID) {
+			ids[req.Plan.ActionID] = struct{}{}
+		}
+	}
+	return ids
 }
 
 // pendingApprovalsForResourceFromStore is the named, testable form

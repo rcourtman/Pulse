@@ -140,9 +140,11 @@ func (h *DeployHandlers) HandleCandidates(w http.ResponseWriter, r *http.Request
 	}
 
 	var (
-		clusterName  string
-		nodes        []candidateNode
-		sourceAgents []sourceAgentInfo
+		clusterName string
+		// Never nil, so that a cluster without candidates answers with empty
+		// lists instead of null.
+		nodes        = []candidateNode{}
+		sourceAgents = []sourceAgentInfo{}
 	)
 	connections := make(map[string]bool)
 

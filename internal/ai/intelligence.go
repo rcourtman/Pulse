@@ -427,29 +427,51 @@ func (i *Intelligence) HasRecentChangesSource() bool {
 	return i.resourceTimelineStore != nil || i.changes != nil
 }
 
+// ResourceDescription is the display name and type of a resource.
+type ResourceDescription struct {
+	Name string
+	Type string
+}
+
 // DescribeResource returns the canonical display name and type for a resource
 // when the unified resource provider is available.
 func (i *Intelligence) DescribeResource(resourceID string) (string, string) {
-	resourceID = strings.TrimSpace(resourceID)
-	if resourceID == "" {
-		return "", ""
+	description := i.DescribeResources([]string{resourceID})[strings.TrimSpace(resourceID)]
+	return description.Name, description.Type
+}
+
+// DescribeResources describes several resources from one read of the resource
+// provider. Resources it does not know are left out.
+func (i *Intelligence) DescribeResources(resourceIDs []string) map[string]ResourceDescription {
+	wanted := make(map[string]struct{}, len(resourceIDs))
+	for _, id := range resourceIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			wanted[id] = struct{}{}
+		}
+	}
+	described := make(map[string]ResourceDescription, len(wanted))
+	if len(wanted) == 0 {
+		return described
 	}
 
 	i.mu.RLock()
 	unifiedResourceProvider := i.unifiedResourceProvider
 	i.mu.RUnlock()
 	if unifiedResourceProvider == nil {
-		return "", ""
+		return described
 	}
 
 	for _, resource := range unifiedresources.RefreshCanonicalMetadataSlice(unifiedResourceProvider.GetAll()) {
-		if strings.TrimSpace(resource.ID) != resourceID {
+		id := strings.TrimSpace(resource.ID)
+		if _, ok := wanted[id]; !ok {
 			continue
 		}
-		return unifiedresources.ResourceDisplayName(resource), string(resource.Type)
+		if _, seen := described[id]; seen {
+			continue
+		}
+		described[id] = ResourceDescription{Name: unifiedresources.ResourceDisplayName(resource), Type: string(resource.Type)}
 	}
-
-	return "", ""
+	return described
 }
 
 // GetRecentChanges returns the most recent infrastructure changes across the

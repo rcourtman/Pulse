@@ -21143,6 +21143,10 @@ func TestContract_AgentSurfaceErrorCodesMatchManifestDeclarations(t *testing.T) 
 	// capability adds a new file, append it here so the audit follows.
 	handlerFiles := []string{
 		"agent_resource_context.go",
+		"agent_errors.go",
+		"agent_metric_history.go",
+		"agent_recent_changes.go",
+		"agent_topology.go",
 		"resources_operator_state.go",
 		"actions.go",
 		"ai_handlers.go",
@@ -21156,6 +21160,11 @@ func TestContract_AgentSurfaceErrorCodesMatchManifestDeclarations(t *testing.T) 
 	// don't need the specific token. Whitelisted here so the
 	// emit/declare audit doesn't false-positive on them.
 	internalOnlyCodes := map[string]bool{
+		"internal_error":                                       true,
+		"method_not_allowed":                                   true,
+		"resource_inventory_unavailable":                       true,
+		"topology_encode_failed":                               true,
+		"topology_response_too_large":                          true,
 		"action_audit_unavailable":                             true,
 		"action_audit_persist_failed":                          true,
 		"action_plan_failed":                                   true,
@@ -21192,6 +21201,8 @@ func TestContract_AgentSurfaceErrorCodesMatchManifestDeclarations(t *testing.T) 
 		"AgentErrCodeOperatorStateInvalid":       agentcapabilities.AgentErrCodeOperatorStateInvalid,
 		"AgentErrCodeInvalidFindingRequest":      agentcapabilities.AgentErrCodeInvalidFindingRequest,
 		"AgentErrCodeFindingNotFound":            agentcapabilities.AgentErrCodeFindingNotFound,
+		"AgentErrCodeInvalidRequest":             agentcapabilities.AgentErrCodeInvalidRequest,
+		"AgentErrCodeMetricHistoryNotRecorded":   agentcapabilities.AgentErrCodeMetricHistoryNotRecorded,
 		"AgentErrCodeFindingActionNotAllowed":    agentcapabilities.AgentErrCodeFindingActionNotAllowed,
 		"AgentErrCodePatrolUnavailable":          agentcapabilities.AgentErrCodePatrolUnavailable,
 		"AgentErrCodeInvalidActionRequest":       agentcapabilities.AgentErrCodeInvalidActionRequest,

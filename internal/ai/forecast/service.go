@@ -2,6 +2,7 @@
 package forecast
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -167,6 +168,20 @@ func (s *Service) SetResourceIterator(ri ResourceIterator) {
 	s.resources = ri
 }
 
+// ErrInsufficientData means the metric has too little history to forecast.
+var ErrInsufficientData = errors.New("insufficient data points")
+
+// maxTimeToThreshold is the longest wait a time.Duration can hold. Later
+// breaches are too far away to report.
+const maxTimeToThreshold = float64(math.MaxInt64)
+
+// MaxHorizon is the furthest the service predicts. Longer horizons are cut to it.
+func (s *Service) MaxHorizon() time.Duration {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.config.MaxHorizon
+}
+
 // Forecast generates a prediction for a metric
 func (s *Service) Forecast(resourceID, resourceName, metric string, horizon time.Duration, threshold float64) (*Forecast, error) {
 	s.mu.RLock()
@@ -194,7 +209,7 @@ func (s *Service) Forecast(resourceID, resourceName, metric string, horizon time
 	}
 
 	if len(data) < 2 {
-		return nil, fmt.Errorf("insufficient data points for forecast of %s/%s: got %d points, need at least 2", resourceID, metric, len(data))
+		return nil, fmt.Errorf("%w for forecast of %s/%s: got %d points, need at least 2", ErrInsufficientData, resourceID, metric, len(data))
 	}
 
 	// Calculate trend
@@ -222,7 +237,7 @@ func (s *Service) Forecast(resourceID, resourceName, metric string, horizon time
 		if (trend.RatePerHour > 0 && currentValue < threshold) ||
 			(trend.RatePerHour < 0 && currentValue > threshold) {
 			hoursUntil := (threshold - currentValue) / trend.RatePerHour
-			if hoursUntil > 0 {
+			if hoursUntil > 0 && hoursUntil*float64(time.Hour) < maxTimeToThreshold {
 				d := time.Duration(hoursUntil * float64(time.Hour))
 				timeToThreshold = &d
 			}
@@ -708,7 +723,7 @@ func (s *Service) ForecastAll(metric string, horizon time.Duration, threshold fl
 	containers := ri.ForecastContainers()
 	nodes := ri.ForecastNodes()
 
-	var items []*ForecastOverviewItem
+	items := []*ForecastOverviewItem{}
 
 	// Helper to add forecast if it's actionable
 	addIfActionable := func(forecast *Forecast, resourceType string) {

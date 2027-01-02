@@ -194,7 +194,7 @@ type OrganizationShare struct {
 	CreatedBy string `json:"createdBy"`
 
 	// AcceptedAt is when the target organization accepted the share.
-	AcceptedAt time.Time `json:"acceptedAt,omitempty"`
+	AcceptedAt time.Time `json:"acceptedAt,omitzero"`
 
 	// AcceptedBy is the target-org admin who accepted the share.
 	AcceptedBy string `json:"acceptedBy,omitempty"`

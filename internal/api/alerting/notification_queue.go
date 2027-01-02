@@ -2,6 +2,7 @@ package alerting
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"sync"
@@ -195,6 +196,9 @@ func (h *NotificationQueueHandlers) RetryDLQItem(w http.ResponseWriter, r *http.
 
 	// Reset notification to pending status with immediate retry
 	if err := queue.ScheduleRetry(request.ID, 0); err != nil {
+		if refuseSettledNotification(w, err) {
+			return
+		}
 		log.Error().Err(err).Str("id", request.ID).Msg("Failed to retry DLQ item")
 		http.Error(w, "Failed to retry notification", http.StatusInternalServerError)
 		return
@@ -242,6 +246,9 @@ func (h *NotificationQueueHandlers) DeleteDLQItem(w http.ResponseWriter, r *http
 
 	// Update status to deleted/cancelled
 	if err := queue.UpdateStatus(request.ID, notifications.QueueStatusCancelled, "Manually deleted from DLQ"); err != nil {
+		if refuseSettledNotification(w, err) {
+			return
+		}
 		log.Error().Err(err).Str("id", request.ID).Msg("Failed to delete DLQ item")
 		http.Error(w, "Failed to delete notification", http.StatusInternalServerError)
 		return
@@ -256,6 +263,20 @@ func (h *NotificationQueueHandlers) DeleteDLQItem(w http.ResponseWriter, r *http
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to write delete response")
 	}
+}
+
+// refuseSettledNotification answers for a delivery that is gone or finished,
+// which is not a fault of the server.
+func refuseSettledNotification(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, notifications.ErrNotificationNotFound):
+		http.Error(w, "Notification not found", http.StatusNotFound)
+	case errors.Is(err, notifications.ErrNotificationNotActionable):
+		http.Error(w, "Notification was already delivered, cancelled, or is being delivered now", http.StatusConflict)
+	default:
+		return false
+	}
+	return true
 }
 
 // RetryTerminalFailures returns all retained terminal failures to the queue

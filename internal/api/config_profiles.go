@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -164,6 +165,7 @@ func (h *ConfigProfileHandler) ListProfiles(w http.ResponseWriter, r *http.Reque
 	if profiles == nil {
 		profiles = []models.AgentProfile{}
 	}
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(profiles)
 }
 
@@ -322,7 +324,15 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 		models.AgentProfile
 		ChangeNote string `json:"change_note,omitempty"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
+	var sent struct {
+		ParentID *string `json:"parent_id"`
+	}
+	var body json.RawMessage
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body)
+	if err == nil {
+		err = errors.Join(json.Unmarshal(body, &input), json.Unmarshal(body, &sent))
+	}
+	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
@@ -381,8 +391,14 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 			oldVersion = p.Version
 			profiles[i].Name = input.Name
 			profiles[i].Description = input.Description
-			profiles[i].Config = input.Config
-			profiles[i].ParentID = input.ParentID
+			// Agents run with these two, so leaving one out keeps it. The web
+			// UI does not know about parents and never sends one.
+			if input.Config != nil {
+				profiles[i].Config = input.Config
+			}
+			if sent.ParentID != nil {
+				profiles[i].ParentID = input.ParentID
+			}
 			profiles[i].Version = p.Version + 1
 			profiles[i].UpdatedAt = time.Now()
 			profiles[i].UpdatedBy = username
@@ -537,6 +553,7 @@ func (h *ConfigProfileHandler) ListAssignments(w http.ResponseWriter, r *http.Re
 	if assignments == nil {
 		assignments = []models.AgentProfileAssignment{}
 	}
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(assignments)
 }
 
@@ -628,6 +645,7 @@ func (h *ConfigProfileHandler) AssignProfile(w http.ResponseWriter, r *http.Requ
 
 	auditProfileChange(r, "agent_profile_assigned", fmt.Sprintf("agent_id=%s profile_id=%s", input.AgentID, input.ProfileID))
 
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(input)
 }
 

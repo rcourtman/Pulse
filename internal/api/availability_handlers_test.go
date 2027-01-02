@@ -575,3 +575,23 @@ func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
 		t.Fatalf("HandleRotatePushToken status = %d", rotateRec.Code)
 	}
 }
+
+// A negative number used to be stored as a default nobody asked for.
+func TestAvailabilityRequestsRefuseNegativeDurations(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"pollIntervalSeconds":-5}`:          "pollIntervalSeconds",
+		`{"timeoutMillis":-1}`:                "timeoutMillis",
+		`{"failureThreshold":-2}`:             "failureThreshold",
+		`{"push":{"intervalSeconds":-60}}`:    "push.intervalSeconds",
+		`{"pollIntervalSeconds":0,"push":{}}`: "",
+	} {
+		rec := httptest.NewRecorder()
+		_, ok := decodeAvailabilityTargetRequest(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), config.NewAvailabilityTarget())
+		if ok != (want == "") || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: accepted %v, body %s", body, ok, rec.Body)
+		}
+		if want != "" && rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d", body, rec.Code)
+		}
+	}
+}

@@ -59,6 +59,12 @@ type patrolUpdateTarget struct {
 type patrolUpdateRegistry struct {
 	*unified.ResourceRegistry
 	shown []unified.Resource
+	// inside holds the agents linked to each guest, by the guest's id.
+	inside map[string]patrolGuestAgents
+}
+
+type patrolGuestAgents struct {
+	online, silent []unified.Resource
 }
 
 func newPatrolUpdateRegistry(registry *unified.ResourceRegistry) *patrolUpdateRegistry {
@@ -102,27 +108,38 @@ func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Re
 	return silent[:min(len(silent), 1)]
 }
 
-// A silent agent still matters when deciding whose backup to show.
+// linkedAgents lists them per guest once per question, because finding them
+// means reading every agent. A silent agent still matters when deciding whose
+// backup to show.
 func (r *patrolUpdateRegistry) linkedAgents(guest unified.Resource) (online, silent []unified.Resource) {
-	for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
-		if agent.Agent == nil {
-			continue
-		}
-		for _, linked := range []string{agent.Agent.LinkedVMID, agent.Agent.LinkedContainerID} {
-			if linked == "" {
+	if r.inside == nil {
+		r.inside = map[string]patrolGuestAgents{}
+		for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
+			if agent.Agent == nil {
 				continue
 			}
-			if found, _, ok := r.GetByReference(linked); ok && found.ID == guest.ID {
-				if agent.Status == unified.StatusOffline {
-					silent = append(silent, agent)
-				} else {
-					online = append(online, agent)
+			seen := ""
+			for _, linked := range []string{agent.Agent.LinkedVMID, agent.Agent.LinkedContainerID} {
+				if linked == "" {
+					continue
 				}
-				break
+				found, _, ok := r.GetByReference(linked)
+				if !ok || found.ID == seen {
+					continue
+				}
+				seen = found.ID
+				agents := r.inside[found.ID]
+				if agent.Status == unified.StatusOffline {
+					agents.silent = append(agents.silent, agent)
+				} else {
+					agents.online = append(agents.online, agent)
+				}
+				r.inside[found.ID] = agents
 			}
 		}
 	}
-	return online, silent
+	agents := r.inside[guest.ID]
+	return agents.online, agents.silent
 }
 
 // target finds what installs updates for a resource, or says why nothing does.

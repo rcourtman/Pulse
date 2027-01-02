@@ -1070,8 +1070,8 @@ func TestServer_ToolsCallRejectsMalformedParamsWithSharedDecodeMessage(t *testin
 	if resp.Error == nil {
 		t.Fatal("malformed tools/call params must produce a JSON-RPC error")
 	}
-	if resp.Error.Code != agentcapabilities.JSONRPCErrorInternal {
-		t.Fatalf("error code = %d, want JSONRPCErrorInternal", resp.Error.Code)
+	if resp.Error.Code != agentcapabilities.JSONRPCErrorInvalidParams {
+		t.Fatalf("error code = %d, want JSONRPCErrorInvalidParams", resp.Error.Code)
 	}
 	if !strings.Contains(resp.Error.Message, "decode tools/call params") {
 		t.Fatalf("decode error = %q, want shared decode message", resp.Error.Message)
@@ -1802,5 +1802,21 @@ func TestServer_FleetBooleanFiltersReachRealHandler(t *testing.T) {
 				t.Errorf("unexpected extra stdout: %v (%v)", extra, err)
 			}
 		})
+	}
+}
+
+func TestConsumeSSEEventsWaitsAfterStreamIsClosedCleanly(t *testing.T) {
+	var opened atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		opened.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	s := &mcpServer{baseURL: server.URL, token: "token", out: io.Discard}
+	s.consumeSSEEvents(ctx)
+	if got := opened.Load(); got != 1 {
+		t.Fatalf("opened the event stream %d times in 300ms; want 1", got)
 	}
 }

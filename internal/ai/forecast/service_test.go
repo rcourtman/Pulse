@@ -330,3 +330,20 @@ func containsStr(s, substr string) bool {
 	}
 	return false
 }
+
+func TestForecastLeavesOutUnrepresentableTimeToThreshold(t *testing.T) {
+	svc := NewService(DefaultForecastConfig())
+	start := time.Now().Add(-48 * time.Hour)
+	points := make([]MetricDataPoint, 48)
+	for i := range points {
+		points[i] = MetricDataPoint{Timestamp: start.Add(time.Duration(i) * time.Hour), Value: 10 + float64(i)*1e-9}
+	}
+	svc.SetDataProvider(&mockDataProvider{data: map[string][]MetricDataPoint{"vm-1:cpu": points}})
+	result, err := svc.Forecast("vm-1", "", "cpu", time.Hour, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.TimeToThreshold != nil {
+		t.Fatalf("time to threshold = %v; want none for a breach centuries away", *result.TimeToThreshold)
+	}
+}

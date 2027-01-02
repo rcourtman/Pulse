@@ -805,6 +805,20 @@ describe('docsLinks', () => {
     expect(cloneGuide).toContain('do not delete tokens, re-enrol');
   });
 
+  it('documents what agent and forecast reads answer', () => {
+    const apiReference = shippedGuide('API.md');
+    for (const fact of [
+      '`pendingApprovals` includes planned actions that wait for a decision',
+      '`404` `metric_history_not_recorded` if Pulse records none',
+      '`resource_id` takes the canonical id',
+      '`invalid_forecast_request`',
+      '`400` `invalid_request` when it cannot be read',
+      'Needs a `prompt` unless a finding or handoff is attached',
+    ]) {
+      expect(apiReference).toContain(fact);
+    }
+  });
+
   it('ships a bounded maintenance example separately from incident snoozing', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const maintenance = apiReference
@@ -1287,6 +1301,12 @@ describe('docsLinks', () => {
     expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
 
+  it('documents what alert and notification saves keep and refuse', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('omitted `enabled` turns the webhook off.');
+    expect(reference).toContain('so `{"enabled": false}` only turns email off.');
+  });
+
   it('tells providers how to update their control plane for v6.13.0', () => {
     const notes = readFileSync(
       path.join(repoRoot, 'docs', 'releases', 'RELEASE_NOTES_UNRELEASED.md'),
@@ -1298,6 +1318,41 @@ describe('docsLinks', () => {
       .find((part) => part.startsWith('Hosting Pulse for your clients in v6.13.0\n'));
     expect(section).toContain('/docs/MSP.md#upgrading-to-a-new-release)');
     expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
+  });
+
+  it('documents what a node connection accepts', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('`physicalDiskPollingMinutes` is 0 to 10080');
+    expect(reference).toContain('HTTP 413 means the request is larger than 32 MiB.');
+  });
+
+  it('documents which TrueNAS and vCenter connections are refused', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('or an `id` containing `/` or `%`');
+    expect(reference).toContain(
+      'when `monitorVms`, `monitorHosts` and `monitorDatastores` are all `false`',
+    );
+  });
+
+  it('documents what an update does with a field that is left out', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('A request without `commandsEnabled` returns `400`.');
+    expect(reference).toContain('`config` and `parent_id` keep their saved values when left out');
+  });
+
+  it('documents the TrueNAS poll interval limit', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('`pollIntervalSeconds` is at most 86400');
+  });
+
+  it('documents delivery and availability requests that are refused', () => {
+    const reference = shippedGuide('API.md');
+    expect(reference).toContain('For both endpoints an unknown `id` returns `404`, and');
+    expect(reference).toContain('A negative interval, timeout or failure threshold returns `400`.');
+  });
+
+  it('documents that a misnamed role list changes nothing', () => {
+    expect(shippedGuide('API.md')).toContain('returns `400` (`missing_role_ids`)');
   });
 
   it('documents how a scheduled report missed for too long is shown', () => {

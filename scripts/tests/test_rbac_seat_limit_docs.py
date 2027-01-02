@@ -122,7 +122,7 @@ class RBACSeatLimitDocsTest(unittest.TestCase):
             'validUsername = regexp.MustCompile(`^[a-zA-Z0-9._@+:-]{1,256}$`)',
             '"rbac_store_unavailable"',
             'decodeAdminJSONObject(w, r, &role, 64*1024)',
-            'decodeAdminJSONObject(w, r, &req, 64*1024)',
+            'decodeAdminJSONObjectData(w, r, &req, 64*1024)',
             '"self_deprovision_denied"',
             '"self_modification_denied"',
             '"user_deprovision_failed"',

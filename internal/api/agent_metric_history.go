@@ -17,33 +17,34 @@ import (
 // agent and the history charts read the same series.
 func (r *Router) handleAgentMetricHistory(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeAgentContextError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
 	query, problem := parseAgentMetricHistoryQuery(req.URL.Query())
 	if problem != "" {
-		http.Error(w, problem, http.StatusBadRequest)
+		writeAgentContextError(w, http.StatusBadRequest, problem)
 		return
 	}
 	if r.resourceHandlers == nil {
-		http.Error(w, "Resource inventory unavailable", http.StatusServiceUnavailable)
+		writeAgentContextError(w, http.StatusServiceUnavailable, "Resource inventory unavailable")
 		return
 	}
 	registry, err := r.resourceHandlers.buildRegistry(GetOrgID(req.Context()))
 	if err != nil || registry == nil {
-		http.Error(w, "Resource inventory unavailable", http.StatusServiceUnavailable)
+		writeAgentContextError(w, http.StatusServiceUnavailable, "Resource inventory unavailable")
 		return
 	}
 	_, canonicalID, ok := registry.GetByReference(query.resourceID)
 	if !ok || canonicalID == "" {
-		http.Error(w, "Unknown resourceId: use a canonical id from get_fleet_context", http.StatusNotFound)
+		writeAgentContextError(w, http.StatusNotFound, "Unknown resourceId: use a canonical id from get_fleet_context")
 		return
 	}
 	// The registry derives the target from the resource's source mappings,
 	// as it does for the resources API; a stored resource may carry none.
 	metricsTarget := registry.MetricsTarget(canonicalID)
 	if metricsTarget == nil || metricsTarget.ResourceType == "" || metricsTarget.ResourceID == "" {
-		http.Error(w, "Pulse records no metric history for this resource", http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, agentcapabilities.AgentErrCodeMetricHistoryNotRecorded,
+			"Pulse records no metric history for this resource")
 		return
 	}
 
@@ -58,6 +59,36 @@ func (r *Router) handleAgentMetricHistory(w http.ResponseWriter, req *http.Reque
 	delegated := req.Clone(req.Context())
 	delegated.URL.RawQuery = target.Encode()
 	r.handleMetricsHistory(w, delegated)
+}
+
+// metricHistoryTargetID returns the key the live metrics history records a
+// resource under, as the charts read it, or "" when the resource is unknown or has no recorded metrics.
+func (r *Router) metricHistoryTargetID(orgID, reference string) string {
+	if r.resourceHandlers == nil {
+		return ""
+	}
+	registry, err := r.resourceHandlers.buildRegistry(orgID)
+	if err != nil || registry == nil {
+		return ""
+	}
+	_, canonicalID, ok := registry.GetByReference(reference)
+	if !ok {
+		return ""
+	}
+	target := registry.MetricsTarget(canonicalID)
+	if target == nil {
+		return ""
+	}
+	switch target.ResourceType {
+	case "agent":
+		return "agent:" + target.ResourceID
+	case "docker-host":
+		return "dockerHost:" + target.ResourceID
+	case "app-container":
+		return "docker:" + target.ResourceID
+	default:
+		return target.ResourceID
+	}
 }
 
 type agentMetricHistoryQuery struct {

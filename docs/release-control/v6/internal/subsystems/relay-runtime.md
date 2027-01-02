@@ -123,6 +123,12 @@ dark-site signal and must not be conflated with this per-agent alert.
 
 ## Current State
 
+### Relay address checks (1 January 2027)
+
+`ValidateServerURL` in `internal/relay/config_validation.go` is the client's own
+address check, so that saving relay settings refuses what the client would refuse at
+start. An old address that is sent back unchanged is still accepted.
+
 The relay lane had been carrying real desktop and mobile runtime behavior
 without fully explicit subsystem ownership even though L7 already treats relay
 readiness as a governed release lane. This contract makes both relay-runtime
