@@ -79,6 +79,8 @@ type GuestMetadataStore struct {
 	attemptedRevision uint64
 	version           atomic.Uint64
 	lastWriteErr      error
+	loadErr           error // the saved file could not be loaded, so nothing may simply replace it
+	damaged           bool  // the saved file was read but does not parse
 	writerDone        chan struct{}
 	closed            atomic.Bool
 	closeMu           sync.Mutex
@@ -124,6 +126,9 @@ func (s *GuestMetadataStore) SetAsync(guestID string, meta *GuestMetadata) error
 	if s.closed.Load() {
 		return ErrGuestMetadataStoreClosed
 	}
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	previous, existed := s.metadata[guestID]
 	s.metadata[guestID] = clone
 	if data, err := json.Marshal(s.metadata); err == nil {
@@ -157,6 +162,11 @@ func (s *GuestMetadataStore) RememberIdentity(guestID, name, guestType string) e
 	defer s.mu.Unlock()
 	if s.closed.Load() {
 		return ErrGuestMetadataStoreClosed
+	}
+	if s.ensureLoadedLocked() != nil {
+		// Reported when the store was opened. Every poll offers each guest's
+		// name again, so nothing is lost by waiting for a readable file.
+		return nil
 	}
 	previous, existed := s.metadata[guestID]
 	meta := cloneGuestMetadata(previous)
@@ -363,6 +373,30 @@ func (s *GuestMetadataStore) Load() error {
 	if s.revision != s.attemptedRevision || s.lastWriteErr != nil {
 		return fmt.Errorf("cannot reload guest metadata with unpersisted changes")
 	}
+	return s.loadLocked()
+}
+
+// ensureLoadedLocked deals with a file that could not be loaded before anything
+// is saved over it. It reads the file again in case the cause is gone. One that
+// still does not parse is moved aside, because it may hold the links and notes
+// people entered. Caller must hold s.mu.
+func (s *GuestMetadataStore) ensureLoadedLocked() error {
+	if s.loadErr == nil {
+		return nil
+	}
+	err := s.loadLocked()
+	if err == nil || !s.damaged {
+		return err
+	}
+	if err := preserveCorruptFile(s.fs, filepath.Join(s.dataPath, "guest_metadata.json")); err != nil {
+		return err
+	}
+	s.loadErr = nil
+	return nil
+}
+
+func (s *GuestMetadataStore) loadLocked() error {
+	s.loadErr, s.damaged = nil, false
 	filePath := filepath.Join(s.dataPath, "guest_metadata.json")
 
 	log.Debug().Str("path", filePath).Msg("Loading guest metadata from disk")
@@ -374,12 +408,20 @@ func (s *GuestMetadataStore) Load() error {
 			log.Debug().Str("path", filePath).Msg("Guest metadata file does not exist yet")
 			return nil
 		}
-		return fmt.Errorf("failed to read metadata file: %w", err)
+		s.loadErr = fmt.Errorf("failed to read metadata file: %w", err)
+		return s.loadErr
 	}
 
-	if err := json.Unmarshal(data, &s.metadata); err != nil {
-		return fmt.Errorf("failed to unmarshal metadata: %w", err)
+	var loaded map[string]*GuestMetadata
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		s.loadErr = fmt.Errorf("failed to unmarshal metadata: %w", err)
+		s.damaged = true
+		return s.loadErr
 	}
+	if loaded == nil {
+		loaded = make(map[string]*GuestMetadata)
+	}
+	s.metadata = loaded
 	s.version.Add(1)
 
 	log.Info().Int("count", len(s.metadata)).Msg("Loaded guest metadata")
@@ -552,6 +594,10 @@ func (s *GuestMetadataStore) Set(guestID string, meta *GuestMetadata) error {
 		return fmt.Errorf("metadata cannot be nil")
 	}
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
+
 	clone := cloneGuestMetadata(meta)
 	clone.ID = guestID
 	previous, existed := s.metadata[guestID]
@@ -582,6 +628,9 @@ func (s *GuestMetadataStore) Delete(guestID string) error {
 		return ErrGuestMetadataStoreClosed
 	}
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	delete(s.metadata, guestID)
 
 	// Save to disk
@@ -598,6 +647,9 @@ func (s *GuestMetadataStore) ReplaceAll(metadata map[string]*GuestMetadata) erro
 		return ErrGuestMetadataStoreClosed
 	}
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	previous := s.metadata
 	s.metadata = make(map[string]*GuestMetadata)
 

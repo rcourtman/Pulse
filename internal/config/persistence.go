@@ -621,8 +621,12 @@ func (c *ConfigPersistence) writeConfigBackupLocked(path string, data []byte, pe
 // hold. A missing file means a concurrent loader already moved it aside; that
 // counts as preserved.
 func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
+	return preserveCorruptFile(c.fs, path)
+}
+
+func preserveCorruptFile(fs FileSystem, path string) error {
 	preservedPath := path + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-	if err := c.fs.Rename(path, preservedPath); err != nil {
+	if err := fs.Rename(path, preservedPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -1511,12 +1515,37 @@ func (c *ConfigPersistence) SaveAlertConfig(config alerts.AlertConfig) error {
 	if int64(len(data)) > maxConfigSliceFileSizeBytes {
 		return fmt.Errorf("%w: encoded alert config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
 	}
+	if c.tx == nil {
+		if err := c.keepUnloadableAlertFileLocked(); err != nil {
+			return fmt.Errorf("persist alert config: %w", err)
+		}
+	}
 	if err := c.writeConfigFileLocked(c.alertFile, data, 0600); err != nil {
 		return fmt.Errorf("persist alert config: %w", err)
 	}
 
 	log.Info().Str("file", c.alertFile).Msg("Alert configuration saved")
 	return nil
+}
+
+// keepUnloadableAlertFileLocked stops a save from replacing an alerts.json
+// that was never loaded. Pulse then runs on default alert settings, and its
+// own alert identity migration saves those within seconds of starting, so the
+// thresholds and overrides in the old file would be gone without anyone having
+// changed a setting. Caller must hold c.mu.
+func (c *ConfigPersistence) keepUnloadableAlertFileLocked() error {
+	existing, err := readLimitedRegularFileFS(c.fs, c.alertFile, maxConfigSliceFileSizeBytes)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("existing alert configuration cannot be read, refusing to replace it: %w", err)
+	}
+	var loaded alerts.AlertConfig
+	if len(existing) == 0 || json.Unmarshal(existing, &loaded) == nil {
+		return nil
+	}
+	return c.preserveCorruptConfigFileLocked(c.alertFile)
 }
 
 // LoadAlertConfig loads alert configuration from file
@@ -2276,6 +2305,15 @@ func (c *ConfigPersistence) saveNodesConfigLocked(pveInstances []PVEInstance, pb
 				return fmt.Errorf("refusing to save empty nodes config when %d nodes exist",
 					len(existing.PVEInstances)+len(existing.PBSInstances)+len(existing.PMGInstances))
 			}
+		}
+	}
+
+	// A file that cannot be read (wrong owner, disk error) started Pulse with an
+	// empty list, so the connections in it are missing here. No backup can be made
+	// of it either. An import replaces the list on purpose.
+	if c.tx == nil {
+		if _, err := c.fs.ReadFile(c.nodesFile); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("the saved connections cannot be read, refusing to replace them: %w", err)
 		}
 	}
 

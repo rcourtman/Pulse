@@ -16,6 +16,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +30,7 @@ const (
 	// platform integration.
 	FeatureVMware              = "PULSE_ENABLE_VMWARE"
 	defaultTimeout             = 10 * time.Second
+	sessionLogoutTimeout       = 3 * time.Second
 	inventoryResponseLimitByte = 8 << 20
 	// inventoryListEntryLimit caps the entries of one inventory list. The byte
 	// limit does not bound them: an entry of a few bytes decodes into a struct
@@ -203,7 +205,10 @@ func (c *Client) Close() {
 // TestConnection validates both the Automation API and VI JSON API families and
 // returns a minimal inventory summary on success.
 func (c *Client) TestConnection(ctx context.Context) (*InventorySummary, error) {
-	inventory, _, err := c.collectInventoryBaseWithSession(ctx)
+	var sessions vcenterSessions
+	defer func() { c.endSessions(ctx, sessions) }()
+	inventory, automationSessionID, err := c.collectInventoryBaseWithSession(ctx)
+	sessions.automationID = automationSessionID
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +220,7 @@ func (c *Client) TestConnection(ctx context.Context) (*InventorySummary, error) 
 	if err != nil {
 		return nil, err
 	}
+	sessions.release, sessions.sessionManagerMoID, sessions.viJSONID = release, refs.SessionManagerMoID, sessionID
 	perfCounters, err := c.loadPerfCounterCatalog(ctx, release, sessionID, refs.PerfManagerMoID)
 	if err != nil {
 		return nil, err
@@ -237,7 +243,10 @@ func (c *Client) TestConnection(ctx context.Context) (*InventorySummary, error) 
 // CollectInventory fetches the phase-1 VMware inventory floor used by the
 // supplemental-ingest provider.
 func (c *Client) CollectInventory(ctx context.Context) (*InventorySnapshot, error) {
+	var sessions vcenterSessions
+	defer func() { c.endSessions(ctx, sessions) }()
 	inventory, automationSessionID, err := c.collectInventoryBaseWithSession(ctx)
+	sessions.automationID = automationSessionID
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +258,7 @@ func (c *Client) CollectInventory(ctx context.Context) (*InventorySnapshot, erro
 	if err != nil {
 		return nil, err
 	}
+	sessions.release, sessions.sessionManagerMoID, sessions.viJSONID = release, refs.SessionManagerMoID, sessionID
 	perfCounters, err := c.loadPerfCounterCatalog(ctx, release, sessionID, refs.PerfManagerMoID)
 	if err != nil {
 		return nil, err
@@ -275,6 +285,48 @@ func (c *Client) CollectInventory(ctx context.Context) (*InventorySnapshot, erro
 	return inventory, nil
 }
 
+// vcenterSessions are the logins one collection opened.
+type vcenterSessions struct {
+	automationID       string
+	release            string
+	sessionManagerMoID string
+	viJSONID           string
+}
+
+// endSessions logs out of vCenter. Every collection signs in afresh, and vCenter
+// keeps an abandoned session until it has been idle for a while and then refuses
+// new logins once it holds too many. The collection's own context may already
+// have expired, so logout gets a short budget of its own. It is best-effort:
+// vCenter still expires a session that could not be logged out.
+func (c *Client) endSessions(ctx context.Context, sessions vcenterSessions) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sessionLogoutTimeout)
+	defer cancel()
+	var group sync.WaitGroup
+	end := func(method, path, sessionID string) {
+		if sessionID == "" {
+			return
+		}
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			req, err := http.NewRequestWithContext(ctx, method, c.baseURL.String()+path, nil)
+			if err != nil {
+				return
+			}
+			req.Header.Set("vmware-api-session-id", sessionID)
+			if resp, err := c.httpClient.Do(req); err == nil {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+				resp.Body.Close()
+			}
+		}()
+	}
+	end(http.MethodDelete, "/api/session", sessions.automationID)
+	end(http.MethodPost, fmt.Sprintf("/sdk/vim25/%s/SessionManager/%s/Logout", sessions.release, sessions.sessionManagerMoID), sessions.viJSONID)
+	group.Wait()
+}
+
+// collectInventoryBaseWithSession returns the session ID it opened even when a
+// later read fails, so the caller can log out.
 func (c *Client) collectInventoryBaseWithSession(ctx context.Context) (*InventorySnapshot, string, error) {
 	automationSessionID, err := c.createAutomationSession(ctx)
 	if err != nil {
@@ -286,7 +338,7 @@ func (c *Client) collectInventoryBaseWithSession(ctx context.Context) (*Inventor
 	var hosts []InventoryHost
 	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/host", "host inventory", &hosts); err != nil {
 		if !c.scope.skipHosts {
-			return nil, "", err
+			return nil, automationSessionID, err
 		}
 		hosts = nil
 	}
@@ -294,7 +346,7 @@ func (c *Client) collectInventoryBaseWithSession(ctx context.Context) (*Inventor
 	var vms []InventoryVM
 	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/vm", "vm inventory", &vms); err != nil {
 		if !c.scope.skipVMs {
-			return nil, "", err
+			return nil, automationSessionID, err
 		}
 		vms = nil
 	}
@@ -302,14 +354,14 @@ func (c *Client) collectInventoryBaseWithSession(ctx context.Context) (*Inventor
 	var datastores []InventoryDatastore
 	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/datastore", "datastore inventory", &datastores); err != nil {
 		if !c.scope.skipDatastores {
-			return nil, "", err
+			return nil, automationSessionID, err
 		}
 		datastores = nil
 	}
 
 	var networks []InventoryNetwork
 	if err := c.listAutomationResources(ctx, automationSessionID, "/api/vcenter/network", "network inventory", &networks); err != nil {
-		return nil, "", err
+		return nil, automationSessionID, err
 	}
 
 	return &InventorySnapshot{
@@ -433,6 +485,11 @@ func (c *Client) listAutomationResources(
 	var body json.RawMessage
 	if err := c.getAutomationJSON(ctx, sessionID, path, label, &body); err != nil {
 		return err
+	}
+	// An inventory with nothing in it is "[]". An empty or null answer, as from
+	// a vCenter that is still starting, must not read as everything deleted.
+	if trimmed := bytes.TrimSpace(body); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return &ConnectionError{Category: "endpoint", Message: fmt.Sprintf("VMware %s response was empty", label)}
 	}
 	if jsonListExceeds(body, inventoryListEntryLimit) {
 		return &ConnectionError{

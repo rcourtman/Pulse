@@ -677,11 +677,11 @@ func (m *Monitor) pollAvailabilityTarget(ctx context.Context, target config.Avai
 				q.availabilityRefreshMu.Unlock()
 				return
 			}
-			m.evaluatePushAvailabilityTarget(current, time.Now().UTC())
+			m.evaluatePushAvailabilityTarget(current, time.Now())
 			q.availabilityRefreshMu.Unlock()
 			return
 		}
-		m.evaluatePushAvailabilityTarget(target, time.Now().UTC())
+		m.evaluatePushAvailabilityTarget(target, time.Now())
 		return
 	}
 	start := time.Now()

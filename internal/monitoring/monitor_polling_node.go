@@ -19,6 +19,12 @@ const (
 	unknownNodeStatusTimeout      = 5 * time.Second
 )
 
+// pveNodeDetailTimeout bounds everything one node's poll asks that node's own
+// API. The cluster forwards these reads to the node, so a node that accepts
+// them and never answers would otherwise spend the whole poll, and with it the
+// readings of every healthy node and guest.
+const pveNodeDetailTimeout = 20 * time.Second
+
 type pveNodeNetworkGetter interface {
 	GetNodeNetworkInterfaces(context.Context, string) ([]proxmox.NodeNetworkInterface, error)
 }
@@ -202,16 +208,22 @@ func (m *Monitor) pollPVENode(
 	statusUnknown := strings.EqualFold(strings.TrimSpace(effectiveStatus), "unknown")
 	modelNode.CPUUnavailable = node.CPUMissing && (effectiveStatus == "online" || statusUnknown)
 
+	detailCtx, cancelDetail := context.WithTimeout(ctx, pveNodeDetailTimeout)
+	defer cancelDetail()
+
 	// Get detailed node info if available (skip for offline nodes)
 	if effectiveStatus == "online" || statusUnknown {
-		statusCtx, cancelStatus := ctx, context.CancelFunc(func() {})
+		statusCtx, cancelStatus := detailCtx, context.CancelFunc(func() {})
 		if statusUnknown {
-			statusCtx, cancelStatus = context.WithTimeout(ctx, unknownNodeStatusTimeout)
+			statusCtx, cancelStatus = context.WithTimeout(detailCtx, unknownNodeStatusTimeout)
 		}
 		nodeInfo, nodeErr := client.GetNodeStatus(statusCtx, node.Node)
 		cancelStatus()
 		if nodeErr != nil {
 			nodeFallbackReason = "node-status-unavailable"
+			if pveNodeDidNotAnswer(nodeErr) {
+				notePVEReadFailure(ctx, "pve_node_status", instanceName, node.Node, nodeErr)
+			}
 			// If we can't get node status, log but continue with data from /nodes endpoint
 			if nodeReadPermissionDenied(nodeErr) {
 				event := log.Debug()
@@ -304,7 +316,7 @@ func (m *Monitor) pollPVENode(
 			// Update memory metrics to use Available field for more accurate usage
 			if nodeInfo.Memory != nil && nodeInfo.Memory.Total > 0 {
 				resolvedMemory, resolvedSource, resolvedFallback, resolvedRaw, ok := m.resolveNodeMemory(
-					ctx,
+					detailCtx,
 					client,
 					instanceName,
 					node.Node,
@@ -352,7 +364,7 @@ func (m *Monitor) pollPVENode(
 
 	if effectiveStatus == "online" {
 		modelNode.NetworkInterfaces = collectPVENodeNetworkInterfaces(
-			ctx, client, instanceName, nodeID, node.Node, prevInstanceNodes,
+			detailCtx, client, instanceName, nodeID, node.Node, prevInstanceNodes,
 		)
 	} else {
 		modelNode.NetworkInterfaces, _, _ = previousNodeNetworkInterfaces(
@@ -412,7 +424,7 @@ func (m *Monitor) pollPVENode(
 	})
 
 	m.collectNodeTemperatureData(ctx, instanceName, instanceCfg, node, &modelNode, prevInstanceNodes, effectiveStatus)
-	m.applyNodePendingUpdates(ctx, instanceName, client, node, nodeID, effectiveStatus, &modelNode)
+	m.applyNodePendingUpdates(detailCtx, instanceName, client, node, nodeID, effectiveStatus, &modelNode)
 	m.recordNodePollMetrics(instanceName, node, &modelNode, nodeStart)
 
 	return modelNode, effectiveStatus, nodeDiskSource, nil

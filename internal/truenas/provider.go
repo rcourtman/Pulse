@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"strings"
@@ -221,6 +222,7 @@ func (p *Provider) Refresh(ctx context.Context) error {
 
 	p.mu.Lock()
 	enrichAppStatsFromPreviousSnapshot(snapshot, p.lastSnapshot)
+	retainUnreadInventory(snapshot, p.lastSnapshot)
 	p.coreDiskHistory = coreHistoryObservations(p.connectionID, p.lastSnapshot, snapshot)
 	snapshot.System.coreDiskRateWindow = nil // do not carry the native window into inventory or registry rebuilds
 	p.lastSnapshot = copyFixtureSnapshot(snapshot)
@@ -576,6 +578,14 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 	parents := newTrueNASParents(systemSourceID, snapshot)
 	records := make([]unifiedresources.IngestRecord, 0, 1+len(snapshot.Pools)+len(snapshot.Datasets)+len(snapshot.Apps)+len(snapshot.VMs)+len(snapshot.Shares)+len(snapshot.Disks))
 
+	// readAt is when the rows of one optional kind were last really read.
+	readAt := func(kind string) time.Time {
+		if earlier, ok := snapshot.RetainedFrom[kind]; ok && !earlier.IsZero() {
+			return earlier
+		}
+		return collectedAt
+	}
+
 	totalCapacity, totalUsed := aggregatePoolUsage(snapshot.Pools)
 	systemAgent := agentDataFromTrueNASSystem(connectionID, snapshot.System, snapshot.Disks, systemRisk, protectionReduced, protectionSummary, rebuildInProgress, rebuildSummary)
 	records = append(records, unifiedresources.IngestRecord{
@@ -760,8 +770,8 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 				Technology: "docker",
 				Name:       appDisplayName(app),
 				Status:     unifiedresources.IncidentsStatus(statusFromApp(app), incidents),
-				LastSeen:   collectedAt,
-				UpdatedAt:  collectedAt,
+				LastSeen:   readAt("apps"),
+				UpdatedAt:  readAt("apps"),
 				Metrics:    metrics,
 				Docker:     dockerMeta,
 				TrueNAS: &unifiedresources.TrueNASData{
@@ -787,8 +797,8 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 				Type:      unifiedresources.ResourceTypeVM,
 				Name:      virtualMachineDisplayName(vm),
 				Status:    statusFromVirtualMachine(vm),
-				LastSeen:  collectedAt,
-				UpdatedAt: collectedAt,
+				LastSeen:  readAt("vms"),
+				UpdatedAt: readAt("vms"),
 				TrueNAS: &unifiedresources.TrueNASData{
 					Hostname: strings.TrimSpace(snapshot.System.Hostname),
 					VM:       trueNASVMDataFromVirtualMachine(vm),
@@ -818,8 +828,8 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 				Type:      unifiedresources.ResourceTypeNetworkShare,
 				Name:      networkShareDisplayName(share),
 				Status:    statusFromNetworkShare(share),
-				LastSeen:  collectedAt,
-				UpdatedAt: collectedAt,
+				LastSeen:  readAt(shareInventoryKind(share)),
+				UpdatedAt: readAt(shareInventoryKind(share)),
 				TrueNAS: &unifiedresources.TrueNASData{
 					Hostname: strings.TrimSpace(snapshot.System.Hostname),
 					Share:    trueNASShareDataFromNetworkShare(share),
@@ -1261,6 +1271,58 @@ func enrichAppStatsFromPreviousSnapshot(current *FixtureSnapshot, previous *Fixt
 			stats.DiskWriteRate = float64(stats.BlockWriteBytes-previousStats.BlockWriteBytes) / deltaSeconds
 		}
 	}
+}
+
+// retainUnreadInventory keeps the last known apps, VMs and shares when this poll
+// could not read them, so one failed call does not make them vanish and return.
+// They keep the time they were really read and so go stale like everything else
+// that stops answering. A refused read is a decision made on TrueNAS, and a
+// different machine at the same address has its own inventory; neither keeps
+// anything.
+func retainUnreadInventory(current, previous *FixtureSnapshot) {
+	if current == nil || previous == nil || current.System.MachineID != previous.System.MachineID ||
+		!strings.EqualFold(strings.TrimSpace(current.System.Hostname), strings.TrimSpace(previous.System.Hostname)) {
+		return
+	}
+	for _, unread := range current.Unread {
+		if unread.AccessDenied {
+			continue
+		}
+		kept := false
+		switch unread.Kind {
+		case "apps":
+			current.Apps = cloneApps(previous.Apps)
+			kept = len(current.Apps) > 0
+		case "vms":
+			current.VMs = append([]VirtualMachine(nil), previous.VMs...)
+			kept = len(current.VMs) > 0
+		case "smb-shares", "nfs-shares":
+			for _, share := range cloneNetworkShares(previous.Shares) {
+				if shareInventoryKind(share) == unread.Kind {
+					current.Shares = append(current.Shares, share)
+					kept = true
+				}
+			}
+		}
+		if !kept {
+			continue
+		}
+		readAt := previous.CollectedAt
+		if earlier, ok := previous.RetainedFrom[unread.Kind]; ok {
+			readAt = earlier
+		}
+		if current.RetainedFrom == nil {
+			current.RetainedFrom = make(map[string]time.Time)
+		}
+		current.RetainedFrom[unread.Kind] = readAt
+	}
+}
+
+func shareInventoryKind(share NetworkShare) string {
+	if strings.EqualFold(strings.TrimSpace(share.Protocol), "NFS") {
+		return "nfs-shares"
+	}
+	return "smb-shares"
 }
 
 type trueNASIncidentAssignments struct {
@@ -3150,6 +3212,7 @@ func copyFixtureSnapshot(snapshot *FixtureSnapshot) *FixtureSnapshot {
 	copied.ZFSSnapshots = append([]ZFSSnapshot(nil), snapshot.ZFSSnapshots...)
 	copied.ReplicationTasks = append([]ReplicationTask(nil), snapshot.ReplicationTasks...)
 	copied.Unread = append([]UnreadInventory(nil), snapshot.Unread...)
+	copied.RetainedFrom = maps.Clone(snapshot.RetainedFrom)
 	return &copied
 }
 

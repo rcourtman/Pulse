@@ -654,10 +654,15 @@ func (h *ConfigHandlers) normalizePVEConfigState(ctx context.Context) {
 	if cfg == nil {
 		return
 	}
-	if normalized, changed := config.ConsolidatePVEInstances(cfg.PVEInstances); changed {
-		cfg.PVEInstances = normalized
+	cfg.PVEInstances = normalizedPVEInstances(cfg.PVEInstances)
+}
+
+func normalizedPVEInstances(instances []config.PVEInstance) []config.PVEInstance {
+	if normalized, changed := config.ConsolidatePVEInstances(instances); changed {
+		instances = normalized
 	}
-	config.EnsurePVEClusterNodeIdentities(cfg.PVEInstances)
+	config.EnsurePVEClusterNodeIdentities(instances)
+	return instances
 }
 
 // Stop ends the setup-token cleanup worker and waits for it to exit. The worker

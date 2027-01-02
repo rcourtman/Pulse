@@ -185,3 +185,23 @@ func TestResolvePlacementStopsAtParentLoop(t *testing.T) {
 		}
 	}
 }
+
+// A success without a list used to publish an empty inventory, which removed
+// every host, VM and datastore until the next good poll.
+func TestCollectInventoryRejectsInventoryListWithoutAList(t *testing.T) {
+	for _, path := range []string{"/api/vcenter/host", "/api/vcenter/vm", "/api/vcenter/datastore", "/api/vcenter/network"} {
+		for _, body := range []string{"", "null", " null\n", "<html></html>", `[{"vm":"vm-1"`} {
+			_, client := newSessionTrackingVCenter(t, func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path != path {
+					return false
+				}
+				_, _ = w.Write([]byte(body))
+				return true
+			})
+			if snapshot, err := client.CollectInventory(context.Background()); err == nil {
+				t.Errorf("%s answering %q was accepted: %d hosts, %d VMs, %d datastores, %d networks", path, body,
+					len(snapshot.Hosts), len(snapshot.VMs), len(snapshot.Datastores), len(snapshot.Networks))
+			}
+		}
+	}
+}

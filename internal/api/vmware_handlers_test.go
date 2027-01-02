@@ -1734,6 +1734,9 @@ func TestVMwareHandlers_HandleTestSavedConnection_ReportsOptionalVIJSONFailureAs
 			writeUpstreamJSON(http.StatusOK, []map[string]any{})
 		case r.Method == http.MethodPost && r.URL.Path == "/sdk/vim25/8.0.2.0/EventManager/EventManager/QueryEvents":
 			writeUpstreamJSON(http.StatusInternalServerError, map[string]any{"error": "vCenter event query failed"})
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/session",
+			r.Method == http.MethodPost && r.URL.Path == "/sdk/vim25/8.0.2.0/SessionManager/SessionManager/Logout":
+			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost && r.URL.Path == "/sdk/vim25/8.0.2.0/PerformanceManager/PerformanceManager/QueryPerfProviderSummary":
 			writeUpstreamJSON(http.StatusOK, map[string]any{"currentSupported": true, "refreshRate": 20})
 		case r.Method == http.MethodPost && r.URL.Path == "/sdk/vim25/8.0.2.0/PerformanceManager/PerformanceManager/QueryAvailablePerfMetric":

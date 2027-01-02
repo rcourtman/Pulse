@@ -66,6 +66,8 @@ type DockerMetadataStore struct {
 	hostMetadata map[string]*DockerHostMetadata // keyed by host ID
 	dataPath     string
 	fs           FileSystem
+	loadErr      error // the saved file could not be loaded, so nothing may simply replace it
+	damaged      bool  // the saved file was read but does not parse
 	version      atomic.Uint64
 }
 
@@ -94,6 +96,32 @@ func NewDockerMetadataStore(dataPath string, fs FileSystem) *DockerMetadataStore
 
 // Load reads metadata from disk
 func (s *DockerMetadataStore) Load() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+// ensureLoadedLocked deals with a file that could not be loaded before anything
+// is saved over it. It reads the file again in case the cause is gone. One that
+// still does not parse is moved aside, because it may hold the links and notes
+// people entered. Caller must hold s.mu.
+func (s *DockerMetadataStore) ensureLoadedLocked() error {
+	if s.loadErr == nil {
+		return nil
+	}
+	err := s.loadLocked()
+	if err == nil || !s.damaged {
+		return err
+	}
+	if err := preserveCorruptFile(s.fs, filepath.Join(s.dataPath, "docker_metadata.json")); err != nil {
+		return err
+	}
+	s.loadErr = nil
+	return nil
+}
+
+func (s *DockerMetadataStore) loadLocked() error {
+	s.loadErr, s.damaged = nil, false
 	filePath := filepath.Join(s.dataPath, "docker_metadata.json")
 
 	log.Debug().Str("path", filePath).Msg("Loading Docker metadata from disk")
@@ -105,16 +133,14 @@ func (s *DockerMetadataStore) Load() error {
 			log.Debug().Str("path", filePath).Msg("Docker metadata file does not exist yet")
 			return nil
 		}
-		return fmt.Errorf("failed to read metadata file: %w", err)
+		s.loadErr = fmt.Errorf("failed to read metadata file: %w", err)
+		return s.loadErr
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	// Try to load as versioned format first
 	var fileData dockerMetadataFile
 	if err := json.Unmarshal(data, &fileData); err != nil {
-		return fmt.Errorf("failed to unmarshal metadata: %w", err)
+		return s.damagedFileLocked(fmt.Errorf("failed to unmarshal metadata: %w", err))
 	}
 
 	// Check if this is the new format (has "hosts" or "containers" keys)
@@ -136,9 +162,14 @@ func (s *DockerMetadataStore) Load() error {
 			Msg("Loaded Docker metadata (versioned format)")
 	} else {
 		// Legacy format: top-level map is container metadata
-		if err := json.Unmarshal(data, &s.metadata); err != nil {
-			return fmt.Errorf("failed to unmarshal legacy metadata: %w", err)
+		var legacy map[string]*DockerMetadata
+		if err := json.Unmarshal(data, &legacy); err != nil {
+			return s.damagedFileLocked(fmt.Errorf("failed to unmarshal legacy metadata: %w", err))
 		}
+		if legacy == nil {
+			legacy = make(map[string]*DockerMetadata)
+		}
+		s.metadata = legacy
 		s.hostMetadata = make(map[string]*DockerHostMetadata)
 		log.Info().
 			Int("containerCount", len(s.metadata)).
@@ -147,6 +178,12 @@ func (s *DockerMetadataStore) Load() error {
 
 	s.version.Add(1)
 	return nil
+}
+
+func (s *DockerMetadataStore) damagedFileLocked(err error) error {
+	s.loadErr = err
+	s.damaged = true
+	return err
 }
 
 // save writes metadata to disk (must be called with lock held)
@@ -253,6 +290,9 @@ func (s *DockerMetadataStore) SetHostMetadata(hostID string, meta *DockerHostMet
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	previous, existed := s.hostMetadata[hostID]
 
 	// If metadata is nil or all fields are empty, delete the entry
@@ -286,6 +326,9 @@ func (s *DockerMetadataStore) Set(resourceID string, meta *DockerMetadata) error
 		return fmt.Errorf("metadata cannot be nil")
 	}
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	clone := cloneDockerMetadata(meta)
 	clone.ID = resourceID
 	previous, existed := s.metadata[resourceID]
@@ -311,6 +354,9 @@ func (s *DockerMetadataStore) Delete(resourceID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	delete(s.metadata, resourceID)
 
 	// Save to disk
@@ -322,6 +368,9 @@ func (s *DockerMetadataStore) ReplaceAll(metadata map[string]*DockerMetadata) er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	previous := s.metadata
 	s.metadata = make(map[string]*DockerMetadata)
 
@@ -361,6 +410,9 @@ func (s *DockerMetadataStore) UpdateAll(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(); err != nil {
+		return err
+	}
 	working := make(map[string]*DockerMetadata, len(s.metadata))
 	for id, meta := range s.metadata {
 		if meta == nil {

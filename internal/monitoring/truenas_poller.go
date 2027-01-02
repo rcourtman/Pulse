@@ -343,7 +343,7 @@ func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 				SkipReplication:    !instance.MonitorReplication,
 			})
 			if err != nil {
-				now := time.Now().UTC()
+				now := time.Now()
 				p.recordConnectionFailureLocked(orgID, connID, instance, err, now)
 				delete(p.cachedRecordsByOrg[orgID], connID)
 				if existingProvider != nil {
@@ -357,7 +357,7 @@ func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 
 			p.providersByOrg[orgID][connID] = truenas.NewLiveProviderForConnection(&truenas.APIFetcher{Client: client}, connID)
 			if status := p.statusByOrg[orgID][connID]; status != nil && !status.nextPollAt.IsZero() {
-				status.nextPollAt = time.Now().UTC()
+				status.nextPollAt = time.Now()
 			}
 		}
 	}
@@ -513,7 +513,7 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 		provider *truenas.Provider
 	}
 	entries := make([]providerEntry, 0)
-	now := time.Now().UTC()
+	now := time.Now()
 	for orgID, providers := range p.providersByOrg {
 		for id, provider := range providers {
 			if provider == nil {
@@ -558,11 +558,13 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 			break
 		}
 
-		start := time.Now().UTC()
+		// Not UTC(): that drops the monotonic reading, and the next poll would
+		// then wait out the difference whenever the system clock is set back.
+		start := time.Now()
 		pollCtx, cancel := context.WithTimeout(ctx, trueNASPollTimeout())
 		err := entry.provider.Refresh(pollCtx)
 		cancel()
-		end := time.Now().UTC()
+		end := time.Now()
 		if errors.Is(ctx.Err(), context.Canceled) {
 			break
 		}
@@ -706,8 +708,8 @@ func (p *TrueNASPoller) cloneRuntimeStatusLocked(orgID string, connID string) *t
 		return nil
 	}
 	return &trueNASConnectionRuntimeSnapshot{
-		LastAttemptAt:       timePointerIfSet(status.lastAttemptAt),
-		LastSuccessAt:       timePointerIfSet(status.lastSuccessAt),
+		LastAttemptAt:       timePointerIfSet(status.lastAttemptAt.UTC()),
+		LastSuccessAt:       timePointerIfSet(status.lastSuccessAt.UTC()),
 		ConsecutiveFailures: status.consecutiveFailures,
 		LastError:           cloneTrueNASConnectionPollError(status.lastError),
 		Observed:            cloneTrueNASObservedSummary(status.observed),
@@ -1286,7 +1288,7 @@ func (p *TrueNASPoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (
 			return time.Time{}, false
 		}
 		if status.lastAttemptAt.After(watermark) {
-			watermark = status.lastAttemptAt
+			watermark = status.lastAttemptAt.UTC()
 		}
 	}
 

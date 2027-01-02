@@ -332,6 +332,8 @@ type pbsNamespacePollFixture struct {
 	client           *pbs.Client
 	datastoreStatus  atomic.Int32
 	datastoreBody    atomic.Pointer[string]
+	permissionsBody  atomic.Pointer[string]
+	permissionStatus atomic.Int32
 	versionStatus    atomic.Int32
 	backupReads      atomic.Int32
 	namespaceStatus  atomic.Int32
@@ -384,6 +386,15 @@ func newPBSNamespacePollFixture(t *testing.T, kinds ...string) *pbsNamespacePoll
 				return
 			}
 			data = map[string]any{"version": "3.4.2"}
+		case "/api2/json/access/permissions":
+			if status := f.permissionStatus.Load(); status != 0 {
+				http.Error(w, "fixture permissions unavailable", int(status))
+				return
+			}
+			if body := f.permissionsBody.Load(); body != nil {
+				_, _ = w.Write([]byte(*body))
+				return
+			}
 		case "/api2/json/admin/datastore":
 			if status := f.datastoreStatus.Load(); status != 0 {
 				if status >= 400 {

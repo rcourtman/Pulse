@@ -338,7 +338,7 @@ func (p *PatrolService) makeRoundIfDue(ctx context.Context, now time.Time) {
 		return
 	}
 	p.rounds.mu.Lock()
-	due := !p.rounds.off && !now.Before(p.rounds.nextAt)
+	due := !p.rounds.off && !patrolStillWaits(now, p.rounds.nextAt, patrolRoundInterval)
 	p.rounds.mu.Unlock()
 	if !due || !p.roundRunning.CompareAndSwap(false, true) {
 		return

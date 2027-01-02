@@ -16,6 +16,9 @@ type pbsBackupPoll struct {
 	client *pbs.Client
 	done   chan struct{}
 	work   uint64
+	// Set by the worker when the datastores could not be listed, so that no
+	// backup was read.
+	unread bool
 }
 
 type pbsBackupPollContextKey struct{}
@@ -57,6 +60,12 @@ func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, 
 }
 
 func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
+	// An outage while a scan was due must not postpone the next one by a whole
+	// configured interval, which can be a day.
+	var earlier time.Duration
+	if owner.unread {
+		earlier = max(0, m.backupPollingIntervalSetting()-m.backupPollCyclePeriod())
+	}
 	m.mu.Lock()
 	if m.pbsBackupPollers[instance] == owner {
 		delete(m.pbsBackupPollers, instance)
@@ -64,7 +73,7 @@ func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
 			// A settings save can remove the cadence timestamp to request a
 			// catch-up scan. The old claim must not postpone that scan.
 			if _, scheduled := m.lastPBSBackupPoll[instance]; scheduled {
-				m.lastPBSBackupPoll[instance] = time.Now()
+				m.lastPBSBackupPoll[instance] = time.Now().Add(-earlier)
 			}
 		} else {
 			delete(m.lastPBSBackupPoll, instance)

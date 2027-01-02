@@ -64,7 +64,7 @@ func (r *patrolAppRuntime) latest(connection PatrolAppConnection, now time.Time)
 		state = &patrolAppState{connection: connection, client: newPatrolAppClient(connection)}
 		r.states[key] = state
 	}
-	due := !state.busy && !now.Before(state.nextRead)
+	due := !state.busy && !patrolStillWaits(now, state.nextRead, patrolAppRejectedPause)
 	if due {
 		state.busy = true
 		state.nextRead = now.Add(patrolAppSampleInterval - 5*time.Second)

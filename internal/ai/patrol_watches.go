@@ -574,7 +574,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 func (r *patrolWatchRuntime) claim(objectiveID string, now time.Time, interval time.Duration) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if due, found := r.nextDue[objectiveID]; found && now.Before(due) {
+	if due, found := r.nextDue[objectiveID]; found && patrolStillWaits(now, due, interval) {
 		return false
 	}
 	r.nextDue[objectiveID] = now.Add(interval)
