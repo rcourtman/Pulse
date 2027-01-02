@@ -8,6 +8,8 @@ import { getShippedDocUrl } from '@/utils/docsLinks';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanApplySystemUpdates } from '@/stores/sessionSettingsCapabilities';
 import {
   buildUpdateInstallGuide,
   IDLE_DOCKER_PRO_NOTICE,
@@ -73,6 +75,7 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
     !props.versionInfo?.isSourceBuild &&
     props.updateInfo?.available;
   const storageWarning = () => props.updatePlan?.readiness?.checks.some(needsDockerDataMove);
+  const canInstall = () => !presentationPolicyIsReadOnly() && sessionCanApplySystemUpdates();
   const readinessBlocked = () => props.updatePlan?.readiness?.status === 'blocked';
   const introText = () =>
     readinessBlocked()
@@ -176,7 +179,7 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
                 </div>
               </div>
 
-              <Show when={props.updatePlan?.canAutoUpdate}>
+              <Show when={props.updatePlan?.canAutoUpdate && canInstall()}>
                 <button
                   type="button"
                   onClick={props.onInstallUpdate}

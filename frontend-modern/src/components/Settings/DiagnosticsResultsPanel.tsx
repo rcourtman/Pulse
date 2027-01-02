@@ -62,7 +62,7 @@ const MetricRow: Component<{
   mono?: boolean;
   value: string | number | undefined;
 }> = (props) => (
-  <div class="flex items-center justify-between border-b border-border-subtle py-1.5 last:border-0">
+  <div class="flex items-center justify-between border-b border-border py-1.5 last:border-0">
     <span class="text-muted">{props.label}</span>
     <span class={`text-base-content ${props.mono ? 'font-mono text-[11px]' : 'font-medium'}`}>
       {props.value ?? 'Unknown'}
@@ -175,7 +175,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
             <div class="space-y-1">
               <For each={props.diagnosticsData?.nodes || []}>
                 {(node) => (
-                  <div class="flex items-center justify-between border-b border-border-subtle py-1 last:border-0">
+                  <div class="flex items-center justify-between border-b border-border py-1 last:border-0">
                     <span class="max-w-[120px] truncate" title={node.host}>
                       {node.name}
                     </span>
@@ -211,7 +211,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
               <div class="space-y-1">
                 <For each={props.diagnosticsData?.pbs || []}>
                   {(pbs) => (
-                    <div class="border-b border-border-subtle py-1 last:border-0">
+                    <div class="border-b border-border py-1 last:border-0">
                       <div class="flex items-center justify-between">
                         <span class="max-w-[120px] truncate" title={pbs.host}>
                           {pbs.name}
@@ -435,12 +435,12 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                 />
               </div>
               <Show when={props.diagnosticsData?.dockerAgents?.recommendedAgentVersion}>
-                <div class="mt-3 border-t border-border-subtle pt-2 text-xs text-muted">
+                <div class="mt-3 border-t border-border pt-2 text-xs text-muted">
                   {DIAGNOSTICS_PANEL_COPY.recommendedVersionLabel}:{' '}
                   {props.diagnosticsData?.dockerAgents?.recommendedAgentVersion}
                 </div>
               </Show>
-              <div class="mt-3 border-t border-border-subtle pt-3">
+              <div class="mt-3 border-t border-border pt-3">
                 <ButtonLink href={buildInfrastructureAgentDoctorPath()} variant="outline" size="sm">
                   Open Agent Doctor
                 </ButtonLink>
@@ -480,7 +480,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                 />
               </div>
               <Show when={(props.diagnosticsData?.alerts?.notes?.length || 0) > 0}>
-                <ul class="mt-3 list-disc space-y-1 border-t border-border-subtle pt-2 pl-4 text-xs text-muted">
+                <ul class="mt-3 list-disc space-y-1 border-t border-border pt-2 pl-4 text-xs text-muted">
                   <For each={props.diagnosticsData?.alerts?.notes || []}>
                     {(note) => <li>{note}</li>}
                   </For>
@@ -534,7 +534,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
                     value={props.diagnosticsData?.aiChat?.healthy ? 'Healthy' : 'Unhealthy'}
                   />
                 </div>
-                <div class="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
+                <div class="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
                   <span class="text-muted">Runtime connection</span>
                   <div class="flex items-center gap-1.5">
                     <Show

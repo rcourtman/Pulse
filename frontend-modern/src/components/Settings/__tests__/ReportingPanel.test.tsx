@@ -172,6 +172,32 @@ describe('ReportingPanel', () => {
     expect(screen.getByText('Email accepted')).toBeInTheDocument();
     expect(screen.getByText(/Last report data: Backup data is incomplete/)).toBeInTheDocument();
   });
+
+  it('names the resources a scheduled report left out', () => {
+    useReportingPanelStateMock.mockReturnValue(
+      buildState({
+        reportSchedules: () => [
+          {
+            id: 'weekly',
+            name: 'Weekly fleet',
+            kind: 'resources',
+            enabled: true,
+            cadence: { type: 'weekly', weekday: 'monday', time: '09:00', timezone: 'UTC' },
+            scope: { resources: [{ resourceType: 'vm', resourceId: 'vm-1' }], tags: [] },
+            format: 'pdf',
+            delivery: { method: 'disk', to: [], attach: false, save_to_disk: true },
+            last_run_status: 'ok',
+            last_report_data_state: 'partial',
+            last_report_data_message: 'Left out because Pulse no longer has them: old-vm.',
+          },
+        ],
+      }),
+    );
+    render(() => <ReportingPanel />);
+    expect(
+      screen.getByText(/Left out because Pulse no longer has them: old-vm/),
+    ).toBeInTheDocument();
+  });
   beforeEach(() => {
     useReportingPanelStateMock.mockReset();
   });

@@ -626,7 +626,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
 
                   {/* OIDC callback info */}
                   <Show when={provider.type === 'oidc'}>
-                    <div class="mt-3 pt-3 border-t border-border-subtle">
+                    <div class="mt-3 pt-3 border-t border-border">
                       <Show
                         when={provider.oidcCallbackUrl}
                         fallback={
@@ -655,7 +655,7 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                     </p>
                   </Show>
                   <Show when={provider.type === 'saml' && provider.enabled}>
-                    <div class="mt-3 pt-3 border-t border-border-subtle">
+                    <div class="mt-3 pt-3 border-t border-border">
                       <Show
                         when={provider.samlMetadataUrl && provider.samlAcsUrl}
                         fallback={

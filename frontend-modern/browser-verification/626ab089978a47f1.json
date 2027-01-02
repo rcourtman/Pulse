@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "b456d43faf8f9e33bf757fa1e40866fa9c5bb161",
+  "verified_at": "2027-01-02T11:19:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/ErrorBoundary.tsx",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx",
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "44fa591ef05681db1b7b3a8a21a2b1a16a57cae915a2233ee8b311944c0bb708",
+    "frontend-modern/src/components/ErrorBoundary.tsx": "5f7a4122c1aea4dd3c20b7fa22466b9424b760b12af8bcbcc846ba4d232c408f",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "f4067b6ded667f662a9e3afdba63ce279ebd904ea0fba75e75a2e0ad2656f335",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "455ecf1894cb7d65a511dcba2af9aa71bf541fea19c728a8f8fe2993e0897aba",
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx": "fbbe33e35bf134e7c37c421221412ab50b43e80c0324ebc1ba808d4d830583f6",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "54e4741e43e266d076840dd5b781c96dae03a410dc65e4236226630d8a15e741",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "f56f94859df16bc450b1d833418324c57bf22cf65e10583667fb690ce9ee60bf",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "656adc3bb77f1813c1b36ffe46e236ee6e0b8c4ecdc6a3f13b8a8e284c4e6886",
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx": "2541c791b056df27443ccfc5adbf82bf5520ac102818bd64db727f748ec5016d",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "449e22da1f43cda3956d677293244aa4e5ac29d3915d88809ac7b460ac5d8ca7",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "215bf22f02fae5c0e8608f96ba499bf034587ebe25b49e92bc202d2f39418f66"
+  },
+  "routes": [
+    "/summary",
+    "/alerts/overview",
+    "/truenas",
+    "/truenas/storage",
+    "/nope",
+    "/settings",
+    "/settings/infrastructure",
+    "/settings/system-updates",
+    "/settings/support/diagnostics",
+    "/settings/support/reporting",
+    "/settings/security-sso"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 512
+    }
+  ],
+  "states": [
+    "Chromium, a local production build of this change joined with main, simulated data, light and dark at all three sizes, checked with axe-core for WCAG 2.2 AA.",
+    "No contrast, name, landmark or sideways scrolling fault. Pages caught while still loading had no heading yet and passed when checked again.",
+    "At 320 px axe-core says the automatic updates switch is named only by a title, a false alarm because the browser computes its name from the label.",
+    "Update history and the rollback dialog were covered by unit tests, because the simulated server has no past updates."
+  ],
+  "interactions": [
+    "Opened infrastructure rows and ran diagnostics by keyboard at 1440 px light and 390 px dark: focus stayed on the pressed button.",
+    "The infrastructure onboarding and stable settings specs passed. Three organization shell specs failed, as they also do on main in this lab."
+  ]
+}

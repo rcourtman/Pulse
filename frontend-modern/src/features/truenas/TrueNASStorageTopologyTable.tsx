@@ -202,7 +202,8 @@ const diskEndurance = (
   if (
     typeof wearout === 'number' &&
     Number.isFinite(wearout) &&
-    (wearout > 0 || (wearout === 0 && (diskType === 'ssd' || diskType === 'nvme')))
+    (wearout > 0 ||
+      (wearout === 0 && (disk?.wearoutSpent || diskType === 'ssd' || diskType === 'nvme')))
   ) {
     const value = Math.max(0, Math.min(100, wearout));
     return {
