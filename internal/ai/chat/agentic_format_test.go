@@ -183,3 +183,68 @@ func TestConvertToProviderMessages_TruncatesToolResult(t *testing.T) {
 		t.Fatalf("expected role to be preserved")
 	}
 }
+
+func TestConvertToProviderMessages_RepairsNonAdjacentAndOrphanToolResults(t *testing.T) {
+	t.Parallel()
+
+	t.Run("non-adjacent tool result does not mask missing immediate response", func(t *testing.T) {
+		t.Parallel()
+		messages := []Message{
+			{Role: "user", Content: "check storage"},
+			{
+				Role:      "assistant",
+				ToolCalls: []ToolCall{{ID: "call-A", Name: "pulse_storage"}},
+			},
+			{Role: "user", Content: "are you still there?"},
+			// Stray late result separated from its assistant turn by a user message.
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "call-A", Content: "late"}},
+		}
+
+		converted := convertToProviderMessages(messages)
+		if len(converted) != 4 {
+			t.Fatalf("expected 4 messages (user, assistant, synthetic tool result, user), got %d:\n%+v", len(converted), converted)
+		}
+		if converted[2].ToolResult == nil || converted[2].ToolResult.ToolUseID != "call-A" || !converted[2].ToolResult.IsError {
+			t.Fatalf("expected synthetic error result immediately after assistant tool call, got %+v", converted[2])
+		}
+		if converted[3].Role != "user" || converted[3].Content != "are you still there?" || converted[3].ToolResult != nil {
+			t.Fatalf("expected trailing user message with stray tool result dropped, got %+v", converted[3])
+		}
+	})
+
+	t.Run("drops leading stray and duplicate tool results and preserves completion order", func(t *testing.T) {
+		t.Parallel()
+		messages := []Message{
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "orphan-leading", Content: "stale"}},
+			{Role: "user", Content: "investigate"},
+			{
+				Role: "assistant",
+				ToolCalls: []ToolCall{
+					{ID: "call-A", Name: "pulse_storage"},
+					{ID: "call-B", Name: "pulse_backups"},
+				},
+			},
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "call-A", Content: "ok-1"}},
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "call-A", Content: "dup"}},
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "unknown-id", Content: "stray"}},
+			{Role: "user", Content: "continue"},
+		}
+
+		converted := convertToProviderMessages(messages)
+		if len(converted) != 5 {
+			t.Fatalf("expected 5 messages, got %d:\n%+v", len(converted), converted)
+		}
+		if converted[0].Role != "user" || converted[0].Content != "investigate" {
+			t.Fatalf("expected leading orphan tool result to be dropped, got %+v", converted[0])
+		}
+		if converted[2].ToolResult == nil || converted[2].ToolResult.ToolUseID != "call-A" || converted[2].ToolResult.Content != "ok-1" {
+			t.Fatalf("expected real call-A result kept first, got %+v", converted[2])
+		}
+		if converted[3].ToolResult == nil || converted[3].ToolResult.ToolUseID != "call-B" || !converted[3].ToolResult.IsError {
+			t.Fatalf("expected synthetic call-B result appended after real result, got %+v", converted[3])
+		}
+		if converted[4].Role != "user" || converted[4].Content != "continue" {
+			t.Fatalf("expected final user turn preserved, got %+v", converted[4])
+		}
+	})
+}
