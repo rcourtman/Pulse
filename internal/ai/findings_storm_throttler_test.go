@@ -317,9 +317,149 @@ func TestStormThrottler_FlapHydratesFromPersistedLifecycle(t *testing.T) {
 	if got == nil {
 		t.Fatal("expected persisted lifecycle to hydrate the flap window")
 	}
-	// 1 + 1 + 5 hydrated transitions plus the observed one; the 30h-old row is dropped.
-	if got.TransitionCount != 8 {
-		t.Errorf("TransitionCount = %d, want 8", got.TransitionCount)
+	// The flapping row's transition_count (5) already includes the two earlier
+	// in-window transitions (-3h, -2h); adding the observed transition at base yields 6.
+	if got.TransitionCount != 6 {
+		t.Errorf("TransitionCount = %d, want 6", got.TransitionCount)
+	}
+	if !got.FirstTransitionAt.Equal(base.Add(-3 * time.Hour)) {
+		t.Errorf("FirstTransitionAt = %v, want %v", got.FirstTransitionAt, base.Add(-3*time.Hour))
+	}
+}
+
+func TestStormThrottler_FlapHydrationDoesNotDoubleCountOrResurrectExpired(t *testing.T) {
+	t.Parallel()
+	base := time.Now().UTC().Truncate(time.Second)
+
+	t.Run("restart preserves exact count across pre-label and collapsed rows", func(t *testing.T) {
+		tr := newFindingStormThrottler()
+		f := newStormFinding("f-restart", "vm/100", "container exited")
+		f.Lifecycle = []FindingLifecycleEvent{
+			{At: base.Add(-5 * time.Hour), Type: "auto_resolved"},
+			{At: base.Add(-4 * time.Hour), Type: "regressed"},
+			{At: base.Add(-3 * time.Hour), Type: "auto_resolved"},
+			{
+				At:   base.Add(-1 * time.Hour),
+				Type: FindingLifecycleFlapping,
+				Metadata: map[string]string{
+					"transition_count":    "5",
+					"first_transition_at": base.Add(-5 * time.Hour).Format(time.RFC3339),
+				},
+			},
+		}
+
+		got := tr.observeFlapLocked(f, base)
+		if got == nil {
+			t.Fatal("expected flapping summary after 6th transition")
+		}
+		if got.TransitionCount != 6 {
+			t.Errorf("TransitionCount = %d, want 6", got.TransitionCount)
+		}
+		if !got.FirstTransitionAt.Equal(base.Add(-5 * time.Hour)) {
+			t.Errorf("FirstTransitionAt = %v, want %v", got.FirstTransitionAt, base.Add(-5*time.Hour))
+		}
+	})
+
+	t.Run("expired pre-label rows are not resurrected by collapsed row", func(t *testing.T) {
+		tr := newFindingStormThrottler()
+		f := newStormFinding("f-expire", "vm/100", "container exited")
+		f.Lifecycle = []FindingLifecycleEvent{
+			{At: base.Add(-26 * time.Hour), Type: "auto_resolved"},
+			{At: base.Add(-25 * time.Hour), Type: "regressed"},
+			{At: base.Add(-23 * time.Hour), Type: "auto_resolved"},
+			{
+				At:   base.Add(-3 * time.Hour),
+				Type: FindingLifecycleFlapping,
+				Metadata: map[string]string{
+					"transition_count":    "4",
+					"first_transition_at": base.Add(-26 * time.Hour).Format(time.RFC3339),
+				},
+			},
+		}
+
+		// Only -23h, -3h, and base remain inside the 24h window (3 < threshold 4).
+		if got := tr.observeFlapLocked(f, base); got != nil {
+			t.Fatalf("expected expired pre-label transitions to age out, got %+v", got)
+		}
+	})
+
+	t.Run("collapsed row without prior rows preserves first_transition_at", func(t *testing.T) {
+		tr := newFindingStormThrottler()
+		f := newStormFinding("f-truncated", "vm/100", "container exited")
+		first := base.Add(-5 * time.Hour)
+		f.Lifecycle = []FindingLifecycleEvent{
+			{
+				At:   base.Add(-1 * time.Hour),
+				Type: FindingLifecycleFlapping,
+				Metadata: map[string]string{
+					"transition_count":    "5",
+					"first_transition_at": first.Format(time.RFC3339),
+				},
+			},
+		}
+
+		got := tr.observeFlapLocked(f, base)
+		if got == nil {
+			t.Fatal("expected flapping summary")
+		}
+		if got.TransitionCount != 6 {
+			t.Errorf("TransitionCount = %d, want 6", got.TransitionCount)
+		}
+		if !got.FirstTransitionAt.Equal(first) {
+			t.Errorf("FirstTransitionAt = %v, want %v", got.FirstTransitionAt, first)
+		}
+	})
+
+	t.Run("FindingsStore restart round-trip keeps exact flap transition count", func(t *testing.T) {
+		firstStore := NewFindingsStore()
+		firstStore.SetStormThrottler(newFindingStormThrottler())
+		firstStore.Add(flapFinding())
+		for i := 0; i < 3; i++ {
+			firstStore.ResolveWithReason("docker:h/web:exited", "running again")
+			firstStore.Add(flapFinding())
+		}
+		persisted := firstStore.Get("docker:h/web:exited")
+		if persisted.Flapping == nil || persisted.Flapping.TransitionCount != 6 {
+			t.Fatalf("pre-restart TransitionCount = %+v, want 6", persisted.Flapping)
+		}
+
+		restarted := NewFindingsStore()
+		restarted.SetStormThrottler(newFindingStormThrottler())
+		restarted.findings[persisted.ID] = persisted
+		if !restarted.ResolveWithReason(persisted.ID, "running again") {
+			t.Fatal("7th transition after restart failed")
+		}
+		after := restarted.Get(persisted.ID)
+		if after.Flapping == nil || after.Flapping.TransitionCount != 7 {
+			t.Fatalf("post-restart TransitionCount = %+v, want 7", after.Flapping)
+		}
+	})
+}
+
+func TestStormThrottler_DropsStaleContributorTitlesAfterQuietWindow(t *testing.T) {
+	t.Parallel()
+	tr := newFindingStormThrottler()
+	base := time.Now()
+
+	tr.observeLocked(newStormFinding("old1", "vm/800", "stale cpu"), base)
+	tr.observeLocked(newStormFinding("old2", "vm/800", "stale swap"), base.Add(5*time.Second))
+
+	later := base.Add(stormWindow + 30*time.Second)
+	tr.observeLocked(newStormFinding("new1", "vm/800", "disk fill"), later)
+	tr.observeLocked(newStormFinding("new2", "vm/800", "backup stale"), later.Add(2*time.Second))
+	got := tr.observeLocked(newStormFinding("new3", "vm/800", "io error"), later.Add(4*time.Second))
+	if got == nil {
+		t.Fatal("expected storm finding for new burst")
+	}
+	for _, want := range []string{"disk fill", "backup stale", "io error"} {
+		if !strings.Contains(got.Description, want) {
+			t.Errorf("Description missing current contributor %q: %q", want, got.Description)
+		}
+	}
+	for _, stale := range []string{"stale cpu", "stale swap"} {
+		if strings.Contains(got.Description, stale) {
+			t.Errorf("Description leaked expired contributor %q: %q", stale, got.Description)
+		}
 	}
 }
 

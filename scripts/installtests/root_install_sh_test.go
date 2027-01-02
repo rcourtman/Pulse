@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestRootInstallProxmoxLeavesLegacyCleanupExplicit(t *testing.T) {
@@ -601,7 +603,7 @@ func TestRootInstallScriptNamesUnusedAgentsWhenSpaceIsShort(t *testing.T) {
 		"pulse-agent-helper-linux-arm64": strings.Repeat("x", 4096),
 		"pulse-agent-helper-linux-amd64": strings.Repeat("x", 4096),
 	} {
-		if err := os.WriteFile(filepath.Join(binDir, name), []byte(body), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(binDir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1523,7 +1525,7 @@ func TestRootInstallUninstallCleansLegacySensorProxy(t *testing.T) {
 			t.Fatalf("mkdir %s: %v", dir, err)
 		}
 	}
-	if err := os.WriteFile(binPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := execfile.Write(binPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatalf("write binary: %v", err)
 	}
 	if err := os.WriteFile(unitPath, []byte("[Unit]\n"), 0o644); err != nil {
@@ -2036,7 +2038,7 @@ func TestSetupAutoUpdatesRendersExecutableExecCondition(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 				t.Fatalf("mkdir auto-update src dir: %v", err)
 			}
-			if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
+			if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
 				t.Fatalf("write auto-update src: %v", err)
 			}
 
@@ -2098,7 +2100,7 @@ func TestSetupAutoUpdatesRendersExecutableExecCondition(t *testing.T) {
 			}
 			recordPath := filepath.Join(tmpDir, "systemctl-args")
 			stub := "#!/bin/sh\nprintf '%s' \"$*\" > \"" + recordPath + "\"\nexit 0\n"
-			if err := os.WriteFile(filepath.Join(binDir, "systemctl"), []byte(stub), 0755); err != nil {
+			if err := execfile.Write(filepath.Join(binDir, "systemctl"), []byte(stub), 0755); err != nil {
 				t.Fatalf("write systemctl stub: %v", err)
 			}
 			condition := strings.TrimPrefix(wantLine, "ExecCondition=")
@@ -2137,11 +2139,11 @@ func TestRefreshAutoUpdatesReplacesStaleHelperWithoutChangingEnablement(t *testi
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho v6-helper\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho v6-helper\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 	// The stale v5.1-pinned helper and a v5-style unit without ExecCondition.
-	if err := os.WriteFile(autoUpdateDest, []byte("#!/usr/bin/env bash\necho v5-stale-helper\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateDest, []byte("#!/usr/bin/env bash\necho v5-stale-helper\n"), 0755); err != nil {
 		t.Fatalf("write stale auto-update dest: %v", err)
 	}
 	if err := os.WriteFile(servicePath, []byte("[Service]\nExecStart="+autoUpdateDest+"\n"), 0644); err != nil {
@@ -2424,7 +2426,7 @@ func renderAutoUpdateUnits(t *testing.T) (string, string, string, string) {
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 
@@ -2541,11 +2543,11 @@ func TestInstallAutoUpdateAssetsKeepsWorkingHelperWhenConfigureFails(t *testing.
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho new-helper\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho new-helper\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 	workingHelper := "#!/usr/bin/env bash\necho working-helper\n"
-	if err := os.WriteFile(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
+	if err := execfile.Write(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
 		t.Fatalf("write installed helper: %v", err)
 	}
 
@@ -2617,7 +2619,7 @@ func autoUpdateAssetsHarness(t *testing.T, tmpDir string, autoUpdateDest, servic
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho new-helper\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\necho new-helper\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 
@@ -2694,7 +2696,7 @@ func TestInstallAutoUpdateAssetsKeepsWorkingHelperWhenStagingCopyFails(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
 			autoUpdateDest, servicePath, timerPath := prepareAutoUpdatePaths(t, tmpDir)
-			if err := os.WriteFile(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
+			if err := execfile.Write(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
 				t.Fatalf("write installed helper: %v", err)
 			}
 
@@ -2755,7 +2757,7 @@ func TestInstallAutoUpdateAssetsWritesUnitsAtomically(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
 			autoUpdateDest, servicePath, timerPath := prepareAutoUpdatePaths(t, tmpDir)
-			if err := os.WriteFile(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
+			if err := execfile.Write(autoUpdateDest, []byte(workingHelper), 0755); err != nil {
 				t.Fatalf("write installed helper: %v", err)
 			}
 			if err := os.WriteFile(servicePath, []byte(workingUnit), 0644); err != nil {
@@ -2878,7 +2880,7 @@ fi
 exit 0
 `
 	harnessPath := filepath.Join(tmpDir, "installer-harness.sh")
-	if err := os.WriteFile(harnessPath, []byte(harness), 0755); err != nil {
+	if err := execfile.Write(harnessPath, []byte(harness), 0755); err != nil {
 		t.Fatalf("write harness: %v", err)
 	}
 
@@ -2943,7 +2945,7 @@ func TestRootInstallScriptRepairAutoUpdateUnitsEntryPoint(t *testing.T) {
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(installDir, "scripts", "pulse-auto-update.sh"),
+	if err := execfile.Write(filepath.Join(installDir, "scripts", "pulse-auto-update.sh"),
 		[]byte("#!/usr/bin/env bash\necho planted-helper\n"), 0755); err != nil {
 		t.Fatalf("write install folder helper: %v", err)
 	}
@@ -2966,7 +2968,7 @@ case "$*" in
     *) echo "Unexpected fixture manager operation: $*" >&2; exit 97 ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(toolsDir, "systemctl"), []byte(stub), 0755); err != nil {
+	if err := execfile.Write(filepath.Join(toolsDir, "systemctl"), []byte(stub), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2978,7 +2980,7 @@ while [[ "$1" != -o ]]; do shift; done
 printf '#!/usr/bin/env bash\necho repaired-helper\n' > "$2"
 `
 	for name, stub := range map[string]string{"curl": curlStub, "ssh-keygen": "#!/usr/bin/env bash\nexit 0\n"} {
-		if err := os.WriteFile(filepath.Join(toolsDir, name), []byte(stub), 0755); err != nil {
+		if err := execfile.Write(filepath.Join(toolsDir, name), []byte(stub), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -3844,7 +3846,7 @@ fi
 `,
 			}
 			for name, body := range tools {
-				if err := os.WriteFile(filepath.Join(dir, "tools", name), []byte(body), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(dir, "tools", name), []byte(body), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -3984,12 +3986,12 @@ for arg in "$@"; do
 done
 exec "$REAL_CURL" -q --cacert "$FIXTURE_CA" "${args[@]}"
 `
-			if err := os.WriteFile(filepath.Join(tools, "curl"), []byte(adapter), 0o700); err != nil {
+			if err := execfile.Write(filepath.Join(tools, "curl"), []byte(adapter), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			// Keep every allocated bootstrap input private to this fixture and
 			// observable after success/refusal, including the signer's scratch.
-			if err := os.WriteFile(filepath.Join(tools, "mktemp"), []byte("#!/bin/bash\nexec /usr/bin/mktemp \"$PUBLICATION_ROOT/input.XXXXXX\"\n"), 0o700); err != nil {
+			if err := execfile.Write(filepath.Join(tools, "mktemp"), []byte("#!/bin/bash\nexec /usr/bin/mktemp \"$PUBLICATION_ROOT/input.XXXXXX\"\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			origin := tls.URL
@@ -4127,7 +4129,7 @@ printf 'renderer completed\n'
 			"bash \"$PUBLICATION_ROOT/refresh.sh\"\n" +
 			strings.Repeat("# unread original helper bytes\n", 4096) +
 			"printf 'old reader completed\\n'\n"
-		if err := os.WriteFile(helper, []byte(old), 0o755); err != nil {
+		if err := execfile.Write(helper, []byte(old), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		reader, err := os.Open(helper)
@@ -4171,7 +4173,7 @@ printf 'renderer completed\n'
 				}
 				target = filepath.Join(helper, "unrelated")
 			}
-			if err := os.WriteFile(target, []byte(original), 0o751); err != nil {
+			if err := execfile.Write(target, []byte(original), 0o751); err != nil {
 				t.Fatal(err)
 			}
 			before, err := os.Stat(target)
@@ -4307,7 +4309,7 @@ func TestRootInstallScriptSaysWhenOtherPlatformsNeedGitHub(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, target := range files {
-					if err := os.WriteFile(filepath.Join(dir, "bin", "pulse-agent-"+target), []byte("agent"), 0o755); err != nil {
+					if err := execfile.Write(filepath.Join(dir, "bin", "pulse-agent-"+target), []byte("agent"), 0o755); err != nil {
 						t.Fatal(err)
 					}
 				}

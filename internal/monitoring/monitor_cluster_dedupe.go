@@ -127,6 +127,7 @@ func (m *Monitor) removePVEInstanceRuntimeState(instanceName string) {
 	delete(m.lastPhysicalDiskPoll, instanceName)
 	delete(m.lastPVEBackupPoll, instanceName)
 	delete(m.pveBackupInventoryReady, instanceName)
+	delete(m.pveIgnoredGuests, instanceName)
 	delete(m.pveBackupTemplateSubjects, instanceName)
 	delete(m.backupPermissionWarnings, instanceName)
 	delete(m.authFailures, instanceName)

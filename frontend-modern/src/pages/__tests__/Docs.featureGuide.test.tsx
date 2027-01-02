@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 
@@ -10,7 +10,16 @@ vi.mock('@/utils/featureReleases', () => ({
   getFeatureGuideAvailability: () => shipped(),
 }));
 
+const loadVersionInfo = vi.fn<() => Promise<boolean>>();
+vi.mock('@/stores/updates', () => ({ updateStore: { loadVersionInfo: () => loadVersionInfo() } }));
+
 import Docs from '../Docs';
+
+const buildAnswersOn = async () => {
+  await Promise.resolve();
+  setShipped('on');
+  return true;
+};
 
 const missing = "That document is not part of this installation's shipped documentation set.";
 const guide = '# Map\n\n## Tiles\n\nWhat each tile is.';
@@ -28,6 +37,8 @@ describe('the guide of a feature this build does not show', () => {
 
   beforeEach(() => {
     setGuideAvailable(false);
+    loadVersionInfo.mockReset();
+    loadVersionInfo.mockReturnValue(new Promise(() => {}));
     window.history.replaceState(null, '', '/docs/MAP');
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () => {
@@ -64,6 +75,28 @@ describe('the guide of a feature this build does not show', () => {
     expect(await screen.findByText('What each tile is.')).toBeInTheDocument();
     expect(screen.queryByText(missing)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the build itself, which the app does only for a signed-in reader', async () => {
+    setShipped('pending');
+    loadVersionInfo.mockImplementation(buildAnswersOn);
+    mount();
+
+    expect(await screen.findByText('What each tile is.')).toBeInTheDocument();
+  });
+
+  it('offers another try when the build could not be asked', async () => {
+    setShipped('pending');
+    loadVersionInfo.mockResolvedValueOnce(false);
+    mount();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This guide could not be loaded.');
+    expect(screen.queryByText(missing)).not.toBeInTheDocument();
+
+    loadVersionInfo.mockImplementation(buildAnswersOn);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('What each tile is.')).toBeInTheDocument();
   });
 
   it('says a held guide is not shipped once the build has said it is a release', async () => {

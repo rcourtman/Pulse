@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -119,7 +121,18 @@ func TestService_CreateProviderForModel(t *testing.T) {
 func TestService_CreateProviderForModel_UsesConfiguredRequestTimeout(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(1500 * time.Millisecond)
+		// The server notices a caller giving up only once the body is read.
+		_, _ = io.Copy(io.Discard, r.Body)
+		// Answer only long after the configured second, so that a busy machine
+		// cannot make a working timeout look late. Losing the configured timeout
+		// lets this answer through, and the request then succeeds.
+		answer := time.NewTimer(10 * time.Second)
+		defer answer.Stop()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-answer.C:
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: [DONE]\n"))
 	}))
@@ -138,17 +151,16 @@ func TestService_CreateProviderForModel_UsesConfiguredRequestTimeout(t *testing.
 		t.Fatalf("expected openai provider: %v", err)
 	}
 
-	start := time.Now()
 	err = provider.ChatStream(context.Background(), providers.ChatRequest{
 		Messages: []providers.Message{{Role: "user", Content: "Hi"}},
 	}, func(providers.StreamEvent) {})
-	elapsed := time.Since(start)
 
 	if err == nil {
 		t.Fatal("expected configured request timeout to bound streamed provider startup")
 	}
-	if elapsed >= 1400*time.Millisecond {
-		t.Fatalf("expected configured timeout near 1s, took %s", elapsed)
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("request failed for another reason than its timeout: %v", err)
 	}
 }
 

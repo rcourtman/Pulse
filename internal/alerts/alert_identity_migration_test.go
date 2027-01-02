@@ -196,3 +196,66 @@ func TestLoadActiveAlertsRewritesCanonicalPersistedIDAndPreservesAck(t *testing.
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// v4 named a cluster's nodes and shared storage after the connection; later
+// releases name them after the cluster.
+func TestPlanAlertIdentityMigrationMovesV4ClusterConnectionKeys(t *testing.T) {
+	t.Parallel()
+	node := func(name string) unifiedresources.Resource {
+		return unifiedresources.Resource{ID: "agent-" + name, Type: unifiedresources.ResourceTypeAgent, Name: name,
+			Proxmox: &unifiedresources.ProxmoxData{SourceID: "lab-" + name, NodeName: name, Instance: "home", ClusterName: "lab"}}
+	}
+	storage := func(sourceID, instance, name string, shared bool) unifiedresources.Resource {
+		return unifiedresources.Resource{ID: "storage-" + sourceID, Type: unifiedresources.ResourceTypeStorage, Name: name,
+			Proxmox: &unifiedresources.ProxmoxData{SourceID: sourceID, Instance: instance},
+			Storage: &unifiedresources.StorageMeta{Shared: shared, Nodes: []string{"pve", "pve2"}}}
+	}
+	resources := []unifiedresources.Resource{
+		node("pve"), node("pve2"),
+		storage("lab-cluster-tank", "lab", "tank", true),
+		storage("home-pve-local", "lab", "local", false),
+		// A standalone node of another connection that spells an old key.
+		{ID: "agent-other", Type: unifiedresources.ResourceTypeAgent, Proxmox: &unifiedresources.ProxmoxData{SourceID: "home-pve2", NodeName: "pve2", Instance: "home-x"}},
+	}
+	config := AlertConfig{Overrides: map[string]ThresholdConfig{
+		"home-pve": {DisableConnectivity: true}, "home-pve2": {Disabled: true},
+		"home-pve2-tank": {Disabled: true}, "home-pve-local": {Disabled: true},
+	}}
+	if !ApplyAlertIdentityMigration(&config, PlanAlertIdentityMigration(config, resources)) {
+		t.Fatal("no migration planned")
+	}
+	want := map[string]ThresholdConfig{
+		"lab-pve": {DisableConnectivity: true}, "home-pve2": {Disabled: true},
+		"lab-cluster-tank": {Disabled: true}, "home-pve-local": {Disabled: true},
+	}
+	if !reflect.DeepEqual(config.Overrides, want) {
+		t.Fatalf("overrides = %+v, want %+v", config.Overrides, want)
+	}
+}
+
+// A limit set on the thresholds page since the upgrade is stored under the
+// resource's registry ID. The row v4 left behind must not replace it.
+func TestPlanAlertIdentityMigrationKeepsV6ChoiceOverV4ClusterRow(t *testing.T) {
+	t.Parallel()
+	resources := []unifiedresources.Resource{
+		{ID: "agent-1", Type: unifiedresources.ResourceTypeAgent, Name: "pve",
+			Proxmox: &unifiedresources.ProxmoxData{SourceID: "lab-pve", NodeName: "pve", Instance: "home", ClusterName: "lab"}},
+		{ID: "storage-1", Type: unifiedresources.ResourceTypeStorage, Name: "tank",
+			Proxmox: &unifiedresources.ProxmoxData{SourceID: "lab-cluster-tank", Instance: "lab"},
+			Storage: &unifiedresources.StorageMeta{Shared: true, Nodes: []string{"pve"}}},
+	}
+	chosen := ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 70, Clear: 65}}
+	usage := ThresholdConfig{Usage: &HysteresisThreshold{Trigger: 75, Clear: 70}}
+	config := AlertConfig{Overrides: map[string]ThresholdConfig{
+		"home-pve": {Disabled: true}, "agent-1": chosen,
+		"home-pve-tank": {Disabled: true}, "storage-1": usage,
+	}}
+	want := map[string]ThresholdConfig{"agent-1": chosen, "lab-cluster-tank": usage}
+	ApplyAlertIdentityMigration(&config, PlanAlertIdentityMigration(config, resources))
+	if !reflect.DeepEqual(config.Overrides, want) {
+		t.Fatalf("overrides = %+v, want %+v", config.Overrides, want)
+	}
+	if plan := PlanAlertIdentityMigration(config, resources); plan.Changed() {
+		t.Fatalf("second pass still plans changes: %+v", plan)
+	}
+}

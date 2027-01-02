@@ -26,6 +26,15 @@ func waitResolvedContract(t *testing.T, predicate func() bool) {
 	}
 }
 
+// endResolvedGroupWindows makes every waiting recovery group due now, in place
+// of waiting for a real window that a busy machine can outlast.
+func endResolvedGroupWindows(t *testing.T, q *NotificationQueue) {
+	t.Helper()
+	if _, err := q.db.Exec(`UPDATE notification_queue SET next_retry_at = 0 WHERE type LIKE '%_resolved' AND status = 'pending'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Ordinary firing establishes real receipts. Restart reloads those receipts;
 // no receipt or delivery job is manufactured by this test.
 func TestResolvedGroupingOrdinaryRestart(t *testing.T) {
@@ -64,11 +73,16 @@ func TestResolvedGroupingOrdinaryRestart(t *testing.T) {
 				return m
 			}
 			m := open()
+			// The firing group is only setup here. Close it once every alert has
+			// joined, so a busy machine cannot split it.
+			m.SetGroupingConfig(true, 3600, false, false)
 			batch := make([]*alerts.Alert, 15)
 			for i := range batch {
 				batch[i] = &alerts.Alert{ID: fmt.Sprintf("burst-%02d", i), ResourceName: fmt.Sprintf("guest-%02d", i), Type: "cpu", Level: alerts.AlertLevelWarning, StartTime: time.Now().Add(-time.Minute)}
 				m.SendAlert(batch[i])
 			}
+			m.sendGroupedAlerts()
+			m.SetGroupingConfig(true, 1, false, false)
 			job := notificationDeliveryJob{Type: "webhook", Event: eventResolved, Alerts: batch, WebhookConfig: &hook}
 			waitResolvedContract(t, func() bool {
 				jobs := m.filterResolvedJobsByDeliveryReceipt([]notificationDeliveryJob{job})
@@ -245,12 +259,13 @@ func TestResolvedGroupingDisabledBurstRetainsRateLimit(t *testing.T) {
 	hook := WebhookConfig{ID: "ops", Name: "ops", URL: server.URL, Enabled: true}
 	m.AddWebhook(hook)
 	m.SetNotifyOnResolve(true)
-	m.SetGroupingConfig(true, 1, false, false)
+	m.SetGroupingConfig(true, 3600, false, false)
 	batch := make([]*alerts.Alert, 15)
 	for i := range batch {
 		batch[i] = &alerts.Alert{ID: fmt.Sprintf("limit-%d", i), ResourceName: fmt.Sprintf("limit-%d", i), StartTime: time.Now().Add(-time.Minute), Level: alerts.AlertLevelWarning}
 		m.SendAlert(batch[i])
 	}
+	m.sendGroupedAlerts()
 	waitResolvedContract(t, func() bool { stats, err := m.GetQueue().GetQueueStats(); return err == nil && stats["sent"] == 1 })
 	m.SetGroupingConfig(false, 1, false, false)
 	for _, a := range batch {

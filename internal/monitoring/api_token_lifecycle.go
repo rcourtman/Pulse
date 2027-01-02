@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rs/zerolog/log"
@@ -581,6 +582,22 @@ func (m *Monitor) agentTokenUsedByLiveResource(tokenID string) bool {
 	}
 	for _, cluster := range m.state.GetKubernetesClusters() {
 		if strings.TrimSpace(cluster.TokenID) == tokenID {
+			return true
+		}
+	}
+	return m.agentTokenUsedByEnrolledHost(tokenID, "")
+}
+
+// agentTokenUsedByEnrolledHost reports whether a host agent other than
+// exceptHostID was enrolled with tokenID and seen within the continuity
+// retention. After a restart a host that has not reported yet is known only
+// from its continuity entry, and revoking its token would lock it out.
+func (m *Monitor) agentTokenUsedByEnrolledHost(tokenID, exceptHostID string) bool {
+	if tokenID == "" || m.hostContinuityStore == nil {
+		return false
+	}
+	for _, entry := range m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now())) {
+		if entry.HostID != exceptHostID && entry.TokenID == tokenID {
 			return true
 		}
 	}

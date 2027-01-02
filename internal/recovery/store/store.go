@@ -901,136 +901,10 @@ func (s *Store) BackfillKeys(ctx context.Context) error {
 		ctx = context.Background()
 	}
 
-	// Subject keys own rollup truth, so proxmox guest rows need canonical Go-side normalization
-	// even when a subject key already exists in the DB. Kubernetes and TrueNAS rows are re-keyed
-	// too: keys written before the provider scope joined the external key merge same-named
-	// subjects of different clusters or connections into one rollup. They get their own bound
-	// so a large proxmox history cannot crowd them out of the pass.
 	const maxBackfillRows = 5000
 
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, provider, subject_key, subject_resource_id, subject_ref_json, provider_scope, details_json
-		FROM (
-			SELECT id, provider, subject_key, subject_resource_id, subject_ref_json, provider_scope, details_json
-			FROM recovery_points
-			WHERE
-				(subject_key IS NULL OR subject_key = '') OR
-				provider IN ('proxmox-pve', 'proxmox-pbs')
-			LIMIT `+fmt.Sprint(maxBackfillRows)+`
-		)
-		UNION ALL
-		SELECT id, provider, subject_key, subject_resource_id, subject_ref_json, provider_scope, details_json
-		FROM (
-			SELECT id, provider, subject_key, subject_resource_id, subject_ref_json, provider_scope, details_json
-			FROM recovery_points
-			WHERE
-				subject_key IS NOT NULL AND subject_key != '' AND
-				provider IN ('kubernetes', 'truenas')
-			LIMIT `+fmt.Sprint(maxBackfillRows)+`
-		)
-	`)
-	if err != nil {
+	if err := s.backfillSubjectKeys(ctx, maxBackfillRows); err != nil {
 		return err
-	}
-	defer rows.Close()
-
-	type subjectRow struct {
-		id            string
-		provider      string
-		subjectKey    sql.NullString
-		rid           string
-		refRaw        sql.NullString
-		providerScope sql.NullString
-		detailsRaw    sql.NullString
-	}
-
-	subjectItems := make([]subjectRow, 0, 256)
-	for rows.Next() {
-		var item subjectRow
-		if err := rows.Scan(&item.id, &item.provider, &item.subjectKey, &item.rid, &item.refRaw, &item.providerScope, &item.detailsRaw); err != nil {
-			return err
-		}
-		subjectItems = append(subjectItems, item)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	if len(subjectItems) > 0 {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-
-		stmt, err := tx.PrepareContext(ctx, "UPDATE recovery_points SET subject_key = ? WHERE id = ?")
-		if err != nil {
-			return err
-		}
-		defer stmt.Close()
-
-		ridStmt, err := tx.PrepareContext(ctx, "UPDATE recovery_points SET subject_resource_id = ? WHERE id = ?")
-		if err != nil {
-			return err
-		}
-		defer ridStmt.Close()
-
-		for _, item := range subjectItems {
-			var ref recovery.ExternalRef
-			_ = unmarshalJSON(item.refRaw, &ref) // best-effort
-			var refPtr *recovery.ExternalRef
-			if strings.TrimSpace(ref.Type) != "" {
-				refPtr = &ref
-			}
-
-			provider := recovery.Provider(strings.TrimSpace(item.provider))
-			rid := strings.TrimSpace(item.rid)
-
-			// Converge historical guest rows onto the node-independent
-			// canonical derivation (#1669) so pre-migration history keeps
-			// joining the live resource.
-			if canonicalRID := recovery.CanonicalSubjectResourceID(provider, rid, refPtr); canonicalRID != "" && canonicalRID != rid {
-				if _, err := ridStmt.ExecContext(ctx, canonicalRID, item.id); err != nil {
-					return err
-				}
-				rid = canonicalRID
-			}
-
-			point := recovery.RecoveryPoint{
-				Provider:          provider,
-				SubjectResourceID: rid,
-				SubjectRef:        refPtr,
-				ProviderScope:     strings.TrimSpace(item.providerScope.String),
-			}
-			if point.ProviderScope == "" {
-				// Rows that predate provider_scope still name their cluster or
-				// connection in the details.
-				_ = unmarshalJSON(item.detailsRaw, &point.Details) // best-effort
-			}
-
-			key := recovery.SubjectKeyForPoint(point)
-			if strings.TrimSpace(key) == "" || strings.TrimSpace(item.subjectKey.String) == key {
-				continue
-			}
-			if _, err := stmt.ExecContext(ctx, key, item.id); err != nil {
-				return err
-			}
-		}
-
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-
-		// Subject re-keys can strand materialized posture rows under keys no
-		// point references anymore; sweep them so retired-era subjects do not
-		// linger as ghost protected items.
-		_, _ = s.db.ExecContext(ctx, `
-			DELETE FROM protection_postures
-			WHERE subject_key NOT IN (
-				SELECT DISTINCT subject_key FROM recovery_points
-				WHERE subject_key IS NOT NULL AND TRIM(subject_key) != ''
-			)
-		`)
 	}
 
 	_, _ = s.db.ExecContext(ctx, `
@@ -1121,6 +995,175 @@ func (s *Store) BackfillKeys(ctx context.Context) error {
 	)
 
 	return nil
+}
+
+// subjectKeyDerivation is stored as the database's user_version once every row
+// has been through backfillSubjectKeys. Raise it when subject keys or canonical
+// resource IDs are derived differently, so that the next start goes through the
+// whole history again.
+const subjectKeyDerivation = 1
+
+// backfillSubjectKeys re-derives subject keys page by page, in ID order, over every
+// row whose key can be out of date. Current rows cannot be told from outdated ones in
+// SQL, so a bound on the whole pass would select the same rows on every start and
+// leave the rest under retired keys. A guest split across a retired and a current key
+// has two buckets for one resource, and protection posture refuses the second.
+//
+// Reading a long history takes seconds, so once a pass has reached the end the
+// database remembers it, and later starts check one page only.
+func (s *Store) backfillSubjectKeys(ctx context.Context, pageSize int) error {
+	var derivation int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&derivation); err != nil {
+		return err
+	}
+	complete := derivation >= subjectKeyDerivation
+
+	afterID := ""
+	found := false
+	for {
+		lastID, count, err := s.backfillSubjectKeyPage(ctx, afterID, pageSize)
+		if err != nil {
+			return err
+		}
+		found = found || count > 0
+		if count < pageSize || complete {
+			break
+		}
+		afterID = lastID
+	}
+	if !complete {
+		if _, err := s.db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", subjectKeyDerivation)); err != nil {
+			return err
+		}
+	}
+	if !found {
+		return nil
+	}
+
+	// Subject re-keys can strand materialized posture rows under keys no
+	// point references anymore; sweep them so retired-era subjects do not
+	// linger as ghost protected items.
+	_, _ = s.db.ExecContext(ctx, `
+		DELETE FROM protection_postures
+		WHERE subject_key NOT IN (
+			SELECT DISTINCT subject_key FROM recovery_points
+			WHERE subject_key IS NOT NULL AND TRIM(subject_key) != ''
+		)
+	`)
+	return nil
+}
+
+func (s *Store) backfillSubjectKeyPage(ctx context.Context, afterID string, pageSize int) (string, int, error) {
+	// Subject keys own rollup truth, so proxmox guest rows need canonical Go-side normalization
+	// even when a subject key already exists in the DB. Kubernetes and TrueNAS rows are re-keyed
+	// too: keys written before the provider scope joined the external key merge same-named
+	// subjects of different clusters or connections into one rollup.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, provider, subject_key, subject_resource_id, subject_ref_json, provider_scope, details_json
+		FROM recovery_points
+		WHERE id > ? AND (
+			subject_key IS NULL OR subject_key = '' OR
+			provider IN ('proxmox-pve', 'proxmox-pbs', 'kubernetes', 'truenas')
+		)
+		ORDER BY id
+		LIMIT ?
+	`, afterID, pageSize)
+	if err != nil {
+		return "", 0, err
+	}
+	defer rows.Close()
+
+	type subjectRow struct {
+		id            string
+		provider      string
+		subjectKey    sql.NullString
+		rid           string
+		refRaw        sql.NullString
+		providerScope sql.NullString
+		detailsRaw    sql.NullString
+	}
+
+	subjectItems := make([]subjectRow, 0, 256)
+	for rows.Next() {
+		var item subjectRow
+		if err := rows.Scan(&item.id, &item.provider, &item.subjectKey, &item.rid, &item.refRaw, &item.providerScope, &item.detailsRaw); err != nil {
+			return "", 0, err
+		}
+		subjectItems = append(subjectItems, item)
+	}
+	if err := rows.Err(); err != nil {
+		return "", 0, err
+	}
+
+	if len(subjectItems) == 0 {
+		return "", 0, nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx, "UPDATE recovery_points SET subject_key = ? WHERE id = ?")
+	if err != nil {
+		return "", 0, err
+	}
+	defer stmt.Close()
+
+	ridStmt, err := tx.PrepareContext(ctx, "UPDATE recovery_points SET subject_resource_id = ? WHERE id = ?")
+	if err != nil {
+		return "", 0, err
+	}
+	defer ridStmt.Close()
+
+	for _, item := range subjectItems {
+		var ref recovery.ExternalRef
+		_ = unmarshalJSON(item.refRaw, &ref) // best-effort
+		var refPtr *recovery.ExternalRef
+		if strings.TrimSpace(ref.Type) != "" {
+			refPtr = &ref
+		}
+
+		provider := recovery.Provider(strings.TrimSpace(item.provider))
+		rid := strings.TrimSpace(item.rid)
+
+		// Converge historical guest rows onto the node-independent
+		// canonical derivation (#1669) so pre-migration history keeps
+		// joining the live resource.
+		if canonicalRID := recovery.CanonicalSubjectResourceID(provider, rid, refPtr); canonicalRID != "" && canonicalRID != rid {
+			if _, err := ridStmt.ExecContext(ctx, canonicalRID, item.id); err != nil {
+				return "", 0, err
+			}
+			rid = canonicalRID
+		}
+
+		point := recovery.RecoveryPoint{
+			Provider:          provider,
+			SubjectResourceID: rid,
+			SubjectRef:        refPtr,
+			ProviderScope:     strings.TrimSpace(item.providerScope.String),
+		}
+		if point.ProviderScope == "" {
+			// Rows that predate provider_scope still name their cluster or
+			// connection in the details.
+			_ = unmarshalJSON(item.detailsRaw, &point.Details) // best-effort
+		}
+
+		key := recovery.SubjectKeyForPoint(point)
+		if strings.TrimSpace(key) == "" || strings.TrimSpace(item.subjectKey.String) == key {
+			continue
+		}
+		if _, err := stmt.ExecContext(ctx, key, item.id); err != nil {
+			return "", 0, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return "", 0, err
+	}
+
+	return subjectItems[len(subjectItems)-1].id, len(subjectItems), nil
 }
 
 func boolPtrToDB(v *bool) any {
@@ -1724,6 +1767,31 @@ func (s *Store) BackfillHistoricalProxmoxPBSGuestIdentity(ctx context.Context) e
 	return nil
 }
 
+// expiredPointsSQL selects points past retention. It takes the cutoff four
+// times.
+//
+// A backup the server still lists stays, whatever its age. Polling writes only
+// changed points, so one deleted here would not return until a restart. A
+// complete read of its connection within retention vouches for the row, because
+// it also removes the rows it no longer lists. A partial read removes nothing,
+// so there the row itself must have been written within retention.
+const expiredPointsSQL = `
+	COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
+	AND NOT (
+		(id LIKE 'pve-backup:%' OR id LIKE 'pbs-backup:%')
+		AND (
+			(provider, COALESCE(provider_scope, '')) IN (
+				SELECT provider, scope FROM protection_provider_observations
+				WHERE observed_at_ms >= ? AND history_completeness = 'complete'
+			)
+			OR (updated_at_ms >= ? AND (provider, COALESCE(provider_scope, '')) IN (
+				SELECT provider, scope FROM protection_provider_observations
+				WHERE observed_at_ms >= ?
+			))
+		)
+	)
+`
+
 func (s *Store) maybePrune(ctx context.Context) {
 	if s == nil || s.db == nil || s.retention <= 0 {
 		return
@@ -1749,7 +1817,7 @@ func (s *Store) maybePrune(ctx context.Context) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT subject_key
 		FROM recovery_points
-		WHERE COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
+		WHERE `+expiredPointsSQL+`
 		  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
 		UNION
 		SELECT DISTINCT rp.subject_key
@@ -1759,7 +1827,7 @@ func (s *Store) maybePrune(ctx context.Context) {
 		 AND observation.scope = rp.provider_scope
 		WHERE observation.observed_at_ms < ?
 		  AND rp.subject_key IS NOT NULL AND TRIM(rp.subject_key) != ''
-	`, cutoffMs, cutoffMs)
+	`, cutoffMs, cutoffMs, cutoffMs, cutoffMs, cutoffMs)
 	if err == nil {
 		for rows.Next() {
 			var key string
@@ -1783,8 +1851,8 @@ func (s *Store) maybePrune(ctx context.Context) {
 	}
 	if _, err = s.db.ExecContext(ctx, `
 		DELETE FROM recovery_points
-		WHERE COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
-	`, cutoffMs); err != nil {
+		WHERE `+expiredPointsSQL+`
+	`, cutoffMs, cutoffMs, cutoffMs, cutoffMs); err != nil {
 		return
 	}
 	if _, err = s.db.ExecContext(ctx, `

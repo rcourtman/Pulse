@@ -660,3 +660,142 @@ func TestPVEClusterNodeFilterBackupTasksFallback(t *testing.T) {
 		}
 	}
 }
+
+// An ignored node shares more with the monitored ones than its own API paths:
+// repositories, the datacenter storage list and replication jobs.
+func TestPVEClusterNodeFilterCoversWhatIgnoredNodesShare(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	const instanceName = "dept-shared"
+	old := time.Now().Add(-40 * 24 * time.Hour).Unix()
+
+	var mu sync.Mutex
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		requested = append(requested, r.URL.Path)
+		mu.Unlock()
+		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+		switch path {
+		case "/nodes":
+			fmt.Fprint(w, `{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"online"}]}`)
+		case "/cluster/resources":
+			fmt.Fprint(w, `{"data":[{"id":"qemu/101","type":"qemu","node":"pve1","vmid":101,"name":"vm-a","status":"running"},{"id":"qemu/102","type":"qemu","node":"pve2","vmid":102,"name":"vm-b","status":"running"}]}`)
+		case "/cluster/replication":
+			fmt.Fprint(w, `{"data":[{"id":"101-0","guest":101,"source":"pve1","target":"pve2"},{"id":"102-0","guest":102,"source":"pve2","target":"pve1"}]}`)
+		case "/storage":
+			fmt.Fprint(w, `{"data":[{"storage":"nfs","type":"nfs","content":"backup","shared":1},{"storage":"theirs","type":"nfs","content":"images","shared":1,"nodes":"pve2"}]}`)
+		case "/nodes/pve1/storage", "/nodes/pve2/storage":
+			fmt.Fprint(w, `{"data":[{"storage":"nfs","type":"nfs","content":"backup","shared":1,"active":1,"enabled":1,"total":1000,"used":100,"avail":900}]}`)
+		case "/nodes/pve1/storage/nfs/content", "/nodes/pve2/storage/nfs/content":
+			// 999 no longer exists; its backup is the only removed guest's.
+			fmt.Fprintf(w, `{"data":[{"volid":"nfs:backup/vzdump-qemu-101-a.vma","content":"backup","vmid":101,"ctime":%[1]d,"size":1},{"volid":"nfs:backup/vzdump-qemu-102-a.vma","content":"backup","vmid":102,"ctime":%[1]d,"size":1},{"volid":"nfs:backup/vzdump-qemu-999-a.vma","content":"backup","vmid":999,"ctime":%[1]d,"size":1}]}`, old)
+		case "/nodes/pve1/replication/101-0/status":
+			fmt.Fprint(w, `{"data":[{"id":"101-0","fail_count":0}]}`)
+		default:
+			if strings.HasSuffix(path, "/tasks") {
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	newMonitor := func(exclude []string) (*Monitor, *proxmox.ClusterClient) {
+		m := newTestPVEMonitor(instanceName)
+		m.config.PVEPollingInterval = 10 * time.Second
+		m.config.BackupPollingInterval = time.Minute
+		m.config.EnableBackupPolling = true
+		m.config.PVEInstances[0] = config.PVEInstance{
+			Name: instanceName, Host: server.URL, IsCluster: true, ClusterName: "multi",
+			TokenName: "dept@pve!monitor", TokenValue: "synthetic-secret",
+			MonitorVMs: true, MonitorContainers: true, MonitorStorage: true, MonitorBackups: true,
+			ExcludeNodes: exclude,
+		}
+		m.lastPhysicalDiskPoll[instanceName] = time.Now()
+		m.lastClusterCheck[instanceName] = time.Now()
+		alertConfig := m.alertManager.GetConfig()
+		alertConfig.Enabled = true
+		alertConfig.BackupDefaults.Enabled = true
+		m.alertManager.UpdateConfig(alertConfig)
+		clientConfig := config.CreateProxmoxConfig(&m.config.PVEInstances[0])
+		return m, proxmox.NewClusterClient(instanceName, clientConfig, []string{server.URL}, nil)
+	}
+	recoveryMgr := recoverymanager.New(config.NewMultiTenantPersistence(t.TempDir()))
+	poll := func(exclude []string) (vmids map[int]string, storages, jobs, alertsFor string) {
+		m, client := newMonitor(exclude)
+		defer m.alertManager.Stop()
+		defer m.notificationMgr.Stop()
+		m.recoveryManager = recoveryMgr
+		m.replacePVEClient(instanceName, client)
+		mu.Lock()
+		requested = nil
+		mu.Unlock()
+		m.pollPVEInstance(context.Background(), instanceName, client)
+		deadline := time.Now().Add(10 * time.Second)
+		for busy := true; busy && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			m.mu.Lock()
+			busy = m.pveBackupPolls[instanceName] != nil || m.pveReplicationPolls[instanceName] != nil
+			m.mu.Unlock()
+			m.storagePollMu.Lock()
+			busy = busy || m.storagePollInFlight[instanceName]
+			m.storagePollMu.Unlock()
+		}
+		m.checkBackupAlerts(context.Background())
+		vmids = make(map[int]string)
+		for _, backup := range m.state.GetPVEStorageBackupsForInstance(instanceName) {
+			vmids[backup.VMID] = backup.Node
+		}
+		var names []string
+		snapshot := m.state.GetSnapshot()
+		for _, storage := range snapshot.Storage {
+			names = append(names, storage.Name)
+		}
+		storages = strings.Join(names, ",")
+		names = nil
+		for _, job := range snapshot.ReplicationJobs {
+			names = append(names, job.JobID)
+		}
+		jobs = strings.Join(names, ",")
+		names = nil
+		for _, alert := range m.alertManager.GetActiveAlerts() {
+			if alert.Type == "backup-age" {
+				names = append(names, alert.ID)
+			}
+		}
+		return vmids, storages, jobs, strings.Join(names, " ")
+	}
+
+	vmids, storages, _, alertsFor := poll(nil)
+	if len(vmids) != 3 || vmids[102] != "pve2" || !strings.Contains(storages, "theirs") || !strings.Contains(alertsFor, "102") {
+		t.Fatalf("unfiltered poll: backups %v, storage %q, alerts %q", vmids, storages, alertsFor)
+	}
+
+	vmids, storages, jobs, alertsFor := poll([]string{"PVE2"})
+	if len(vmids) != 2 || vmids[101] == "" || vmids[999] == "" {
+		t.Fatalf("backups = %v, want those of 101 and the removed 999", vmids)
+	}
+	if storages != "nfs" {
+		t.Fatalf("storage = %q, want only the one a monitored node uses", storages)
+	}
+	if jobs != "101-0" {
+		t.Fatalf("replication jobs = %q, want only 101-0", jobs)
+	}
+	if strings.Contains(alertsFor, "102") || !strings.Contains(alertsFor, "101") || !strings.Contains(alertsFor, "999") {
+		t.Fatalf("backup alerts = %q, want 101 and 999 without the ignored 102", alertsFor)
+	}
+	mu.Lock()
+	for _, path := range requested {
+		if strings.Contains(path, "pve2") {
+			t.Fatalf("ignored node was asked for %s", path)
+		}
+	}
+	mu.Unlock()
+
+	// The kept history returns to the guest once its node is monitored again.
+	vmids, _, _, alertsFor = poll(nil)
+	if len(vmids) != 3 || vmids[102] != "pve2" || !strings.Contains(alertsFor, "102") {
+		t.Fatalf("restored poll: backups %v, alerts %q", vmids, alertsFor)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +44,9 @@ const (
 // It is a list because other *.enc files may sit in the data directory: the
 // licence files have a key of their own, and "pulse config export" suggests
 // pulse-config.enc, which must not stop a fresh installation from starting.
+// API tokens keep a .json name and older releases wrote them as plain JSON, so
+// a .json file counts only when it is not readable without the key. Agent-only
+// installations may have no other store.
 var sealedFilePatterns = []string{
 	"nodes.enc*",
 	"email.enc*",
@@ -57,6 +61,7 @@ var sealedFilePatterns = []string{
 	"relay.enc*",
 	"ai.enc*",
 	"ai_*.enc*",
+	"api_tokens.json*",
 }
 
 var errInvalidKeyMaterial = errors.New("invalid encryption key material")
@@ -336,9 +341,15 @@ func getOrCreateKeyAt(dataDir string) ([]byte, error) {
 				}
 				return nil, fmt.Errorf("crypto.getOrCreateKeyAt: stat encrypted-data candidate %q: %w", file, err)
 			}
-			if info.Size() > 0 {
-				foundFiles = append(foundFiles, filepath.Base(file))
+			if info.Size() == 0 {
+				continue
 			}
+			if strings.Contains(filepath.Base(file), ".json") {
+				if data, err := os.ReadFile(file); err == nil && json.Valid(data) {
+					continue
+				}
+			}
+			foundFiles = append(foundFiles, filepath.Base(file))
 		}
 	}
 

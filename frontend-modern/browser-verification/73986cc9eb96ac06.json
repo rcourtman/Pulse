@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "9121b50a7a0ae2266b3d6819a015b3cb515e0e40",
+  "verified_at": "2027-01-01T17:29:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "801847624404e73187dede293e8213f163405642b4d97825b8835bb348a91148",
+    "frontend-modern/src/utils/updatesPresentation.ts": "e5b04a37ab291ab04e66ac8d370d945cc5dc747103d8939a63204c41ab4232b0"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Embedded production builds of main 01d053b6ce34 and of this tree, each on a small PULSE_MOCK_MODE estate; the same script ran against both. Live alert counts in the navigation differ between runs.",
+    "GitHub unreachable (no outbound network), at 1440 light, 390 light and 390 dark. Main: 'Could not confirm update status', 'Not checked yet', 'Could not check for updates.' This tree: 'Could not confirm update status' and 'Pulse could not get the release list. Check that the Pulse server can reach api.github.com, then try again.'",
+    "Local release server returning HTML instead of a release list, at both widths: this tree says the list could not be read and that the Pulse log has the details.",
+    "Local release server answering 500 with an address in its body, at both widths: the address does not reach the page.",
+    "Good check at both widths: 'Up to date' and 'Checked 0s ago' in both trees. A failed check after it keeps 'Checked 0s ago' and 'Showing the last successful result.' beside the reason.",
+    "No page errors and no horizontal overflow in any of the 11 captures per tree. GitHub rate limiting could not be reproduced offline and is covered by a Go test."
+  ],
+  "interactions": [
+    "Signed in, opened Settings > Updates, focused Check Now and pressed Enter for every check; touch context at 390."
+  ]
+}

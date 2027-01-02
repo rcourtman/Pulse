@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog"
 	gohost "github.com/shirou/gopsutil/v4/host"
@@ -25,7 +26,7 @@ const inspectionFixtureUpdates = "Inst openssl [1.0] (1.1 repo [amd64])\nInst cu
 func withPackageInspectionExecutable(t *testing.T, script string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "apt-get")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0700); err != nil {
+	if err := execfile.Write(path, []byte("#!/bin/sh\n"+script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	old := packageInspectionResolveAPT
@@ -292,7 +293,7 @@ chmod 600 "$result"
 			} else {
 				script += "head -c 1048577 /dev/zero\n"
 			}
-			if err := os.WriteFile(fakeRun, []byte(script), 0700); err != nil {
+			if err := execfile.Write(fakeRun, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
 			typedActionResolveSystemdTool = func(string) (string, error) { return fakeRun, nil }

@@ -50,22 +50,24 @@ export const SecurityPostureSummary: Component<SecurityPostureSummaryProps> = (p
       <div
         class={`px-4 py-4 sm:px-6 ${scorePresentation().tone.headerBg} ${scorePresentation().tone.headerBorder}`}
       >
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-4">
-            <div class={`p-3 rounded-md ${scorePresentation().tone.iconWrap}`}>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div class={`shrink-0 p-3 rounded-md ${scorePresentation().tone.iconWrap}`}>
               {(() => {
                 const Icon = scoreIcon();
-                return <Icon class={`w-6 h-6 ${scorePresentation().tone.icon}`} />;
+                return (
+                  <Icon class={`w-6 h-6 ${scorePresentation().tone.icon}`} aria-hidden="true" />
+                );
               })()}
             </div>
-            <div>
+            <div class="min-w-0">
               <h2 class="text-lg font-semibold text-base-content">Security Posture</h2>
               <p class={`text-sm ${scorePresentation().tone.subtitle}`}>
                 {getSecurityNetworkAccessSubtitle(props.status)}
               </p>
             </div>
           </div>
-          <div class="text-right">
+          <div class="shrink-0 text-right">
             <div class={`text-3xl font-semibold ${scorePresentation().tone.score}`}>
               {securityScore()}%
             </div>
@@ -89,11 +91,14 @@ export const SecurityPostureSummary: Component<SecurityPostureSummaryProps> = (p
               <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm sm:px-6">
                 <Show
                   when={item.enabled}
-                  fallback={<XCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} />}
+                  fallback={
+                    <XCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} aria-hidden="true" />
+                  }
                 >
-                  <CheckCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} />
+                  <CheckCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} aria-hidden="true" />
                 </Show>
                 <span class="font-medium text-base-content">{item.label}</span>
+                <span class="sr-only">{row.statusLabel}</span>
                 <Show when={item.critical && !item.enabled}>
                   <span class={`text-[10px] font-medium uppercase ${row.criticalLabelClassName}`}>
                     Critical

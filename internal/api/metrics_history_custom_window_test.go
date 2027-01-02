@@ -733,6 +733,8 @@ func TestHandleMetricsHistory_KeepsReadingsFromBeforeALiveMigration(t *testing.T
 		store.Write(storeType, "lab:a:"+vmid, "cpu", 21, now.Add(-30*time.Minute))
 		store.Write(storeType, "lab:b:"+vmid, "cpu", 30, now.Add(-10*time.Minute))
 	}
+	// Nor do readings from before the range, or the chart would stretch.
+	store.Write("vm", "lab:a:100", "cpu", 98, now.Add(-30*time.Hour))
 	// Another guest's readings never join in.
 	store.Write("vm", "lab:a:101", "cpu", 99, now.Add(-20*time.Minute))
 	store.Flush()

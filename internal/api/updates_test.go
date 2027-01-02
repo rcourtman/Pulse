@@ -161,6 +161,13 @@ func TestHandleCheckUpdates_Error(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("Expected status 500, got %d", w.Code)
 	}
+	body := strings.TrimSpace(w.Body.String())
+	if want := updates.UpdateCheckFailureMessage(errors.New("github down")); body != want {
+		t.Errorf("body = %q, want %q", body, want)
+	}
+	if strings.Contains(body, "github down") {
+		t.Errorf("response exposes the underlying error: %q", body)
+	}
 }
 
 func TestHandleCheckUpdates_InvalidChannel(t *testing.T) {

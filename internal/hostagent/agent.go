@@ -243,6 +243,9 @@ type Agent struct {
 	// resolved identity instead of on every report cycle. Only the
 	// report/enroll ack paths touch it, which run sequentially.
 	canonicalIDWarned string
+	// proxmoxPending keeps unfinished Proxmox registrations by destination state
+	// directory. Startup setup and the health check run one after the other.
+	proxmoxPending map[string]pendingProxmoxRegistrations
 	// libreHardwareMonitorEndpoint is an unexported test seam. Production
 	// collection always uses the fixed loopback URL when this is empty.
 	libreHardwareMonitorEndpoint string
@@ -1164,6 +1167,14 @@ func (a *Agent) deliverObserverReport(ctx context.Context, observer *observerRep
 	a.flushObserverBuffer(ctx, observer)
 }
 
+// reportRefusedAsTooLarge reports a 413 answer. Sending the same report again
+// gets the same answer, so a flush drops it instead of holding back every
+// report queued behind it.
+func reportRefusedAsTooLarge(err error) bool {
+	var statusErr *reportHTTPStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusRequestEntityTooLarge
+}
+
 func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerReporter) {
 	for !observer.reportBuffer.IsEmpty() {
 		report, ok := observer.reportBuffer.Peek()
@@ -1171,6 +1182,13 @@ func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerRepor
 			return
 		}
 		if err := a.sendReportToDestination(ctx, report, observer); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).
+					Str("destination", observer.target.Name).
+					Msg("Dropped a buffered report that this destination refuses as too large")
+				observer.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
 				for {
@@ -1229,6 +1247,11 @@ func (a *Agent) flushBuffer(ctx context.Context) {
 		}
 
 		if err := a.sendReport(ctx, report); err != nil {
+			if reportRefusedAsTooLarge(err) {
+				a.logger.Error().Err(err).Msg("Dropped a buffered report that Pulse refuses as too large")
+				a.reportBuffer.Pop()
+				continue
+			}
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) &&
 				(statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
@@ -2791,13 +2814,26 @@ type proxmoxDestination struct {
 	setup *ProxmoxSetup
 }
 
+func (a *Agent) pendingProxmoxRegistrations(stateDir string) pendingProxmoxRegistrations {
+	pending, ok := a.proxmoxPending[stateDir]
+	if !ok {
+		if a.proxmoxPending == nil {
+			a.proxmoxPending = make(map[string]pendingProxmoxRegistrations)
+		}
+		pending = make(pendingProxmoxRegistrations)
+		a.proxmoxPending[stateDir] = pending
+	}
+	return pending
+}
+
 func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 	destinations := []proxmoxDestination{{
 		name: "primary",
 		setup: NewProxmoxSetup(a.logger, a.httpClient, a.collector, a.trimmedPulseURL, a.cfg.APIToken,
 			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify).
 			WithAgentID(a.agentID).
-			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS),
+			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS).
+			withPendingRegistrations(a.pendingProxmoxRegistrations(a.stateDir)),
 	}}
 	for _, observer := range a.observerReporters {
 		if !observer.target.ProvisionProxmox {
@@ -2812,7 +2848,8 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 			WithMonitorTokenName(tokenName).
 			WithAgentID(a.agentID).
 			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS).
-			WithFallbackStateDir(a.stateDir)
+			WithFallbackStateDir(a.stateDir).
+			withPendingRegistrations(a.pendingProxmoxRegistrations(stateDir))
 		destinations = append(destinations, proxmoxDestination{name: observer.target.Name, setup: setup})
 	}
 	return destinations

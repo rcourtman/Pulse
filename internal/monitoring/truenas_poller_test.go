@@ -913,6 +913,67 @@ func TestTrueNASPollerControlAppRefreshesCachedRecords(t *testing.T) {
 	}
 }
 
+// inventoryFailsAfterStop answers one inventory read after a stop with an error.
+type inventoryFailsAfterStop struct {
+	pollerControlFetcher
+	onFailure func()
+	failed    bool
+}
+
+func (f *inventoryFailsAfterStop) Fetch(ctx context.Context) (*truenas.FixtureSnapshot, error) {
+	if len(f.stopCalls) > 0 && !f.failed {
+		f.failed = true
+		f.onFailure()
+		return nil, errors.New("inventory read timed out")
+	}
+	return f.pollerControlFetcher.Fetch(ctx)
+}
+
+func (f *inventoryFailsAfterStop) StartApp(ctx context.Context, appID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return f.pollerControlFetcher.StartApp(ctx, appID)
+}
+
+func TestTrueNASPollerRestartStartsAppWhenInventoryReadFailsAfterStop(t *testing.T) {
+	previous := truenas.IsFeatureEnabled()
+	truenas.SetFeatureEnabled(true)
+	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
+
+	for _, callerGone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("caller gone %t", callerGone), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fixtures := truenas.DefaultFixtures()
+			fetcher := &inventoryFailsAfterStop{
+				pollerControlFetcher: pollerControlFetcher{snapshot: &fixtures},
+				onFailure: func() {
+					if callerGone {
+						cancel()
+					}
+				},
+			}
+			provider := truenas.NewLiveProvider(fetcher)
+			if err := provider.Refresh(ctx); err != nil {
+				t.Fatalf("Refresh() error = %v", err)
+			}
+
+			poller := NewTrueNASPoller(nil, 0, nil)
+			poller.providersByOrg["default"] = map[string]*truenas.Provider{"conn-1": provider}
+			poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{"conn-1": provider.Records()}
+
+			app, err := poller.ControlApp(ctx, "default", "truenas-main", "nextcloud", "restart")
+			if len(fetcher.stopCalls) != 1 || len(fetcher.startCalls) != 1 {
+				t.Fatalf("stops = %v, starts = %v, error = %v, want one of each", fetcher.stopCalls, fetcher.startCalls, err)
+			}
+			if err != nil || app == nil || app.State != "RUNNING" {
+				t.Fatalf("ControlApp() = %+v, %v, want a running app", app, err)
+			}
+		})
+	}
+}
+
 func TestTrueNASPollerReadAppLogsUsesTenantScopedProvider(t *testing.T) {
 	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
@@ -1867,6 +1928,20 @@ func TestClassifyTrueNASError(t *testing.T) {
 			},
 			expectedType:  "auth",
 			expectedRetry: false,
+		},
+		{
+			name: "limited sign-in is not a credential refusal",
+			err: &truenas.RPCSignInHeldError{Err: &truenas.RPCError{
+				Code: -32001, Method: "auth.login_ex", Reason: "[EBUSY] Rate Limit Exceeded", Errname: "EBUSY",
+			}},
+			expectedType:  "api",
+			expectedRetry: true,
+		},
+		{
+			name:          "internal fault during sign-in is not a credential refusal",
+			err:           &truenas.RPCError{Code: -32603, Method: "auth.login_ex", Message: "Internal error"},
+			expectedType:  "api",
+			expectedRetry: true,
 		},
 		{
 			name:          "context.DeadlineExceeded classifies as timeout",

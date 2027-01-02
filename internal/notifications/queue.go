@@ -311,14 +311,16 @@ func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error)
 		log.Error().Err(err).Msg("Failed to restore notification rate limits")
 	}
 
-	// Reset any stuck "sending" items to "pending" (crash recovery)
-	if _, err := nq.db.Exec(`UPDATE notification_queue SET status = 'pending' WHERE status = 'sending'`); err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "recover_stuck_sending").
-			Str("dbPath", dbPath).
-			Msg("Failed to recover stuck sending notifications")
+	if err := nq.recoverInterruptedSends(); err != nil {
+		// History is best effort. Keep delivery available if the audit store fails.
+		log.Warn().Err(err).Msg("Could not recover notification delivery history")
+		if _, resetErr := nq.db.Exec(resetSendingNotifications); resetErr != nil {
+			log.Error().Err(resetErr).
+				Str("component", "notification_queue").
+				Str("action", "recover_stuck_sending").
+				Str("dbPath", dbPath).
+				Msg("Failed to recover stuck sending notifications")
+		}
 	}
 
 	// Start background processors
@@ -331,6 +333,74 @@ func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error)
 		Msg("notification queue initialized")
 
 	return nq, nil
+}
+
+const resetSendingNotifications = `UPDATE notification_queue SET status = 'pending' WHERE status = 'sending'`
+
+// Keep the original attempt visible when a process stops between the
+// claim and the reply. A successful provider audit needs only local
+// settlement. Neither that nor a known failure is a missing reply.
+func (nq *NotificationQueue) recoverInterruptedSends() error {
+	tx, err := nq.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			log.Warn().Err(err).Msg("Could not roll back interrupted delivery history")
+		}
+	}()
+
+	rows, err := tx.Query(pendingNotificationColumns + `
+		FROM notification_queue
+		WHERE status = 'sending' AND attempts > 0 AND last_attempt IS NOT NULL
+			AND NOT EXISTS (
+				SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id
+					AND (a.success = 1 OR (a.status = 'sending' AND a.attempts = notification_queue.attempts))
+			)`)
+	if err != nil {
+		return err
+	}
+	var interrupted []*QueuedNotification
+	for rows.Next() {
+		row, err := nq.scanNotification(rows)
+		if err != nil {
+			// A damaged row must not strand other in-flight deliveries.
+			log.Warn().Err(err).Msg("Could not read interrupted notification for delivery history")
+			continue
+		}
+		interrupted = append(interrupted, row)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+
+	recorded := 0
+	for _, row := range interrupted {
+		row.Status = QueueStatusPending
+		row.Links = transitionNotificationLinks(row.Links, operationaltrust.NotificationRetrying, time.Now())
+		failure := notificationAuditFailure{
+			class:   NotificationFailureUnknown,
+			message: "Pulse restarted before it could confirm delivery.",
+		}
+		if err := nq.recordAuditAt(tx, row, false, failure, *row.LastAttempt); err != nil {
+			log.Error().Err(err).Msg("Could not record interrupted notification")
+			continue
+		}
+		recorded++
+	}
+	if _, err := tx.Exec(resetSendingNotifications); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for range recorded {
+		operationaltrust.GetMetrics().ObserveNotificationDelivery(DeliveryOutcomeRetry)
+	}
+	return nil
 }
 
 // NewNotificationQueue creates a new persistent notification queue.
@@ -2122,6 +2192,10 @@ type notificationAuditExecutor interface {
 }
 
 func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditExecutor, notif *QueuedNotification, success bool, failure notificationAuditFailure) error {
+	return nq.recordAuditAt(executor, notif, success, failure, time.Now())
+}
+
+func (nq *NotificationQueue) recordAuditAt(executor notificationAuditExecutor, notif *QueuedNotification, success bool, failure notificationAuditFailure, at time.Time) error {
 	alertIdentifiers := make([]string, len(notif.Alerts))
 	for i, alert := range notif.Alerts {
 		if alert != nil {
@@ -2149,7 +2223,6 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
-	at := time.Now()
 	result, err := executor.Exec(query,
 		notif.ID,
 		notif.Type,
@@ -3135,13 +3208,13 @@ func (nq *NotificationQueue) cancelOccurrenceNotifications(alertIdentifiers []st
 }
 
 func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, guard func() (bool, error), settle ...func() error) (int, error) {
-	return nq.cancelNotifications(alertIdentifiers, matches, event, true, guard, settle...)
+	return nq.cancelNotifications(alertIdentifiers, matches, event, nil, true, guard, settle...)
 }
 
 // cancelNotifications never waits for a send. With noteInFlight, a row that is
 // being sent keeps its state and the send repeats the cancellation for it when
-// it returns (see finishDelivery).
-func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, noteInFlight bool, guard func() (bool, error), settle ...func() error) (count int, err error) {
+// it returns (see finishDelivery). A set of rows limits it to those row IDs.
+func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, only map[string]bool, noteInFlight bool, guard func() (bool, error), settle ...func() error) (count int, err error) {
 	if len(alertIdentifiers) == 0 {
 		return 0, nil
 	}
@@ -3218,6 +3291,9 @@ func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matc
 					Str("action", "cancel_scan_notification").
 					Msg("Failed to scan notification for cancellation")
 			})
+			continue
+		}
+		if only != nil && !only[notifID] {
 			continue
 		}
 		_, rowEvent := normalizeQueueType(notifType)

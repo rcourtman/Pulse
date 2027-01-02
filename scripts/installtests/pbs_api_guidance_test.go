@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Extract the actual copied commands, including the old guide for an exact
@@ -135,7 +137,7 @@ func TestPBSAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 				if mode == "editor failure" {
 					editor += "exit 1\n"
 				}
-				if err := os.WriteFile(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
 					t.Fatal(err)
 				}
 				dir := filepath.Join(home, ".config", "pulse")
@@ -180,7 +182,7 @@ func TestPBSAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 					}
 				}
 				if strings.HasSuffix(mode, " failure") && mode != "editor failure" {
-					if err := os.WriteFile(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+					if err := execfile.Write(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -317,7 +319,7 @@ func TestPBSAPIGuidanceCopiedRequestsKeepSecretsPrivate(t *testing.T) {
 				capture := filepath.Join(home, "argv")
 				trace := filepath.Join(home, "must-not-trace")
 				wrapper := "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$PBS_ARGV\"\nexec \"$PBS_CURL\" \"$@\"\n"
-				if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(home, ".curlrc"), []byte("insecure\nlocation\ntrace = "+trace+"\n"), 0600); err != nil {

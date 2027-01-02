@@ -506,6 +506,14 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return undefined;
   };
 
+  const isProxmoxReplicationAlert = () =>
+    (props.alert.type === 'replication-failed' || props.alert.type === 'replication-late') &&
+    platformLink() === buildProxmoxPath();
+  const replicationJobId = () => {
+    const raw = props.alert.metadata?.replicationJobId;
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+  };
+
   const isOpen = () => moreOpen() || timelineOpen();
   const toggleOpen = () => {
     if (!isOpen()) {
@@ -840,6 +848,21 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               </A>{' '}
               to inspect stalled writes and server storage guidance.
             </p>
+          </Show>
+          <Show when={isProxmoxReplicationAlert()}>
+            <div class="mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-muted">
+              <A
+                href={buildProxmoxPath('replication')}
+                class={`${RECOVERY_LINK_CLASS} inline-flex min-h-11 items-center sm:min-h-0`}
+              >
+                Open Proxmox Replication
+              </A>
+              <span>
+                {replicationJobId()
+                  ? `to inspect job ${replicationJobId()}, its schedule, and sync history.`
+                  : 'to inspect replication schedules, routes, and sync history.'}
+              </span>
+            </div>
           </Show>
           <Show when={hasMetaLine()}>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">

@@ -382,6 +382,19 @@ func alertSnoozeUntil(alert *Alert, now time.Time) (*time.Time, bool) {
 	return &until, true
 }
 
+// resolvedWhileSnoozed reports whether the snooze was still running when the
+// alert resolved. Resolving moves the record out of the suppressed state, so
+// alertSnoozeUntil no longer sees the snooze on a resolved alert.
+func resolvedWhileSnoozed(alert *Alert) bool {
+	if alert == nil || alert.OperationalRecord == nil || alert.OperationalRecord.Suppression == nil || alert.LatestTransition == nil ||
+		alert.LatestTransition.From != operationaltrust.OperationalSuppressed ||
+		alert.LatestTransition.To != operationaltrust.OperationalResolved {
+		return false
+	}
+	until := alert.OperationalRecord.Suppression.ExpiresAt
+	return until == nil || until.After(alert.LatestTransition.At)
+}
+
 // expireOperationalSuppressions makes time-based lifecycle changes explicit
 // and durable. Reads never silently mutate an expired suppression.
 func (m *Manager) expireOperationalSuppressions() {

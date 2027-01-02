@@ -40,6 +40,18 @@ type ProxmoxSetup struct {
 	authoritative      bool            // primary destinations retain local-network HTTP compatibility
 	allowPlaintextHTTP bool            // explicit observer plaintext transport policy
 	backupsFromPBS     bool            // a PBS connection supplies backups, so PVE stays read-only
+	pending            pendingProxmoxRegistrations
+}
+
+// pendingProxmoxRegistrations holds the products whose registration Pulse has
+// not accepted yet, so the health check finishes them without a restart.
+type pendingProxmoxRegistrations map[proxmoxProductType]pendingProxmoxToken
+
+// pendingProxmoxToken is a token Pulse has not received. It is empty when Pulse
+// could not be reached before a token was created.
+type pendingProxmoxToken struct {
+	id    string
+	value string
 }
 
 // ProxmoxSetupResult contains the result of a successful Proxmox setup.
@@ -442,6 +454,7 @@ func NewProxmoxSetup(logger zerolog.Logger, httpClient *http.Client, collector S
 		stateDir:           stateDir,
 		insecureSkipVerify: insecure,
 		authoritative:      true,
+		pending:            make(pendingProxmoxRegistrations),
 	}
 }
 
@@ -483,6 +496,13 @@ func (p *ProxmoxSetup) WithFallbackStateDir(dir string) *ProxmoxSetup {
 // for owners whose backups Pulse already reads from a PBS connection.
 func (p *ProxmoxSetup) WithBackupsFromPBS(enabled bool) *ProxmoxSetup {
 	p.backupsFromPBS = enabled
+	return p
+}
+
+// withPendingRegistrations shares unfinished registrations between the setups
+// built for the same destination.
+func (p *ProxmoxSetup) withPendingRegistrations(pending pendingProxmoxRegistrations) *ProxmoxSetup {
+	p.pending = pending
 	return p
 }
 
@@ -631,10 +651,11 @@ func (p *ProxmoxSetup) RunAll(ctx context.Context) ([]*ProxmoxSetupResult, error
 // server (node exists in config but connection is broken), RunHealthCheck
 // re-registers it with a fresh token.
 //
-// Types with no local registration marker are intentionally skipped. Those
-// need a full RunAll cycle (typically at next agent startup) rather than a
-// health-check rotation, which would cause uncontrolled token churn if Pulse
-// is temporarily unreachable.
+// A registration this process started but Pulse did not accept is finished here,
+// with the token already created if there is one, so an outage does not rotate
+// the token again on every check. Other types with no local registration marker
+// are intentionally skipped. Those need a full RunAll cycle (typically at next
+// agent startup).
 func (p *ProxmoxSetup) RunHealthCheck(ctx context.Context) ([]*ProxmoxSetupResult, error) {
 	pulseURL, err := agenttarget.NormalizePulseURL(p.pulseURL, p.authoritative, p.allowPlaintextHTTP)
 	if err != nil {
@@ -668,7 +689,8 @@ func (p *ProxmoxSetup) RunHealthCheck(ctx context.Context) ([]*ProxmoxSetupResul
 
 		// Skip types with no local marker — they need a full startup setup
 		// cycle, not a periodic health-check rotation.
-		if !p.isTypeRegistered(ptype) {
+		_, pending := p.pending[ptype]
+		if !pending && !p.isTypeRegistered(ptype) {
 			continue
 		}
 
@@ -680,6 +702,11 @@ func (p *ProxmoxSetup) RunHealthCheck(ctx context.Context) ([]*ProxmoxSetupResul
 			continue
 		}
 		if registration.registered {
+			if pending {
+				delete(p.pending, ptype)
+				p.markTypeAsRegistered(ptype)
+				p.clearRegistrationBlockedMarker(ptype)
+			}
 			continue // still healthy
 		}
 		if !registration.canRegister {
@@ -736,9 +763,13 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 			Err(err).
 			Str("type", string(ptype)).
 			Msg("Failed to verify Proxmox registration state with Pulse; leaving credentials unchanged")
+		if _, pending := p.pending[ptype]; !pending && p.pending != nil {
+			p.pending[ptype] = pendingProxmoxToken{}
+		}
 		return nil, nil
 	}
 	if registration.registered {
+		delete(p.pending, ptype)
 		if !p.isTypeRegistered(ptype) {
 			p.markTypeAsRegistered(ptype)
 		}
@@ -780,19 +811,25 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 	p.clearTypeRegisteredMarker(ptype)
 
 	if p.isUnprivileged() {
+		delete(p.pending, ptype) // trying again cannot help
 		credPath, _ := localProxmoxProxyCredentialPath(p.stateDir, string(ptype))
 		return nil, fmt.Errorf("local %s token provisioning requires root privileges; run as root or pre-place read-only credentials in %s for unprivileged outbound proxying", ptype, credPath)
 	}
 
-	// Create monitoring user and token
-	tokenID, tokenValue, err := p.setupToken(ctx, ptype)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create %s API token: %w", ptype, err)
-	}
+	// Create monitoring user and token, unless Pulse still has to receive the
+	// last one.
+	tokenID, tokenValue := p.pending[ptype].id, p.pending[ptype].value
+	delete(p.pending, ptype)
+	if tokenValue == "" {
+		tokenID, tokenValue, err = p.setupToken(ctx, ptype)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create %s API token: %w", ptype, err)
+		}
 
-	p.logger.Info().Str("type", string(ptype)).Str("token_id", tokenID).Msg("Created Proxmox API token")
-	if saveErr := SaveLocalProxmoxProxyCredential(p.stateDir, string(ptype), tokenID, tokenValue); saveErr != nil {
-		p.logger.Warn().Err(saveErr).Str("type", string(ptype)).Msg("Failed to persist local Proxmox proxy credential")
+		p.logger.Info().Str("type", string(ptype)).Str("token_id", tokenID).Msg("Created Proxmox API token")
+		if saveErr := SaveLocalProxmoxProxyCredential(p.stateDir, string(ptype), tokenID, tokenValue); saveErr != nil {
+			p.logger.Warn().Err(saveErr).Str("type", string(ptype)).Msg("Failed to persist local Proxmox proxy credential")
+		}
 	}
 
 	// Register with Pulse
@@ -800,6 +837,9 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 	registerResp, err := p.registerWithPulse(ctx, ptype, hostURL, tokenID, tokenValue)
 	if err != nil {
 		p.logger.Warn().Err(err).Str("type", string(ptype)).Msg("Failed to register with Pulse (node may already exist)")
+		if p.pending != nil {
+			p.pending[ptype] = pendingProxmoxToken{id: tokenID, value: tokenValue}
+		}
 	} else {
 		registered = true
 		p.markTypeAsRegistered(ptype)

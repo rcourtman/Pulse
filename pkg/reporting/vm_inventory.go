@@ -107,6 +107,15 @@ func vmInventoryCSVHeaders() []string {
 	return headers
 }
 
+// vmInventoryVMID leaves the column empty for VMs that are not on Proxmox and
+// so have no VMID.
+func vmInventoryVMID(vmid int) string {
+	if vmid <= 0 {
+		return ""
+	}
+	return strconv.Itoa(vmid)
+}
+
 // GenerateVMInventoryCSV renders a spreadsheet-friendly CSV export for the
 // current VM inventory state.
 func GenerateVMInventoryCSV(data VMInventoryData) ([]byte, error) {
@@ -141,7 +150,7 @@ func GenerateVMInventoryCSV(data VMInventoryData) ([]byte, error) {
 			spreadsheetText(row.Instance),
 			spreadsheetText(row.Node),
 			spreadsheetText(row.Pool),
-			strconv.Itoa(row.VMID),
+			vmInventoryVMID(row.VMID),
 			spreadsheetText(row.Name),
 			spreadsheetText(row.Status),
 			strconv.Itoa(row.CPUCores),

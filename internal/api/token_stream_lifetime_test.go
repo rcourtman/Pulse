@@ -358,6 +358,7 @@ func TestProtectedReadStreamsDurableDeletion(t *testing.T) {
 func TestProtectedReadStreamsIdleWithdrawal(t *testing.T) {
 	// Keep serial: newProtectedReadFixture calls NewRouter (package-global
 	// auth, approval and RBAC stores backed by the fixture TempDir).
+	recheckIdleStreamsQuickly(t)
 	f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 	readers := make(map[string]*bufio.Reader)
 	for _, kind := range protectedReadKinds {
@@ -367,13 +368,14 @@ func TestProtectedReadStreamsIdleWithdrawal(t *testing.T) {
 	f.cfg.RemoveAPIToken(f.cfg.APITokens[0].ID)
 	config.Mu.Unlock()
 	start := time.Now()
-	// No synthetic event wakes these handlers. The production 15-second
-	// recheck must end even the silent update/deployment connections.
+	// No synthetic event wakes these handlers. The periodic recheck must end
+	// even the silent update/deployment connections.
 	for _, kind := range protectedReadKinds {
 		protectedReaderEOF(t, readers[kind], "private-idle-withdrawn")
 		f.assertJobAndSubscription(t, kind, 0)
 	}
-	if time.Since(start) > 20*time.Second {
+	// The handlers' own 15-second heartbeats would end them too, but later.
+	if time.Since(start) > 10*time.Second {
 		t.Fatal("idle withdrawal exceeded bounded recheck")
 	}
 }

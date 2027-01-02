@@ -146,21 +146,23 @@ test.describe.serial('Core E2E flows', () => {
     await cpuInput.fill(String(overrideValue));
     await expect(cpuInput).toHaveValue(String(overrideValue));
     const unsaved = page.getByText('You have unsaved changes');
-    // Tabbing to a sibling control keeps the draft inside the editor.
+    // Tabbing to a sibling control keeps the draft inside the editor. A
+    // changed row counts as unsaved while it is still open.
     await cpuInput.press('Tab');
     expect(await editorContainer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-    await expect(unsaved).toHaveCount(0);
+    await expect(cpuInput).toHaveValue(String(overrideValue));
+    await expect(unsaved).toBeVisible();
     // Desktop commits when focus leaves the whole row. Cards retain the
-    // draft until Save. Move focus outside the editor, including its slider,
-    // and wait for the active layout's actual commit boundary.
-    await page.getByPlaceholder('Search resources...').focus();
+    // draft until Save. Either way the editor then closes with the change kept.
     const commitMobileEdit = page.getByRole('button', {
       name: `Save threshold edits for ${resourceName}`,
     });
-    await expect(unsaved.or(commitMobileEdit).first()).toBeVisible();
-    if (await commitMobileEdit.isVisible().catch(() => false)) {
+    if (await commitMobileEdit.isVisible()) {
       await commitMobileEdit.click();
+    } else {
+      await page.getByPlaceholder('Search resources...').focus();
     }
+    await expect(cancelButton).toHaveCount(0);
 
     await expect(unsaved).toBeVisible();
     await page.getByRole('button', { name: 'Save Changes' }).click();

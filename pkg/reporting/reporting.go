@@ -24,6 +24,10 @@ type MetricReportRequest struct {
 	Title        string
 	Branding     ReportBranding
 
+	// Location is the time zone the report prints its times in. Nil uses the
+	// server's own.
+	Location *time.Location
+
 	// OrgID is the organization the report is generated for. An engine that
 	// resolves metrics per organization reads only this organization's
 	// metrics store and refuses a request that leaves it empty.
@@ -103,12 +107,20 @@ type ResourceInfo struct {
 	CPUCores      int
 	CPUSockets    int
 	MemoryTotal   int64
-	DiskTotal     int64
-	LoadAverage   []float64
-	Temperature   *float64 // CPU temp if available
-	Tags          []string
-	ClusterName   string
-	IsCluster     bool
+	// MemoryMayIncludeCache means the guest's current memory reading comes from
+	// Proxmox and can count cache the guest can reuse, so a high percentage is
+	// not a sign of memory pressure.
+	MemoryMayIncludeCache bool
+	DiskTotal             int64
+	LoadAverage           []float64
+	Temperature           *float64 // CPU temp if available
+	Tags                  []string
+	ClusterName           string
+	IsCluster             bool
+}
+
+func (r *ResourceInfo) memoryMayIncludeCache() bool {
+	return r != nil && r.MemoryMayIncludeCache
 }
 
 // AlertInfo contains alert information for the report
@@ -206,6 +218,10 @@ type MultiReportRequest struct {
 	Title      string
 	MetricType string
 	Branding   ReportBranding
+
+	// Location is the time zone the report prints its times in. Nil uses the
+	// server's own. It applies to every resource.
+	Location *time.Location
 
 	// OrgID is the organization the report is generated for. It applies to
 	// every resource in Resources, overriding any OrgID they carry.

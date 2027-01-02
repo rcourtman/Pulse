@@ -1,6 +1,9 @@
 package fsfilters
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 var readOnlyFilesystemPatterns = []struct {
 	reason     string
@@ -377,14 +380,29 @@ func IsNonPhysicalDiskIODevice(name string) bool {
 	return false
 }
 
+// emmcHardwarePartitionRe matches the boot, RPMB and general purpose areas of
+// an eMMC chip, which the kernel lists next to the chip's own mmcblkN device.
+var emmcHardwarePartitionRe = regexp.MustCompile(`^mmcblk\d+(?:boot\d+|rpmb|gp\d+)$`)
+
+// IsEMMCHardwarePartition reports whether a block-device name (with or without
+// the /dev/ prefix) is an area of an eMMC chip rather than a disk of its own.
+func IsEMMCHardwarePartition(name string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(name))
+	return emmcHardwarePartitionRe.MatchString(strings.TrimPrefix(trimmed, "/dev/"))
+}
+
 // IsVirtualBlockDevice reports whether a block-device name (with or without
 // the /dev/ prefix) cannot provide SMART data or meaningful physical-disk
-// metrics. This includes virtual/pseudo devices and optical drives.
+// metrics. This includes virtual/pseudo devices, optical drives and the
+// hardware partitions of an eMMC chip.
 func IsVirtualBlockDevice(name string) bool {
 	trimmed := strings.ToLower(strings.TrimSpace(name))
 	trimmed = strings.TrimPrefix(trimmed, "/dev/")
 	if trimmed == "" {
 		return false
+	}
+	if IsEMMCHardwarePartition(trimmed) {
+		return true
 	}
 	for _, prefix := range virtualBlockDevicePrefixes {
 		if strings.HasPrefix(trimmed, prefix) {

@@ -143,3 +143,27 @@ func TestVMInventoryScheduleUnavailableOrganizationCannotExportDefault(t *testin
 	require.Contains(t, failed.LastError, "entitlement required")
 	require.Empty(t, failed.LastReportPath)
 }
+
+func TestReportMissedForMoreThanADayIsShownAndCanBeRetried(t *testing.T) {
+	h, p, ctx, s, _ := inventoryScheduleFixture(t)
+	s.Delivery = config.ReportScheduleDelivery{Method: "disk", SaveToDisk: true}
+	s.LastOccurrenceKey = "weekly:2026-10-12T09:00:00Z:UTC"
+	require.NoError(t, p.SaveReportScheduleStore(config.ReportScheduleStore{Schedules: []config.ReportSchedule{s}}))
+	due := time.Date(2026, 10, 19, 9, 0, 0, 0, time.UTC)
+
+	h.runDueReportSchedulesForOrg(ctx, "default", due.Add(50*time.Hour))
+	missed := storedReport(t, p)
+	require.Equal(t, "failed", missed.LastRunStatus)
+	require.Contains(t, missed.LastError, "due on 19 October 2026 at 09:00 UTC was missed")
+	require.NotNil(t, missed.RunWindowEnd)
+	require.True(t, missed.RunWindowEnd.Equal(due))
+
+	// It is not run late by itself, and is reported once.
+	h.runDueReportSchedulesForOrg(ctx, "default", due.Add(51*time.Hour))
+	require.Equal(t, missed.UpdatedAt, storedReport(t, p).UpdatedAt)
+
+	start, end, err := reportScheduleWindow(missed, *missed.RunWindowEnd, missed.RunManual)
+	require.NoError(t, err)
+	require.True(t, end.Equal(due))
+	require.True(t, start.Equal(due.AddDate(0, 0, -7)))
+}

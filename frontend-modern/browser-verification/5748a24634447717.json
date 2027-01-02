@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "90585696a338ba722d7f4b95098b4e2ffe683d28",
+  "verified_at": "2027-01-01T21:33:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx",
+    "frontend-modern/src/components/Settings/RBACFeatureGateSection.tsx",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "96c115373e2e628e7cb8680976e15b87235a3e4d1c36ed0ff4c59351764d7cd4",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "a6b435c567d7272c1db6d3597966bc62d461ecaad46927d12f68aa2ce038b46d",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx": "ab64c107b401c0449da03bf18503f5fb19630e75f164dc9a7f618758c20d8965",
+    "frontend-modern/src/components/Settings/RBACFeatureGateSection.tsx": "522b2ac97337b48482bbced6b210ae7da765b2c287a99372d1f8d84eb4ebcd73",
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "85a6e50f4f77347f7bc8274df6958f2d69d3d26fea308529e7d2ace2565aa734",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "ee9a42f7f1ea2a6f166cc78b80b931cf9d4769e91f9ffabdc0d909252407981e",
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx": "4d274daa392e1ad2e13bb2f19028df10618ff78278726fbc649192ce33e3e58a"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 320,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 768,
+      "height": 844
+    },
+    {
+      "width": 1360,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Connection list altered in the browser to 15 mixed systems, four with faults: 320 and 768 px in dark, 390 px in both themes, and the desktop table at 1360 px in dark.",
+    "The full mock estate of 71 systems in dark and a single Proxmox host in light, both at 390 px.",
+    "No row content outside the panel, no sideways scroll and no axe violations in the panel at any of these sizes. Buttons and links are at least 44 px high at 320 and 390 px.",
+    "Diagnostics results and the phone Settings menu were opened when the border change was first made, not again after joining it with main. The same change in the SSO, user roles, cluster endpoint and paid feature panels was not opened with data; it only swaps the border token.",
+    "A fault on a connection whose status is still Active was covered by unit tests, not opened here. Chromium with emulated phones only. The live-update socket was refused by the development proxy, so data came from the API."
+  ],
+  "interactions": [
+    "Opened the refused backup server on a phone and read the explanation at the top.",
+    "Pressed the Unauthorized badge in the desktop table: the explanation opened beneath the row and wrapped inside it.",
+    "Opened a cluster row with the keyboard; it stayed open and focused across a 15 second refresh.",
+    "Filtered to one system, opened Tools, and pressed Fix sign-in: its Manage dialog opened."
+  ]
+}

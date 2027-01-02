@@ -82,6 +82,7 @@ type Manager struct {
 	operatorIntentResolver OperatorIntentContextResolver
 	backupIntentResolver   BackupIntentContextResolver
 	resourceIntentResolver ResourceIntentIdentityResolver
+	resourceIntentAwaited  bool // Start-up: the resolver is not installed yet, so overrides stored under registry IDs cannot be matched
 	metricWindowProvider   MetricWindowProvider
 	nodeDisksUnpolled      func(nodeID string) bool
 	// Offline confirmation tracking

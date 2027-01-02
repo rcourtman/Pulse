@@ -204,7 +204,7 @@ class PatrolRuleHelpTests(unittest.TestCase):
 
         for phrase in (
             "HTTP 400 (`email_not_ready`)",
-            "Missed scheduled runs within 24 hours run automatically, while older missed runs are skipped.",
+            "Missed scheduled runs within 24 hours run automatically. Older ones are marked **Failed**",
             "fails with `email_not_ready`",
             "**Run** sends a real email",
             "**Retry scheduled (`retrying`) or Failed schedule (`failed`):**",

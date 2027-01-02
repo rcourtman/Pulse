@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -78,5 +79,43 @@ func TestPatrolKeepsFindingsOnDisksWithTheSameModelApart(t *testing.T) {
 	}
 	if open := ps.findings.GetActive(FindingSeverityCritical); len(open) != 2 {
 		t.Fatalf("open findings = %d, want one for each disk", len(open))
+	}
+}
+
+// Alerts ignore the failure some Samsung NVMe disks report by mistake. Patrol
+// must not call the same disk critical.
+func TestPatrolIgnoresAFailureTheFirmwareIsKnownToMakeUp(t *testing.T) {
+	now := time.Now().UTC()
+	disk := func(device, model string) models.PhysicalDisk {
+		return models.PhysicalDisk{
+			ID: "pve-pve1-" + device, Instance: "pve", Node: "pve1", DevPath: "/dev/" + device, Model: model, Serial: "S-" + device,
+			Type: "nvme", Health: "FAILED", Wearout: 98, LastChecked: now,
+		}
+	}
+	ps := diskHealthPatrol(t, models.StateSnapshot{PhysicalDisks: []models.PhysicalDisk{disk("nvme0n1", "Samsung SSD 980 1TB"), disk("nvme1n1", "WD_BLACK SN770")}})
+	flags := triageDiskHealthChecksState(ps.currentPatrolRuntimeState(), nil)
+	if len(flags) != 1 || flags[0].ResourceName != "WD_BLACK SN770" {
+		t.Fatalf("flags = %+v, want only the WD_BLACK", flags)
+	}
+}
+
+func TestPatrolSeedReadsDiskWearTheRightWayRound(t *testing.T) {
+	now := time.Now().UTC()
+	nvme := func(device string, used, spare int) models.HostDiskSMART {
+		return models.HostDiskSMART{Device: device, Model: "CT1000P3", Serial: "CT-" + device, Type: "nvme", Health: "PASSED",
+			Attributes: &models.SMARTAttributes{PercentageUsed: diskCount(used), AvailableSpare: diskCount(spare)}}
+	}
+	seed := func(disks ...models.HostDiskSMART) string {
+		ps := diskHealthPatrol(t, models.StateSnapshot{Hosts: []models.Host{diskHealthHost(now, disks...)}})
+		return ps.seedHealthAndAlertsState(ps.currentPatrolRuntimeState(), nil, nil, ps.GetConfig(), now)
+	}
+	if got := seed(nvme("nvme0n1", 3, 100)); !strings.Contains(got, "All 1 disks healthy") {
+		t.Errorf("a nearly new disk:\n%s", got)
+	}
+	got := seed(nvme("nvme0n1", 3, 100), nvme("nvme1n1", 8, 4))
+	for _, want := range []string{"| Life left |", "| 97% |", "available spare=4%"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("seed lacks %q:\n%s", want, got)
+		}
 	}
 }

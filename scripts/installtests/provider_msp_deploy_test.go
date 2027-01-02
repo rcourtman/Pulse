@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -552,11 +553,11 @@ func TestProviderMSPResolveImageDigestAcceptsManifestJSON(t *testing.T) {
 	tempDir := t.TempDir()
 	digest := "sha256:" + strings.Repeat("a", 64)
 	fakeDocker := filepath.Join(tempDir, "docker")
-	if err := os.WriteFile(fakeDocker, []byte("#!/bin/sh\nprintf '%s\\n' '{\"digest\":\""+digest+"\"}'\n"), 0o755); err != nil {
+	if err := execfile.Write(fakeDocker, []byte("#!/bin/sh\nprintf '%s\\n' '{\"digest\":\""+digest+"\"}'\n"), 0o755); err != nil {
 		t.Fatalf("write fake docker: %v", err)
 	}
 	runner := filepath.Join(tempDir, "resolve-image-digest.sh")
-	if err := os.WriteFile(runner, []byte(script+"\nresolve_image_digest example.invalid/provider:v1\n"), 0o755); err != nil {
+	if err := execfile.Write(runner, []byte(script+"\nresolve_image_digest example.invalid/provider:v1\n"), 0o755); err != nil {
 		t.Fatalf("write setup runner: %v", err)
 	}
 
@@ -994,7 +995,7 @@ func TestProviderMSPUpgradeFromBundleRepinsToTheBundleRelease(t *testing.T) {
 				text = strings.Replace(text, "\nCP_PULSE_IMAGE=\n", "\nCP_PULSE_IMAGE=ghcr.io/rcourtman/pulse:v6.6.0\n", 1)
 				content = []byte(text)
 			}
-			if err := os.WriteFile(filepath.Join(bundle, name), content, 0o755); err != nil {
+			if err := execfile.Write(filepath.Join(bundle, name), content, 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1005,7 +1006,7 @@ func TestProviderMSPUpgradeFromBundleRepinsToTheBundleRelease(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(install, ".env"), []byte(env), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(install, "upgrade.sh"), []byte("#!/bin/sh\necho old-upgrade-script\n"), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(install, "upgrade.sh"), []byte("#!/bin/sh\necho old-upgrade-script\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		dockerLog = filepath.Join(root, "docker.log")
@@ -1018,7 +1019,7 @@ func TestProviderMSPUpgradeFromBundleRepinsToTheBundleRelease(t *testing.T) {
 			"  'buildx imagetools inspect '*) echo 'Digest: " + newDigest + "' ;;\n" +
 			"  *'backup create'*) echo 'archive_path=/data/backups/pre-upgrade.tar.gz' ;;\n" +
 			"esac\nexit 0\n"
-		if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(fake), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(bin, "docker"), []byte(fake), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		return bundle, install, dockerLog

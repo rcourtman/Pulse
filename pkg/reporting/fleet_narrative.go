@@ -22,25 +22,35 @@ type FleetNarrativeInput struct {
 // counts. Heavy time-series data is deliberately not included; the
 // renderer keeps the chart data, the narrator only needs the rollups.
 type FleetResourceSummary struct {
-	ResourceID       string
-	ResourceName     string
-	ResourceType     string
-	Status           string
-	AvgCPU           float64
-	MaxCPU           float64
-	AvgMemory        float64
-	MaxMemory        float64
-	AvgDisk          float64
-	MaxDisk          float64
-	ActiveAlerts     int
-	CriticalAlerts   int
-	ResolvedAlerts   int
-	UnhealthyDisks   int
-	StoragePoolsHigh int
-	Findings         int
+	ResourceID   string
+	ResourceName string
+	ResourceType string
+	Status       string
+	AvgCPU       float64
+	MaxCPU       float64
+	AvgMemory    float64
+	MaxMemory    float64
+	// MemoryMayIncludeCache carries ResourceInfo.MemoryMayIncludeCache.
+	MemoryMayIncludeCache bool
+	AvgDisk               float64
+	MaxDisk               float64
+	ActiveAlerts          int
+	CriticalAlerts        int
+	ResolvedAlerts        int
+	UnhealthyDisks        int
+	StoragePoolsHigh      int
+	Findings              int
+	// NoMetrics is set when the resource reported nothing in the window, so its
+	// averages are unknown rather than zero.
+	NoMetrics bool
 	// MovedTo names the Pulse agents this resource's unresolved alerts
 	// moved to without recovering; those alerts also count as active.
 	MovedTo []string
+}
+
+// memoryPressure reports sustained high memory from a reading that can show it.
+func (r FleetResourceSummary) memoryPressure() bool {
+	return r.AvgMemory > 85 && !r.MemoryMayIncludeCache
 }
 
 // FleetAggregate is the fleet-wide rollup. Means are means-of-means:
@@ -202,7 +212,7 @@ func fleetHeuristicOutliers(in FleetNarrativeInput) []FleetOutlier {
 				rank: 700 + r.StoragePoolsHigh,
 			})
 		}
-		if r.AvgMemory > 85 {
+		if r.memoryPressure() {
 			pool = append(pool, scored{
 				outlier: FleetOutlier{
 					ResourceID:   r.ResourceID,
@@ -281,8 +291,12 @@ func fleetHeuristicPatterns(in FleetNarrativeInput) []NarrativeBullet {
 	memHigh := 0
 	cpuHigh := 0
 	diskHigh := 0
+	silent := 0
 	for _, r := range in.Resources {
-		if r.AvgMemory > 85 {
+		if r.NoMetrics {
+			silent++
+		}
+		if r.memoryPressure() {
 			memHigh++
 		}
 		if r.MaxCPU > 90 {
@@ -312,8 +326,20 @@ func fleetHeuristicPatterns(in FleetNarrativeInput) []NarrativeBullet {
 	}
 	if in.Aggregate.TotalResolvedAlerts > 0 {
 		out = append(out, NarrativeBullet{
-			Text:     fmt.Sprintf("%d alerts triggered and resolved across the fleet during this period", in.Aggregate.TotalResolvedAlerts),
+			Text:     resolvedAlertsText(in.Aggregate.TotalResolvedAlerts, "this period across the fleet"),
 			Severity: NarrativeSeverityInfo,
+		})
+	}
+	if silent == in.Aggregate.ResourceCount {
+		return append(out, NarrativeBullet{
+			Text:     "No resources reported metrics in the selected window",
+			Severity: NarrativeSeverityInfo,
+		})
+	}
+	if silent > 0 {
+		out = append(out, NarrativeBullet{
+			Text:     fmt.Sprintf("%d of %d resources reported no metrics in this period", silent, in.Aggregate.ResourceCount),
+			Severity: NarrativeSeverityWarning,
 		})
 	}
 	// Open alerts, including ones that moved to an agent without
@@ -353,7 +379,7 @@ func fleetHeuristicRecommendations(in FleetNarrativeInput) []string {
 	diskHigh := 0
 	disksHigh := 0
 	for _, r := range in.Resources {
-		if r.AvgMemory > 85 {
+		if r.memoryPressure() {
 			memHigh++
 		}
 		if r.MaxCPU > 90 {
@@ -430,10 +456,12 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 			ResourceID:   rd.ResourceID,
 			ResourceType: rd.ResourceType,
 			Findings:     len(rd.Findings),
+			NoMetrics:    len(rd.Summary.ByMetric) == 0,
 		}
 		if rd.Resource != nil {
 			summary.ResourceName = rd.Resource.Name
 			summary.Status = rd.Resource.Status
+			summary.MemoryMayIncludeCache = rd.Resource.MemoryMayIncludeCache
 		}
 
 		if stats, ok := rd.Summary.ByMetric["cpu"]; ok {
@@ -469,7 +497,7 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 		}
 
 		for _, alert := range rd.Alerts {
-			if alert.Recovered() {
+			if alert.recoveredWithin(in.Period) {
 				summary.ResolvedAlerts++
 				in.Aggregate.TotalResolvedAlerts++
 			}

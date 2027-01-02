@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Systems without setpriv copy as root, which must never write through a link
@@ -26,7 +28,7 @@ func TestAgentFileCopyNeverWritesThroughALink(t *testing.T) {
 		}
 	}
 	// This rm loses the race: a link takes the name as soon as it is free.
-	if err := os.WriteFile(filepath.Join(tools, "rm"), []byte("#!/bin/sh\nln -sfn "+private+" agent\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "rm"), []byte("#!/bin/sh\nln -sfn "+private+" agent\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	script := extractRootInstallShellFunction(t, "write_file_as_pulse") + `
@@ -60,7 +62,7 @@ write_file_as_pulse "$1" agent 755`
 		t.Fatal(err)
 	}
 	defer reader.Close()
-	if err := os.WriteFile(filepath.Join(tools, "rm"), []byte("#!/bin/sh\nln -sfn "+pipe+" agent\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "rm"), []byte("#!/bin/sh\nln -sfn "+pipe+" agent\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run(tools + ":" + os.Getenv("PATH")); err == nil {

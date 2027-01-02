@@ -214,3 +214,32 @@ func contains(haystack []string, needle string) bool {
 	}
 	return false
 }
+
+func TestFleetReportDoesNotCallCachedMemoryPressure(t *testing.T) {
+	report := func(id string, cache bool) *ReportData {
+		return &ReportData{
+			ResourceID: id, ResourceType: "vm",
+			Resource: &ResourceInfo{Name: id, MemoryMayIncludeCache: cache},
+			Summary:  MetricSummary{ByMetric: map[string]MetricStats{"memory": {Avg: 96, Max: 99}}},
+		}
+	}
+	narrate := func(reports ...*ReportData) FleetNarrative {
+		t.Helper()
+		out, err := HeuristicFleetNarrator{}.NarrateFleet(context.Background(),
+			buildFleetNarrativeInput(&MultiReportData{Resources: reports}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	cached := narrate(report("cache-vm", true))
+	if len(cached.Outliers) != 0 || sliceContainsSubstring(cached.Recommendations, "memory") {
+		t.Fatalf("cached memory reported as pressure: %+v", cached)
+	}
+	mixed := narrate(report("cache-vm", true), report("guest-vm", false))
+	if len(mixed.Outliers) != 1 || mixed.Outliers[0].ResourceName != "guest-vm" ||
+		!sliceContainsSubstring(mixed.Recommendations, "Review memory allocation") {
+		t.Fatalf("real memory pressure lost: %+v", mixed)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -585,7 +586,11 @@ func formatAnomalyDescription(metric string, ratio float64, direction string, se
 		severityLabel = "Minor anomaly: "
 	}
 
-	return severityLabel + metricLabel + " is " + formatRatio(ratio) + " " + direction + " normal baseline"
+	difference := formatRatio(ratio)
+	if !strings.HasSuffix(difference, direction) {
+		difference += " " + direction
+	}
+	return severityLabel + metricLabel + " is " + difference + " normal baseline"
 }
 
 // formatRatio formats a ratio for display (e.g., 2.5 -> "2.5x")
@@ -608,8 +613,8 @@ func formatRatio(ratio float64) string {
 	if ratio < 5 {
 		return "3x"
 	}
-	if ratio >= 100 { // also an idle baseline, where the ratio is infinite
-		return "over 100x"
+	if ratio >= 100 {
+		return "more than 100x"
 	}
 	return "~" + strconv.Itoa(int(ratio)) + "x"
 }
