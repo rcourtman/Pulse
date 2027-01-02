@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "1fd6d549974ba0b45f4683ba3bb1bbcd10236053",
+  "verified_at": "2027-01-02T02:18:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AppBootstrapStatus.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AppBootstrapStatus.tsx": "b8bf15c674278cac4ef5987884cc9ddf1ec3af9a95b00345a08c3b3050667fdb"
+  },
+  "routes": [
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production page build of this source in Chromium, on one Pulse with five customer organizations.",
+    "Signed in as a person with no organization and no invitation, as a person with one pending invitation, and as an organization's owner.",
+    "The page shown without an organization loads its own file, only for the two people who need it. No horizontal overflow at either width."
+  ],
+  "interactions": [
+    "Opened Pulse without an organization and saw the explanation with Check again and Sign out.",
+    "Accepted the pending invitation at phone width and the app opened in that organization.",
+    "Opened Pulse as an organization's owner and saw that the page's file was not requested."
+  ]
+}

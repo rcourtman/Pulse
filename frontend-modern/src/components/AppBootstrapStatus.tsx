@@ -1,15 +1,16 @@
 import {
   Show,
+  Suspense,
   createEffect,
   createResource,
   createSignal,
+  lazy,
   onCleanup,
   onMount,
   type Component,
 } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
-import { NoOrganizationAccess } from '@/components/NoOrganizationAccess';
 import { SSOReturnError } from '@/components/SSOReturnError';
 import {
   probeOrganizationRefusal,
@@ -17,6 +18,13 @@ import {
 } from '@/stores/organizationAccessBootstrap';
 import { apiFetch } from '@/utils/apiClient';
 import { SHIPPED_DOCS_ROOT, TROUBLESHOOTING_DOC_URL } from '@/utils/docsLinks';
+
+// Few people ever see this page, so the start-up bundle leaves it out.
+const NoOrganizationAccess = lazy(() =>
+  import('@/components/NoOrganizationAccess').then((module) => ({
+    default: module.NoOrganizationAccess,
+  })),
+);
 
 export const APP_BOOTSTRAP_SLOW_DELAY_MS = 10_000;
 // While a slow start lasts, the public health check says whether the server is
@@ -133,7 +141,9 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
         </Show>
       }
     >
-      <NoOrganizationAccess onSignOut={signOutWithoutOrganization} />
+      <Suspense fallback={renderConnectionStatus()}>
+        <NoOrganizationAccess onSignOut={signOutWithoutOrganization} />
+      </Suspense>
     </Show>
   );
 
