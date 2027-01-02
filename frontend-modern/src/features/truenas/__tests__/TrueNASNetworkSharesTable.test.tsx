@@ -42,6 +42,28 @@ afterEach(() => {
 });
 
 describe('TrueNASNetworkSharesTable', () => {
+  it('labels a hidden SMB share, whose browsable flag Pulse leaves out when false', () => {
+    const shares = [
+      makeShare('open', {}, { readOnly: false, browsable: true }),
+      makeShare('secret', {}, { readOnly: false }),
+      makeShare('exported', {}, { protocol: 'nfs', readOnly: false }),
+    ];
+    const { container } = render(() => (
+      <TrueNASNetworkSharesTable
+        shares={shares}
+        scope={shares}
+        emptyIcon={<span />}
+        emptyTitle="No shares"
+        emptyDescription="No shares"
+        showToolbar={false}
+      />
+    ));
+    const row = (id: string) => container.querySelector(`[data-truenas-share-row="${id}"]`);
+    expect(row('open')).toHaveTextContent('Browsable');
+    expect(row('secret')).toHaveTextContent('Hidden');
+    expect(row('exported')).not.toHaveTextContent('Hidden');
+  });
+
   it('distinguishes Locked shares from stale Active shares and clears staleness on live recovery', () => {
     const staleActive = makeShare('media', {
       sourceStatus: { truenas: { status: 'stale' } },

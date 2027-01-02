@@ -2,6 +2,7 @@ package storagehealth
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -422,13 +423,22 @@ func AssessPBSDatastore(datastore models.PBSDatastore) Assessment {
 	}
 	switch {
 	case usage >= 95:
-		addReason("capacity_runway_low", RiskCritical, fmt.Sprintf("PBS datastore %s is %.0f%% full", name, usage))
+		addReason("capacity_runway_low", RiskCritical, fmt.Sprintf("PBS datastore %s is %s full", name, fullPercentLabel(usage)))
 	case usage >= 90:
-		addReason("capacity_runway_low", RiskWarning, fmt.Sprintf("PBS datastore %s is %.0f%% full", name, usage))
+		addReason("capacity_runway_low", RiskWarning, fmt.Sprintf("PBS datastore %s is %s full", name, fullPercentLabel(usage)))
 	}
 
 	sortReasons(&assessment)
 	return assessment
+}
+
+// fullPercentLabel rounds to a whole number, but never up to 100% while some
+// space is left.
+func fullPercentLabel(usage float64) string {
+	if usage >= 99.5 && usage < 100 {
+		return fmt.Sprintf("%.1f%%", math.Floor(usage*10)/10)
+	}
+	return fmt.Sprintf("%.0f%%", usage)
 }
 
 func SummarizeAssessments(assessments ...Assessment) Assessment {

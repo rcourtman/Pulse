@@ -31,12 +31,15 @@ import (
 
 const defaultHTTPTimeout = 30 * time.Second
 
-const maxResponseBodyBytes int64 = 4 * 1024 * 1024
-
 // maxRPCWebSocketMessageBytes bounds a single TrueNAS JSON-RPC WebSocket frame
 // so a compromised or misbehaving appliance cannot exhaust process memory with
 // one oversized message while leaving room for large snapshot or dataset lists.
 const maxRPCWebSocketMessageBytes int64 = 32 * 1024 * 1024
+
+// maxResponseBodyBytes is the same bound for a REST response. REST returns every
+// ZFS property of every snapshot, a few KB each, so 4 MiB held fewer than 2,000
+// snapshots.
+const maxResponseBodyBytes = maxRPCWebSocketMessageBytes
 
 const defaultRealtimeIntervalSeconds = 2
 
@@ -926,6 +929,34 @@ func poolTopologyFromTopology(topology any) ([]PoolVDev, []PoolDiskMember) {
 			walk(node, groupName, "", strconv.Itoa(index), 1)
 		}
 	}
+	return markInUseSpares(vdevs, members)
+}
+
+// markInUseSpares corrects a hot spare that has taken over for another disk.
+// ZFS gives its entry in the spare group the state CANT_OPEN with the reason
+// SPARED; "zpool status" prints that as INUSE, but TrueNAS drops the reason
+// and sends UNAVAIL. The same GUID in a data-bearing group is the working
+// copy, and it alone says what state the disk is in.
+func markInUseSpares(vdevs []PoolVDev, members []PoolDiskMember) ([]PoolVDev, []PoolDiskMember) {
+	active := make(map[string]struct{}, len(vdevs))
+	for _, vdev := range vdevs {
+		if vdev.GUID != "" && vdev.Role != "spare" {
+			active[vdev.GUID] = struct{}{}
+		}
+	}
+	inUse := func(role, guid, status string) bool {
+		_, ok := active[guid]
+		return ok && role == "spare" && strings.EqualFold(status, "UNAVAIL")
+	}
+	for i := range vdevs {
+		if inUse(vdevs[i].Role, vdevs[i].GUID, vdevs[i].Status) {
+			vdevs[i].Status = "INUSE"
+			vdevs[i].Missing = false
+		}
+	}
+	members = slices.DeleteFunc(members, func(member PoolDiskMember) bool {
+		return inUse(member.Role, member.GUID, member.Status)
+	})
 	return vdevs, members
 }
 
@@ -990,6 +1021,11 @@ func poolScanFromAny(raw any) *PoolScan {
 		TotalSecondsRemaining: readInt64Any(scan, "total_secs_left", "totalSecondsRemaining"),
 		StartedAt:             readTimeAny(scan, "start_time", "startTime", "started_at", "startedAt"),
 		EndedAt:               readTimeAny(scan, "end_time", "endTime", "ended_at", "endedAt"),
+	}
+	// TrueNAS sends these two under each other's name: bytes_to_process holds
+	// what was examined and bytes_processed the whole amount.
+	if total := readInt64Any(scan, "bytes_processed"); total > 0 {
+		result.BytesExamined, result.BytesToProcess = min(result.BytesToProcess, total), max(result.BytesToProcess, total)
 	}
 	return result
 }
@@ -1249,6 +1285,10 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 		if rotationRate < math.MinInt32 || rotationRate > math.MaxInt32 {
 			rotationRate = 0
 		}
+		rpm := 0
+		if rotationRate > 0 && rotationRate <= math.MaxInt32 {
+			rpm = int(rotationRate)
+		}
 		rotational := rotationRate > 0
 		if rotationRate == 0 {
 			switch strings.ToLower(strings.TrimSpace(item.Type)) {
@@ -1279,6 +1319,7 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 			TemperatureAggregate: temperatureAggregateForTrueNASDisk(aggregates, item),
 			Transport:            strings.ToLower(strings.TrimSpace(item.Bus)),
 			Rotational:           rotational,
+			RotationRate:         rpm,
 		})
 	}
 
@@ -1333,6 +1374,7 @@ func (c *Client) disksFromMaps(ctx context.Context, response []map[string]any) (
 			TemperatureAggregate: temperatureAggregateForTrueNASDiskMap(aggregates, item),
 			Transport:            strings.ToLower(strings.TrimSpace(readStringAny(item, "bus", "transport"))),
 			Rotational:           rotational,
+			RotationRate:         max(rotationRate, 0),
 		}
 		if disk.Transport == "" {
 			disk.Transport = diskType
@@ -2214,6 +2256,7 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 	nfsShares, err := c.getNFSShares(ctx)
 	unread = appendUnread(unread, "nfs-shares", err)
 	shares = append(shares, nfsShares...)
+	resolveShareDatasets(shares, datasets)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
@@ -2906,6 +2949,8 @@ func (c *trueNASRPCClient) readAppStatsEvent(ctx context.Context, intervalSecond
 				BlockWriteBytes: field.BlkIO.Write,
 				IntervalSeconds: intervalSeconds,
 				CollectedAt:     collectedAt,
+
+				diskReadRateUnknown: true, diskWriteRateUnknown: true,
 			}
 			if len(field.Networks) > 0 {
 				appStats.Interfaces = make([]AppInterfaceStats, 0, len(field.Networks))
@@ -4006,31 +4051,34 @@ func extractReportingLegendFloatValues(raw any, legends []string) map[string]flo
 	return values
 }
 
+// extractSingleReportingFloatValue prefers the window mean, then the newest
+// row that holds a reading. A row's time is never the reading: a disk in
+// standby reports a time beside a null temperature.
 func extractSingleReportingFloatValue(response trueNASReportingGetDataResponse) (float64, bool) {
 	values := extractReportingLegendFloatValues(response.Aggregations.Mean, response.Legend)
-	if len(values) == 0 && len(response.Data) > 0 {
-		values = extractReportingLegendFloatValues(response.Data[len(response.Data)-1], response.Legend)
-	}
-
 	for _, legend := range response.Legend {
-		value, ok := values[legend]
-		if ok && value > 0 {
+		if strings.EqualFold(strings.TrimSpace(legend), "time") {
+			continue
+		}
+		if value, ok := values[legend]; ok && value > 0 {
 			return value, true
 		}
 	}
-	for _, value := range values {
-		if value > 0 {
-			return value, true
-		}
-	}
-
-	for _, raw := range []any{response.Aggregations.Mean, response.Data} {
-		if value, ok := extractFirstReportingFloatValue(raw); ok && value > 0 {
-			return value, true
-		}
+	if value, ok := extractFirstReportingFloatValue(response.Aggregations.Mean); ok && value > 0 {
+		return value, true
 	}
 
-	return 0, false
+	var latest TimeSeriesPoint
+	for index := range response.Data {
+		timestamp, row, ok := reportingRow(response, index)
+		if !ok || !timestamp.After(latest.Timestamp) {
+			continue
+		}
+		if value, ok := pickReportingValue(row, response.Legend...); ok && value > 0 {
+			latest = TimeSeriesPoint{Timestamp: timestamp, Value: value}
+		}
+	}
+	return latest.Value, latest.Value > 0
 }
 
 func extractFirstReportingFloatValue(raw any) (float64, bool) {
@@ -4462,6 +4510,44 @@ func datasetFromSharePath(path string) string {
 		return strings.TrimSpace(parts[0])
 	}
 	return strings.TrimSpace(parts[0] + "/" + parts[1])
+}
+
+// resolveShareDatasets replaces a dataset guessed from a share's path with the
+// deepest collected dataset that holds the path. Releases before 26 do not name
+// the dataset, and a shared path can be a nested dataset or a plain directory.
+func resolveShareDatasets(shares []NetworkShare, datasets []Dataset) {
+	names := make(map[string]struct{}, len(datasets))
+	for _, dataset := range datasets {
+		names[strings.TrimSpace(dataset.Name)] = struct{}{}
+	}
+	for i := range shares {
+		share := &shares[i]
+		path := share.Path
+		if share.Protocol == "NFS" {
+			// CORE exports several paths of one filesystem as one share.
+			path, _, _ = strings.Cut(path, ", ")
+		}
+		guess := datasetFromSharePath(path)
+		if guess == "" || share.Dataset != guess {
+			continue
+		}
+		candidate := strings.Trim(strings.TrimPrefix(path, "/mnt/"), "/")
+		for candidate != "" {
+			if _, ok := names[candidate]; ok {
+				break
+			}
+			cut := max(strings.LastIndex(candidate, "/"), 0)
+			candidate = candidate[:cut]
+		}
+		if candidate == "" || candidate == guess {
+			continue
+		}
+		// An NFS share has no name, so it was named after the guess.
+		if share.Name == guess {
+			share.Name = candidate
+		}
+		share.Dataset = candidate
+	}
 }
 
 func poolFromSharePath(path string) string {

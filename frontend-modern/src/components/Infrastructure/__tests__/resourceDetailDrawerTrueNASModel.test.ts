@@ -80,6 +80,21 @@ describe('resourceDetailDrawerTrueNASModel', () => {
     ]);
   });
 
+  it("counts a VM's CPUs across its sockets, cores and threads", () => {
+    const vmWith = (vcpus: number, cores: number, threads: number) =>
+      baseResource({ type: 'vm', truenas: { vm: { state: 'RUNNING', vcpus, cores, threads } } });
+    const valueOf = (resource: Resource, label: string) =>
+      buildTrueNASDetailSections(resource)
+        .flatMap((section) => section.rows)
+        .find((item) => item.label === label)?.value;
+
+    // vm.query as TrueNAS returns it for a VM set up as 1 CPU with 4 cores.
+    expect(valueOf(vmWith(1, 4, 1), 'vCPU')).toBe('4 vCPU');
+    expect(valueOf(vmWith(1, 4, 1), 'Topology')).toBe('4 cores x 1 threads');
+    expect(valueOf(vmWith(2, 2, 2), 'vCPU')).toBe('8 vCPU');
+    expect(valueOf(vmWith(2, 2, 2), 'Topology')).toBe('2 sockets x 2 cores x 2 threads');
+  });
+
   it('says a stopped VM set to autostart should be running', () => {
     const stoppedOnPurpose = baseResource({
       type: 'vm',
@@ -163,6 +178,20 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       'Networking',
       'Storage',
     ]);
+  });
+
+  it('says an SMB share is not browsable when TrueNAS hides it, and leaves NFS alone', () => {
+    const browsable = (protocol: string) =>
+      buildTrueNASDetailSections(
+        baseResource({
+          type: 'network-share',
+          truenas: { share: { name: 'Media', protocol, enabled: true, readOnly: false } },
+        }),
+      )
+        .flatMap((section) => section.rows)
+        .find((row) => row.label === 'Browsable')?.value;
+    expect(browsable('SMB')).toBe('No');
+    expect(browsable('NFS')).toBeUndefined();
   });
 
   it('summarizes native SMB and NFS share metadata for the detail drawer', () => {

@@ -1069,7 +1069,7 @@ export interface PMGMailCountPoint {
   pregreet: number;
   bouncesIn: number;
   bouncesOut: number;
-  greylist: number;
+  greylist?: number;
   index: number;
   timeframe: string;
   windowStart?: string;

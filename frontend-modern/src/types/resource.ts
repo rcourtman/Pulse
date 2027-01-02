@@ -1900,5 +1900,8 @@ export function getMemoryPercent(r: Resource): number | undefined {
  * Helper to get disk percentage; undefined when the resource has no valid reading.
  */
 export function getDiskPercent(r: Resource): number | undefined {
+  // PBS leaves space only root can use out of its own percentage, so it wins.
+  const reported = r.storage?.type === 'pbs-datastore' ? r.disk?.current : undefined;
+  if (isFiniteNumber(reported) && reported > 0 && reported <= 100) return reported;
   return getResourceMetricPercent(r.disk);
 }

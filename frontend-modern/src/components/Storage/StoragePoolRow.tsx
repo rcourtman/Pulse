@@ -265,6 +265,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                   used={row().usedBytes}
                   total={Math.max(row().totalBytes, 0)}
                   free={Math.max(row().freeBytes, 0)}
+                  reportedPercent={props.record.capacity.usagePercent}
                   zfsPool={row().zfsPool || undefined}
                   reading={isStale() ? 'last-known' : 'current'}
                   staleDetail={row().staleDetail || undefined}

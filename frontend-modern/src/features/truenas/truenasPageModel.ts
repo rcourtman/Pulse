@@ -1656,9 +1656,15 @@ const matchesTrueNASStorageSearch = (resource: Resource, search: string): boolea
   ]).includes(needle);
 };
 
+// The resource's label and action describe its worst incident. They overstate
+// any less severe one it also carries.
+const isLeadIncident = (resource: Resource, incident: ResourceIncident): boolean =>
+  incidentSeverityRank(asTrimmedString(incident.severity) || 'info') >=
+  incidentSeverityRank(asTrimmedString(resource.incidentSeverity) || 'info');
+
 const resourceIncidentLabel = (resource: Resource, incident: ResourceIncident): string => {
   const label = asTrimmedString(resource.incidentLabel);
-  if (label) return label;
+  if (label && isLeadIncident(resource, incident)) return label;
   const code = asTrimmedString(incident.code);
   return code ? titleize(code.replace(/^truenas_/, '')) : 'TrueNAS Alert';
 };
@@ -1731,7 +1737,9 @@ const buildIncidentRow = (
     label: resourceIncidentLabel(resource, incident),
     category: asTrimmedString(resource.incidentCategory) || 'health',
     startedAt: incident.startedAt,
-    action: asTrimmedString(resource.incidentAction) || 'Investigate in TrueNAS',
+    action:
+      (isLeadIncident(resource, incident) && asTrimmedString(resource.incidentAction)) ||
+      'Investigate in TrueNAS',
     priority: resource.incidentPriority ?? incidentSeverityRank(severity) * 1000,
   };
 };
@@ -1972,6 +1980,7 @@ const serviceSearchHaystack = (row: TrueNASServiceRow): string =>
     row.system.truenas?.hostname,
     row.service.id,
     row.service.service,
+    formatTrueNASServiceName(row.service.service),
     row.service.state,
     row.service.enabled === true ? 'enabled boot start' : 'disabled no boot',
     ...(row.service.pids ?? []).map(String),
@@ -2096,9 +2105,13 @@ export function filterTrueNASIncidents(
   );
 }
 
+// Keyed by service.query's names: TrueNAS calls its SMB service cifs.
 const TRUENAS_SERVICE_NAME_LABELS: Record<string, string> = {
+  cifs: 'SMB',
   ftp: 'FTP',
+  iscsitarget: 'iSCSI',
   nfs: 'NFS',
+  nvmet: 'NVMe-oF',
   rsync: 'Rsync',
   s3: 'S3',
   smartd: 'SMART',

@@ -23764,6 +23764,34 @@ func TestConfigUpdateKeepsDockerAndPMGThresholdsOff(t *testing.T) {
 	}
 }
 
+// Growth alerts need both the percentage and the minimum, so the limit shown is
+// the count at which both are met.
+func TestPMGQuarantineGrowthThresholdMeetsPercentAndMinimum(t *testing.T) {
+	defaults := PMGThresholdConfig{
+		QuarantineGrowthWarnPct: 25, QuarantineGrowthWarnMin: 250,
+		QuarantineGrowthCritPct: 50, QuarantineGrowthCritMin: 500,
+	}
+	for _, tc := range []struct {
+		previous, current int
+		want              float64
+	}{
+		{previous: 4000, current: 5200, want: 5000},
+		{previous: 4000, current: 6400, want: 6000},
+		{previous: 600, current: 900, want: 850},
+	} {
+		m := newTestManager(t)
+		m.mu.Lock()
+		m.pmgQuarantineHistory["pmg-1"] = []pmgQuarantineSnapshot{{Spam: tc.previous, Timestamp: time.Now().Add(-2 * time.Hour)}}
+		m.mu.Unlock()
+		m.checkPMGQuarantineBacklog(models.PMGInstance{
+			ID: "pmg-1", Name: "PMG 1", Quarantine: &models.PMGQuarantineTotals{Spam: tc.current},
+		}, defaults)
+		if alert := activeAlert(t, m, "pmg-1-quarantine-spam"); alert.Threshold != tc.want {
+			t.Errorf("%d to %d: threshold = %v, want %v", tc.previous, tc.current, alert.Threshold, tc.want)
+		}
+	}
+}
+
 // One half of a quarantine growth level set to Off used to make the spec
 // invalid, which skipped the whole check, absolute thresholds included.
 func TestPMGQuarantineGrowthHalfOffKeepsAbsoluteCheck(t *testing.T) {

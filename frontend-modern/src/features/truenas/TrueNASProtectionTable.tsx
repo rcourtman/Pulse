@@ -108,12 +108,18 @@ const detailStringList = (point: RecoveryPoint, key: string): string[] => {
     : [];
 };
 
-// TrueNAS reports a switched-off task as pending, which has no outcome.
+const queuedLabelFor = (point: RecoveryPoint): string | null => {
+  const state = detailString(point, 'lastState').toUpperCase();
+  return state === 'WAITING' ? 'Waiting' : state === 'HOLD' ? 'On hold' : null;
+};
+
+// TrueNAS reports a switched-off task as pending, which has no outcome. A
+// queued or held task has none yet either, but its state is known.
 const outcomeLabelFor = (point: RecoveryPoint): string => {
   const outcome = normalizeRecoveryOutcome(point.outcome);
-  return outcome === 'unknown' && point.details?.disabled === true
-    ? 'Disabled'
-    : getRecoveryOutcomeLabel(outcome);
+  if (outcome !== 'unknown') return getRecoveryOutcomeLabel(outcome);
+  if (point.details?.disabled === true) return 'Disabled';
+  return queuedLabelFor(point) ?? getRecoveryOutcomeLabel(outcome);
 };
 
 const kindLabel = (kind: TrueNASProtectionKind): string =>
@@ -199,13 +205,25 @@ const targetSecondaryLabel = (point: RecoveryPoint): string =>
         .filter(Boolean)
         .join(' / ');
 
+// A snapshot whose data all still lives in the dataset holds 0 bytes.
 const sizeLabel = (point: RecoveryPoint): string =>
-  formatPlatformTableBytesValue(point.sizeBytes ?? undefined, '—');
+  point.sizeBytes === 0 ? '0 B' : formatPlatformTableBytesValue(point.sizeBytes ?? undefined, '—');
 
 // A start is not a finish. Running replication can also retain a last-run
-// timestamp in completedAt, which is not completion of the active run.
+// timestamp in completedAt, which is not completion of the active run. A queued
+// or held task is dated by when it began to wait.
 const completionTimestamp = (point: RecoveryPoint): string | undefined =>
-  normalizeRecoveryOutcome(point.outcome) === 'running' ? '' : asTrimmedString(point.completedAt);
+  normalizeRecoveryOutcome(point.outcome) === 'running' || queuedLabelFor(point)
+    ? ''
+    : asTrimmedString(point.completedAt);
+
+// TrueNAS gives a replication one time, which Pulse stores as both start and
+// completion: when the last run ended, or how far a running one has got. It is
+// never when the run started.
+const startTimestamp = (point: RecoveryPoint): string | null | undefined =>
+  mapTrueNASProtectionKind(point) === 'replication' && point.startedAt === point.completedAt
+    ? null
+    : point.startedAt;
 
 // Columns a user can sort by. Every protection column carries a scalar:
 // Completed orders chronologically and Size on raw bytes, both newest/biggest
@@ -315,7 +333,7 @@ const buildProtectionDetailSections = (
       layout: 'stacked',
       wrap: true,
     }),
-    detailRow('Started', detailDateTime(point.startedAt)),
+    detailRow('Started', detailDateTime(startTimestamp(point))),
     detailRow('Completed', detailDateTime(completionTimestamp(point))),
     detailRow('Size', sizeLabel(point)),
     detailRow('Verified', detailBool(point.verified)),

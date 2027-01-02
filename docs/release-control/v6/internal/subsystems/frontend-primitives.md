@@ -20,6 +20,13 @@
 
 ## Purpose
 
+### History offers only charts that can fill (1 January 2027)
+
+The resource drawer offers a history chart only when the resource's source
+records that series. TrueNAS VMs offer none, and TrueNAS disks, apps, Backup
+Servers and Mail Gateways leave out series their APIs never give. A resource that
+also has a Pulse agent keeps the charts the agent fills.
+
 ### Update evidence names a failed package refresh (26 December 2026)
 
 `refresh_failed` is an unavailable update check with its own wording. It never

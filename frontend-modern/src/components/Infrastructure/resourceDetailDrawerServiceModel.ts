@@ -157,28 +157,44 @@ const buildPbsActiveTaskEntry = (
   };
 };
 
+// The poller reports configured jobs as health evidence, so count those when a
+// payload carries no job counts. PBS answers the garbage collection read for
+// every datastore, so only a scheduled one is a job.
+const getPbsJobCounts = (pbs: PBSPlatformData) => {
+  const configured = (family: string): number =>
+    (pbs.jobHealthEvidence ?? []).filter(
+      (entry) =>
+        entry.evidenceScope === 'configured-job' &&
+        entry.family === family &&
+        (family !== 'garbage' || Boolean(entry.schedule?.trim())),
+    ).length;
+  return {
+    backup: pbs.backupJobCount || configured('backup'),
+    sync: pbs.syncJobCount || configured('sync'),
+    verify: pbs.verifyJobCount || configured('verify'),
+    prune: pbs.pruneJobCount || configured('prune'),
+    garbage: pbs.garbageJobCount || configured('garbage'),
+  };
+};
+
 export const getPbsJobTotal = (pbs: PBSPlatformData | undefined): number => {
   if (!pbs) return 0;
-  return (
-    (pbs.backupJobCount || 0) +
-    (pbs.syncJobCount || 0) +
-    (pbs.verifyJobCount || 0) +
-    (pbs.pruneJobCount || 0) +
-    (pbs.garbageJobCount || 0)
-  );
+  const counts = getPbsJobCounts(pbs);
+  return counts.backup + counts.sync + counts.verify + counts.prune + counts.garbage;
 };
 
 export const buildPbsVisibleJobBreakdown = (
   pbs: PBSPlatformData | undefined,
 ): ResourceDetailValueBreakdownEntry[] => {
   if (!pbs) return [];
+  const counts = getPbsJobCounts(pbs);
 
   return filterVisibleBreakdown([
-    { label: 'Backup', value: pbs.backupJobCount || 0 },
-    { label: 'Sync', value: pbs.syncJobCount || 0 },
-    { label: 'Verify', value: pbs.verifyJobCount || 0 },
-    { label: 'Prune', value: pbs.pruneJobCount || 0 },
-    { label: 'Garbage', value: pbs.garbageJobCount || 0 },
+    { label: 'Backup', value: counts.backup },
+    { label: 'Sync', value: counts.sync },
+    { label: 'Verify', value: counts.verify },
+    { label: 'Prune', value: counts.prune },
+    { label: 'Garbage', value: counts.garbage },
   ]);
 };
 
@@ -257,14 +273,16 @@ const formatPbsEvidenceSource = (evidence: PBSJobHealthEvidence): string => {
 };
 
 const formatUnixSeconds = (value?: number): string | null => {
-  if (!Number.isFinite(value)) return null;
-  return new Date((value ?? 0) * 1000).toISOString().replace('.000Z', 'Z');
+  if (!value || value <= 0 || !Number.isFinite(value)) return null;
+  return new Date(value * 1000).toISOString().replace('.000Z', 'Z');
 };
 
 const formatIsoTime = (value?: string): string | null => {
   if (!value?.trim()) return null;
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) return value.trim();
+  // A time the server never set arrives as year 1.
+  if (parsed <= 0) return null;
   return new Date(parsed).toISOString().replace('.000Z', 'Z');
 };
 
@@ -415,10 +433,11 @@ export const getServiceDetailsSummary = (args: {
   }
 
   if (pmg) {
+    // PMG's queue counts are per recipient: one message to 50 people counts 50.
     if (isPmgQueueUnreported(pmg)) return 'Mail queue not reported';
-    return `${formatCount(pmg.queueTotal || 0, 'queued message')} · ${formatCount(
+    return `${formatCount(pmg.queueTotal || 0, 'queued recipient')} · ${formatCount(
       getPmgQueueBacklog(pmg),
-      'delayed message',
+      'delayed recipient',
     )}`;
   }
 

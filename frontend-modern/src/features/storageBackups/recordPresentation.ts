@@ -1,7 +1,7 @@
 import type { NormalizedHealth, StorageRecord } from '@/features/storageBackups/models';
 import type { ZFSPool } from '@/types/api';
 import { getSourcePlatformLabel } from '@/utils/sourcePlatforms';
-import { scopeStorageIdentityByPveInstance } from './storageAdapterCore';
+import { scopeStorageIdentityBySource } from './storageAdapterCore';
 
 interface StorageRecordStats {
   totalBytes: number;
@@ -134,7 +134,7 @@ export const getStorageRecordStats = (items: StorageRecord[]): StorageRecordStat
 
       const isShared = getStorageRecordShared(record) === true;
       if (isShared) {
-        const sharedKey = scopeStorageIdentityByPveInstance(
+        const sharedKey = scopeStorageIdentityBySource(
           record,
           `${record.source.platform}|${record.name}`,
         );

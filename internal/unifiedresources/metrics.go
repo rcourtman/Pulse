@@ -196,9 +196,13 @@ func metricsFromPBSDatastore(datastore models.PBSDatastore) *ResourceMetrics {
 	if percent == 0 && total > 0 {
 		percent = clampMetricValue((float64(used)/float64(total))*100, 0, 100)
 	}
+	// The datastore's filesystem can hold blocks back for root, so what PBS
+	// says is available can be less than total minus used.
+	free := datastore.Free
 	metrics.Disk = &MetricValue{
 		Used:    &used,
 		Total:   &total,
+		Free:    &free,
 		Percent: percent,
 		Unit:    "bytes",
 		Source:  SourcePBS,

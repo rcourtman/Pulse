@@ -1,5 +1,5 @@
 import type { ZFSPool } from '@/types/api';
-import { formatBytes, formatPercent } from '@/utils/format';
+import { formatBytes, formatFullPercent } from '@/utils/format';
 import { getZfsErrorSummary, hasZfsPoolErrors } from './storagePoolDetailPresentation';
 
 type StorageBarTooltipRow = {
@@ -37,18 +37,32 @@ export const STORAGE_BAR_ZFS_HEADING_CLASS = 'font-medium mb-0.5 text-blue-700 d
 export const STORAGE_BAR_ZFS_STATE_ROW_CLASS = 'flex justify-between gap-3 py-0.5';
 export const STORAGE_BAR_ZFS_STATE_LABEL_CLASS = 'text-muted';
 
-export const getStorageBarUsagePercent = (used: number, total: number): number => {
+// A platform's own percentage wins over used/total: on PBS the total includes
+// space that only root can use.
+export const getStorageBarUsagePercent = (
+  used: number,
+  total: number,
+  reportedPercent?: number | null,
+): number => {
   if (total <= 0) return 0;
+  if (typeof reportedPercent === 'number' && reportedPercent > 0) return reportedPercent;
   return (used / total) * 100;
 };
 
 // Phone-width tables only have room for the percentage inside the bar; the
 // used/total sublabel stays in the tooltip and in the wider projections.
-export const getStorageBarCompactLabel = (used: number, total: number): string =>
-  formatPercent(getStorageBarUsagePercent(used, total));
+export const getStorageBarCompactLabel = (
+  used: number,
+  total: number,
+  reportedPercent?: number | null,
+): string => formatFullPercent(getStorageBarUsagePercent(used, total, reportedPercent));
 
-export const getStorageBarLabel = (used: number, total: number): string =>
-  `${getStorageBarCompactLabel(used, total)} (${formatBytes(used)}/${formatBytes(total)})`;
+export const getStorageBarLabel = (
+  used: number,
+  total: number,
+  reportedPercent?: number | null,
+): string =>
+  `${getStorageBarCompactLabel(used, total, reportedPercent)} (${formatBytes(used)}/${formatBytes(total)})`;
 
 export const getStorageBarTooltipTitle = (): string => 'Storage Details';
 

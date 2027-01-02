@@ -41,6 +41,32 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('Storage pool usage', () => {
+  // PBS counts root-reserved space in the total, so used/total reads low.
+  it('shows the percentage the platform reports', () => {
+    render(() => (
+      <table>
+        <tbody>
+          <StoragePoolRow
+            record={makeRecord({
+              capacity: { totalBytes: 1000, usedBytes: 900, freeBytes: 50, usagePercent: 94.7 },
+            })}
+            layoutMode="full"
+            growthDelta={null}
+            summarySeriesId="pool"
+            expanded={false}
+            onToggleExpand={() => {}}
+            rowClass=""
+            physicalDisks={[]}
+            alertDataAttrs={baseAlertAttrs}
+          />
+        </tbody>
+      </table>
+    ));
+    expect(screen.getByText('95% (900 B/1000 B)')).toBeInTheDocument();
+  });
+});
+
 describe('Storage pool freshness dimming and last-known presentation', () => {
   it('dims stale EnhancedStorageBar, suppresses live scrub pulse, and shows stale detail on hover', () => {
     const scrubbingPool: ZFSPool = {

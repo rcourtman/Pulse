@@ -1552,7 +1552,6 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 					Pregreet:    entry.PregreetReject.Float64(),
 					BouncesIn:   entry.BouncesIn.Float64(),
 					BouncesOut:  entry.BouncesOut.Float64(),
-					Greylist:    entry.GreylistCount.Float64(),
 					Index:       entry.Index.Int(),
 					Timeframe:   "hour",
 					WindowStart: ts,

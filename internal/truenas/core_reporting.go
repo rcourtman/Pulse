@@ -265,7 +265,10 @@ func reportingCPUPercent(values map[string]float64, legends []string) (float64, 
 // empty-bucket sentinel distinct from a real zero-free reading with used pages.
 func reportingMemoryRowValid(values map[string]float64, legends []string) bool {
 	if !hasReportingLegends(legends, coreMemoryClasses) {
-		return true
+		// SCALE 25.04 and later graph only the available memory and fill a gap
+		// in the series with 0, which would read as all memory in use.
+		available, ok := pickReportingValue(values, "available")
+		return !ok || available > 0 || len(values) != 1
 	}
 	var total float64
 	for _, class := range coreMemoryClasses {

@@ -292,6 +292,35 @@ describe('ResourceDetailDrawer service cards', () => {
     expect(hostDetails.getByText('pbs-bare-metal')).toHaveClass('text-right', 'lg:text-left');
   });
 
+  it('shows an empty PMG queue as 0, not as unread', () => {
+    // The API leaves out a queue total of 0; the node's own reading is there.
+    const resource = baseResource({
+      id: 'pmg-empty',
+      type: 'pmg',
+      name: 'pmg-empty',
+      displayName: 'PMG Empty',
+      platformId: '192.168.0.26',
+      platformType: 'proxmox-pmg',
+      platformData: {
+        sources: ['pmg'],
+        pmg: {
+          hostname: 'pmg-empty.local',
+          connectionHealth: 'healthy',
+          nodeCount: 1,
+          nodes: [{ name: 'pmg-empty', queueStatus: { total: 0 } }],
+        },
+      },
+    });
+    const { getByRole, getByTestId } = render(() => <ResourceDetailDrawer resource={resource} />);
+
+    expandPlatformDetails(getByTestId);
+    fireEvent.click(getByRole('button', { name: 'Show service' }));
+    const details = within(getByTestId('resource-service-details-section'));
+    fireEvent.click(details.getByRole('button', { name: /show/i }));
+    expect(details.getByText('Queue').parentElement).toHaveTextContent('Queue0');
+    expect(details.getByText('Backlog').parentElement).toHaveTextContent('Backlog0');
+  });
+
   it('renders PMG card with compact summary and queue/mail breakdown sections', () => {
     const resource = baseResource({
       id: 'pmg-1',
@@ -323,7 +352,7 @@ describe('ResourceDetailDrawer service cards', () => {
 
     expandPlatformDetails(getByTestId);
     expect(getByText('Service')).toBeInTheDocument();
-    expect(getByText('519 queued messages · 16 delayed messages')).toBeInTheDocument();
+    expect(getByText('519 queued recipients · 16 delayed recipients')).toBeInTheDocument();
     expect(getByText('Platform ID')).toBeInTheDocument();
     expect(queryByText('Mail Gateway')).toBeNull();
     fireEvent.click(getByRole('button', { name: 'Show service' }));
@@ -506,6 +535,32 @@ describe('ResourceDetailDrawer service cards', () => {
       getByText('Pool archive is DEGRADED: one member of mirror-0 is faulted.'),
     ).toBeInTheDocument();
     expect(getAllByText(/Device \/dev\/sdc has SMART test failures/)).toHaveLength(1);
+  });
+
+  it('gives each health reason the severity of its own incident', () => {
+    const resource = baseResource({
+      type: 'pbs',
+      status: 'warning',
+      incidentSummary: 'PBS datastore nearly is 99.6% full',
+      incidents: [
+        {
+          code: 'capacity_runway_low',
+          severity: 'critical',
+          summary: 'PBS datastore nearly is 99.6% full',
+        },
+        {
+          code: 'capacity_runway_low',
+          severity: 'warning',
+          summary: 'PBS datastore main is 91% full',
+        },
+      ],
+    } as Partial<Resource>);
+
+    const { getByTestId } = render(() => <ResourceDetailDrawer resource={resource} />);
+
+    const attention = within(getByTestId('drawer-attention-section'));
+    expect(attention.getAllByText('Critical')).toHaveLength(1);
+    expect(attention.getAllByText('Warning')).toHaveLength(1);
   });
 
   it('keeps one row when an incident alert states the reason and its impact', () => {

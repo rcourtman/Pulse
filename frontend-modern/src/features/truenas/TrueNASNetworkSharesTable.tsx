@@ -61,7 +61,8 @@ const formatAccess = (
 ): { label: string; title: string } => {
   const flags = [
     share?.readOnly === true ? 'Read-only' : share?.readOnly === false ? 'Read/write' : undefined,
-    share?.browsable === true ? 'Browsable' : share?.browsable === false ? 'Hidden' : undefined,
+    // Pulse leaves the flag out when it is false. NFS has no such flag.
+    share?.browsable ? 'Browsable' : formatProtocol(share) === 'SMB' ? 'Hidden' : undefined,
     share?.accessBasedEnumeration ? 'ABE' : undefined,
     share?.auditEnabled ? 'Audit' : undefined,
     share?.exposeSnapshots ? 'Snapshots' : undefined,

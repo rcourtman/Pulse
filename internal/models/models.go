@@ -3490,19 +3490,20 @@ type PMGMailStats struct {
 
 // PMGMailCountPoint represents a point-in-time mail counter snapshot
 type PMGMailCountPoint struct {
-	Timestamp   time.Time `json:"timestamp"`
-	Count       float64   `json:"count"`
-	CountIn     float64   `json:"countIn"`
-	CountOut    float64   `json:"countOut"`
-	SpamIn      float64   `json:"spamIn"`
-	SpamOut     float64   `json:"spamOut"`
-	VirusIn     float64   `json:"virusIn"`
-	VirusOut    float64   `json:"virusOut"`
-	RBLRejects  float64   `json:"rblRejects"`
-	Pregreet    float64   `json:"pregreet"`
-	BouncesIn   float64   `json:"bouncesIn"`
-	BouncesOut  float64   `json:"bouncesOut"`
-	Greylist    float64   `json:"greylist"`
+	Timestamp  time.Time `json:"timestamp"`
+	Count      float64   `json:"count"`
+	CountIn    float64   `json:"countIn"`
+	CountOut   float64   `json:"countOut"`
+	SpamIn     float64   `json:"spamIn"`
+	SpamOut    float64   `json:"spamOut"`
+	VirusIn    float64   `json:"virusIn"`
+	VirusOut   float64   `json:"virusOut"`
+	RBLRejects float64   `json:"rblRejects"`
+	Pregreet   float64   `json:"pregreet"`
+	BouncesIn  float64   `json:"bouncesIn"`
+	BouncesOut float64   `json:"bouncesOut"`
+	// Live gateways never report this per hour; their SpamIn includes it.
+	Greylist    float64   `json:"greylist,omitempty"`
 	Index       int       `json:"index"`
 	Timeframe   string    `json:"timeframe"`
 	WindowStart time.Time `json:"windowStart,omitempty"`

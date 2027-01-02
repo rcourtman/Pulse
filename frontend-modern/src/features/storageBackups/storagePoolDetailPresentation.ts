@@ -19,7 +19,7 @@ import {
 import { resolveStorageRecordMetricResourceId } from '@/features/storageBackups/storageMetricsIdentity';
 import type { ZFSPool } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import { formatBytes, formatPercent } from '@/utils/format';
+import { formatBytes, formatFullPercent } from '@/utils/format';
 
 export type StoragePoolDetailConfigRow = {
   label: string;
@@ -169,7 +169,7 @@ export function buildStoragePoolDetailConfigRows(
     { label: 'Used', value: bytesLabel(usedBytes) },
     { label: 'Free', value: bytesLabel(freeBytes) },
     { label: 'Total', value: bytesLabel(totalBytes) },
-    { label: 'Usage', value: usagePercent === null ? 'n/a' : formatPercent(usagePercent) },
+    { label: 'Usage', value: usagePercent === null ? 'n/a' : formatFullPercent(usagePercent) },
   ];
 
   if (content) {

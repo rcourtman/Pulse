@@ -374,15 +374,15 @@ func (m *Manager) checkPMGQueueDepths(pmg models.PMGInstance, defaults PMGThresh
 
 	if pmgQueueMetricEvaluable(totalComplete, totalQueue, defaults.QueueTotalWarning, defaults.QueueTotalCritical) {
 		m.checkPMGQueueDepth(pmg, defaults.QueueTotalWarning, defaults.QueueTotalCritical, totalQueue, "queue-total", "queue-depth",
-			"PMG %s has %d total messages in queue (threshold: %d)", "total_queue")
+			"PMG %s has mail queued for %d recipients (threshold: %d)", "total_queue")
 	}
 	if pmgQueueMetricEvaluable(deferredComplete, totalDeferred, defaults.DeferredQueueWarn, defaults.DeferredQueueCritical) {
 		m.checkPMGQueueDepth(pmg, defaults.DeferredQueueWarn, defaults.DeferredQueueCritical, totalDeferred, "queue-deferred", "queue-deferred",
-			"PMG %s has %d deferred messages (threshold: %d)", "deferred_queue")
+			"PMG %s has deferred mail for %d recipients (threshold: %d)", "deferred_queue")
 	}
 	if pmgQueueMetricEvaluable(holdComplete, totalHold, defaults.HoldQueueWarn, defaults.HoldQueueCritical) {
 		m.checkPMGQueueDepth(pmg, defaults.HoldQueueWarn, defaults.HoldQueueCritical, totalHold, "queue-hold", "queue-hold",
-			"PMG %s has %d held messages (threshold: %d)", "hold_queue")
+			"PMG %s has held mail for %d recipients (threshold: %d)", "hold_queue")
 	}
 }
 
@@ -409,9 +409,9 @@ func quarantineAlertThreshold(metricType, reason string, previousCount int, defa
 	}
 	switch reason {
 	case "change-threshold-growth-critical":
-		return float64(previousCount + defaults.QuarantineGrowthCritMin)
+		return quarantineGrowthThreshold(previousCount, defaults.QuarantineGrowthCritPct, defaults.QuarantineGrowthCritMin)
 	case "change-threshold-growth-warning":
-		return float64(previousCount + defaults.QuarantineGrowthWarnMin)
+		return quarantineGrowthThreshold(previousCount, defaults.QuarantineGrowthWarnPct, defaults.QuarantineGrowthWarnMin)
 	case "change-threshold-current-critical":
 		if metricType == "spam" {
 			return float64(defaults.QuarantineSpamCritical)
@@ -425,6 +425,12 @@ func quarantineAlertThreshold(metricType, reason string, previousCount int, defa
 	default:
 		return 0
 	}
+}
+
+// quarantineGrowthThreshold is the count at which growth meets both its
+// percentage and its minimum number of messages.
+func quarantineGrowthThreshold(previousCount, pct, minimum int) float64 {
+	return float64(previousCount + max(minimum, (previousCount*pct+99)/100))
 }
 
 func quarantineAlertMessage(pmg models.PMGInstance, metricType string, current, previousCount int, reason string, defaults PMGThresholdConfig) string {
@@ -580,7 +586,7 @@ func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThre
 		Instance:             pmg.Name,
 		MessageBuilder: func(result alertspecs.EvaluationResult) (string, float64, float64) {
 			threshold := thresholdForCanonicalSeverity(result.State.Severity, float64(warn), float64(crit))
-			return fmt.Sprintf("PMG %s has messages queued for %d minutes (threshold: %d minutes)", pmg.Name, oldestMinutes, int64(threshold)), float64(oldestMinutes), threshold
+			return fmt.Sprintf("PMG %s has messages queued for at least %d minutes (threshold: %d minutes)", pmg.Name, oldestMinutes, int64(threshold)), float64(oldestMinutes), threshold
 		},
 		DispatchAsync: true,
 	})
@@ -596,11 +602,11 @@ func (m *Manager) checkPMGOldestMessage(pmg models.PMGInstance, defaults PMGThre
 }
 
 // evaluatePMGNodeQueueAlert runs one per-node PMG queue threshold check
-// (total / deferred / hold share this shape). messageNoun is the operator
-// phrasing ("total messages in queue", "deferred messages", "held messages")
-// and specLabel feeds the invalid-spec log line. A healthy or disabled
-// metric must not stop the node's other queue checks.
-func (m *Manager) evaluatePMGNodeQueueAlert(pmg models.PMGInstance, nodeName, metric, specLabel, messageNoun string, observed, scaledWarn, scaledCrit, median int) {
+// (total / deferred / hold share this shape). mailState is the operator
+// phrasing ("mail queued", "deferred mail", "held mail"); qshape counts
+// recipients, not messages. specLabel feeds the invalid-spec log line. A
+// healthy or disabled metric must not stop the node's other queue checks.
+func (m *Manager) evaluatePMGNodeQueueAlert(pmg models.PMGInstance, nodeName, metric, specLabel, mailState string, observed, scaledWarn, scaledCrit, median int) {
 	alertID := fmt.Sprintf("%s-%s-%s", pmg.ID, nodeName, metric)
 	if scaledWarn <= 0 && scaledCrit <= 0 {
 		m.clearDisabledSpecAlert(pmg.ID, alertID, buildCanonicalStateID(pmg.ID, alertID), "pmg threshold disabled")
@@ -641,7 +647,7 @@ func (m *Manager) evaluatePMGNodeQueueAlert(pmg models.PMGInstance, nodeName, me
 		Instance:     pmg.Name,
 		MessageBuilder: func(result alertspecs.EvaluationResult) (string, float64, float64) {
 			currentThreshold := thresholdForCanonicalSeverity(result.State.Severity, float64(scaledWarn), float64(scaledCrit))
-			return fmt.Sprintf("PMG node %s on %s has %d %s (threshold: %d%s)", nodeName, pmg.Name, observed, messageNoun, int(currentThreshold), outlierNote), float64(observed), currentThreshold
+			return fmt.Sprintf("PMG node %s on %s has %s for %d recipients (threshold: %d%s)", nodeName, pmg.Name, mailState, observed, int(currentThreshold), outlierNote), float64(observed), currentThreshold
 		},
 		DispatchAsync: true,
 	})
@@ -699,13 +705,13 @@ func (m *Manager) checkPMGNodeQueues(pmg models.PMGInstance, defaults PMGThresho
 
 		observation := observe(node)
 		if pmgQueueMetricEvaluable(observation.TotalObserved, observation.TotalLowerBound, scaledQueueWarn, scaledQueueCrit) {
-			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-total", "queue", "total messages in queue", observation.TotalLowerBound, scaledQueueWarn, scaledQueueCrit, medianTotal)
+			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-total", "queue", "mail queued", observation.TotalLowerBound, scaledQueueWarn, scaledQueueCrit, medianTotal)
 		}
 		if observation.DeferredObserved || (scaledDeferredWarn <= 0 && scaledDeferredCrit <= 0) {
-			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-deferred", "deferred queue", "deferred messages", queue.Deferred, scaledDeferredWarn, scaledDeferredCrit, medianDeferred)
+			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-deferred", "deferred queue", "deferred mail", queue.Deferred, scaledDeferredWarn, scaledDeferredCrit, medianDeferred)
 		}
 		if observation.HoldObserved || (scaledHoldWarn <= 0 && scaledHoldCrit <= 0) {
-			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-hold", "hold queue", "held messages", queue.Hold, scaledHoldWarn, scaledHoldCrit, medianHold)
+			m.evaluatePMGNodeQueueAlert(pmg, node.Name, "queue-hold", "hold queue", "held mail", queue.Hold, scaledHoldWarn, scaledHoldCrit, medianHold)
 		}
 		m.evaluatePMGNodeQueueAge(pmg, node.Name, queue.OldestAge, observation.AgeUpperMinutes, observation.AgeBounded, scaledAgeWarn, scaledAgeCrit)
 	}
@@ -758,7 +764,7 @@ func (m *Manager) evaluatePMGNodeQueueAge(pmg models.PMGInstance, nodeName strin
 		Instance:             pmg.Name,
 		MessageBuilder: func(result alertspecs.EvaluationResult) (string, float64, float64) {
 			currentThreshold := thresholdForCanonicalSeverity(result.State.Severity, float64(warn), float64(crit))
-			return fmt.Sprintf("PMG node %s on %s has messages queued for %d minutes (threshold: %d min, node-specific)", nodeName, pmg.Name, oldestMinutes, int(currentThreshold)), float64(oldestMinutes), currentThreshold
+			return fmt.Sprintf("PMG node %s on %s has messages queued for at least %d minutes (threshold: %d min, node-specific)", nodeName, pmg.Name, oldestMinutes, int(currentThreshold)), float64(oldestMinutes), currentThreshold
 		},
 		DispatchAsync: true,
 	})
