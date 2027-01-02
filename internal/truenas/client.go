@@ -1285,6 +1285,10 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 		if rotationRate < math.MinInt32 || rotationRate > math.MaxInt32 {
 			rotationRate = 0
 		}
+		rpm := 0
+		if rotationRate > 0 && rotationRate <= math.MaxInt32 {
+			rpm = int(rotationRate)
+		}
 		rotational := rotationRate > 0
 		if rotationRate == 0 {
 			switch strings.ToLower(strings.TrimSpace(item.Type)) {
@@ -1315,7 +1319,7 @@ func (c *Client) getDisksREST(ctx context.Context) ([]Disk, error) {
 			TemperatureAggregate: temperatureAggregateForTrueNASDisk(aggregates, item),
 			Transport:            strings.ToLower(strings.TrimSpace(item.Bus)),
 			Rotational:           rotational,
-			RotationRate:         int(max(rotationRate, 0)),
+			RotationRate:         rpm,
 		})
 	}
 
