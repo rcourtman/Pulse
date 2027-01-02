@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "68a79b4481bea8fb9d85a9b3cf3c56749a61a0cd",
+  "verified_at": "2027-01-02T05:05:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ReportingPanel.tsx": "016d08a6f25152c4cf9e9d6ac58c1d170ea2dd1001f72a82d8cffe70649bb121"
+  },
+  "routes": [
+    "/settings/support/reporting"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production page build of the merged source in Chromium, on a self-hosted Pulse as its administrator and on a provider's client workspace as owner and as admin.",
+    "Two sample schedules supplied to the page, a performance report with partial data and a backup report with complete data. Both show their last report data message.",
+    "The administrator sees the saved report path and the save on this server wording. The client workspace owner and admin see neither. No horizontal overflow or failed requests at either width."
+  ],
+  "interactions": [
+    "Opened Report details on both schedules for each person at both widths.",
+    "Opened the schedule editor in the client workspace at both widths.",
+    "Selected all five resources in the client workspace, generated a report and received the PDF."
+  ]
+}
