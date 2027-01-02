@@ -137,12 +137,10 @@ func (m *TenantMiddleware) retireStaleOrgSelection(w http.ResponseWriter, r *htt
 		getAPITokenRecordFromRequest(r) != nil || !requestNamesTenantOrg(r) {
 		return false
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     CookieNameOrgID,
-		Path:     "/",
-		MaxAge:   -1,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   isConnectionSecure(r),
+	getBrowserCookiePolicy(r).setClientReadable(w, &http.Cookie{
+		Name:   CookieNameOrgID,
+		Path:   "/",
+		MaxAge: -1,
 	})
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, "/", http.StatusFound)
