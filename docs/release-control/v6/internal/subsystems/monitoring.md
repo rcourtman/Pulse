@@ -1302,7 +1302,13 @@ missing/invalid inputs and a single-chip compatibility key.
 This is the identity foundation for #3565. The alert engine reads it only for
 temperature inputs with their own threshold, and Alerts → Thresholds lists it
 in a Machine Sensors section to set that threshold (see the alerts contract);
-it adds no History series, sensor preference, CPU-source choice or other UI. An absent field (older agent, failed collection), an empty inventory
+it adds no CPU-source choice. `internal/monitoring/host_sensor_preferences.go`
+reads it for the sensors an operator chose in `HostMetadata.SensorPreferences`:
+each accepted report stores one point per chosen temperature sensor with an
+`ok` reading, in the metrics store only, at most `config.MaxHostSensorHistory`
+series per host. An invalid, valueless or missing reading writes nothing, so
+the chart shows a gap, and a sensor nobody chose is never stored.
+`host_sensor_preferences_test.go` pins this. An absent field (older agent, failed collection), an empty inventory
 and a truncated one are not distinguished, and the 256 bound drops the last
 chips in name order, so no consumer may read a missing entry as a removed
 sensor until the report carries completeness state. When one chip's

@@ -48,6 +48,13 @@ import {
 import { formatResourceAnalysisSummary } from '@/utils/resourceAnalysisPresentation';
 import type { ResourceIntelligence } from '@/types/aiIntelligence';
 import {
+  createHostSensorPreferences,
+  getSensorCurrentMetrics,
+  hasTemperatureSensors,
+  withSensorHistorySeries,
+  withSensorNames,
+} from './hostSensorPreferences';
+import {
   buildCustomSensorRows,
   buildNativeSensorChipGroups,
   buildTemperatureRows,
@@ -423,6 +430,18 @@ export const useResourceDetailDrawerDerivedState = (
         getAgentSensorTemperatureTone(alertConfig(), agent?.id, allAlerts, sensorId, celsius),
     });
   });
+  // Sensor history is stored under the reporting agent, so only a drawer that
+  // charts that agent can name its sensors and offer them for history.
+  const sensorAgentId = createMemo(() => {
+    const target = getResourceMetricsHistoryTarget(resource());
+    return target?.resourceType === 'agent' && hasTemperatureSensors(nativeSensorGroups())
+      ? target.resourceId
+      : '';
+  });
+  const sensorPreferences = createHostSensorPreferences(sensorAgentId);
+  const namedSensorGroups = createMemo(() =>
+    withSensorNames(nativeSensorGroups(), sensorPreferences()),
+  );
   const nativeSensorRowCount = () =>
     nativeSensorGroups().reduce((total, group) => total + group.rows.length, 0);
   const customSensorRows = createMemo(() =>
@@ -584,9 +603,12 @@ export const useResourceDetailDrawerDerivedState = (
   });
   const kubernetesDetailSections = createMemo(() => buildKubernetesDetailSections(resource()));
   const metricsHistoryTarget = createMemo(() => getResourceMetricsHistoryTarget(resource()));
-  const metricsHistoryCurrentMetrics = createMemo(() =>
-    getResourceMetricsHistoryCurrentMetrics(resource(), parentHost()),
-  );
+  const metricsHistoryCurrentMetrics = createMemo(() => ({
+    ...getResourceMetricsHistoryCurrentMetrics(resource(), parentHost()),
+    ...(agentReadingsLastKnownReason()
+      ? {}
+      : getSensorCurrentMetrics(agentInfo()?.sensors, sensorPreferences())),
+  }));
   const hasLiveDeferredMetricsStaleAge = createMemo(() =>
     hasLiveResourceMetricsHistoryStaleAge(resource(), parentHost()),
   );
@@ -597,7 +619,13 @@ export const useResourceDetailDrawerDerivedState = (
       parentHost(),
     ),
   );
-  const metricsHistoryGroups = createMemo(() => getResourceMetricsHistoryGroups(resource()));
+  const metricsHistoryGroups = createMemo(() =>
+    withSensorHistorySeries(
+      getResourceMetricsHistoryGroups(resource()),
+      nativeSensorGroups(),
+      sensorPreferences(),
+    ),
+  );
   const hasMetricsHistory = () => resourceSupportsMetricsHistory(resource());
   const relatedLinks = createMemo(() => buildRelatedLinks(resource(), displayName()));
   const accessSummary = () =>
@@ -674,6 +702,8 @@ export const useResourceDetailDrawerDerivedState = (
     agentReadingsLastKnownReason,
     temperatureRows,
     nativeSensorGroups,
+    namedSensorGroups,
+    sensorAgentId,
     customSensorRows,
     dockerHostData,
     dockerHostSourceId,

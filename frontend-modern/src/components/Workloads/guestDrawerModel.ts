@@ -245,6 +245,8 @@ export const GUEST_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] = [
 
 const clampHistoryPointValue = (value: number, unit: string): number => {
   if (!Number.isFinite(value)) return 0;
+  // A sensor outdoors or in a freezer can read below 0 °C.
+  if (unit === 'C') return value;
   const nonNegative = Math.max(0, value);
   return unit === '%' ? Math.min(100, nonNegative) : nonNegative;
 };
@@ -300,15 +302,17 @@ export const getGuestDrawerHistoryScale = (
     if (!Number.isFinite(minValue) || !Number.isFinite(maxValue)) {
       return { minValue: 0, maxValue: 100 };
     }
+    // Keep the axis from dipping below zero unless a reading does.
+    const floor = minValue < 0 ? -Infinity : 0;
     if (minValue === maxValue) {
       return {
-        minValue: Math.max(0, minValue - 5),
+        minValue: Math.max(floor, minValue - 5),
         maxValue: maxValue + 5,
       };
     }
     const padding = Math.max(2, (maxValue - minValue) * 0.15);
     return {
-      minValue: Math.max(0, minValue - padding),
+      minValue: Math.max(floor, minValue - padding),
       maxValue: maxValue + padding,
     };
   }

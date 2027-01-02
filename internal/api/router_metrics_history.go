@@ -1287,6 +1287,17 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 					metrics[metricName] = nodePts
 				}
 			}
+			// Demo mode stores no agent reports, so chosen sensors get the same
+			// kind of generated history as demo disks, at the CPU temperature's
+			// times: the chart reads a time only one series has as a gap.
+			if mock.IsMockEnabled() {
+				if host := findHost(resourceID); host != nil {
+					for metric, current := range monitor.HostSensorHistoryReadings(*host) {
+						series := chartapi.BuildSyntheticMetricHistorySeries(end, duration, historyMaxPoints, "agent", resourceID, metric, current)
+						metrics[metric] = metricPointsAtTimesOf(series, metrics["temperature"])
+					}
+				}
+			}
 		case "app-container":
 			metrics, guestHistory = guestChartMetrics()
 		case "storage":
@@ -1878,4 +1889,21 @@ func normalizeMetricsHistoryResourceType(input string) (responseType string, run
 	default:
 		return "", "", nil, fmt.Errorf("unsupported resourceType %q", input)
 	}
+}
+
+// metricPointsAtTimesOf returns the latest value of series at each of the
+// reference times, or series unchanged when there is nothing to align with.
+func metricPointsAtTimesOf(series, reference []monitoring.MetricPoint) []monitoring.MetricPoint {
+	if len(series) == 0 || len(reference) == 0 {
+		return series
+	}
+	aligned := make([]monitoring.MetricPoint, 0, len(reference))
+	next := 0
+	for _, point := range reference {
+		for next+1 < len(series) && !series[next+1].Timestamp.After(point.Timestamp) {
+			next++
+		}
+		aligned = append(aligned, monitoring.MetricPoint{Timestamp: point.Timestamp, Value: series[next].Value})
+	}
+	return aligned
 }

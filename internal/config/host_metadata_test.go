@@ -242,3 +242,25 @@ func TestHostMetadataStore_CustomDisplayNameSurvivesRestartAndClears(t *testing.
 	assert.Empty(t, cleared.CustomDisplayName)
 	assert.Equal(t, "https://nas.internal", cleared.CustomURL)
 }
+
+func TestHostMetadataStore_SensorPreferencesSurviveRestartAndCommandPolicy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	preferences := map[string]HostSensorPreference{"applesmc-isa-0300/temp1": {Name: "Battery", History: true}}
+	store := NewHostMetadataStore(dir, nil)
+	require.NoError(t, store.SetUserMetadata("host1", &HostMetadata{SensorPreferences: preferences}))
+	enabled := true
+	require.NoError(t, store.SetCommandsEnabled("host1", &enabled))
+
+	got := NewHostMetadataStore(dir, nil).Get("host1")
+	require.NotNil(t, got)
+	assert.Equal(t, preferences, got.SensorPreferences)
+	assert.Equal(t, preferences, got.PublicView().SensorPreferences)
+
+	// A returned record is a copy.
+	store.Get("host1").SensorPreferences["applesmc-isa-0300/temp1"] = HostSensorPreference{}
+	assert.Equal(t, preferences, store.Get("host1").SensorPreferences)
+
+	require.NoError(t, store.DeleteUserMetadata("host1"))
+	assert.Empty(t, store.Get("host1").SensorPreferences)
+}

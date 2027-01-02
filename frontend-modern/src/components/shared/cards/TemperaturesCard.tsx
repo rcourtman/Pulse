@@ -1,4 +1,4 @@
-import { Component, For, Show } from 'solid-js';
+import { Component, For, Show, type JSX } from 'solid-js';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import type { NativeSensorChipGroup } from '@/components/Infrastructure/resourceDetailMappers';
 import { TEMPERATURE_ALERT_TONE_CLASSES, type TemperatureAlertTone } from '@/utils/temperature';
@@ -14,6 +14,7 @@ interface TemperaturesCardProps {
   rows?: TemperatureRow[];
   nativeGroups?: NativeSensorChipGroup[];
   title?: string;
+  action?: JSX.Element;
 }
 
 export const NativeSensorChipRows: Component<{ group: NativeSensorChipGroup }> = (props) => (
@@ -72,8 +73,11 @@ export const TemperaturesCard: Component<TemperaturesCardProps> = (props) => {
   return (
     <Show when={hasRows() || hasNativeGroups()}>
       <InfoCardFrame>
-        <div class="text-[11px] font-medium uppercase tracking-wide text-base-content mb-2">
-          {props.title || 'Temperatures'}
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <div class="text-[11px] font-medium uppercase tracking-wide text-base-content">
+            {props.title || 'Temperatures'}
+          </div>
+          {props.action}
         </div>
         <Show when={hasRows()}>
           <div class="space-y-1.5 text-[11px]">

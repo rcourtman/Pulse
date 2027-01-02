@@ -464,7 +464,7 @@ export interface NativeSensorChipGroup {
   rows: NativeSensorRow[];
 }
 
-const naturalCompare = (a: string, b: string): number =>
+export const naturalCompare = (a: string, b: string): number =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 const collectUniqueNativeSensors = (sensors?: HostSensorSummary): HostNativeSensor[] => {

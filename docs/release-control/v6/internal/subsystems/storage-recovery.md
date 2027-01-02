@@ -10508,7 +10508,10 @@ summary, scope denials, state preservation and configured-file/buffer fallbacks.
 `internal/api/host_metadata.go` accepts `customDisplayName`, a label for the
 Machines page only. Storage, backup and recovery records must keep matching
 hosts by reported hostname and ID, and must not read or export that label as
-host identity.
+host identity. The `sensorPreferences` it accepts beside it name and chart
+temperature sensors only, and must not identify a disk, even when the sensor is
+a drive's. Chosen sensor series use the ordinary metrics history read, and
+`chartapi` generates them only for demo data.
 
 ### Session read withdrawal is not job cancellation
 

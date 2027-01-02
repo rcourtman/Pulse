@@ -13,7 +13,9 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { createSignal, Suspense } from 'solid-js';
+import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { ChartsAPI, type AllMetricsHistoryResponse } from '@/api/charts';
+import { agentSensorHistoryMetric } from '@/features/alerts/agentSensorIdentity';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 
 import resourceDetailDrawerOverviewSource from '@/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx?raw';
@@ -1993,6 +1995,71 @@ describe('ResourceDetailDrawer header status dot', () => {
     render(() => <ResourceDetailDrawer resource={baseResource({ status: 'online' })} />);
     // Other resources keep the shared run-status dot.
     expect(screen.queryByRole('img', { name: 'Unhealthy' })).toBeNull();
+  });
+});
+
+describe('ResourceDetailDrawer chosen sensors', () => {
+  afterEach(() => {
+    resetCreateNonSuspendingQueryCacheForTest();
+    vi.restoreAllMocks();
+  });
+
+  it('names a sensor and charts it once the machine has saved choices', async () => {
+    const sensorId = 'applesmc-isa-0300/temp1';
+    const end = Date.now();
+    const point = (value: number) => [{ timestamp: end - 10_000, value, min: value, max: value }];
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue({
+      resourceType: 'agent',
+      resourceId: 'host-1',
+      range: '24h',
+      start: end - 86_400_000,
+      end,
+      source: 'store',
+      metrics: { temperature: point(52), [agentSensorHistoryMetric(sensorId)]: point(34) },
+    });
+    const read = vi
+      .spyOn(AgentMetadataAPI, 'getMetadata')
+      .mockResolvedValue({ id: 'host-1', sensorPreferences: {} });
+    const resource = baseResource({
+      metricsTarget: { resourceType: 'agent', resourceId: 'host-1' },
+      agent: {
+        agentId: 'host-1',
+        sensors: {
+          native: [
+            {
+              id: sensorId,
+              chip: 'applesmc-isa-0300',
+              channel: 'temp1',
+              label: 'TB0T',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 34,
+              status: 'ok',
+            },
+          ],
+        },
+      },
+    });
+    const history = () => screen.getByTestId('resource-metrics-history');
+    const showSensors = () => fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+
+    const unchosen = render(() => <ResourceDetailDrawer resource={resource} />);
+    await waitFor(() => expect(read).toHaveBeenCalledWith('host-1'));
+    await waitFor(() => expect(history()).toHaveTextContent('52°C'));
+    showSensors();
+    expect(screen.getByText('TB0T')).toBeInTheDocument();
+    expect(history()).not.toHaveTextContent('TB0T');
+    unchosen.unmount();
+
+    read.mockResolvedValue({
+      id: 'host-1',
+      sensorPreferences: { [sensorId]: { name: 'Battery', history: true } },
+    });
+    render(() => <ResourceDetailDrawer resource={resource} />);
+    await waitFor(() => expect(history()).toHaveTextContent(/Battery\s*34°C/));
+    showSensors();
+    expect(screen.getAllByText('Battery').length).toBeGreaterThan(1);
+    expect(screen.queryByText('TB0T')).not.toBeInTheDocument();
   });
 });
 

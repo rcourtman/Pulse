@@ -1,3 +1,5 @@
+import type { SensorPreferences } from '@/api/agentMetadata';
+
 export const RESOURCE_METADATA_CHANGED_EVENT = 'pulse:resource-metadata-changed';
 
 export type ResourceMetadataChangedDetail = {
@@ -6,6 +8,7 @@ export type ResourceMetadataChangedDetail = {
   customUrl?: string;
   customDisplayName?: string;
   ignoredMetrics?: string[];
+  sensorPreferences?: SensorPreferences;
 };
 
 export const dispatchResourceMetadataChanged = (detail: ResourceMetadataChangedDetail): void => {

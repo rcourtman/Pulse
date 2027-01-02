@@ -755,6 +755,9 @@ func GetMetricTypeDisplayName(metricType string) string {
 	case "temperature":
 		return "Temperature"
 	default:
+		if sensorID, ok := metrics.SensorIDFromMetricType(metricType); ok {
+			return "Sensor " + sensorID
+		}
 		return metricType
 	}
 }
@@ -771,6 +774,9 @@ func GetMetricUnit(metricType string) string {
 	case "temperature":
 		return "C"
 	default:
+		if _, ok := metrics.SensorIDFromMetricType(metricType); ok {
+			return "C"
+		}
 		return ""
 	}
 }

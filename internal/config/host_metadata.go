@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,19 +15,30 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// MaxHostSensorHistory bounds how many sensors of one host keep history, so
+// the metrics store grows by a fixed number of series per machine.
+const MaxHostSensorHistory = 6
+
+// HostSensorPreference is what an operator chose for one native sensor.
+type HostSensorPreference struct {
+	Name    string `json:"name,omitempty"`    // Operator-chosen name; display only, never used to identify the sensor
+	History bool   `json:"history,omitempty"` // Record the sensor's readings in metrics history
+}
+
 // HostMetadata holds additional metadata for a host
 type HostMetadata struct {
-	ID                             string   `json:"id"`                                       // Host ID
-	CustomDisplayName              string   `json:"customDisplayName,omitempty"`              // Operator-chosen name; display only, never used to identify the host
-	CustomURL                      string   `json:"customUrl"`                                // Custom URL for the host
-	Description                    string   `json:"description"`                              // Optional description
-	Tags                           []string `json:"tags"`                                     // Optional tags for categorization
-	Notes                          []string `json:"notes"`                                    // User annotations for AI context
-	CommandsEnabled                *bool    `json:"commandsEnabled"`                          // Remote override for AI command execution (nil = use agent default)
-	CommandsEnablePendingAuth      bool     `json:"commandsEnablePendingAuth,omitempty"`      // True while one-shot install-token authorization is in-flight; always withheld until cleared
-	CommandsEnablePendingTokenID   string   `json:"commandsEnablePendingTokenId,omitempty"`   // Token ID bound to the pending install-token enable
-	CommandsEnablePendingTokenHash string   `json:"commandsEnablePendingTokenHash,omitempty"` // Token Hash bound to the pending install-token enable
-	SupersededInstallTokenPins     []string `json:"supersededInstallTokenPins,omitempty"`     // Credential pins (id:hash) explicitly superseded by an operator policy override
+	ID                             string                          `json:"id"`                                       // Host ID
+	CustomDisplayName              string                          `json:"customDisplayName,omitempty"`              // Operator-chosen name; display only, never used to identify the host
+	CustomURL                      string                          `json:"customUrl"`                                // Custom URL for the host
+	Description                    string                          `json:"description"`                              // Optional description
+	Tags                           []string                        `json:"tags"`                                     // Optional tags for categorization
+	Notes                          []string                        `json:"notes"`                                    // User annotations for AI context
+	SensorPreferences              map[string]HostSensorPreference `json:"sensorPreferences,omitempty"`              // Keyed by native sensor ID ("<chip>/<channel>")
+	CommandsEnabled                *bool                           `json:"commandsEnabled"`                          // Remote override for AI command execution (nil = use agent default)
+	CommandsEnablePendingAuth      bool                            `json:"commandsEnablePendingAuth,omitempty"`      // True while one-shot install-token authorization is in-flight; always withheld until cleared
+	CommandsEnablePendingTokenID   string                          `json:"commandsEnablePendingTokenId,omitempty"`   // Token ID bound to the pending install-token enable
+	CommandsEnablePendingTokenHash string                          `json:"commandsEnablePendingTokenHash,omitempty"` // Token Hash bound to the pending install-token enable
+	SupersededInstallTokenPins     []string                        `json:"supersededInstallTokenPins,omitempty"`     // Credential pins (id:hash) explicitly superseded by an operator policy override
 }
 
 // PublicView returns a copy containing ONLY public host metadata fields,
@@ -41,6 +53,7 @@ func (m *HostMetadata) PublicView() *HostMetadata {
 		CustomDisplayName: m.CustomDisplayName,
 		CustomURL:         m.CustomURL,
 		Description:       m.Description,
+		SensorPreferences: maps.Clone(m.SensorPreferences),
 	}
 	if m.Tags != nil {
 		view.Tags = append([]string{}, m.Tags...)
@@ -72,6 +85,7 @@ func cloneHostMetadata(meta *HostMetadata) *HostMetadata {
 	if meta.Notes != nil {
 		clone.Notes = append([]string{}, meta.Notes...)
 	}
+	clone.SensorPreferences = maps.Clone(meta.SensorPreferences)
 	if meta.CommandsEnabled != nil {
 		commandsEnabled := *meta.CommandsEnabled
 		clone.CommandsEnabled = &commandsEnabled
@@ -616,7 +630,7 @@ func (s *HostMetadataStore) Delete(hostID string) error {
 }
 
 // SetUserMetadata merges only the user-authored fields (custom URL,
-// description, tags and notes) into a host's record. The command-execution
+// description, tags, notes and sensor preferences) into a host's record. The command-execution
 // override shares the record but belongs to SetCommandsEnabled: a metadata
 // edit must never change it, nor restore an old value over a concurrent
 // administrator change.
@@ -642,6 +656,7 @@ func (s *HostMetadataStore) SetUserMetadata(hostID string, meta *HostMetadata) e
 	stored.Description = incoming.Description
 	stored.Tags = incoming.Tags
 	stored.Notes = incoming.Notes
+	stored.SensorPreferences = incoming.SensorPreferences
 
 	return s.setAndSave(hostID, stored, maxHostAnnotationsFileSizeBytes)
 }

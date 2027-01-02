@@ -1032,7 +1032,7 @@ func (m *Monitor) checkMockHostAlerts(host models.Host, nodes []models.Node) {
 		m.alertManager.HandleHostOfflineWithCorrelation(host, sharedSystemAlertCorrelationForHost(host, nodes))
 		return
 	}
-	m.alertManager.CheckHost(host)
+	m.alertManager.CheckHost(hostWithSensorNames(host, m.hostSensorPreferences(host)))
 }
 
 // checkMockDockerHostAlerts preserves the same evidence boundary as live

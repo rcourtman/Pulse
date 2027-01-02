@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 )
 
 func TestCSVGenerator_Generate(t *testing.T) {
@@ -163,6 +165,7 @@ func TestGetMetricTypeDisplayName(t *testing.T) {
 		{"used", "Used Space"},
 		{"total", "Total Space"},
 		{"avail", "Available Space"},
+		{metrics.SensorMetricType("applesmc-isa-0300/temp1"), "Sensor applesmc-isa-0300/temp1"},
 		{"unknown", "unknown"},
 	}
 
@@ -186,6 +189,7 @@ func TestGetMetricUnit(t *testing.T) {
 		{"used", "bytes"},
 		{"total", "bytes"},
 		{"avail", "bytes"},
+		{metrics.SensorMetricType("applesmc-isa-0300/temp1"), "C"},
 		{"unknown", ""},
 	}
 

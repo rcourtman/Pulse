@@ -7298,6 +7298,11 @@ same write gate. No other page passes it. A renamed machine's drawer heading
 shows the saved name with the reported hostname beside it. Metadata change
 events carry only the field that was saved, so listeners must merge the fields
 present and never read an absent `customUrl` or `customDisplayName` as cleared.
+`ManageSensorsButton.tsx` opens one sensor picker, a shared `Dialog`, from the
+Thermals card (through the card's `action` slot) and from the node drawer's
+Hardware sensors heading, behind the same write gate. It reads the saved choices
+again on opening, because saving replaces them all, and disables Save until that
+read succeeds.
 Saved web-interface launch affordances must also stay on a shared primitive
 instead of page-local table columns or one-off external-link anchors.
 `frontend-modern/src/components/shared/WebInterfaceLink.tsx` owns URL

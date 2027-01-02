@@ -2810,6 +2810,9 @@ installer download and the agent's subsequent Pulse TLS connection.
 sensor key, so the series matches the agent resource temperature and the
 linked node's reading. Report ingest, lease, removal and re-enrollment are
 unchanged; only the value chosen from an accepted report's sensor map moved.
+An accepted report also stores the native sensors an operator chose for history
+and puts saved sensor names in its alert text. Both read agent metadata by host
+ID and ask nothing new of the agent.
 
 ### Copied removal uses the installed credential, not installation input
 

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -258,6 +259,53 @@ func TestHostMetadataCustomDisplayNamePatch(t *testing.T) {
 	if resp, meta := patch(`{"customDisplayName":""}`); resp.Code != http.StatusOK ||
 		meta.CustomDisplayName != "" || meta.CustomURL != "https://nas.internal" {
 		t.Fatalf("clear name: status %d, metadata %+v", resp.Code, meta)
+	}
+}
+
+func TestHostMetadataSensorPreferencesPatch(t *testing.T) {
+	handler := NewHostMetadataHandler(config.NewMultiTenantPersistence(t.TempDir()))
+	patch := func(body string) (*httptest.ResponseRecorder, config.HostMetadata) {
+		t.Helper()
+		resp := httptest.NewRecorder()
+		handler.HandleUpdateMetadata(resp, httptest.NewRequest(http.MethodPut, "/api/agents/metadata/host-1", strings.NewReader(body)))
+		var meta config.HostMetadata
+		if resp.Code == http.StatusOK {
+			if err := json.Unmarshal(resp.Body.Bytes(), &meta); err != nil {
+				t.Fatalf("decode host metadata: %v", err)
+			}
+		}
+		return resp, meta
+	}
+
+	battery := config.HostSensorPreference{Name: "Battery", History: true}
+	resp, meta := patch(`{"sensorPreferences":{"applesmc-isa-0300/temp1":{"name":"  Battery ","history":true},"nvme-pci-0100/temp1":{"name":" "}}}`)
+	if resp.Code != http.StatusOK || len(meta.SensorPreferences) != 1 || meta.SensorPreferences["applesmc-isa-0300/temp1"] != battery {
+		t.Fatalf("save: status %d, preferences %+v", resp.Code, meta.SensorPreferences)
+	}
+	if _, meta := patch(`{"customDisplayName":"MacBook"}`); meta.SensorPreferences["applesmc-isa-0300/temp1"] != battery {
+		t.Fatalf("saving the machine name changed the sensors: %+v", meta.SensorPreferences)
+	}
+
+	overCap := make([]string, 0, config.MaxHostSensorHistory+1)
+	for i := 1; i <= config.MaxHostSensorHistory+1; i++ {
+		overCap = append(overCap, fmt.Sprintf(`"chip/temp%d":{"history":true}`, i))
+	}
+	for name, preferences := range map[string]string{
+		"long name":       `{"chip/temp1":{"name":"` + strings.Repeat("a", 61) + `"}}`,
+		"control in name": `{"chip/temp1":{"name":"two\nlines"}}`,
+		"no channel":      `{"temp1":{"history":true}}`,
+		"fan":             `{"chip/fan1":{"history":true}}`,
+		"control in id":   `{"chi\u0000p/temp1":{"history":true}}`,
+		"long id":         `{"` + strings.Repeat("c", 256) + `/temp1":{"history":true}}`,
+		"over the cap":    `{` + strings.Join(overCap, ",") + `}`,
+	} {
+		if resp, _ := patch(`{"sensorPreferences":` + preferences + `}`); resp.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", name, resp.Code)
+		}
+	}
+
+	if resp, meta := patch(`{"sensorPreferences":{}}`); resp.Code != http.StatusOK || len(meta.SensorPreferences) != 0 || meta.CustomDisplayName != "MacBook" {
+		t.Fatalf("clear: status %d, metadata %+v", resp.Code, meta)
 	}
 }
 

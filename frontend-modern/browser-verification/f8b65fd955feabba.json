@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "0a0068eb3b120a74a0e1d0da418533cd5f2de0d9",
+  "verified_at": "2027-01-01T21:05:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/agentMetadata.ts",
+    "frontend-modern/src/components/Infrastructure/ManageSensorsButton.tsx",
+    "frontend-modern/src/components/Infrastructure/ManageSensorsDialog.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/hostSensorPreferences.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/agentMetadata.ts": "eb08c5ecda7aed1812c3e2d48e670210464ce8e7c3d08b4e2406ce154b40112d",
+    "frontend-modern/src/components/Infrastructure/ManageSensorsButton.tsx": "a32422c19b3407274890b3a83fdcafb7cd7bd1c2b9e01d564d8ab5a4ca630538",
+    "frontend-modern/src/components/Infrastructure/ManageSensorsDialog.tsx": "0537c74ee271fc5bf0feb2de9cc564d47b47dc01fbe0df491d8c52153de4aae9",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "0026b3c9d2d84681fbc3b663a0f16abdd4458ff187749e1b63257da62761333f",
+    "frontend-modern/src/components/Infrastructure/hostSensorPreferences.ts": "b3f87ce6d84057746570b3577a09c2e0a7af4a0da0399600a5e2cb68b7a7cd0f",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "0f21cca65dd69cdb356897c6d870e3f92a79bca2496955b1c35a22f34c50738f",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "b7dbdc87de0c97753f64e698748382d610062ee74f3b074e1d847074ba911c41",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "3cf51f8a17e1e27acc73b69b15f871254dde1f84eb9b4ce3dc14d90ed21aa24b",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "9581e5133ff2a0f64cd912042f0f5b18f072d42bb209532f8709333fe0621b67",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "302487a14c23a08865a63c25d944b8816205cf4cd93f0fa1a5287195bc222fb0",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx": "bfdf639e5af8279cabcd80903fe8b04de04d825b3dd77449c76ff1bc03e2f8b0",
+    "frontend-modern/src/features/alerts/agentSensorIdentity.ts": "d0b00252b6ab9f14d0d97a2429a27f3e128cc2076d342696c003531ac316b03d",
+    "frontend-modern/src/utils/resourceMetadataEvents.ts": "d6cc40a703ab2b645692e34d8d6dc48472a9d536c67b524ee578ff021c781494"
+  },
+  "routes": [
+    "/standalone",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Live data from simulated agent reports: machine with CPU only, then with chosen sensors, including an invalid sensor with no reading and an unplugged one whose line stops",
+    "Demo data: Thermals chart with the CPU alone and with three chosen sensors, in light and dark, at desktop and phone widths",
+    "Manage sensors dialog with no choices, saved choices, six of six chosen, and a saved sensor under Not reported now, including dark at phone width",
+    "Dialog load error with Save disabled, and save error with the typed name kept",
+    "Proxmox node drawer, desktop only, with a native sensor inventory added to the demo responses in the browser because demo nodes have none; its chosen sensor had no stored history to draw"
+  ],
+  "interactions": [
+    "Opened Manage sensors from a machine's Thermals card and from a Proxmox node's Hardware sensors heading",
+    "Named sensors, ticked History and saved; the card and chart legend changed at once and the choices were there after loading the page again",
+    "Ticked six sensors and confirmed the seventh was disabled",
+    "Pressed Escape and confirmed the draft was dropped and focus returned to the button",
+    "Cleared a name and unticked History, saved, and confirmed the chip label came back",
+    "Saved from the phone layout and confirmed the page did not scroll sideways"
+  ]
+}

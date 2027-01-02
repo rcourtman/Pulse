@@ -4,6 +4,7 @@ import { WebSocketContext, type WebSocketStore } from '@/contexts/appRuntime';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Disk, Node } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { TemperaturesCard } from '@/components/shared/cards/TemperaturesCard';
 import { NodeDrawerOverview } from '../NodeDrawerOverview';
 import { DockerHostDrawerOverview } from '@/features/docker/DockerHostDrawerOverview';
 
@@ -81,3 +82,20 @@ for (const kind of ['Proxmox node', 'Docker host'] as const) {
     });
   });
 }
+
+describe('host temperatures card', () => {
+  const rows = [{ label: 'CPU', value: '52°C' }];
+
+  it('shows the action its drawer passes beside the heading, and none otherwise', () => {
+    const { unmount } = render(() => (
+      <TemperaturesCard rows={rows} title="Thermals" action={<button>Manage sensors</button>} />
+    ));
+    expect(screen.getByText('Thermals').parentElement).toContainElement(
+      screen.getByRole('button', { name: 'Manage sensors' }),
+    );
+    unmount();
+    render(() => <TemperaturesCard rows={rows} title="Thermals" />);
+    expect(screen.getByText('52°C')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+});

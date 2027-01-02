@@ -1,6 +1,20 @@
 import { buildMetadataAPI, type ResourceMetadataRecord } from './metadataClient';
 
-export type AgentMetadata = ResourceMetadataRecord & { customDisplayName?: string };
+/** Mirrors MaxHostSensorHistory in internal/config/host_metadata.go. */
+export const MAX_SENSOR_HISTORY = 6;
+
+export interface SensorPreference {
+  name?: string;
+  history?: boolean;
+}
+
+/** Choices for native temperature sensors, keyed by sensor ID ("<chip>/<channel>"). */
+export type SensorPreferences = Record<string, SensorPreference>;
+
+export type AgentMetadata = ResourceMetadataRecord & {
+  customDisplayName?: string;
+  sensorPreferences?: SensorPreferences;
+};
 
 const agentMetadataAPI = buildMetadataAPI<AgentMetadata>('/api/agents/metadata');
 
