@@ -1,84 +1,90 @@
-# Median script smoke suite seconds from four complete 4-worker sharded
-# Build and Test runs on 29 December 2026: 52554142528, 52557091548,
-# 52557854456, 52559645557. Each observed all 226 suites. Held-out PR run
-# 52560864905 models at 108.41s/109.67s (previous hints: 126.27s/91.42s).
-# This is a replay of observed suite durations, not measured CI wall time
-# under the new schedule. Hints schedule shards and longest-first launch
-# priority; discovery still defines coverage. Suites below 2.3 seconds and
+# Median script smoke suite seconds from five complete 4-worker sharded
+# Build and Test runs on 2 January 2027: 53282424927, 53283589748,
+# 53284914659, 53285115556, 53286422949. Each observed all 226 suites.
+# Held-out PR run 53286422949 models at 119.86s/122.87s from the four
+# prior runs (previous hints: 116.61s/126.45s); 5-run median models at
+# 112.05s/111.45s (previous hints: 108.68s/115.02s). This is a replay of
+# observed suite durations, not measured CI wall time under the new
+# schedule. Hints schedule shards and longest-first launch priority;
+# discovery still defines coverage. Suites below 2.3 seconds and
 # unmeasured suites share the shorter-suite mean.
-DEFAULT_WEIGHT 0.401
-test-ci-benchmarks.sh 11.646
-test-hot-dev-bg.sh 12.943
-test-install-ps1-parser.sh 2.490
-test-npm-audit-retry.sh 11.438
-test-script-reference-integrity.sh 3.664
-test_admin_docs.py 12.807
-test_agent_docs.py 3.628
-test_agent_installer_credential_paths.py 8.022
-test_agent_load.py 32.134
-test_agent_log_docs.py 8.554
-test_agent_removal_systemd.py 11.903
-test_api_auth_docs.py 7.894
-test_api_failure_index.py 8.923
-test_authentication_diagnostic_docs.py 13.312
-test_auto_update_service_state.py 31.791
-test_auto_update_systemd.py 13.272
-test_backend_build_cache.py 23.541
-test_backend_make_test.py 10.640
-test_benchmark_workflow_contract.py 2.758
-test_ci_browser_proof_only.py 14.368
-test_ci_comparison_checkout.py 6.143
-test_ci_component_only.py 11.979
-test_ci_docs_only.py 35.020
-test_ci_secret_scan.py 12.492
-test_ci_watch_reporting.py 4.101
-test_compile_go_fixture_cache.py 12.651
-test_dev_prepush_frontend.py 9.497
-test_docker_troubleshooting_docs.py 15.547
-test_frontend_real_embed.py 5.530
-test_frontend_workflow_order.py 4.907
-test_go_mod_download.py 2.866
-test_go_package_shards.py 2.977
-test_go_package_slices.py 10.810
-test_go_test_compilation.py 11.506
-test_icmp_privilege_docs.py 8.305
-test_mcp_installer_publication.py 3.925
-test_memory_troubleshooting_docs.py 17.280
-test_msp_portal_readiness.py 2.562
-test_native_installer_contract_runner.py 3.676
-test_notification_runtime.py 3.872
-test_npm_audit_retry.py 31.709
-test_pbs_docs.py 2.918
-test_performance_deadline_docs.py 3.421
-test_performance_troubleshooting_docs.py 15.062
-test_playwright_acquisition.py 6.197
-test_precommit_admission.py 9.071
-test_proxmox_memory_load.py 2.779
-test_public_docs_workflow.py 25.707
-test_release_backend_queue.py 18.575
-test_release_continuity_collection.py 5.485
-test_release_lifecycle_rehearsal.py 5.209
-test_release_memory_sources.py 3.657
-test_release_memory_summary.py 4.314
-test_scheduler_polling_docs.py 3.774
-test_server_config_backups.py 5.005
-test_server_installer_stop.py 47.884
-test_server_release_selection.py 5.457
-test_server_removal_failures.py 6.234
-test_server_script_publication.py 12.048
-test_server_service_deadlines.py 10.485
-test_server_service_discovery.py 18.514
-test_server_start_admission.py 2.339
-test_server_unit_publication.py 8.050
-test_server_update_containment_docs.py 6.727
-test_server_update_menu.py 10.366
-test_server_update_repair.py 6.349
-test_server_update_timer.py 32.049
-test_signed_installer_docs.py 7.932
-test_smoke_runner.py 13.091
-test_syft_download.py 13.966
-test_telemetry_adoption_report.py 3.476
-test_troubleshooting_logs.py 19.532
-test_truenas_bootstrap.py 2.806
-test_vm_disk_diagnostics.py 19.334
-test_workflow_trust.py 2.849
+DEFAULT_WEIGHT 0.339
+test-ci-benchmarks.sh 13.912
+test-hot-dev-bg.sh 14.248
+test-install-ps1-parser.sh 2.698
+test-npm-audit-retry.sh 11.543
+test-script-reference-integrity.sh 2.831
+test-toggle-mock.sh 2.596
+test_admin_docs.py 9.387
+test_agent_docs.py 3.232
+test_agent_installer_credential_paths.py 7.980
+test_agent_load.py 32.073
+test_agent_log_docs.py 8.492
+test_agent_removal_systemd.py 18.507
+test_api_auth_docs.py 8.734
+test_api_failure_index.py 8.199
+test_api_secret_body_docs.py 2.306
+test_authentication_diagnostic_docs.py 13.893
+test_auto_update_service_state.py 28.007
+test_auto_update_systemd.py 21.491
+test_backend_build_cache.py 13.428
+test_backend_make_test.py 13.673
+test_benchmark_workflow_contract.py 2.678
+test_ci_browser_proof_only.py 11.828
+test_ci_comparison_checkout.py 5.078
+test_ci_component_only.py 15.472
+test_ci_docs_only.py 23.515
+test_ci_secret_scan.py 12.442
+test_ci_watch_reporting.py 3.282
+test_compile_go_fixture_cache.py 15.559
+test_dev_prepush_frontend.py 8.754
+test_docker_troubleshooting_docs.py 15.491
+test_frontend_real_embed.py 6.082
+test_frontend_workflow_order.py 3.112
+test_go_mod_download.py 4.050
+test_go_package_shards.py 3.535
+test_go_package_slices.py 15.894
+test_go_test_compilation.py 13.267
+test_icmp_privilege_docs.py 8.279
+test_mcp_installer_publication.py 5.347
+test_memory_troubleshooting_docs.py 17.734
+test_msp_portal_readiness.py 3.240
+test_native_installer_contract_runner.py 3.473
+test_notification_runtime.py 3.572
+test_npm_audit_retry.py 34.410
+test_performance_deadline_docs.py 3.529
+test_performance_troubleshooting_docs.py 10.834
+test_playwright_acquisition.py 6.231
+test_precommit_admission.py 7.645
+test_proxmox_memory_load.py 2.769
+test_public_docs_workflow.py 28.811
+test_release_backend_queue.py 17.659
+test_release_continuity_collection.py 5.187
+test_release_lifecycle_rehearsal.py 4.538
+test_release_memory_sources.py 3.070
+test_release_memory_summary.py 5.337
+test_scheduler_polling_docs.py 4.044
+test_security_docs.py 2.586
+test_server_config_backups.py 5.896
+test_server_installer_stop.py 53.187
+test_server_installer_temporary_inputs.py 2.686
+test_server_release_selection.py 6.345
+test_server_removal_failures.py 4.416
+test_server_script_publication.py 15.568
+test_server_service_deadlines.py 10.521
+test_server_service_discovery.py 17.997
+test_server_start_admission.py 3.034
+test_server_unit_publication.py 8.792
+test_server_update_containment_docs.py 6.834
+test_server_update_menu.py 11.460
+test_server_update_repair.py 4.664
+test_server_update_timer.py 25.941
+test_signed_installer_docs.py 6.431
+test_smoke_runner.py 12.743
+test_smoke_workflow.py 2.887
+test_syft_download.py 13.955
+test_telemetry_adoption_report.py 2.823
+test_troubleshooting_logs.py 20.116
+test_truenas_bootstrap.py 2.968
+test_vm_disk_diagnostics.py 21.326
+test_workflow_trust.py 3.178
