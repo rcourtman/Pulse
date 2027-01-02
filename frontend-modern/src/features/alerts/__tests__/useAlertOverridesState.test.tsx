@@ -8,6 +8,7 @@ import {
   hostOverrideIdCandidates,
   unifiedPlatformOverrideIdCandidates,
 } from '../alertOverridesModel';
+import type { Override } from '../types';
 import { useAlertOverridesState } from '../useAlertOverridesState';
 
 const makeResource = (overrides: Partial<Resource>): Resource =>
@@ -220,6 +221,32 @@ describe('useAlertOverridesState', () => {
 
     await waitFor(() => expect(result.overrides()).toEqual([]));
     expect(overviewOverrides()).toEqual([]);
+  });
+
+  it('keeps a guest override after a move to or from the node named like its connection', async () => {
+    const guestOn = (node: string) => {
+      const proxmox = { vmid: 100, node, instance: 'pve' };
+      return makeResource({ id: 'vm-100', name: 'vm-100', proxmox, platformData: { proxmox } });
+    };
+    for (const [savedKey, node] of [
+      ['guest:pve:100', 'pve'],
+      ['pve:pve:100', 'pve2'],
+    ]) {
+      const resources = [guestOn(node)];
+      const [overviewOverrides, setOverviewOverrides] = createSignal<Override[]>([]);
+      const { result } = renderHook(() =>
+        useAlertOverridesState({
+          allResources: () => resources,
+          byType: (resourceType) => resources.filter((resource) => resource.type === resourceType),
+          children: () => [],
+          hasUnsavedChanges: () => false,
+          setOverviewOverrides,
+        }),
+      );
+      result.replaceRawOverridesConfig({ [savedKey]: { cpu: { trigger: 42, clear: 37 } } });
+      await waitFor(() => expect(overviewOverrides()).toHaveLength(1));
+      expect(overviewOverrides()[0]).toMatchObject({ type: 'guest', name: 'vm-100', node });
+    }
   });
 
   it('refreshes a projected override when only its note changes', async () => {

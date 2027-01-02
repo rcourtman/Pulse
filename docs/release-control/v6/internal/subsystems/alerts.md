@@ -1431,6 +1431,11 @@ guest default and silently defeat a disabled or relaxed mount. The visible
 threshold row keeps the live `guestID-disk-*` alert resource identity for
 active-state and intent-policy linkage while persisting through the stable
 `guest-disk:*` override identity.
+A guest on the node that shares its connection's name looks standalone, so its
+settings are keyed by node there and by the stable guest key on every other
+cluster node. Whole-guest and filesystem lookups, in the evaluator and the UI
+candidate chain, also try the other form last, so a move either way keeps them
+(`TestGuestOverridesFollowGuestOntoNodeNamedLikeItsConnection`).
 
 Numeric threshold editing is owned by
 `frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx`.
