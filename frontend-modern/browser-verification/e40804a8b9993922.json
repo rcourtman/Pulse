@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "6ce0ac2ce87685f00c59c112db2bedb79d70f35b",
+  "verified_at": "2027-01-02T00:16:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx": "9a1ed275ae42bd566a0f319dac811807c369ee6172800ce124f4c72913f12c9c"
+  },
+  "routes": [
+    "/settings/system-network"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with a simulated estate, Chromium.",
+    "The webhook allowlist help says 127.0.0.1 can be listed for a receiver on the Pulse machine itself.",
+    "No page errors at either width."
+  ],
+  "interactions": [
+    "Opened the help beside the webhook allowlist at both widths and read it."
+  ]
+}
