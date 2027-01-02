@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "e4b2128462a385da04927d3af51a5c62a2bee111",
+  "verified_at": "2027-01-02T10:16:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "03af2b7ebda066848056afb6b6552546a479d7d380e656a9e797cbf6883b4b9b"
+  },
+  "routes": [
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production bundle built from exactly this file, served by the mock server in headless Chromium. The browser answered the action's own requests, because mock actions are read-only: a restart waiting for approval, its approval, and a run that ends as completed",
+    "Both later reads of the action fail: the dialog says Completed, shows \"The action ran, but its latest details could not be loaded.\" and offers only Close",
+    "Both later reads work: the dialog says Completed, shows no error and offers only Close",
+    "No page error and no sideways scrolling at either size. Not exercised: a real server or agent, and a tap on a real phone"
+  ],
+  "interactions": [
+    "opened the review from its address and pressed Approve and run once at each size, with the later reads failing and working: one run was sent each time"
+  ]
+}

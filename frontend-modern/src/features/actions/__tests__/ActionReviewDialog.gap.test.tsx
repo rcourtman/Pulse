@@ -120,6 +120,31 @@ describe('approving and running an action', () => {
     expect(notificationStore.success).not.toHaveBeenCalled();
   });
 
+  it('shows the recorded run when its details cannot be read afterwards', async () => {
+    api.decideAction.mockResolvedValue(undefined as never);
+    api.executeAction.mockResolvedValue({
+      actionId: 'action-1',
+      state: 'completed',
+      audit: action('completed').audit,
+    });
+    api.getAction.mockRejectedValue(new Error('Pulse did not answer.'));
+    const [shown, setShown] = createSignal(action());
+    render(() => (
+      <ActionReviewDialog
+        detail={shown()}
+        onClose={vi.fn()}
+        onChanged={(next) => void setShown(next)}
+      />
+    ));
+
+    fireEvent.click(button('Approve and run'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The action ran');
+    expect(screen.queryByRole('button', { name: 'Approve and run' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+    expect(api.executeAction).toHaveBeenCalledTimes(1);
+  });
+
   it('sends one run for a double click', async () => {
     const running = deferred<never>();
     api.executeAction.mockReturnValue(running.promise);
