@@ -107,7 +107,7 @@ func (r *Router) authorizeSecurityRestart(w http.ResponseWriter, req *http.Reque
 		return ensureSettingsWriteScope(r.config, w, req)
 	}
 
-	if r.bootstrapTokenHash == "" {
+	if !r.bootstrapTokenAvailable() {
 		log.Error().Msg("Bootstrap setup token unavailable; refusing unauthenticated service restart")
 		http.Error(w, "Bootstrap token unavailable", http.StatusServiceUnavailable)
 		return false
@@ -427,7 +427,10 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 		authLastModified := ""
 		if stat, err := os.Stat(resolveAuthEnvPath(r.config.ConfigPath)); err == nil {
 			authLastModified = stat.ModTime().UTC().Format(time.RFC3339)
-			if !hasAuthentication && r.config.AuthUser == "" && r.config.AuthPass == "" {
+			config.Mu.RLock()
+			noLogin := r.config.AuthUser == "" && r.config.AuthPass == ""
+			config.Mu.RUnlock()
+			if !hasAuthentication && noLogin {
 				configuredButPendingRestart = true
 			}
 		}
@@ -447,6 +450,7 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 		config.Mu.RLock()
 		tokensConfigured := r.config.HasAPITokens()
 		tokenHint := r.config.PrimaryAPITokenHint()
+		authUsername := r.config.AuthUser
 		config.Mu.RUnlock()
 		status := privilegedSecurityStatusResponse{
 			authenticatedSecurityStatusResponse: authenticatedStatus,
@@ -462,7 +466,7 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			IsPrivateNetwork:                    isPrivateNetwork,
 			IsTrustedNetwork:                    isTrustedNetwork(clientIP, trustedNetworks),
 			PublicAccess:                        !isPrivateNetwork,
-			AuthUsername:                        r.config.AuthUser,
+			AuthUsername:                        authUsername,
 			AuthLastModified:                    authLastModified,
 			AgentURL:                            r.resolvePublicURL(req),
 		}
@@ -618,7 +622,9 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 					http.Error(w, fmt.Sprintf("A recovery session needs a recovery token. Call generate_token, then send the token from %s in the Pulse data directory as X-Recovery-Token.", recoveryTokenFileName), http.StatusForbidden)
 					return
 				}
+				config.Mu.RLock()
 				recoveryUser := strings.TrimSpace(r.config.AuthUser)
+				config.Mu.RUnlock()
 				if recoveryUser == "" {
 					recoveryUser = "recovery"
 				}

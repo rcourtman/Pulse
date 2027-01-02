@@ -303,6 +303,8 @@ func (h *LicenseHandlers) ensureOnboardingOverflow(ctx context.Context, tier lic
 		orgID = "default"
 	}
 
+	h.billingStateMu.Lock()
+	defer h.billingStateMu.Unlock()
 	billingStore := config.NewFileBillingStore(h.mtPersistence.BaseDataDir())
 	existing, err := billingStore.GetBillingState(orgID)
 	if err != nil {

@@ -42,6 +42,7 @@ type Manager struct {
 	activeRecoveryMirrorBoundary eventlog.JournalBoundary
 	mu                           sync.RWMutex
 	saveMu                       sync.Mutex
+	configEditMu                 sync.Mutex
 	recoveryMirrorMu             sync.Mutex
 	activeRecoveryDirSyncMu      sync.Mutex
 	activeRecoveryDirDirtyGen    uint64

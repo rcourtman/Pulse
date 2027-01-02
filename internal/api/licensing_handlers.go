@@ -70,12 +70,15 @@ type LicenseHandlers struct {
 	monitor                   *monitoring.Monitor
 	mtMonitor                 *monitoring.MultiTenantMonitor
 	hostedLeaseRefresh        sync.Map // map[string]*hostedEntitlementRefreshLoop
-	runtimeVersion            string
-	runtimeIdentity           runtimeIdentityModel
+	// billingStateMu covers every read-change-write of a billing state here. Do
+	// not hold it across a request or while stopping a background loop.
+	billingStateMu  sync.Mutex
+	runtimeVersion  string
+	runtimeIdentity runtimeIdentityModel
 
 	// legacyExchangeRetries tracks orgs with a background v5→v6 exchange
 	// retry loop in flight so only one loop runs per org.
-	legacyExchangeRetries sync.Map // map[string]struct{}
+	legacyExchangeRetries sync.Map // map[string]*legacyExchangeRetry
 	// legacyExchangeRetrySchedule overrides the retry backoff in tests.
 	legacyExchangeRetrySchedule []time.Duration
 	// commercialMigrationNow overrides migration timing in tests.
@@ -167,11 +170,20 @@ func (h *LicenseHandlers) StopAllBackgroundLoops() {
 	})
 }
 
-func publicBaseURLForRequest(r *http.Request, cfg *config.Config) string {
-	baseURL := ""
-	if cfg != nil {
-		baseURL = strings.TrimSpace(cfg.PublicURL)
+// configuredPublicURL reads the public URL, which a settings save or the first
+// request can set while requests are being served. The caller must not hold
+// config.Mu.
+func configuredPublicURL(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
 	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	return strings.TrimSpace(cfg.PublicURL)
+}
+
+func publicBaseURLForRequest(r *http.Request, cfg *config.Config) string {
+	baseURL := configuredPublicURL(cfg)
 	if baseURL == "" && r != nil {
 		scheme := "http"
 		if xfProto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xfProto != "" {
@@ -219,8 +231,8 @@ func licensePurchaseCallbackURLForRequest(r *http.Request, cfg *config.Config) s
 }
 
 func purchaseReturnExpectedHost(r *http.Request, cfg *config.Config) string {
-	if cfg != nil && strings.TrimSpace(cfg.PublicURL) != "" {
-		return normalizeHostForTrial(cfg.PublicURL)
+	if publicURL := configuredPublicURL(cfg); publicURL != "" {
+		return normalizeHostForTrial(publicURL)
 	}
 	return normalizeHostForTrial(publicBaseURLForRequest(r, nil))
 }
@@ -699,6 +711,8 @@ func (h *LicenseHandlers) setCommercialMigrationState(orgID string, status *comm
 		return nil
 	}
 
+	h.billingStateMu.Lock()
+	defer h.billingStateMu.Unlock()
 	billingStore := config.NewFileBillingStore(h.mtPersistence.BaseDataDir())
 	existing, err := billingStore.GetBillingState(orgID)
 	if err != nil {
@@ -797,10 +811,7 @@ func hostedEntitlementRefreshURLFromConfig(cfg *config.Config) string {
 }
 
 func entitlementExpectedInstanceHost(cfg *config.Config) string {
-	if cfg == nil {
-		return ""
-	}
-	return normalizeHostForTrial(cfg.PublicURL)
+	return normalizeHostForTrial(configuredPublicURL(cfg))
 }
 
 // HandleLicenseStatus handles GET /api/license/status
@@ -1547,13 +1558,16 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	service.Clear()
-	h.syncReleaseDemoFixtureRuntime(GetOrgID(r.Context()), service)
-
 	orgID := GetOrgID(r.Context())
 	if orgID == "" {
 		orgID = "default"
 	}
+
+	// A pending v5 migration would activate the removed license again. Wait for
+	// an exchange in flight, so that the clear below also removes its result.
+	h.stopLegacyExchangeRetryAndWait(orgID)
+	service.Clear()
+	h.syncReleaseDemoFixtureRuntime(GetOrgID(r.Context()), service)
 
 	// Clear from persistence (both legacy JWT and activation state).
 	if persistence != nil {
@@ -1570,6 +1584,7 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 	// ends immediately but trial reuse remains blocked.
 	if h != nil && h.mtPersistence != nil {
 		h.stopHostedEntitlementRefreshLoop(orgID)
+		h.billingStateMu.Lock()
 		billingStore := config.NewFileBillingStore(h.mtPersistence.BaseDataDir())
 		existing, err := billingStore.GetBillingState(orgID)
 		if err != nil {
@@ -1590,6 +1605,7 @@ func (h *LicenseHandlers) HandleClearLicense(w http.ResponseWriter, r *http.Requ
 				log.Warn().Err(err).Str("org_id", orgID).Msg("Failed to clear billing-backed entitlement state")
 			}
 		}
+		h.billingStateMu.Unlock()
 	}
 
 	log.Info().Msg("Pulse Pro license cleared")

@@ -38,7 +38,7 @@ const (
 type grantRefreshLoop struct {
 	mu              sync.Mutex
 	cancel          context.CancelFunc
-	wg              sync.WaitGroup
+	done            chan struct{} // closed when the latest goroutine exits
 	running         bool
 	refreshInterval time.Duration
 	jitterPercent   float64
@@ -68,14 +68,18 @@ func (s *Service) StartGrantRefresh(ctx context.Context) {
 	refreshCtx, cancel := context.WithCancel(ctx)
 	loop.cancel = cancel
 	loop.running = true
-	loop.wg.Add(1)
+	done := make(chan struct{})
+	loop.done = done
 
 	go func() {
 		defer func() {
 			loop.mu.Lock()
-			loop.running = false
+			// A new loop may have been started while this one was stopping.
+			if loop.done == done {
+				loop.running = false
+			}
 			loop.mu.Unlock()
-			loop.wg.Done()
+			close(done)
 		}()
 		s.runGrantRefreshLoop(refreshCtx)
 	}()
@@ -93,16 +97,20 @@ func (s *Service) StopGrantRefresh() {
 		return
 	}
 
+	// Wait for this loop only. Waiting for every loop would hang here for hours
+	// when another one is started before this one has exited.
 	loop.mu.Lock()
-	if !loop.running {
-		loop.mu.Unlock()
+	done := loop.done
+	if loop.running {
+		loop.cancel()
+		loop.running = false
+	}
+	loop.mu.Unlock()
+	if done == nil {
 		return
 	}
-	loop.cancel()
-	loop.running = false
-	loop.mu.Unlock()
 
-	loop.wg.Wait()
+	<-done
 	log.Info().Msg("Grant refresh loop stopped")
 }
 
@@ -158,18 +166,24 @@ func (s *Service) runGrantRefreshLoop(ctx context.Context) {
 		case <-time.After(interval):
 		}
 
+		asked := s.GetActivationState()
 		if err := s.refreshGrantOnce(ctx); err != nil {
 			if isRevokedActivationError(err) {
 				// The server explicitly says this installation or licence is
 				// revoked. Clear activation state and revert to free tier.
 				log.Warn().Msg("Grant refresh rejected as revoked, clearing activation")
-				s.clearActivationState()
-				return
+				if s.clearActivationState(asked) {
+					return
+				}
+				// The rejected installation was replaced meanwhile; keep
+				// refreshing the new one.
+				consecutiveFailures = 0
+				continue
 			}
 			if isSuspendedActivationError(err) {
 				consecutiveFailures = 0
 				log.Warn().Msg("Grant refresh reports suspended paid access, preserving activation for recovery")
-				s.suspendPaidEntitlements()
+				s.suspendPaidEntitlements(asked)
 				continue
 			}
 
@@ -248,8 +262,9 @@ func (s *Service) refreshGrantOnce(ctx context.Context) error {
 
 	// If activation state was cleared concurrently (e.g. by a revocation event),
 	// do not re-install a license. This prevents a race where a bump_license_version
-	// refresh overwrites a revocation clear.
-	if s.activationState == nil {
+	// refresh overwrites a revocation clear. Likewise, a grant for the previous
+	// installation must not replace the one from a key activated meanwhile.
+	if !sameInstallation(s.activationState, state) {
 		s.mu.Unlock()
 		return nil
 	}
@@ -327,11 +342,21 @@ func isSuspendedActivationError(err error) bool {
 		strings.EqualFold(strings.TrimSpace(apiErr.Code), "LICENSE_SUSPENDED")
 }
 
+// sameInstallation reports whether two activation states hold the same
+// installation credential. A server answer applies only to the installation
+// that asked, and another key can be activated while the request is in flight.
+func sameInstallation(current, asked *ActivationState) bool {
+	return current != nil && asked != nil &&
+		current.InstallationID == asked.InstallationID &&
+		current.InstallationToken == asked.InstallationToken
+}
+
 // suspendPaidEntitlements immediately returns the runtime to Community while
 // preserving activation state and its installation-scoped recovery authority.
-func (s *Service) suspendPaidEntitlements() {
+// It does nothing when the suspended installation is no longer the active one.
+func (s *Service) suspendPaidEntitlements(suspended *ActivationState) {
 	s.mu.Lock()
-	if s.activationState == nil {
+	if !sameInstallation(s.activationState, suspended) {
 		s.mu.Unlock()
 		return
 	}
@@ -361,10 +386,18 @@ func (s *Service) suspendPaidEntitlements() {
 }
 
 // clearActivationState clears the activation state and reverts to free tier.
-// Called when the license server indicates the installation is revoked.
-func (s *Service) clearActivationState() {
-	s.cancelActivationLoops()
+// Called when the license server indicates the installation is revoked. It
+// reports false, and changes nothing, when another installation has replaced
+// the revoked one.
+func (s *Service) clearActivationState(revoked *ActivationState) bool {
 	s.mu.Lock()
+	if s.activationState != nil && !sameInstallation(s.activationState, revoked) {
+		s.mu.Unlock()
+		return false
+	}
+	// Cancel in the same step, so that the loops of a later activation are
+	// not cancelled as well.
+	s.cancelActivationLoopsLocked()
 	persistence := s.persistence
 	s.activationState = nil
 	s.license = nil
@@ -385,20 +418,20 @@ func (s *Service) clearActivationState() {
 	if activationCB != nil {
 		activationCB(nil)
 	}
+	return true
 }
 
-// cancelActivationLoops requests shutdown without waiting. It is safe to call
+// cancelActivationLoopsLocked requests shutdown without waiting. It is safe to call
 // from either background loop and avoids cross-loop wait deadlocks during an
-// authoritative revocation clear.
-func (s *Service) cancelActivationLoops() {
-	s.mu.RLock()
+// authoritative revocation clear. The caller holds s.mu.
+func (s *Service) cancelActivationLoopsLocked() {
 	refreshLoop := s.grantRefresh
 	statusLoop := s.installationStatus
-	s.mu.RUnlock()
 	if refreshLoop != nil {
 		refreshLoop.mu.Lock()
 		if refreshLoop.running && refreshLoop.cancel != nil {
 			refreshLoop.cancel()
+			refreshLoop.running = false
 		}
 		refreshLoop.mu.Unlock()
 	}
@@ -406,6 +439,8 @@ func (s *Service) cancelActivationLoops() {
 		statusLoop.mu.Lock()
 		if statusLoop.running && statusLoop.cancel != nil {
 			statusLoop.cancel()
+			statusLoop.running = false
+			statusLoop.nextCheckAt = time.Time{}
 		}
 		statusLoop.mu.Unlock()
 	}

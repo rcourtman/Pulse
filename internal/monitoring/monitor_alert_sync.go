@@ -199,6 +199,13 @@ func (m *Monitor) closeAlertsOfGoneKubernetesObjects(resources []unifiedresource
 // migrateAlertIdentities persists the alert identity migration that resources
 // make resolvable.
 func (m *Monitor) migrateAlertIdentities(resources []unifiedresources.Resource) {
+	// The migration saves the whole configuration. While somebody is saving
+	// alert settings, leave it for the next round instead of undoing theirs.
+	unlock, ok := m.alertManager.TryLockConfigEdits()
+	if !ok {
+		return
+	}
+	defer unlock()
 	config := m.alertManager.GetConfig()
 	migrationPlan := alerts.PlanAlertIdentityMigration(config, resources)
 	if migrationPlan.UnsupportedVersion {

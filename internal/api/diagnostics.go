@@ -866,7 +866,9 @@ func (r *Router) handleDiagnostics(w http.ResponseWriter, req *http.Request) {
 
 	diagnosticsCacheMisses.Inc()
 
-	ctx, cancel := context.WithTimeout(req.Context(), 30*time.Second)
+	// The result is shared with other callers and cached, so a caller that
+	// leaves must not end the checks: each would be recorded as a failure.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 30*time.Second)
 	defer cancel()
 
 	type diagResult struct {

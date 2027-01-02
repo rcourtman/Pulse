@@ -41,7 +41,8 @@ type DeployHandlers struct {
 	config      *config.Config
 	persistence *config.ConfigPersistence
 
-	// jobAdmissionMu serializes install-job admission (see HandleCreateJob).
+	// jobAdmissionMu serializes install-job admission (see HandleCreateJob and
+	// HandleRetryJob).
 	jobAdmissionMu sync.Mutex
 	// Active preflight SSE subscriptions keyed by preflightID.
 	sseMu   sync.Mutex
@@ -535,6 +536,12 @@ func (h *DeployHandlers) handleDeployJobEvents(w http.ResponseWriter, r *http.Re
 	eventCh := h.addSSEClient(jobID, clientID)
 	defer h.removeSSEClient(jobID, clientID)
 
+	// A job that finished before this client was registered has already closed
+	// the streams it knew of, so nothing would end this one.
+	if current, err := h.store.GetJob(r.Context(), jobID); err == nil && current != nil {
+		job = current
+	}
+
 	// Send existing events first (replay).
 	events, replayErr := h.store.GetEventsForJob(r.Context(), jobID)
 	if replayErr != nil {
@@ -714,18 +721,21 @@ func (h *DeployHandlers) addSSEClient(jobID, clientID string) chan []byte {
 
 func (h *DeployHandlers) removeSSEClient(jobID, clientID string) {
 	h.sseMu.Lock()
+	defer h.sseMu.Unlock()
 	sub, ok := h.sseSubs[jobID]
-	h.sseMu.Unlock()
 	if !ok {
 		return
 	}
 
 	sub.mu.Lock()
+	defer sub.mu.Unlock()
 	if ch, exists := sub.clients[clientID]; exists {
 		close(ch)
 		delete(sub.clients, clientID)
 	}
-	sub.mu.Unlock()
+	if len(sub.clients) == 0 {
+		delete(h.sseSubs, jobID)
+	}
 }
 
 func (h *DeployHandlers) broadcastSSE(jobID string, evt *deploy.Event) {
@@ -1478,8 +1488,18 @@ func (h *DeployHandlers) HandleCancelJob(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Transition to canceling.
-	_ = h.store.UpdateJobStatus(ctx, jobID, deploy.JobCanceling)
+	// Transition to canceling. A job that finished since the check above stays
+	// finished: nothing would ever end its cancellation.
+	canceling, err := h.store.StartCanceling(ctx, jobID)
+	if err != nil {
+		log.Error().Err(err).Str("job_id", jobID).Msg("Failed to mark deploy job as canceling")
+		writeErrorResponse(w, http.StatusInternalServerError, "store_error", "Failed to cancel job", nil)
+		return
+	}
+	if !canceling {
+		writeErrorResponse(w, http.StatusConflict, "not_running", "Job has already finished", nil)
+		return
+	}
 
 	// Send cancel to source agent.
 	cancelPayload := agentexec.DeployCancelPayload{
@@ -1537,6 +1557,11 @@ func (h *DeployHandlers) HandleRetryJob(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
+
+	// One retry or new job at a time: the progress of a job has a single
+	// reader, so two retries of one job would take it from each other.
+	h.jobAdmissionMu.Lock()
+	defer h.jobAdmissionMu.Unlock()
 
 	ctx := r.Context()
 	job, err := h.store.GetJob(ctx, jobID)
@@ -1956,6 +1981,8 @@ func (h *DeployHandlers) clusterEndpointForNode(node *unifiedresources.NodeView)
 	if memberName == "" || instance == "" {
 		return config.ClusterEndpoint{}, false
 	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	for _, inst := range h.config.PVEInstances {
 		if !inst.IsCluster || inst.Name != instance {
 			continue

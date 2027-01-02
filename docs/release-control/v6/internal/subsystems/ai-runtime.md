@@ -44,6 +44,48 @@ timer and waits for admitted writes before saving the final queued snapshot.
 Pausing Patrol leaves storage attached. The shutdown and in-flight save tests
 in `patrol_history_persistence_test.go` cover the ordering.
 
+### Concurrent use of AI stores and services
+
+Findings saves hold one save lock from snapshot to write, so an older snapshot
+cannot replace a newer one. A finding handed out by the store keeps its
+lifecycle rows: a later detection copies them before editing the last one.
+Proof: `internal/ai/findings_concurrency_test.go`.
+
+Patrol reads the unified finding callbacks and its start interval under the
+service lock, because both can be replaced while findings are recorded. Proof:
+`internal/ai/patrol_concurrency_test.go`.
+
+A budget refusal during a half-open circuit returns the trial run it took, so
+Patrol can try the provider again once there is budget. Proof:
+`internal/ai/patrol_circuit_budget_test.go`.
+
+AI usage saves are ordered the same way, so clearing or flushing the history
+waits for a save in progress. Proof: `internal/ai/cost/store_concurrency_test.go`.
+
+Learned feedback saves share one temporary file and run one at a time. Proof:
+`internal/ai/learning/store_concurrency_test.go`.
+
+Recording an alert in the unified store returns a copy, since a repeat of the
+alert updates the stored finding. Proof:
+`internal/ai/unified/alerts_concurrency_test.go`.
+
+Guest knowledge is handed out as a copy, so saving or deleting a note cannot
+change what a prompt or an API answer is reading. Proof:
+`internal/ai/knowledge/store_concurrency_test.go`.
+
+Approval cleanup removes unanswered requests 24 hours after they expire, as it
+does answered ones 24 hours after the decision. Proof:
+`internal/ai/approval/store_expired_cleanup_test.go`.
+
+Assistant and Patrol turns copy the tool executor and take the audit store,
+budget check and configuration under the service lock, so settings saved during
+a turn apply to the next one. Proof:
+`internal/ai/chat/service_concurrency_test.go`.
+
+Patrol readiness reads a copy of the configuration, because a mode change or
+Emergency Stop edits the stored one in place. Proof:
+`internal/ai/patrol_concurrency_test.go`.
+
 ### Host filesystem observations in Patrol checks
 
 Patrol counts agent hosts in its scan briefing and reads their current per-mount usage from the unified host view. A mount at or above its configured threshold remains in the briefing even under a reduced model budget. The briefing identifies whether an active disk alert exists for that mount. Scoped filesystem checks stay with their subject. When no higher-priority finding or execution failure determines the result, the run records the measured usage as an observation. A fresh reading below the threshold can produce a healthy control.
@@ -9791,6 +9833,28 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 `rememberContainers` records the host and name of a container when it is given to Patrol and right
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
+
+### AI settings saved while a provider answers (1 January 2027)
+
+A settings save that asks a provider about its models applies only what it
+changed to the settings stored when the answer arrives. Settings, sign-ins and
+usage saved meanwhile stay. Proof:
+`TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
+### Assistant streams end with their handler (1 January 2027)
+
+The keepalive and progress writers of an Assistant stream end before its request
+handler returns. A write after that reaches a response the server has already
+recycled and can stop the whole process. Proof:
+`TestAssistantStreamsWriteNothingAfterTheyEnd`.
 
 ### Watches follow a reloaded monitor (25 December 2026)
 

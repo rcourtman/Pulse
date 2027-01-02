@@ -117,6 +117,10 @@ type LearningStore struct {
 
 	// State
 	dirty bool
+
+	// saveMu is held from taking a snapshot until it is written. Saves share
+	// one temporary file and must not overtake each other. Taken before mu.
+	saveMu sync.Mutex
 }
 
 // LearningStoreConfig configures the learning store
@@ -568,6 +572,8 @@ func (s *LearningStore) saveToDisk() error {
 		return nil
 	}
 
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
 	s.mu.RLock()
 	data := struct {
 		FeedbackRecords     map[string]*FeedbackRecord     `json:"feedback_records"`

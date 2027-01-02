@@ -1005,12 +1005,13 @@ func (r *Router) StartAIChat(ctx context.Context) {
 	if r.aiHandler == nil {
 		return
 	}
-	if r.monitor == nil {
+	monitor, _ := r.currentMonitors()
+	if monitor == nil {
 		log.Warn().Msg("Cannot start AI chat: monitor not available")
 		return
 	}
 
-	if err := r.aiHandler.Start(ctx, r.monitor); err != nil {
+	if err := r.aiHandler.Start(ctx, monitor); err != nil {
 		log.Error().Err(err).Msg("Failed to start AI chat service")
 		return
 	}
@@ -2087,7 +2088,8 @@ func (r *Router) WireAlertTriggeredAI() {
 	}
 
 	// 2. Get the Monitor (The Trigger)
-	if r.monitor == nil {
+	monitor, _ := r.currentMonitors()
+	if monitor == nil {
 		log.Debug().Msg("Monitor not available for AI alert callback")
 		return
 	}
@@ -2099,17 +2101,23 @@ func (r *Router) WireAlertTriggeredAI() {
 		return
 	}
 
-	// 3. Connect alert-fired events to the dedicated alert-triggered analyzer.
+	r.alertTriggeredAIWired.Store(true)
+	r.wireAlertTriggeredAI(monitor)
+
+	log.Info().Msg("Alert-triggered AI analyzer wired to monitor")
+}
+
+// wireAlertTriggeredAI also serves the monitor that replaces this one on reload.
+func (r *Router) wireAlertTriggeredAI(m *monitoring.Monitor) {
+	// Connect alert-fired events to the dedicated alert-triggered analyzer.
 	// Patrol's event-triggered runs are owned by the canonical alert bridge /
 	// trigger-manager path, so this callback should not enqueue Patrol directly.
-	r.monitor.SetAlertTriggeredAICallback(func(alert *alerts.Alert) {
+	m.SetAlertTriggeredAICallback(func(alert *alerts.Alert) {
 		if analyzer := r.GetAlertTriggeredAnalyzer(); analyzer != nil {
 			log.Info().Str("alert_identifier", alert.ID).Msg("Alert fired leading to alert-triggered analysis")
 			analyzer.OnAlertFired(alert)
 		}
 	})
-
-	log.Info().Msg("Alert-triggered AI analyzer wired to monitor")
 }
 
 // knowledgeStoreProviderWrapper adapts knowledge.Store to tools.KnowledgeStoreProvider.

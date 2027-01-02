@@ -133,8 +133,9 @@ func (h *AISettingsHandler) HandleChatGPTComplete(w http.ResponseWriter, r *http
 	// rather than write back a copy from before it.
 	settings, err := h.loadAIConfig(r.Context())
 	if err == nil {
+		loaded := *settings
 		settings.ChatGPTConnected = true
-		err = h.applyChatGPTSettings(r.Context(), settings)
+		err = h.applyChatGPTSettings(r.Context(), loaded, settings)
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to save AI settings after the ChatGPT sign-in")
@@ -155,9 +156,10 @@ func (h *AISettingsHandler) HandleChatGPTSignOut(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
+	loaded := *settings
 	err := settings.RemoveProvider(config.AIProviderChatGPT)
 	if err == nil {
-		err = h.applyChatGPTSettings(r.Context(), settings)
+		err = h.applyChatGPTSettings(r.Context(), loaded, settings)
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to save AI settings for the ChatGPT sign-out")
@@ -175,8 +177,8 @@ func (h *AISettingsHandler) HandleChatGPTSignOut(w http.ResponseWriter, r *http.
 }
 
 // applyChatGPTSettings saves the settings and moves the running services over.
-func (h *AISettingsHandler) applyChatGPTSettings(ctx context.Context, settings *config.AIConfig) error {
-	if err := h.saveAISettingsConfig(ctx, settings); err != nil {
+func (h *AISettingsHandler) applyChatGPTSettings(ctx context.Context, loaded config.AIConfig, settings *config.AIConfig) error {
+	if err := h.saveAISettingsConfig(ctx, loaded, settings); err != nil {
 		return err
 	}
 	service := h.GetAIService(ctx)

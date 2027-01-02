@@ -644,7 +644,11 @@ func saveJSON[T any](c *ConfigPersistence, filePath string, data T, encrypt bool
 func saveJSONWithLimit[T any](c *ConfigPersistence, filePath string, data T, encrypt bool, maxBytes int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return saveJSONWithLimitLocked(c, filePath, data, encrypt, maxBytes)
+}
 
+// saveJSONWithLimitLocked is saveJSONWithLimit for a caller that holds c.mu.
+func saveJSONWithLimitLocked[T any](c *ConfigPersistence, filePath string, data T, encrypt bool, maxBytes int64) error {
 	jsonData, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config data for %s: %w", filePath, err)
@@ -745,7 +749,12 @@ func loadSliceWithMode[T any](c *ConfigPersistence, filePath string, decrypt boo
 		c.mu.Lock()
 		defer c.mu.Unlock()
 	}
+	return loadSliceLocked[T](c, filePath, decrypt, readOnly)
+}
 
+// loadSliceLocked is loadSliceWithMode for a caller that holds c.mu, for
+// writing unless readOnly.
+func loadSliceLocked[T any](c *ConfigPersistence, filePath string, decrypt bool, readOnly bool) ([]T, error) {
 	data, err := readLimitedRegularFileFS(c.fs, filePath, maxConfigSliceFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -1030,11 +1039,38 @@ func (c *ConfigPersistence) LoadVMwareConfigReadOnly() ([]VMwareVCenterInstance,
 // SaveAvailabilityTargets persists agentless availability target configuration
 // to encrypted storage.
 func (c *ConfigPersistence) SaveAvailabilityTargets(targets []AvailabilityTarget) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.saveAvailabilityTargetsLocked(targets)
+}
+
+// UpdateAvailabilityTargets changes the saved checks in one step, so that two
+// edits at once cannot each write back the list they loaded. Operators and the
+// background link migration both edit this list. change runs under the
+// persistence lock: it must not do I/O or take other locks. Its error is
+// returned and nothing is saved.
+func (c *ConfigPersistence) UpdateAvailabilityTargets(change func([]AvailabilityTarget) ([]AvailabilityTarget, error)) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	targets, err := loadSliceLocked[AvailabilityTarget](c, c.availabilityFile, true, false)
+	if err != nil {
+		return err
+	}
+	for i := range targets {
+		targets[i] = NormalizeAvailabilityTarget(targets[i])
+	}
+	if targets, err = change(targets); err != nil {
+		return err
+	}
+	return c.saveAvailabilityTargetsLocked(targets)
+}
+
+func (c *ConfigPersistence) saveAvailabilityTargetsLocked(targets []AvailabilityTarget) error {
 	normalized := make([]AvailabilityTarget, 0, len(targets))
 	for _, target := range targets {
 		normalized = append(normalized, NormalizeAvailabilityTarget(target))
 	}
-	return saveJSONWithLimit(c, c.availabilityFile, normalized, true, maxConfigSliceFileSizeBytes)
+	return saveJSONWithLimitLocked(c, c.availabilityFile, normalized, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadAvailabilityTargets loads agentless availability target configuration

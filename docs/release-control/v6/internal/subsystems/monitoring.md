@@ -12669,6 +12669,28 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
+### Availability checks keep every change (1 January 2027)
+
+Adding, editing and removing an availability check, and replacing the token of a
+push check, load, change and save the list under one lock, as does the
+background migration of availability links. An edit starts over when its check
+changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
+`TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
+
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ### Node disks nobody polls, and alert counts before a save (27 December 2026)
 
 `Monitor.nodeDisksUnpolled` tells the alert manager when a node's own connection has

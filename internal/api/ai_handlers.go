@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -1072,10 +1073,10 @@ func (h *AISettingsHandler) SetCircuitBreakerForOrg(orgID string, breaker *circu
 	} else {
 		h.circuitBreakers[orgID] = breaker
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.circuitBreaker = breaker
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetCircuitBreaker returns the circuit breaker for the default org.
@@ -1090,11 +1091,10 @@ func (h *AISettingsHandler) GetCircuitBreakerForOrg(orgID string) *circuit.Break
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if breaker := h.circuitBreakers[orgID]; breaker != nil {
-		h.intelligenceMu.RUnlock()
 		return breaker
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.circuitBreaker
 	}
@@ -1119,10 +1119,10 @@ func (h *AISettingsHandler) SetLearningStoreForOrg(orgID string, store *learning
 	} else {
 		h.learningStores[orgID] = store
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.learningStore = store
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetLearningStore returns the learning store for the default org.
@@ -1137,11 +1137,10 @@ func (h *AISettingsHandler) GetLearningStoreForOrg(orgID string) *learning.Learn
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if store := h.learningStores[orgID]; store != nil {
-		h.intelligenceMu.RUnlock()
 		return store
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.learningStore
 	}
@@ -1166,10 +1165,10 @@ func (h *AISettingsHandler) SetForecastServiceForOrg(orgID string, svc *forecast
 	} else {
 		h.forecastServices[orgID] = svc
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.forecastService = svc
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetForecastService returns the forecast service for the default org.
@@ -1184,11 +1183,10 @@ func (h *AISettingsHandler) GetForecastServiceForOrg(orgID string) *forecast.Ser
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if svc := h.forecastServices[orgID]; svc != nil {
-		h.intelligenceMu.RUnlock()
 		return svc
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.forecastService
 	}
@@ -1249,10 +1247,10 @@ func (h *AISettingsHandler) SetProxmoxCorrelatorForOrg(orgID string, correlator 
 	} else {
 		h.proxmoxCorrelators[orgID] = correlator
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.proxmoxCorrelator = correlator
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // SetProxmoxCorrelator sets the Proxmox event correlator
@@ -1267,11 +1265,10 @@ func (h *AISettingsHandler) GetProxmoxCorrelatorForOrg(orgID string) *proxmox.Ev
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if correlator := h.proxmoxCorrelators[orgID]; correlator != nil {
-		h.intelligenceMu.RUnlock()
 		return correlator
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.proxmoxCorrelator
 	}
@@ -1301,10 +1298,10 @@ func (h *AISettingsHandler) SetRemediationEngineForOrg(orgID string, engine aico
 	} else {
 		h.remediationEngines[orgID] = engine
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.remediationEngine = engine
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetRemediationEngine returns the remediation engine for the default org.
@@ -1319,11 +1316,10 @@ func (h *AISettingsHandler) GetRemediationEngineForOrg(orgID string) aicontracts
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if engine := h.remediationEngines[orgID]; engine != nil {
-		h.intelligenceMu.RUnlock()
 		return engine
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.remediationEngine
 	}
@@ -1348,10 +1344,10 @@ func (h *AISettingsHandler) SetUnifiedStoreForOrg(orgID string, store *unified.U
 	} else {
 		h.unifiedStores[orgID] = store
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.unifiedStore = store
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetUnifiedStore returns the unified store for the default org.
@@ -1366,11 +1362,10 @@ func (h *AISettingsHandler) GetUnifiedStoreForOrg(orgID string) *unified.Unified
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if store := h.unifiedStores[orgID]; store != nil {
-		h.intelligenceMu.RUnlock()
 		return store
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.unifiedStore
 	}
@@ -1395,10 +1390,10 @@ func (h *AISettingsHandler) SetAlertBridgeForOrg(orgID string, bridge *unified.A
 	} else {
 		h.alertBridges[orgID] = bridge
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.alertBridge = bridge
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetAlertBridge returns the alert bridge
@@ -1413,11 +1408,10 @@ func (h *AISettingsHandler) GetAlertBridgeForOrg(orgID string) *unified.AlertBri
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if bridge := h.alertBridges[orgID]; bridge != nil {
-		h.intelligenceMu.RUnlock()
 		return bridge
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.alertBridge
 	}
@@ -1442,10 +1436,10 @@ func (h *AISettingsHandler) SetTriggerManagerForOrg(orgID string, tm *ai.Trigger
 	} else {
 		h.triggerManagers[orgID] = tm
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.triggerManager = tm
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetTriggerManager returns the event-driven patrol trigger manager
@@ -1460,11 +1454,10 @@ func (h *AISettingsHandler) GetTriggerManagerForOrg(orgID string) *ai.TriggerMan
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if tm := h.triggerManagers[orgID]; tm != nil {
-		h.intelligenceMu.RUnlock()
 		return tm
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.triggerManager
 	}
@@ -1489,10 +1482,10 @@ func (h *AISettingsHandler) SetIncidentArchiveForOrg(orgID string, archive *metr
 	} else {
 		h.incidentArchives[orgID] = archive
 	}
-	h.intelligenceMu.Unlock()
 	if orgID == "default" {
 		h.incidentArchive = archive
 	}
+	h.intelligenceMu.Unlock()
 }
 
 // GetIncidentArchive returns the read-only legacy incident archive
@@ -1507,11 +1500,10 @@ func (h *AISettingsHandler) GetIncidentArchiveForOrg(orgID string) *metrics.Inci
 	}
 	orgID = normalizeAIIntelligenceOrgID(orgID)
 	h.intelligenceMu.RLock()
+	defer h.intelligenceMu.RUnlock()
 	if archive := h.incidentArchives[orgID]; archive != nil {
-		h.intelligenceMu.RUnlock()
 		return archive
 	}
-	h.intelligenceMu.RUnlock()
 	if orgID == "default" {
 		return h.incidentArchive
 	}
@@ -1530,10 +1522,10 @@ func (h *AISettingsHandler) ListLearningStores() map[string]*learning.LearningSt
 			out[orgID] = store
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.learningStore != nil {
 		out["default"] = h.learningStore
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
@@ -1549,10 +1541,10 @@ func (h *AISettingsHandler) ListAlertBridges() map[string]*unified.AlertBridge {
 			out[orgID] = bridge
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.alertBridge != nil {
 		out["default"] = h.alertBridge
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
@@ -1568,10 +1560,10 @@ func (h *AISettingsHandler) ListTriggerManagers() map[string]*ai.TriggerManager 
 			out[orgID] = tm
 		}
 	}
-	h.intelligenceMu.RUnlock()
 	if _, ok := out["default"]; !ok && h.triggerManager != nil {
 		out["default"] = h.triggerManager
 	}
+	h.intelligenceMu.RUnlock()
 	return out
 }
 
@@ -3239,7 +3231,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 	}
 
 	// Save settings
-	if err := h.saveAISettingsConfig(r.Context(), settings); err != nil {
+	if err := h.saveAISettingsConfig(r.Context(), originalSettings, settings); err != nil {
 		log.Error().Err(err).Msg("Failed to save AI settings")
 		writeErrorResponse(w, http.StatusInternalServerError, "ai_settings_save_failed", "Failed to save Pulse Intelligence settings", nil)
 		return
@@ -3829,6 +3821,7 @@ type legacyAssistantSSEWriter struct {
 	heartbeatDoneClosed   atomic.Bool
 	executionDone         chan struct{}
 	executionDoneClosed   atomic.Bool
+	background            sync.WaitGroup
 }
 
 func newLegacyAssistantSSEWriter(w http.ResponseWriter, flusher http.Flusher, rc *http.ResponseController, cancel context.CancelFunc, cancelOnDisconnect bool) *legacyAssistantSSEWriter {
@@ -3850,9 +3843,12 @@ func (s *legacyAssistantSSEWriter) start(ctx context.Context) {
 	s.startIdleProgress(ctx)
 }
 
+// stop ends the background writes and waits for one that has begun: writing to
+// a response after its handler returned can crash the server.
 func (s *legacyAssistantSSEWriter) stop() {
 	s.closeHeartbeat()
 	s.finishExecution()
+	s.background.Wait()
 }
 
 func (s *legacyAssistantSSEWriter) closeHeartbeat() {
@@ -3872,8 +3868,8 @@ func (s *legacyAssistantSSEWriter) disconnected() bool {
 }
 
 func (s *legacyAssistantSSEWriter) startHeartbeat(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
+	s.background.Go(func() {
+		ticker := time.NewTicker(chatStreamHeartbeatInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -3899,7 +3895,7 @@ func (s *legacyAssistantSSEWriter) startHeartbeat(ctx context.Context) {
 				return
 			}
 		}
-	}()
+	})
 }
 
 func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
@@ -3908,7 +3904,7 @@ func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
 		return
 	}
 
-	go func() {
+	s.background.Go(func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -3942,7 +3938,7 @@ func (s *legacyAssistantSSEWriter) startIdleProgress(ctx context.Context) {
 				})
 			}
 		}
-	}()
+	})
 }
 
 func (s *legacyAssistantSSEWriter) markDisconnected() {
@@ -5125,12 +5121,14 @@ func (h *AISettingsHandler) HandleOAuthDisconnect(w http.ResponseWriter, r *http
 		settings = config.NewDefaultAIConfig()
 	}
 
+	loaded := *settings
+
 	// Clear OAuth tokens
 	settings.ClearOAuthTokens()
 	settings.AuthMethod = config.AuthMethodAPIKey
 
 	// Save settings
-	if err := h.saveAISettingsConfig(r.Context(), settings); err != nil {
+	if err := h.saveAISettingsConfig(r.Context(), loaded, settings); err != nil {
 		log.Error().Err(err).Msg("Failed to save settings after OAuth disconnect")
 		http.Error(w, "Failed to save settings", http.StatusInternalServerError)
 		return
@@ -8271,14 +8269,17 @@ func (h *AISettingsHandler) mutatePatrolAutopilotConfig(ctx context.Context, mut
 }
 
 // saveAISettingsConfig persists a settings change made on a copy of the AI
-// config that the caller loaded earlier. The same record carries the Patrol
+// config that the caller loaded earlier; loaded is that copy before the change.
+// Only the fields that differ between the two are the caller's. Every other
+// field keeps its stored value, which another request can have saved since, and
+// settings is brought up to date with it. The same record carries the Patrol
 // autonomy authority, which only mutatePatrolAutopilotConfig may change, and
 // the caller's copy can be older than the stored one: it was held while a
 // provider catalog answered, or while another request changed the mode. The
 // authority is therefore taken from the stored record, inside the
 // policy-mutation coordinator, so a settings save can never put back a mode,
 // activation or acknowledgement ledger that has changed since it loaded.
-func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *config.AIConfig) error {
+func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, loaded config.AIConfig, settings *config.AIConfig) error {
 	persistence := h.getPersistence(ctx)
 	if persistence == nil || settings == nil {
 		return fmt.Errorf("Pulse Assistant config persistence unavailable")
@@ -8291,6 +8292,7 @@ func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *
 		if current == nil {
 			return fmt.Errorf("Pulse Patrol config not configured")
 		}
+		keepUnchangedAISettings(settings, &loaded, current)
 		settings.PatrolAutonomyLevel = current.PatrolAutonomyLevel
 		settings.PatrolFullModeUnlocked = current.PatrolFullModeUnlocked
 		settings.PatrolAutopilotAcknowledgements = current.PatrolAutopilotAcknowledgements
@@ -8308,6 +8310,17 @@ func (h *AISettingsHandler) saveAISettingsConfig(ctx context.Context, settings *
 		return coordinator(write)
 	}
 	return write()
+}
+
+// keepUnchangedAISettings sets every field of settings that still equals the one
+// in loaded to the value in current.
+func keepUnchangedAISettings(settings, loaded, current *config.AIConfig) {
+	changed, before, stored := reflect.ValueOf(settings).Elem(), reflect.ValueOf(loaded).Elem(), reflect.ValueOf(current).Elem()
+	for i := range changed.NumField() {
+		if reflect.DeepEqual(changed.Field(i).Interface(), before.Field(i).Interface()) {
+			changed.Field(i).Set(stored.Field(i))
+		}
+	}
 }
 
 // patrolAutonomyResponseForConfig projects the stored settings. defaultApplied

@@ -2881,6 +2881,22 @@ the group and the two result counts enter the labels, never alert names,
 receiver messages or the key used to link the group. See the group
 and partial result checks in `i18n.test.ts`.
 
+### Relay settings saves take turns (1 January 2027)
+
+Every writer of the relay settings loads and saves them under one lock, and a
+settings save holds another until the client it restarts is running. A revoked
+companion token stays revoked and only one relay client remains. Proof:
+`TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
+`TestConcurrentRelaySavesLeaveOneClientToStop`.
+
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.
@@ -4751,6 +4767,18 @@ from an untrusted agent network cannot widen into the operator console.
 Enabling the dedicated port is additive: the main listener keeps serving the
 agent control plane too, so the default single-port deployment and existing
 agents are unaffected.
+
+The CORS middleware, the license and SSO handlers and the security status and
+recovery handlers read the allowed origins, the public URL and the login name
+under `config.Mu` too, because a settings save, a setup or an `.env` reload
+replaces them while requests are being served.
+`TestRequestsReadLiveSettingsUnderTheConfigLock` pins this.
+
+The setup token is good for one first-run setup. Setup checks for a login again
+once it holds the auth env file lock, and refuses a second request that started
+before the first was saved. The in-memory token has its own lock, because
+setup, reset and token checks can overlap.
+`TestSecondFirstRunSetupDoesNotReplaceTheFirst` pins this.
 
 Command admission is a separate security fact from report health. A live
 session is owned by one organization, one token identity, one runtime agent ID,

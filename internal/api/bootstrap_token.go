@@ -56,8 +56,7 @@ func (r *Router) initializeBootstrapToken() {
 		return
 	}
 
-	r.bootstrapTokenHash = internalauth.HashAPIToken(token)
-	r.bootstrapTokenPath = path
+	r.setBootstrapToken(internalauth.HashAPIToken(token), path)
 
 	if created {
 		logger.Warn().
@@ -70,21 +69,44 @@ func (r *Router) initializeBootstrapToken() {
 	}
 }
 
+func (r *Router) setBootstrapToken(hash, path string) {
+	r.bootstrapTokenMu.Lock()
+	defer r.bootstrapTokenMu.Unlock()
+	r.bootstrapTokenHash = hash
+	r.bootstrapTokenPath = path
+}
+
+func (r *Router) currentBootstrapTokenHash() string {
+	r.bootstrapTokenMu.RLock()
+	defer r.bootstrapTokenMu.RUnlock()
+	return r.bootstrapTokenHash
+}
+
+func (r *Router) bootstrapTokenAvailable() bool {
+	return r.currentBootstrapTokenHash() != ""
+}
+
 func (r *Router) bootstrapTokenValid(token string) bool {
-	if r == nil || r.bootstrapTokenHash == "" {
+	if r == nil {
+		return false
+	}
+	hash := r.currentBootstrapTokenHash()
+	if hash == "" {
 		return false
 	}
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return false
 	}
-	return internalauth.CompareAPIToken(token, r.bootstrapTokenHash)
+	return internalauth.CompareAPIToken(token, hash)
 }
 
 func (r *Router) clearBootstrapToken() {
 	if r == nil {
 		return
 	}
+	r.bootstrapTokenMu.Lock()
+	defer r.bootstrapTokenMu.Unlock()
 
 	if r.bootstrapTokenPath != "" {
 		logger := r.logEvents()
@@ -134,7 +156,7 @@ func (r *Router) handleValidateBootstrapToken(w http.ResponseWriter, req *http.R
 		}
 	}
 
-	if r.bootstrapTokenHash == "" {
+	if !r.bootstrapTokenAvailable() {
 		http.Error(w, "Bootstrap token unavailable. Reload the page or restart Pulse.", http.StatusConflict)
 		return
 	}
@@ -172,6 +194,8 @@ func (r *Router) bootstrapTokenLimiter() *RateLimiter {
 	if r == nil {
 		return nil
 	}
+	r.bootstrapTokenMu.Lock()
+	defer r.bootstrapTokenMu.Unlock()
 	if r.bootstrapTokenValidationLimiter == nil {
 		r.bootstrapTokenValidationLimiter = NewRateLimiter(10, 5*time.Minute)
 	}

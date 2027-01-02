@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
@@ -148,6 +149,11 @@ func writeOwnerOnlyPersistenceFileAtomic(path string, data []byte) error {
 	return os.Chmod(path, persistencePrivateFilePerm)
 }
 
+// persistentKeyMu makes creating the key file one step, and guards
+// Persistence.encryptionKey. It is shared because several Persistence values
+// can use the same directory. Do not hold it across other locks.
+var persistentKeyMu sync.Mutex
+
 // Persistence handles encrypted storage of license keys.
 type Persistence struct {
 	configDir          string
@@ -204,7 +210,12 @@ func loadPersistentKey(configDir string) (string, error) {
 
 // ensurePersistentKey creates a persistent encryption key if one doesn't exist.
 // Returns the key (existing or newly created).
+// Two saves that each created one would leave a file that the kept key cannot
+// decrypt.
 func (p *Persistence) ensurePersistentKey() (string, error) {
+	persistentKeyMu.Lock()
+	defer persistentKeyMu.Unlock()
+
 	configDir, err := normalizePersistenceConfigDir(p.configDir)
 	if err != nil {
 		return "", err
@@ -249,6 +260,18 @@ func (p *Persistence) ensurePersistentKey() (string, error) {
 	return key, nil
 }
 
+func (p *Persistence) setEncryptionKey(key string) {
+	persistentKeyMu.Lock()
+	defer persistentKeyMu.Unlock()
+	p.encryptionKey = key
+}
+
+func (p *Persistence) currentEncryptionKey() string {
+	persistentKeyMu.Lock()
+	defer persistentKeyMu.Unlock()
+	return p.encryptionKey
+}
+
 // PersistedLicense contains the license key and metadata for storage.
 type PersistedLicense struct {
 	LicenseKey     string `json:"license_key"`
@@ -275,7 +298,7 @@ func (p *Persistence) SaveWithGracePeriod(licenseKey string, gracePeriodEnd *int
 		return fmt.Errorf("failed to ensure persistent encryption key: %w", err)
 	}
 	if newKey != "" {
-		p.encryptionKey = newKey
+		p.setEncryptionKey(newKey)
 	}
 
 	// Store as JSON with metadata
@@ -452,7 +475,7 @@ func (p *Persistence) decryptWithKey(ciphertext []byte, key []byte) ([]byte, err
 
 // deriveKey derives a 32-byte key from the current encryption key.
 func (p *Persistence) deriveKey() []byte {
-	return p.deriveKeyFrom(p.encryptionKey)
+	return p.deriveKeyFrom(p.currentEncryptionKey())
 }
 
 // deriveKeyFrom derives a 32-byte key from a given key material using HKDF.
@@ -487,7 +510,7 @@ func (p *Persistence) compatibleKeyCandidates() [][]byte {
 		materials = append(materials, candidate)
 	}
 
-	addMaterial(p.encryptionKey)
+	addMaterial(p.currentEncryptionKey())
 	addMaterial(p.machineID)
 
 	keys := make([][]byte, 0, len(materials)*2+len(p.legacyKeyMaterials))

@@ -741,6 +741,11 @@ func TestPVEClusterNodeFilterCoversWhatIgnoredNodesShare(t *testing.T) {
 			m.storagePollMu.Lock()
 			busy = busy || m.storagePollInFlight[instanceName]
 			m.storagePollMu.Unlock()
+			// The backup poll hands its history to a writer that outlives it,
+			// and the alerts read what that writer saved.
+			m.recoveryIngestMu.Lock()
+			busy = busy || m.recoveryIngestRunning
+			m.recoveryIngestMu.Unlock()
 		}
 		m.checkBackupAlerts(context.Background())
 		vmids = make(map[int]string)

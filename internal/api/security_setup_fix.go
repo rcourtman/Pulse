@@ -680,7 +680,9 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 			return
 		}
 
+		config.Mu.RLock()
 		authConfigured := r.config.AuthUser != "" && r.config.AuthPass != ""
+		config.Mu.RUnlock()
 		setupCompleted := false
 		defer func() {
 			if setupCompleted {
@@ -732,7 +734,7 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 		}
 
 		if !authorized && !authConfigured {
-			if r.bootstrapTokenHash == "" {
+			if !r.bootstrapTokenAvailable() {
 				log.Error().Msg("Bootstrap setup token unavailable; refusing unauthenticated quick setup")
 				http.Error(w, "Bootstrap token unavailable; restart Pulse or inspect data directory", http.StatusServiceUnavailable)
 				return
@@ -891,6 +893,19 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 		dataPathSnap := r.config.DataPath
 		config.Mu.RUnlock()
 		unlockEnv := config.LockAuthEnvFiles(resolveAuthEnvWritePaths(configPathSnap, dataPathSnap)...)
+		// The setup token is good for one setup. Another request can have
+		// finished since this one found no login; do not replace the login and
+		// API token that it was told are saved.
+		if !authConfigured && !recoveryAuthorized {
+			config.Mu.RLock()
+			configuredMeanwhile := r.config.AuthUser != "" && r.config.AuthPass != ""
+			config.Mu.RUnlock()
+			if configuredMeanwhile {
+				unlockEnv()
+				http.Error(w, "Another request has just set up security. Reload the page and sign in with the login it saved.", http.StatusConflict)
+				return
+			}
+		}
 		envPath, err := writeAuthEnvFile(configPathSnap, dataPathSnap, authEnvContent)
 		if err != nil {
 			unlockEnv()

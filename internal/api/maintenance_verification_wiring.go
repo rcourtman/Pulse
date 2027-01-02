@@ -206,14 +206,15 @@ func (r *Router) resolveMetricsHistoryForOrg(orgID string) *monitoring.MetricsHi
 }
 
 func (r *Router) resolveMonitorForOrg(orgID string) *monitoring.Monitor {
+	mon, mtMon := r.currentMonitors()
 	orgID = strings.TrimSpace(orgID)
 	if orgID == "" || orgID == "default" {
-		return r.monitor
+		return mon
 	}
-	if r.mtMonitor == nil {
+	if mtMon == nil {
 		return nil
 	}
-	monitor, err := r.mtMonitor.GetMonitor(orgID)
+	monitor, err := mtMon.GetMonitor(orgID)
 	if err != nil {
 		return nil
 	}

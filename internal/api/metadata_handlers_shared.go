@@ -6,9 +6,15 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 )
+
+// metadataPatchMu is held from loading a metadata record to saving the patched
+// one. A patch carries only the fields it changes, so two of them at once must
+// both end up in the record.
+var metadataPatchMu sync.Mutex
 
 func decodeBoundedMetadataPatch(
 	w http.ResponseWriter,
@@ -119,6 +125,9 @@ func handleMetadataUpdateRequest[M any](
 	if !ok {
 		return
 	}
+	metadataPatchMu.Lock()
+	unlockPatches := sync.OnceFunc(metadataPatchMu.Unlock)
+	defer unlockPatches()
 	meta := merge(resourceID, get(r.Context(), resourceID), &incoming, fields)
 
 	if meta == nil {
@@ -147,6 +156,8 @@ func handleMetadataUpdateRequest[M any](
 		http.Error(w, metadataSaveErrorMessage(err), http.StatusInternalServerError)
 		return
 	}
+
+	unlockPatches()
 
 	log.Info().Str(idLogKey, resourceID).Str("url", customURL(meta)).Msg(updatedLogMsg)
 

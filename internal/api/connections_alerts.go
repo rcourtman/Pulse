@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -32,9 +33,14 @@ func buildAggregatorInputsWithRuntimeSources(
 	inputs := aggregatorInputs{now: time.Now()}
 
 	if cfg != nil {
-		inputs.pveInstances = cfg.PVEInstances
-		inputs.pbsInstances = cfg.PBSInstances
-		inputs.pmgInstances = cfg.PMGInstances
+		config.Mu.RLock()
+		inputs.pveInstances = slices.Clone(cfg.PVEInstances)
+		inputs.pbsInstances = slices.Clone(cfg.PBSInstances)
+		inputs.pmgInstances = slices.Clone(cfg.PMGInstances)
+		inputs.pvePollingInterval = cfg.PVEPollingInterval
+		inputs.pbsPollingInterval = cfg.PBSPollingInterval
+		inputs.pmgPollingInterval = cfg.PMGPollingInterval
+		config.Mu.RUnlock()
 		// A tenant org's agent tokens live in the instance inventory; its
 		// monitor sees them alongside its own config.
 		if monitor != nil && monitor.GetConfig() == cfg {
@@ -43,9 +49,6 @@ func buildAggregatorInputsWithRuntimeSources(
 			inputs.apiTokens = snapshotAPITokenRecords(cfg)
 		}
 		inputs.agentTokenInventoryKnown = true
-		inputs.pvePollingInterval = cfg.PVEPollingInterval
-		inputs.pbsPollingInterval = cfg.PBSPollingInterval
-		inputs.pmgPollingInterval = cfg.PMGPollingInterval
 	}
 
 	if persistence != nil {
@@ -100,7 +103,7 @@ func buildAggregatorInputsWithRuntimeSources(
 		if interval := monitor.BasePollInterval(monitoring.InstanceTypePMG); interval > 0 {
 			inputs.pmgPollingInterval = interval
 		}
-		inputs.plannedPollIntervals = plannedPollIntervalsForConfig(monitor, cfg)
+		inputs.plannedPollIntervals = plannedPollIntervals(monitor, inputs)
 	} else {
 		inputs.hosts = []models.Host{}
 		inputs.instanceHealth = map[string]monitoring.InstanceHealth{}
@@ -241,12 +244,12 @@ func buildAlertConnectionSnapshotsWithRuntimeSources(
 	return snapshotConnectionsForAlerts(buildConnections(inputs))
 }
 
-// plannedPollIntervalsForConfig collects the adaptive scheduler's currently
+// plannedPollIntervals collects the adaptive scheduler's currently
 // planned interval for every configured PVE/PBS/PMG instance, keyed the same
 // way as instanceHealth ("pve::<name>"). Instances the scheduler has no plan
 // for are omitted so the aggregator falls back to the configured cadence.
-func plannedPollIntervalsForConfig(monitor *monitoring.Monitor, cfg *config.Config) map[string]time.Duration {
-	if monitor == nil || cfg == nil {
+func plannedPollIntervals(monitor *monitoring.Monitor, inputs aggregatorInputs) map[string]time.Duration {
+	if monitor == nil {
 		return nil
 	}
 	out := make(map[string]time.Duration)
@@ -255,13 +258,13 @@ func plannedPollIntervalsForConfig(monitor *monitoring.Monitor, cfg *config.Conf
 			out[keyPrefix+name] = interval
 		}
 	}
-	for _, inst := range cfg.PVEInstances {
+	for _, inst := range inputs.pveInstances {
 		record(monitoring.InstanceTypePVE, "pve::", inst.Name)
 	}
-	for _, inst := range cfg.PBSInstances {
+	for _, inst := range inputs.pbsInstances {
 		record(monitoring.InstanceTypePBS, "pbs::", inst.Name)
 	}
-	for _, inst := range cfg.PMGInstances {
+	for _, inst := range inputs.pmgInstances {
 		record(monitoring.InstanceTypePMG, "pmg::", inst.Name)
 	}
 	return out

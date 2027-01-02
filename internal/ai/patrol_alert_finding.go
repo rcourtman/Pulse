@@ -166,9 +166,7 @@ func (p *PatrolService) openFindingForUnansweredAlert(scope PatrolScope, alert *
 	if stored == nil {
 		return nil
 	}
-	if p.unifiedFindingCallback != nil {
-		p.unifiedFindingCallback(stored)
-	}
+	p.pushUnifiedFinding(stored)
 	if !stored.IsActive() {
 		// Dismissed or suppressed earlier. The operator's answer stands.
 		return nil

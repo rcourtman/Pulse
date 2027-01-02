@@ -16,6 +16,9 @@ func (r *Router) loadRelayConfigForRuntime(ctx context.Context) (*relay.Config, 
 		return relay.DefaultConfig(), nil
 	}
 
+	// The steps below can save a generated identity into the settings.
+	r.relayConfigMu.Lock()
+	defer r.relayConfigMu.Unlock()
 	cfg, err := r.persistence.LoadRelayConfig()
 	if err != nil {
 		return nil, err

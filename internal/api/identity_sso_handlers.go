@@ -297,7 +297,9 @@ func (r *Router) ensureSSOConfigLocked() *config.SSOConfig {
 
 	publicURL := ""
 	if r.config != nil {
+		config.Mu.RLock()
 		publicURL = r.config.PublicURL
+		config.Mu.RUnlock()
 	}
 	// The environment provider is rewritten on every call; apply it to a
 	// private copy so readers of the previous snapshot never see the write.

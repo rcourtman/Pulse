@@ -85,7 +85,8 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 		return nil, fmt.Errorf("service not started")
 	}
 	sessions := s.sessions
-	baseExecutor := s.executor
+	baseExecutor := s.executor.Clone()
+	budgetChecker := s.budgetChecker
 	unifiedResourceProvider := s.unifiedResourceProvider
 	cfg := s.cfg
 	effectiveControlLevel := s.effectiveControlLevelLocked()
@@ -154,8 +155,8 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 	if recorder, ok := s.newPatrolTurnUsageRecorder(provider, investigationModel, session.ID, req.ResourceType, req.ResourceID, req.Identity.FindingID); ok {
 		loop.SetTurnUsageRecorder(recorder)
 	}
-	if s.budgetChecker != nil {
-		loop.SetBudgetChecker(s.budgetChecker)
+	if budgetChecker != nil {
+		loop.SetBudgetChecker(budgetChecker)
 	}
 	executor.SetResolvedContext(sessions.GetResolvedContext(session.ID))
 	if resourceID := strings.TrimSpace(req.ResourceID); resourceID != "" && !executor.AttachResource(ctx, resourceID, req.ResourceType) {
@@ -305,7 +306,7 @@ func validateInvestigationProviderTools(providerTools []providers.Tool, resource
 // projected through the same investigation-profile path the run uses.
 func (s *Service) ListInvestigationTools() []string {
 	s.mu.RLock()
-	executor := s.executor
+	executor := s.executor.Clone()
 	effectiveControlLevel := s.effectiveControlLevelLocked()
 	s.mu.RUnlock()
 	if executor == nil {

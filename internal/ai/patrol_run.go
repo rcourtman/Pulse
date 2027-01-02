@@ -45,10 +45,11 @@ func (p *PatrolService) Start(ctx context.Context) {
 	p.running = true
 	p.stopCh = make(chan struct{})
 	p.configChanged = make(chan struct{}, 1) // Buffered to allow non-blocking send
+	interval := p.config.GetInterval()
 	p.mu.Unlock()
 
 	log.Info().
-		Dur("interval", p.config.GetInterval()).
+		Dur("interval", interval).
 		Msg("Starting AI Patrol Service")
 
 	go p.patrolLoop(ctx)
@@ -1493,7 +1494,9 @@ func recordPatrolCircuitResult(breaker *circuit.Breaker, attempted bool, errorCo
 	}
 	if errors.Is(runErr, ErrCostBudgetExceeded) {
 		// Pulse declined to spend; the provider was never called, so there
-		// is no provider failure to count (#1789).
+		// is no provider failure to count (#1789). The trial run a half-open
+		// breaker allowed is still owed, or Patrol would stay blocked.
+		breaker.ReleaseProbe()
 		return
 	}
 	breaker.RecordFailureWithCategory(runErr, circuit.CategorizeError(runErr))

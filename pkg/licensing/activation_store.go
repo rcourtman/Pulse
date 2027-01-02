@@ -93,7 +93,7 @@ func (p *Persistence) SaveActivationState(state *ActivationState) error {
 		return fmt.Errorf("ensure persistent encryption key: %w", err)
 	}
 	if newKey != "" {
-		p.encryptionKey = newKey
+		p.setEncryptionKey(newKey)
 	}
 
 	jsonData, err := json.Marshal(state)

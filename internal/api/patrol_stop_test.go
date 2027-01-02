@@ -144,7 +144,7 @@ func TestPatrolStopReachesEveryWayToChangeSomething(t *testing.T) {
 	expect(router, "after a restart", "default", false)
 	// Saving other settings from a copy that is older than the stop keeps it.
 	ctx := context.WithValue(context.Background(), OrgIDContextKey, "org-a")
-	if err := router.aiSettingsHandler.saveAISettingsConfig(ctx, config.NewDefaultAIConfig()); err != nil {
+	if err := router.aiSettingsHandler.saveAISettingsConfig(ctx, config.AIConfig{}, config.NewDefaultAIConfig()); err != nil {
 		t.Fatal(err)
 	}
 	if err := router.aiSettingsHandler.GetAIService(ctx).LoadConfig(); err != nil {

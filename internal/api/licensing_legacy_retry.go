@@ -20,6 +20,11 @@ var defaultLegacyExchangeRetrySchedule = []time.Duration{
 	30 * time.Minute,
 }
 
+type legacyExchangeRetry struct {
+	stop chan struct{}
+	done chan struct{} // closed when the goroutine exits
+}
+
 // scheduleLegacyExchangeRetry retries a failed startup v5→v6 license exchange
 // in the background. The startup exchange runs once per process; without a
 // retry loop, a transient license-server failure at first boot left a paying
@@ -30,8 +35,8 @@ func (h *LicenseHandlers) scheduleLegacyExchangeRetry(orgID, legacyJWT string) {
 	if h == nil || strings.TrimSpace(legacyJWT) == "" {
 		return
 	}
-	stop := make(chan struct{})
-	if _, alreadyRunning := h.legacyExchangeRetries.LoadOrStore(orgID, stop); alreadyRunning {
+	retry := &legacyExchangeRetry{stop: make(chan struct{}), done: make(chan struct{})}
+	if _, alreadyRunning := h.legacyExchangeRetries.LoadOrStore(orgID, retry); alreadyRunning {
 		return
 	}
 
@@ -41,12 +46,13 @@ func (h *LicenseHandlers) scheduleLegacyExchangeRetry(orgID, legacyJWT string) {
 	}
 
 	go func() {
-		defer h.legacyExchangeRetries.CompareAndDelete(orgID, stop)
+		defer close(retry.done)
+		defer h.legacyExchangeRetries.CompareAndDelete(orgID, retry)
 
 		for attempt := 0; ; attempt++ {
 			timer := time.NewTimer(schedule[min(attempt, len(schedule)-1)])
 			select {
-			case <-stop:
+			case <-retry.stop:
 				timer.Stop()
 				return
 			case <-timer.C:
@@ -101,14 +107,28 @@ func (h *LicenseHandlers) scheduleLegacyExchangeRetry(orgID, legacyJWT string) {
 	}()
 }
 
-// stopLegacyExchangeRetry cancels a pending background exchange retry loop.
-func (h *LicenseHandlers) stopLegacyExchangeRetry(orgID string) {
+// stopLegacyExchangeRetry cancels a pending background exchange retry loop. An
+// exchange that is already in flight still completes.
+func (h *LicenseHandlers) stopLegacyExchangeRetry(orgID string) *legacyExchangeRetry {
 	if h == nil {
-		return
+		return nil
 	}
-	if v, ok := h.legacyExchangeRetries.LoadAndDelete(orgID); ok {
-		if stop, ok := v.(chan struct{}); ok {
-			close(stop)
-		}
+	v, ok := h.legacyExchangeRetries.LoadAndDelete(orgID)
+	if !ok {
+		return nil
+	}
+	retry, ok := v.(*legacyExchangeRetry)
+	if !ok {
+		return nil
+	}
+	close(retry.stop)
+	return retry
+}
+
+// stopLegacyExchangeRetryAndWait also waits for an exchange in flight, which
+// the license-server client limits in time.
+func (h *LicenseHandlers) stopLegacyExchangeRetryAndWait(orgID string) {
+	if retry := h.stopLegacyExchangeRetry(orgID); retry != nil {
+		<-retry.done
 	}
 }

@@ -12739,6 +12739,13 @@ health/wearout alert identifier must also agree
 (`TestContract_UnenrichedReportTypesAttachTheSubjectsAlerts`). The legacy
 `node` enricher keeps its name-based match for direct API callers.
 
+A refreshed or rejected lease applies only while the saved refresh token is
+still the one the request was made with, and it is merged into the billing
+state as saved at that moment. `POST /api/license/clear` therefore stays
+cleared when a lease refresh or a v5 migration exchange
+(`internal/api/licensing_legacy_retry.go`) was in flight: it ends the pending
+migration and waits for an exchange in flight before clearing.
+
 `reporting_subject_alerts.go` is an exact shared-default-pipeline exception in
 the Go and shell repository-boundary classifiers, not new migration debt. It
 registers no route, changes no entitlement and imports no private licensing
@@ -14043,6 +14050,14 @@ router starts it simple on its first start instead, with the same two values.
 Demo, sample-data and hosted installs are left out, and so is any data directory
 that was there before. `TestStartsWithoutSetup` pins this. No route or payload
 changes.
+
+Every request reads the allowed CORS origins, the license and SSO handlers read
+the public URL, and the security status handler reads the login name, under the
+config lock that settings saves hold. Answers and headers are unchanged.
+
+First-run security setup answers 409 when another request has saved a login
+since it started, instead of replacing that login and API token. Other setup
+answers are unchanged.
 
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
@@ -16814,6 +16829,78 @@ scheduled tariff transitions without altering route paths, auth scopes, or expor
 adapting `chat.TurnUsage` to `ai.PatrolTurnUsage`.
 Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
 `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### Override migration waits for a settings save (1 January 2027)
+
+Alert settings saved by a person, a connection edit or an import are no longer
+undone by the background override migration, which now takes the alert manager's
+edit lock or waits for the next round. Stored settings keep their form.
+
+### AI settings saved while a provider answers (1 January 2027)
+
+A settings save that asks a provider about its models applies only what it
+changed to the settings stored when the answer arrives. Settings, sign-ins and
+usage saved meanwhile stay. Proof:
+`TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
+### Availability checks keep every change (1 January 2027)
+
+Adding, editing and removing an availability check, and replacing the token of a
+push check, load, change and save the list under one lock, as does the
+background migration of availability links. An edit starts over when its check
+changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
+`TestAvailabilityLinkMigrationKeepsACheckSavedMeanwhile`.
+
+### Metadata patches keep each other's fields (1 January 2027)
+
+Two patches of one guest, container or host at the same time both take effect:
+each reads the stored entry and saves it in one turn. Proof:
+`TestConcurrentMetadataPatchesKeepEachOthersFields`.
+
+### Relay settings saves take turns (1 January 2027)
+
+Every writer of the relay settings loads and saves them under one lock, and a
+settings save holds another until the client it restarts is running. A revoked
+companion token stays revoked and only one relay client remains. Proof:
+`TestRevokedCompanionTokenStaysRevokedDuringOtherRelaySaves` and
+`TestConcurrentRelaySavesLeaveOneClientToStop`.
+
+### Agent deployments that finish while somebody acts on them (1 January 2027)
+
+Cancelling a deployment that has just finished leaves it finished, one retry of
+a deployment runs at a time, and the event stream of a deployment that finished
+while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
+`TestOnlyOneRetryOfAJobRunsAtATime` and
+`TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
+
+### A reloaded monitor keeps push, analysis and license (1 January 2027)
+
+Every reload builds a new monitor. It now gets the mobile push, the AI analysis
+of alerts and the license check that the first one got at startup, and request
+handlers read the current monitor under its lock. Proof:
+`TestReloadedMonitorKeepsPushAnalysisAndLicense` and
+`TestMonitorReadersDoNotRaceWithAReload`.
+
+### Connection readers copy the saved list (1 January 2027)
+
+The connection health pass and the lookup of a cluster member's address read the
+configured connections under the configuration lock, so a save at that moment
+cannot hand them a half-written entry. Proof:
+`TestConnectionReadersDoNotRaceWithASave`.
+
+### Diagnostics outlive the caller that started them (1 January 2027)
+
+One diagnostics run is shared by everyone who asks within its cache time. It no
+longer ends when the caller that started it leaves, so a closed page does not
+record reachable connections as failed for the next one. The run keeps its own
+30 second limit. Proof: `TestDiagnosticsOutliveTheCallerThatStartedThem`.
+
+### Assistant streams end with their handler (1 January 2027)
+
+The keepalive and progress writers of an Assistant stream end before its request
+handler returns. A write after that reaches a response the server has already
+recycled and can stop the whole process. Proof:
+`TestAssistantStreamsWriteNothingAfterTheyEnd`.
 
 ### Proxmox connection guest agent readings (29 December 2026)
 

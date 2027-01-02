@@ -903,8 +903,8 @@ func (p *PatrolService) moveUpdateFindings(from, to string) {
 		finding.ID = fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, to, finding.DetectedAt.Unix())
 		finding.ResourceID = to
 		p.findings.Add(finding)
-		if stored := p.findings.Get(finding.ID); stored != nil && p.unifiedFindingCallback != nil {
-			p.unifiedFindingCallback(stored)
+		if stored := p.findings.Get(finding.ID); stored != nil {
+			p.pushUnifiedFinding(stored)
 		}
 	}
 }

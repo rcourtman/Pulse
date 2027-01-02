@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -205,7 +206,14 @@ func (s *Store) findLegacyKnowledgePath(guestID string) (string, error) {
 	return "", nil
 }
 
-// GetKnowledge retrieves knowledge for a guest
+// clone returns a copy callers can read while notes are saved or deleted.
+func (k *GuestKnowledge) clone() *GuestKnowledge {
+	copied := *k
+	copied.Notes = slices.Clone(k.Notes)
+	return &copied
+}
+
+// GetKnowledge retrieves a copy of the knowledge for a guest
 func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 	guestID = normalizeGuestID(guestID)
 	if isUnsupportedGuestID(guestID) {
@@ -214,6 +222,7 @@ func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 
 	s.mu.RLock()
 	if cached, ok := s.cache[guestID]; ok {
+		cached = cached.clone()
 		s.mu.RUnlock()
 		return cached, nil
 	}
@@ -228,7 +237,7 @@ func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 
 	// Double-check after acquiring write lock
 	if cached, ok := s.cache[guestID]; ok {
-		return cached, nil
+		return cached.clone(), nil
 	}
 
 	filePath := s.guestFilePath(guestID)
@@ -249,7 +258,7 @@ func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 				Notes:   []Note{},
 			}
 			s.cache[guestID] = knowledge
-			return knowledge, nil
+			return knowledge.clone(), nil
 		}
 		knowledge, migratedPlaintext, err = s.loadKnowledgeFromPath(activePath)
 		if err != nil {
@@ -276,7 +285,7 @@ func (s *Store) GetKnowledge(guestID string) (*GuestKnowledge, error) {
 		}
 	}
 
-	return knowledge, nil
+	return knowledge.clone(), nil
 }
 
 // SaveNote adds or updates a note for a guest

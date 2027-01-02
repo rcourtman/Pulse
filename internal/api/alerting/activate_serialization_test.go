@@ -140,3 +140,47 @@ func TestActivateAlertsHandlesNilNotificationManager(t *testing.T) {
 	mockManager.AssertExpectations(t)
 	mockPersist.AssertExpectations(t)
 }
+
+// The monitor migrates alert overrides on its own and saves the whole
+// configuration. Both ways of changing it have to keep that out until saved.
+func TestAlertConfigChangesHoldTheEditLockUntilSaved(t *testing.T) {
+	for name, change := range map[string]func(*AlertHandlers, http.ResponseWriter){
+		"update": func(h *AlertHandlers, w http.ResponseWriter) {
+			h.UpdateAlertConfig(w, httptest.NewRequest(http.MethodPut, "/api/alerts/config", bytes.NewBufferString(`{"overrides":{"node-1":{"disabled":true}}}`)))
+		},
+		"activate": func(h *AlertHandlers, w http.ResponseWriter) {
+			h.ActivateAlerts(w, httptest.NewRequest(http.MethodPost, "/api/alerts/activate", nil))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			alertMgr := alerts.NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(alertMgr.Stop)
+			initial := alertMgr.GetConfig()
+			initial.ActivationState = alerts.ActivationPending
+			alertMgr.UpdateConfig(initial)
+			persist := &blockingAlertConfigPersistence{saveEntered: make(chan struct{}), releaseSave: make(chan struct{})}
+			monitor := new(MockAlertMonitor)
+			monitor.On("GetAlertManager").Return(alertMgr)
+			monitor.On("GetConfigPersistence").Return(persist)
+			notificationMgr := notifications.NewNotificationManagerWithDataDir("", t.TempDir())
+			t.Cleanup(notificationMgr.Stop)
+			monitor.On("GetNotificationManager").Return(notificationMgr)
+
+			w := httptest.NewRecorder()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				change(NewAlertHandlers(nil, monitor, nil), w)
+			}()
+			<-persist.saveEntered
+			_, free := alertMgr.TryLockConfigEdits()
+			close(persist.releaseSave)
+			<-done
+			assert.False(t, free, "a background change could start during the save")
+			assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			unlock, free := alertMgr.TryLockConfigEdits()
+			require.True(t, free)
+			unlock()
+		})
+	}
+}

@@ -187,6 +187,19 @@ func (s *Store) UpdateJobStatus(ctx context.Context, id string, status JobStatus
 	return nil
 }
 
+// StartCanceling moves a running job to canceling. It reports false, and leaves
+// the job alone, when the job is not running any more.
+func (s *Store) StartCanceling(ctx context.Context, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE deploy_jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ?`,
+		string(JobCanceling), time.Now().UTC().Format(time.RFC3339), id, string(JobRunning))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // ListJobs returns the most recent jobs for an org, ordered by creation time descending.
 func (s *Store) ListJobs(ctx context.Context, orgID string, limit int) ([]Job, error) {
 	if limit <= 0 {

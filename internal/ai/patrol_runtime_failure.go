@@ -625,8 +625,11 @@ func (p *PatrolService) resolvePatrolRuntimeFailureFinding(reason string) bool {
 	}
 
 	p.findings.Resolve(errorFindingID, true)
-	if resolver := p.unifiedFindingResolver; resolver != nil {
-		resolver(errorFindingID)
+	p.mu.RLock()
+	resolveUnified := p.unifiedFindingResolver
+	p.mu.RUnlock()
+	if resolveUnified != nil {
+		resolveUnified(errorFindingID)
 	}
 	log.Info().Str("reason", reason).Msg("AI Patrol: Resolved patrol runtime finding")
 	return true

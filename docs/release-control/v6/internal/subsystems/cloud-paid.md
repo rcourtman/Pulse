@@ -2072,6 +2072,26 @@ or transport failures retain the last signed grant and surface non-secret
 synchronization health through `/api/license/status`. The global operator feed
 remains Relay-only. Real external Stripe-to-runtime proof remains release-gated.
 
+A license-server answer applies only to the installation that asked. When
+another key is activated while a status check or grant refresh is in flight,
+its grant, revocation or suspension is discarded, and the loops continue with
+the new installation. Stopping a loop waits for that loop alone, never for one
+started after it.
+
+The hosted lease refresh in `internal/api/hosted_entitlement_refresh.go`
+follows the same rule: its answer is dropped when the saved refresh token was
+removed or replaced meanwhile. License handlers change a saved billing state
+under one lock, and removing a license also ends a pending v5 migration. Pinned
+by `internal/api/licensing_state_race_test.go`.
+
+License handlers read the public URL that binds a hosted lease to its host
+under the config lock, as a settings save can replace it at any time.
+
+The first license and activation saves of an installation create `.license-key`
+one at a time. Saves that run together use the same key, so the files stay
+readable after a restart. `TestConcurrentFirstSavesStayReadable` pins this. The
+file formats are unchanged.
+
 The first grant refresh after a start is timed from `last_refreshed_at`, not from
 process start, and runs within seconds when it is overdue. Proof:
 `TestGrantRefreshAfterRestartHonoursLastRefresh`.
