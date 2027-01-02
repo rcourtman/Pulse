@@ -64,6 +64,14 @@ describe('notificationSetupModel', () => {
     ).toBe('https://example.com/gotify/message?token=app-token-1');
 
     expect(
+      buildSetupWebhook(
+        gotify,
+        { server: 'https://gotify.example.com/message/message/', token: 'app-token-1' },
+        false,
+      ).url,
+    ).toBe('https://gotify.example.com/message?token=app-token-1');
+
+    expect(
       webhookSetupIssue(gotify, {
         server: 'https://gotify.example.com/message?token=old',
         token: 'app-token-1',
@@ -98,5 +106,38 @@ describe('notificationSetupModel', () => {
         topic: 'pulse-alerts-x7k2',
       }),
     ).toContain('without a query string or fragment');
+  });
+
+  it('catches Discord /slack or /github suffixes, Slack channel links, and cross-service URLs', () => {
+    const discord = serviceById('discord');
+    const slack = serviceById('slack');
+
+    expect(
+      webhookSetupIssue(discord, {
+        url: 'https://discord.com/api/webhooks/123456/secret/slack',
+      }),
+    ).toContain('Remove /slack');
+    expect(
+      webhookSetupIssue(discord, {
+        url: 'https://hooks.slack.com/services/T00/B00/XXX',
+      }),
+    ).toContain('Slack webhook URL, not Discord');
+
+    expect(
+      webhookSetupIssue(slack, {
+        url: 'https://app.slack.com/client/T00/C00',
+      }),
+    ).toContain('Slack workspace or channel link');
+    expect(
+      webhookSetupIssue(slack, {
+        url: 'https://discord.com/api/webhooks/123456/secret',
+      }),
+    ).toContain('Discord webhook URL, not Slack');
+    // Discord's /slack compatibility endpoint accepts Slack payloads.
+    expect(
+      webhookSetupIssue(slack, {
+        url: 'https://discord.com/api/webhooks/123456/secret/slack',
+      }),
+    ).toBeNull();
   });
 });
