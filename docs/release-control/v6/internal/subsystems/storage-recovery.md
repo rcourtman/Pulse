@@ -67,6 +67,23 @@ always stays visible, so old storage and backup readings never pass as current.
 
 `internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.
 
+### Retention keeps a backup its server still lists (1 January 2027)
+
+The 90-day cleanup leaves a PVE or PBS backup file in place, whatever its age,
+while reads of its connection within the last 90 days confirm it: either a
+complete read, which also removes what it no longer lists, or a partial read
+when the point itself was written in that time. Polling writes only changed
+points, so a pruned one would otherwise stay away until a restart. Task records,
+snapshots, other providers and connections that are no longer read keep the
+plain 90-day limit. Proof: `internal/recovery/store/retention_test.go`.
+
+### Activity series cover the caller's local days (1 January 2027)
+
+Recovery series group points by the caller's local day, so the first and last
+bucket come from the requested window moved by the same offset. The stored and
+in-memory builders agree. Proof: `internal/recovery/store/store_series_test.go`
+and `internal/api/recovery_series_window_test.go`.
+
 ### Indexed recovery point history
 
 Each subject can have many retained backups and a few frequently updated

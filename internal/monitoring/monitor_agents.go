@@ -869,14 +869,8 @@ func (m *Monitor) removeHostAgentLockedWithCredential(hostID, requiredTokenID st
 	tokenID := strings.TrimSpace(host.TokenID)
 	hostname := strings.TrimSpace(host.Hostname)
 	tokenStillUsed := m.hostAgentTokenUsedOutsideRemoval(tokenID, hostID, host, tombstone)
-	// A clone, or a renamed machine's current record, that has not reported
-	// since a restart is known only from its continuity entry, and revoking the
-	// token it shares with this record would lock it out.
-	for _, other := range otherHostAgents {
-		if tokenID != "" && other.TokenID == tokenID && other.LastSeen.After(m.hostContinuitySince(removedAt)) &&
-			hostAgentIdentifiersMatch(other.MachineID, tombstone.MachineID) {
-			tokenStillUsed = true
-		}
+	if m.agentTokenUsedByEnrolledHost(tokenID, hostID) {
+		tokenStillUsed = true
 	}
 	// High #1, #3 & Medium #1: For collector self-uninstall:
 	// 1) Require positive TokenHash proof + live owner/scope/org verification BEFORE
@@ -2446,42 +2440,64 @@ func (m *Monitor) establishedForkID(hosts []models.Host, baseID, tokenID, machin
 // MatchHostConfigContinuity resolves a host identity for agent config fetches
 // from the persisted continuity store. Live state loses agent-reported hosts
 // across monitor reloads and restarts until the next report lands, and config
-// fetches in that window 404ed with a valid token (#1570). Mirrors the live
-// resolution semantics: a report-scoped token resolves by its binding, a
-// manage-scoped (or absent) token resolves by host ID.
+// fetches in that window 404ed with a valid token (#1570). A non-empty tokenID
+// restricts the match to hosts bound to that token. Hosts sharing a token can
+// also share a reported identifier, so an alias must then name a single host.
 func (m *Monitor) MatchHostConfigContinuity(agentID, tokenID string) (models.Host, bool) {
 	if m == nil || m.hostContinuityStore == nil {
 		return models.Host{}, false
 	}
 	agentID = strings.TrimSpace(agentID)
 	tokenID = strings.TrimSpace(tokenID)
+	if agentID == "" {
+		return models.Host{}, false
+	}
 
-	// RecentEntries is sorted newest-first, so the first match wins.
+	var matches []config.HostContinuityEntry
 	for _, entry := range m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now().UTC())) {
 		if tokenID != "" {
 			if strings.TrimSpace(entry.TokenID) != tokenID {
 				continue
 			}
-		} else if agentID == "" ||
-			(!hostAgentIdentifiersMatch(entry.HostID, agentID) &&
-				!hostAgentIdentifiersMatch(entry.ReportHostID, agentID) &&
-				!hostAgentIdentifiersMatch(entry.AgentReportedID, agentID) &&
-				!hostAgentIdentifiersMatch(entry.MachineID, agentID)) {
+			if strings.TrimSpace(entry.HostID) == agentID {
+				return hostFromContinuityEntry(entry), true
+			}
+		}
+		if !hostAgentIdentifiersMatch(entry.HostID, agentID) &&
+			!hostAgentIdentifiersMatch(entry.ReportHostID, agentID) &&
+			!hostAgentIdentifiersMatch(entry.AgentReportedID, agentID) &&
+			!hostAgentIdentifiersMatch(entry.MachineID, agentID) {
 			continue
 		}
-		return models.Host{
-			ID:          entry.HostID,
-			Hostname:    entry.Hostname,
-			DisplayName: entry.DisplayName,
-			MachineID:   entry.MachineID,
-			TokenID:     entry.TokenID,
-			TokenHash:   strings.TrimSpace(entry.TokenHash),
-			Platform:    entry.Platform,
-			IsLegacy:    entry.IsLegacy,
-		}, true
+		if tokenID == "" {
+			// RecentEntries is sorted newest-first, so the first match wins.
+			return hostFromContinuityEntry(entry), true
+		}
+		matches = append(matches, entry)
 	}
+	if len(matches) != 1 {
+		return models.Host{}, false
+	}
+	return hostFromContinuityEntry(matches[0]), true
+}
 
-	return models.Host{}, false
+// SoleHostConfigContinuity returns the persisted host bound to tokenID when
+// the token is bound to exactly one.
+func (m *Monitor) SoleHostConfigContinuity(tokenID string) (models.Host, bool) {
+	tokenID = strings.TrimSpace(tokenID)
+	if m == nil || m.hostContinuityStore == nil || tokenID == "" {
+		return models.Host{}, false
+	}
+	var matches []config.HostContinuityEntry
+	for _, entry := range m.hostContinuityStore.RecentEntries(m.hostContinuitySince(time.Now().UTC())) {
+		if strings.TrimSpace(entry.TokenID) == tokenID {
+			matches = append(matches, entry)
+		}
+	}
+	if len(matches) != 1 {
+		return models.Host{}, false
+	}
+	return hostFromContinuityEntry(matches[0]), true
 }
 
 // persistedNodeLinkTarget is the node a report persists as the agent's link.

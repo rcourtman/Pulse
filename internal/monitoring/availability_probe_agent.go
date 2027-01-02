@@ -253,7 +253,9 @@ func applicationResultFromReport(entry agentshost.AvailabilityProbeResult) *avai
 	switch failureCode {
 	case "", "status_mismatch", "response_read_failed", "response_too_large", "text_mismatch", "json_invalid", "json_path_missing", "json_value_mismatch":
 	default:
-		failureCode = ""
+		if !availabilityprobe.IsDNSFailureCode(failureCode) {
+			failureCode = ""
+		}
 	}
 	statusCode := entry.ApplicationStatusCode
 	if statusCode < 100 || statusCode > 599 {
@@ -461,6 +463,9 @@ func availabilityProbeAgentTargetPayload(target config.AvailabilityTarget) map[s
 	}
 	if target.UDPExpected != "" {
 		payload["udpExpectedResponse"] = target.UDPExpected
+	}
+	if target.DNS != nil {
+		payload["dns"] = target.DNS
 	}
 	if target.HTTP != nil {
 		// Assigned agents need the complete execution contract. These values are
