@@ -1175,8 +1175,10 @@ registry, credential or rebuild fallback. Local compose keeps its pinned seed
 image default. Each job retains its own containers, data and browser sessions.
 
 Before Docker load, the helper verifies the producer job's manifest digest,
-exact checkout/run/attempt, committed seed pin, three fixed image IDs, archive
-size and archive digest. After load it verifies Linux amd64, the producer's
+exact checkout and run, a run attempt no later than its own, committed seed pin,
+three fixed image IDs, archive size and archive digest. Re-running only the
+failed jobs keeps the producer job and its outputs from an earlier attempt, so
+that attempt's bundle is admitted. After load it verifies Linux amd64, the producer's
 image IDs and source revision labels on both built images. A missing, changed,
 foreign or failed bundle stops the job. Failed production stops fan-out and
 fails the final verdict. Every stable shard and agent registration must pass.
@@ -1186,7 +1188,8 @@ there is no login, alternate registry or pull retry.
 
 `scripts/tests/test_e2e_test_images.py` exercises real tar/gzip/hash/filesystem
 production and admission with a Docker command double, exact command arguments,
-source/run/attempt isolation, changed/truncated/oversized/symlink bytes, wrong
+source/run isolation, reuse in a later attempt, refusal of a later or malformed
+attempt, changed/truncated/oversized/symlink bytes, wrong
 platform/revision/image IDs, terminal failures without replay and fail-closed
 workflow fan-out/verdict mutants. This is source and orchestration proof, not
 real Docker execution, hosted artifact transfer or a completed user journey.

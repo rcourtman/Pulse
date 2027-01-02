@@ -150,8 +150,15 @@ def load(directory, identity):
     keys = {"schema_version", *identity, "seed_image", "images", "archive_sha256", "archive_bytes"}
     if not isinstance(manifest, dict) or set(manifest) != keys or type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
         raise ValueError("Unsupported E2E manifest")
-    if any(manifest[key] != value for key, value in identity.items()):
-        raise ValueError("E2E bundle belongs to another source, run or attempt")
+    if any(manifest[key] != identity[key] for key in ("source_sha", "run_id")):
+        raise ValueError("E2E bundle belongs to another source or run")
+    # "Re-run failed jobs" keeps the producer job of an earlier attempt, with
+    # its job outputs. The digest above already ties these bytes to that job,
+    # so an earlier attempt of this same run is the right bundle.
+    attempt = manifest["run_attempt"]
+    if (not isinstance(attempt, str) or not re.fullmatch(r"[1-9][0-9]*", attempt)
+            or int(attempt) > int(identity["run_attempt"])):
+        raise ValueError("E2E bundle has an invalid or later run attempt")
     if manifest["seed_image"] != seed_image():
         raise ValueError("E2E seed image differs from the committed compose pin")
     ids = manifest["images"]
@@ -170,7 +177,7 @@ def load(directory, identity):
     run("docker", "image", "load", "--input", str(archive))
     if inspect_images(identity["source_sha"]) != ids:
         raise ValueError("Loaded E2E image identities differ from the producer")
-    print("Admitted the producer's exact E2E images for this source/run/attempt")
+    print(f"Admitted the producer's exact E2E images for this source/run, built in attempt {attempt}")
 
 
 def main():
