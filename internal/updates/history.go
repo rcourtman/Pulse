@@ -2,10 +2,12 @@ package updates
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -290,26 +292,27 @@ func (h *UpdateHistory) loadCache() (err error) {
 		}
 	}()
 
-	scanner := bufio.NewScanner(file)
+	// An entry may carry the whole output of a failed update, so a line has no
+	// length limit: one refused line would lose the entire history.
+	reader := bufio.NewReader(file)
 	entries := make([]UpdateHistoryEntry, 0)
 
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			continue
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return fmt.Errorf("read update history file %q: %w", h.logPath, readErr)
 		}
-
-		var entry UpdateHistoryEntry
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			log.Warn().Err(err).Str("line", line).Msg("Failed to parse history entry")
-			continue
+		if line = bytes.TrimSpace(line); len(line) > 0 {
+			var entry UpdateHistoryEntry
+			if err := json.Unmarshal(line, &entry); err != nil {
+				log.Warn().Err(err).Int("bytes", len(line)).Msg("Failed to parse history entry")
+			} else {
+				entries = append(entries, entry)
+			}
 		}
-
-		entries = append(entries, entry)
-	}
-
-	if scanErr := scanner.Err(); scanErr != nil {
-		return fmt.Errorf("scan update history file %q: %w", h.logPath, scanErr)
+		if readErr != nil {
+			break
+		}
 	}
 
 	// Keep only the most recent entries

@@ -27,6 +27,7 @@ type recoveryRig struct {
 	t        *testing.T
 	mgr      *alerts.Manager
 	nm       *notifications.NotificationManager
+	monitor  *Monitor
 	received chan string
 	url      string
 	dataDir  string
@@ -60,7 +61,8 @@ func newRecoveryRig(t *testing.T) *recoveryRig {
 	rig.nm.SetQuietHoursPolicyProvider(rig.mgr.QuietHoursNotificationPolicy)
 	rig.nm.SetAlertHoldProvider(rig.mgr.HoldNotification)
 	rig.nm.SetOccurrenceLifecycleProvider(rig.mgr.NotificationOccurrenceLifecycle)
-	(&Monitor{alertManager: rig.mgr, notificationMgr: rig.nm}).wireExternalAlertCallbacks(nil)
+	rig.monitor = &Monitor{alertManager: rig.mgr, notificationMgr: rig.nm}
+	rig.monitor.wireExternalAlertCallbacks(nil)
 	return rig
 }
 
