@@ -671,6 +671,9 @@ func (e *PulseToolExecutor) executeNativeAppContainerReadLogs(ctx context.Contex
 	if output == "" {
 		return NewTextResult(title + ":\n(no output)"), nil
 	}
+	if redacted, n := safety.RedactSensitiveText(output); n > 0 {
+		output = redacted + fmt.Sprintf("\n\n[redacted %d sensitive value(s)]", n)
+	}
 	return NewTextResult(fmt.Sprintf("%s:\n%s", title, output)), nil
 }
 

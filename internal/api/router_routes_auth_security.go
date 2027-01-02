@@ -326,13 +326,9 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			enabledProviders = ssoCfg.GetEnabledProviders()
 		}
 		hasEnabledSSO := len(enabledProviders) > 0
-		var primaryOIDCConfig *config.OIDCProviderConfig
 		ssoProviders := make([]securityStatusSSOProvider, 0, len(enabledProviders))
 		for i := range enabledProviders {
 			provider := enabledProviders[i]
-			if primaryOIDCConfig == nil && provider.Type == config.SSOProviderTypeOIDC && provider.OIDC != nil {
-				primaryOIDCConfig = provider.OIDC
-			}
 			info := securityStatusSSOProvider{
 				ID:          provider.ID,
 				Name:        provider.Name,
@@ -388,12 +384,14 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 
 		ssoSessionUsername := ""
 		ssoSessionDisplayName := ""
+		ssoLogoutURL := ""
 		if hasEnabledSSO {
 			if cookie, err := readSessionCookie(req); err == nil && cookie.Value != "" && ValidateSession(cookie.Value) {
 				session := GetSessionStore().GetSession(cookie.Value)
 				if session != nil && (strings.TrimSpace(session.OIDCIssuer) != "" || strings.TrimSpace(session.SAMLProviderID) != "") {
 					ssoSessionUsername = GetSessionUsername(cookie.Value)
 					ssoSessionDisplayName = GetSessionDisplayUsername(cookie.Value)
+					ssoLogoutURL = ssoSessionLogoutURL(session, enabledProviders)
 				}
 			}
 		}
@@ -408,15 +406,10 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			ProxyAuthIsAdmin:             proxyAuthIsAdmin,
 			SSOSessionUsername:           ssoSessionUsername,
 			SSOSessionDisplayName:        ssoSessionDisplayName,
+			SSOLogoutURL:                 ssoLogoutURL,
 			TokenScopes:                  authSnapshot.tokenScopes(),
 			SessionCapabilities:          r.securityStatusSessionCapabilities(req.Context()),
 			SettingsCapabilities:         r.securityStatusSettingsCapabilitiesFromSnapshot(authSnapshot),
-		}
-		// The browser opens this address at sign-out. Saved, imported and
-		// environment values are checked here too, not only when settings change.
-		if primaryOIDCConfig != nil && ssoSessionUsername != "" &&
-			validateURL(primaryOIDCConfig.LogoutURL, []string{"https", "http"}) {
-			authenticatedStatus.SSOLogoutURL = primaryOIDCConfig.LogoutURL
 		}
 		if !authSnapshot.canAccessAdminSurface(config.ScopeSettingsRead) {
 			_ = json.NewEncoder(w).Encode(authenticatedStatus)
@@ -929,6 +922,29 @@ func toExtensionSSOConfigSnapshot(cfg *config.SSOConfig) extensions.SSOConfigSna
 	}
 
 	return out
+}
+
+// ssoSessionLogoutURL returns the sign-out page of the provider the session
+// signed in with, or "" when that provider names none or is no longer enabled.
+// Another provider's page would leave the user signed in at their own.
+func ssoSessionLogoutURL(session *SessionData, enabled []config.SSOProvider) string {
+	issuer := strings.TrimSpace(session.OIDCIssuer)
+	if issuer == "" {
+		return ""
+	}
+	for _, provider := range enabled {
+		if provider.Type == config.SSOProviderTypeOIDC && provider.OIDC != nil &&
+			strings.TrimSpace(provider.OIDC.IssuerURL) == issuer &&
+			strings.TrimSpace(provider.OIDC.ClientID) == strings.TrimSpace(session.OIDCClientID) {
+			// The browser opens this address at sign-out. Saved, imported and
+			// environment values are checked here too, not only when settings change.
+			if validateURL(provider.OIDC.LogoutURL, []string{"https", "http"}) {
+				return provider.OIDC.LogoutURL
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 func toExtensionSSOProvider(p config.SSOProvider) extensions.SSOProvider {

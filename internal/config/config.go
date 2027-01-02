@@ -914,6 +914,36 @@ func LoadWithoutLoggingInit() (*Config, error) {
 	return load(false)
 }
 
+// legacyBackendHostMarker records that this data directory came to v6 with
+// BACKEND_HOST in use.
+const legacyBackendHostMarker = ".backend-host-in-use"
+
+// legacyBackendHost returns the address from BACKEND_HOST, the v5 name for
+// BIND_ADDRESS, on a server that first starts v6 with it set. A server that
+// already ran v6 keeps listening as it did: a forgotten value must not make it
+// unreachable after an update.
+func legacyBackendHost(dataDir string) string {
+	host := utils.GetenvTrim("BACKEND_HOST")
+	if host == "" {
+		return ""
+	}
+	marker := filepath.Join(dataDir, legacyBackendHostMarker)
+	if _, err := os.Lstat(marker); err != nil {
+		// Both files are created by v6 and were unknown to v5.
+		for _, name := range []string{filepath.Join("resources", "unified_resources.db"), "deploy.db"} {
+			if _, err := os.Lstat(filepath.Join(dataDir, name)); err == nil {
+				log.Warn().Str("address", host).Msg("BACKEND_HOST is not used on this server. Set BIND_ADDRESS to choose the listen address, and remove BACKEND_HOST")
+				return ""
+			}
+		}
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			log.Error().Err(err).Msg("Could not record that BACKEND_HOST is in use. Set BIND_ADDRESS, or the next start may listen on every address")
+		}
+	}
+	log.Warn().Str("address", host).Msg("Listen address taken from BACKEND_HOST, which is deprecated; set BIND_ADDRESS instead")
+	return host
+}
+
 func load(initLogging bool) (*Config, error) {
 	// Get data directory from environment
 	dataDir := ResolveRuntimeDataDir("")
@@ -1387,6 +1417,9 @@ func load(initLogging bool) (*Config, error) {
 
 	if bindAddr := utils.GetenvTrim("BIND_ADDRESS"); bindAddr != "" {
 		cfg.BindAddress = bindAddr
+		cfg.EnvOverrides["BIND_ADDRESS"] = true
+	} else if legacyHost := legacyBackendHost(dataDir); legacyHost != "" {
+		cfg.BindAddress = legacyHost
 		cfg.EnvOverrides["BIND_ADDRESS"] = true
 	}
 

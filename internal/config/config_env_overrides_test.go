@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -293,4 +295,66 @@ func TestLoad_EnvOverrides_ConnectionTimeoutParsing(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 60*time.Second, cfg.ConnectionTimeout)
 	})
+}
+
+func TestLoadHonorsLegacyBackendHost(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	t.Setenv("BIND_ADDRESS", "")
+	t.Setenv("BACKEND_HOST", "127.0.0.1")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BindAddress != "127.0.0.1" {
+		t.Fatalf("BindAddress = %q, want the legacy BACKEND_HOST address", cfg.BindAddress)
+	}
+
+	t.Setenv("BIND_ADDRESS", "127.0.0.2")
+	if cfg, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BindAddress != "127.0.0.2" {
+		t.Fatalf("BindAddress = %q, want BIND_ADDRESS to win", cfg.BindAddress)
+	}
+}
+
+func TestBackendHostOnlyAppliesToServersThatCameToV6WithIt(t *testing.T) {
+	load := func(t *testing.T, dir string) string {
+		t.Helper()
+		t.Setenv("PULSE_DATA_DIR", dir)
+		t.Setenv("BIND_ADDRESS", "")
+		t.Setenv("BACKEND_HOST", "127.0.0.1")
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.BindAddress
+	}
+	touch := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"deploy.db", filepath.Join("resources", "unified_resources.db")} {
+		t.Run(name, func(t *testing.T) {
+			used := t.TempDir()
+			touch(t, filepath.Join(used, name))
+			if got := load(t, used); got == "127.0.0.1" {
+				t.Fatal("a server that already ran v6 changed its listen address")
+			}
+
+			upgraded := filepath.Join(t.TempDir(), "not", "created", "yet")
+			if got := load(t, upgraded); got != "127.0.0.1" {
+				t.Fatalf("first start: BindAddress = %q", got)
+			}
+			touch(t, filepath.Join(upgraded, name))
+			if got := load(t, upgraded); got != "127.0.0.1" {
+				t.Fatalf("second start: BindAddress = %q", got)
+			}
+		})
+	}
 }

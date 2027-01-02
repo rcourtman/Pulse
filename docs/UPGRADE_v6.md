@@ -480,6 +480,23 @@ only when `FRONTEND_PORT` is unset, so existing installs keep their listener
 port after upgrade. Move deployments to `FRONTEND_PORT`; when both variables
 are set, `FRONTEND_PORT` wins.
 
+### `BACKEND_HOST` Is Carried Over From v5
+
+From v6.13.0, a server that upgrades from v5 keeps listening on the address in
+`BACKEND_HOST`, the v5 name for `BIND_ADDRESS`, when `BIND_ADDRESS` is not set.
+
+A server that already ran v6 does not change: it goes on ignoring `BACKEND_HOST` and logs
+a warning at start-up. If you meant Pulse to listen on one address only, set
+`BIND_ADDRESS` there. In both cases, move to `BIND_ADDRESS` and remove `BACKEND_HOST`.
+
+### Single Sign-On Settings Carried Over From v5
+
+From v6.13.0, an upgrade from v5 also carries over the `OIDC_ALLOWED_GROUPS`,
+`OIDC_ALLOWED_DOMAINS` and `OIDC_ALLOWED_EMAILS` variables. On a server that already runs
+v6, they are applied once if nobody has changed the migrated provider's limits since. If
+someone can't sign in after the update, check these variables and the limits under
+**Settings → Security → Single Sign-On**.
+
 ### SSO Outbound Network and Redirect Boundaries
 
 Starting in v6.0.0, server-side OIDC discovery, JWKS, token, and userinfo

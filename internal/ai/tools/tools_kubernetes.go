@@ -7,6 +7,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/safety"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -555,6 +556,9 @@ func (e *PulseToolExecutor) executeKubernetesLogs(ctx context.Context, args map[
 	output := result.Stdout
 	if result.Stderr != "" && result.ExitCode != 0 {
 		output += "\n" + result.Stderr
+	}
+	if redacted, n := safety.RedactSensitiveText(output); n > 0 {
+		output = redacted + fmt.Sprintf("\n\n[redacted %d sensitive value(s)]", n)
 	}
 
 	if result.ExitCode == 0 {

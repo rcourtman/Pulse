@@ -77,6 +77,8 @@ func (e *PulseToolExecutor) executeFileRead(ctx context.Context, path, targetHos
 		if errMsg == "" {
 			errMsg = result.Stdout
 		}
+		// A read that failed partway can still carry file contents.
+		errMsg, _ = safety.RedactSensitiveText(errMsg)
 		if dockerContainer != "" {
 			return NewErrorResult(fmt.Errorf("Failed to read file from container '%s' (exit code %d): %s", dockerContainer, result.ExitCode, errMsg)), nil
 		}

@@ -4,6 +4,8 @@
 package aicontracts
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -174,7 +176,13 @@ func containsStdoutRedirection(command string) bool {
 			continue
 		}
 		if i > 0 && command[i-1] == '2' {
-			continue
+			target := strings.TrimLeft(command[i+1:], " \t")
+			if rest, ok := strings.CutPrefix(target, "/dev/null"); ok && (rest == "" || strings.ContainsAny(rest[:1], " \t|;&")) {
+				continue
+			}
+			if strings.HasPrefix(target, "&1") {
+				continue
+			}
 		}
 		return true
 	}
@@ -208,7 +216,7 @@ var ReadOnlyPatterns = []string{
 	"systemctl list-units", "systemctl list-timers",
 	"service status", "service --status-all",
 	// Proxmox read-only
-	"pct list", "pct status", "pct config", "pct df", "pct fstrim",
+	"pct list", "pct status", "pct config", "pct df",
 	"qm list", "qm status", "qm config", "qm guest cmd",
 	"pvesh get", "pvecm status", "pvecm nodes", "pveversion", "pvesm status",
 	"zpool status", "zpool list", "zfs list", "zfs get",
@@ -264,7 +272,7 @@ func IsReadOnlyCommand(command string) bool {
 	if normalizedCmd == "" {
 		return false
 	}
-	if containsShellChaining(command) {
+	if containsShellChaining(command) || containsStdoutRedirection(command) {
 		return false
 	}
 	if strings.Contains(command, "|") {
@@ -280,21 +288,215 @@ func IsReadOnlyCommand(command string) bool {
 		}
 		return true
 	}
+	return isReadOnlyPart(command)
+}
+
+func isReadOnlyPart(cmd string) bool {
+	normalizedCmd := strings.TrimSpace(strings.ToLower(cmd))
+	fields, known := shellWords(cmd)
+	if !known || hasMutatingArguments(fields) {
+		return false
+	}
 	for _, pattern := range ReadOnlyPatterns {
-		patternLower := strings.ToLower(pattern)
-		if strings.HasPrefix(normalizedCmd, patternLower) {
+		rest, matched := strings.CutPrefix(normalizedCmd, strings.ToLower(pattern))
+		if !matched {
+			continue
+		}
+		// The pattern must end where a word ends, so "w" is not "wget" and
+		// "ps" is not "psql". Patterns ending in / name a directory, and an
+		// option may carry more letters or its value, as in rpm -ql or ping -c4.
+		words := strings.Fields(pattern)
+		if rest == "" || strings.HasSuffix(pattern, " ") || strings.HasSuffix(pattern, "/") ||
+			strings.HasPrefix(words[len(words)-1], "-") ||
+			strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t") {
 			return true
 		}
 	}
 	return false
 }
 
-func isReadOnlyPart(cmd string) bool {
-	normalizedCmd := strings.TrimSpace(strings.ToLower(cmd))
-	for _, pattern := range ReadOnlyPatterns {
-		patternLower := strings.ToLower(pattern)
-		if strings.HasPrefix(normalizedCmd, patternLower) {
-			return true
+// shellWords splits a command into words the way a shell does, joining quoted
+// and escaped pieces. It reports false when the words can't be known from the
+// text: a quote left open, as when a command is cut at a quoted |, or an unquoted
+// variable or brace list that the shell would expand.
+func shellWords(cmd string) ([]string, bool) {
+	var words []string
+	var word strings.Builder
+	var quote rune
+	inWord, escaped, inBrace := false, false, false
+	for _, c := range cmd {
+		switch {
+		case escaped:
+			word.WriteRune(c)
+			escaped = false
+		case c == '\\' && quote != '\'':
+			inWord, escaped = true, true
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else {
+				word.WriteRune(c)
+			}
+		case c == '\'' || c == '"':
+			quote, inWord = c, true
+		case c == ' ' || c == '\t':
+			if inWord {
+				words = append(words, word.String())
+				word.Reset()
+				inWord = false
+			}
+		case c == '$', inBrace && (c == ',' || c == '.'):
+			return nil, false
+		default:
+			if c == '{' || c == '}' {
+				inBrace = c == '{'
+			}
+			word.WriteRune(c)
+			inWord = true
+		}
+	}
+	if quote != 0 || escaped {
+		return nil, false
+	}
+	if inWord {
+		words = append(words, word.String())
+	}
+	return words, true
+}
+
+// hasMutatingArguments reports inspection tools whose arguments turn them into
+// a change. Case matters: ss -k and smartctl -x print, ss -K and smartctl -X act.
+func hasMutatingArguments(fields []string) bool {
+	if len(fields) == 0 {
+		return false
+	}
+	args := make([]string, 0, len(fields)-1)
+	var words []string
+	for _, field := range fields[1:] {
+		args = append(args, field)
+		if !strings.HasPrefix(field, "-") {
+			words = append(words, strings.ToLower(field))
+		}
+	}
+	// option matches whole long options, with or without a value, and letters
+	// anywhere in a group of short ones.
+	option := func(letters string, long ...string) bool {
+		for _, arg := range args {
+			if name, isLong := strings.CutPrefix(arg, "--"); isLong {
+				name, _, _ = strings.Cut(strings.ToLower(name), "=")
+				for _, prefix := range long {
+					if name != "" && strings.HasPrefix(name, prefix) {
+						return true
+					}
+				}
+			} else if strings.HasPrefix(arg, "-") && letters != "" && strings.ContainsAny(arg[1:], letters) {
+				return true
+			}
+		}
+		return false
+	}
+	switch strings.ToLower(fields[0]) {
+	case "find":
+		for _, arg := range args {
+			switch strings.ToLower(arg) {
+			case "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls":
+				return true
+			}
+		}
+	case "ip":
+		// ip accepts shortened verbs ("ip l s" is set), so name the ones that read.
+		if len(words) > 1 {
+			switch words[1] {
+			case "show", "list", "lst", "ls", "sh", "get":
+			default:
+				return true
+			}
+		}
+	case "ifconfig":
+		return len(words) > 1
+	case "arp":
+		return option("dsf", "delete", "set", "file")
+	case "ss":
+		return option("KD", "kill", "diag")
+	case "dmidecode":
+		return option("", "dump-bin")
+	case "file":
+		return option("C", "compile")
+	case "hwinfo":
+		return option("", "log", "save", "dump-db")
+	case "inxi":
+		return option("U", "update")
+	case "kubectl":
+		return option("", "output-dir")
+	case "lastlog":
+		return option("CS", "clear", "set")
+	case "less":
+		return option("oO", "log-file")
+	case "journalctl":
+		return option("", "cursor-file", "vacuum", "rotate", "flush", "sync", "relinquish-var", "smart-relinquish-var", "setup-keys", "update-catalog")
+	case "dmesg":
+		return option("CcDEn", "clear", "read-clear", "console-")
+	case "sensors":
+		return option("s", "set")
+	case "smartctl":
+		for _, arg := range args {
+			switch {
+			case strings.HasPrefix(arg, "--"):
+				if option("", "smart", "offlineauto", "saveauto", "set", "test", "abort") {
+					return true
+				}
+			case strings.HasPrefix(arg, "-"):
+				// Letters after one that takes a value belong to that value.
+				flags := arg[1:]
+				if i := strings.IndexAny(flags, "lnrdqbfvTFgBP"); i >= 0 {
+					flags = flags[:i]
+				}
+				if strings.ContainsAny(flags, "soSXt") {
+					return true
+				}
+			}
+			switch {
+			case strings.Contains(arg, "reset"), strings.Contains(arg, "scterc,"), strings.Contains(arg, "scttemphist"), strings.Contains(arg, "scttempint,"):
+				return true
+			}
+		}
+	case "date":
+		for i, arg := range args {
+			lower := strings.ToLower(arg)
+			if strings.HasPrefix(lower, "-s") || strings.HasPrefix(lower, "--set") {
+				return true
+			}
+			// A bare word that is not a format or an option's value sets the clock.
+			if !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+") {
+				belongsToEarlier := false
+				for _, earlier := range args[:i] {
+					switch earlier {
+					case "-d", "--date", "-r", "--reference", "-f", "--file":
+						belongsToEarlier = true
+					}
+					belongsToEarlier = belongsToEarlier || strings.HasPrefix(earlier, "+")
+				}
+				if !belongsToEarlier {
+					return true
+				}
+			}
+		}
+	case "hostname":
+		// Any word that is not an option becomes the new name.
+		return len(words) > 0 || option("Fb", "file", "boot")
+	case "env":
+		// Any word that is not an option is a variable or program to run.
+		return len(words) > 0 || option("S", "split-string")
+	case "qm":
+		if len(words) > 1 && words[0] == "guest" && words[1] == "cmd" {
+			if len(words) < 4 {
+				return true
+			}
+			switch words[3] {
+			case "fsfreeze-status", "info", "network-get-interfaces", "ping":
+			default:
+				return !strings.HasPrefix(words[3], "get-")
+			}
 		}
 	}
 	return false
@@ -314,11 +516,76 @@ func isSafePipeCommand(cmd string) bool {
 	}
 	normalizedCmd := strings.TrimSpace(strings.ToLower(cmd))
 	for _, pattern := range safePipePatterns {
-		if strings.HasPrefix(normalizedCmd, pattern) {
-			if strings.HasPrefix(normalizedCmd, "sed") && strings.Contains(normalizedCmd, "-i") {
-				return false
+		rest, matched := strings.CutPrefix(normalizedCmd, pattern)
+		if matched && (rest == "" || rest[0] == ' ' || rest[0] == '\t') {
+			args, known := shellWords(strings.TrimSpace(cmd)[len(pattern):])
+			return known && !filterWrites(pattern, args)
+		}
+	}
+	return false
+}
+
+// sedPrints matches sed scripts that only select, drop or change lines on their
+// way through: an optional address, then p, d, q or =, or s with plain flags.
+var sedPrints = regexp.MustCompile(`^(([0-9]+|\$|/[^/\\]*/)(,([0-9]+|\$|/[^/\\]*/))?)?([pdq=]|s(/[^/\\]*/[^/\\]*/|#[^#\\]*#[^#\\]*#|,[^,\\]*,[^,\\]*,)[gpiI0-9]*)$`)
+
+// filterWrites reports text filters told to write a file or run a script.
+func filterWrites(name string, args []string) bool {
+	files, sedScripts := 0, 0
+	for i, arg := range args {
+		long := strings.HasPrefix(arg, "--")
+		short := !long && len(arg) > 1 && arg[0] == '-'
+		hasLong := func(prefixes ...string) bool {
+			for _, prefix := range prefixes {
+				if strings.HasPrefix(arg, prefix) {
+					return true
+				}
 			}
+			return false
+		}
+		switch name {
+		case "tee /dev/null":
 			return true
+		case "sort":
+			if (short && strings.Contains(arg, "o")) || hasLong("--o", "--compress") {
+				return true
+			}
+		case "uniq":
+			// The second file named is the one written.
+			if !short && !long && (i == 0 || !slices.Contains([]string{"-f", "-s", "-w"}, args[i-1])) {
+				if files++; files > 1 {
+					return true
+				}
+			}
+		case "less":
+			if (short && strings.ContainsAny(arg, "oO")) || hasLong("--log-file", "--LOG-FILE") {
+				return true
+			}
+		case "awk":
+			if (short && strings.ContainsRune("fieEdop", rune(arg[1]))) ||
+				hasLong("--file", "--include", "--exec", "--source", "--dump", "--pretty", "--profile", "--debug") {
+				return true
+			}
+		case "yq":
+			if (short && strings.ContainsAny(arg, "is")) || hasLong("--in", "--split") {
+				return true
+			}
+		case "sed":
+			switch {
+			case long:
+				if arg != "--quiet" && arg != "--silent" && arg != "--regexp-extended" {
+					return true
+				}
+			case short:
+				if strings.Trim(arg[1:], "nrEe") != "" {
+					return true
+				}
+			case sedScripts == 0 || strings.HasSuffix(args[i-1], "e") && strings.HasPrefix(args[i-1], "-"):
+				sedScripts++
+				if !sedPrints.MatchString(arg) {
+					return true
+				}
+			}
 		}
 	}
 	return false

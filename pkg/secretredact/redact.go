@@ -13,6 +13,13 @@ var (
 	pemBeginRE = regexp.MustCompile(`(?m)^\s*-----BEGIN [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
 	pemEndRE   = regexp.MustCompile(`(?m)^\s*-----END [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
 
+	// The same block when each line carries something else first, such as the
+	// timestamp of a log, and when the whole block sits on one line with escaped
+	// line breaks.
+	pemInnerBeginRE = regexp.MustCompile(`-----BEGIN [A-Z0-9 ][A-Z0-9 ]+-----`)
+	pemInnerEndRE   = regexp.MustCompile(`-----END [A-Z0-9 ][A-Z0-9 ]+-----`)
+	pemOneLineRE    = regexp.MustCompile(`-----BEGIN [A-Z0-9 ][A-Z0-9 ]+-----.*?-----END [A-Z0-9 ][A-Z0-9 ]+-----`)
+
 	// Common secret-bearing key/value patterns. The key may carry an
 	// identifier prefix, because environment-style names (DB_PASSWORD,
 	// POSTGRES_PASSWORD, PULSE_TOKEN, JWT_SECRET) are the commonest shape in
@@ -28,7 +35,12 @@ var (
 	escapedKVSecretRE = regexp.MustCompile(`(?i)(\\"(?:[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `|authorization|credential)|pass|pwd)\\"\s*:\s*\\")(?:[^"\\]|\\\\\\"|\\\\|\\[^"\\])+`)
 	xmlSecretRE       = regexp.MustCompile(`(?i)(<(?:[A-Za-z0-9_.:-]*?(?:` + secretKeyWords + `)|pass|pwd)(?:\s[^<>]*)?>)(?:[^<]+(</)|[^\s<][^<]*$)`)
 	querySecretRE     = regexp.MustCompile(`(?i)((?:[?&]|&amp;|\\u0026)(?:key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|secret|password|passwd|sig)=)[^\s&"']+`)
-	bearerRE          = regexp.MustCompile(`(?i)(\bauthorization\s*:\s*bearer\s+)([A-Za-z0-9\-._~+/]+=*)`)
+	// A Kubernetes environment entry keeps the name and the value in separate
+	// fields: on one line as JSON, or on two lines as YAML or indented JSON.
+	envEntrySecretRE = regexp.MustCompile(`(?i)(\\*"name\\*"\s*:\s*\\*"[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `)\\*"\s*,\s*\\*"value\\*"\s*:\s*\\*")[^"\\]+`)
+	envNameLineRE    = regexp.MustCompile(`(?i)^\s*(?:-\s+)?"?name"?\s*:\s*"?[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `)"?\s*,?\s*$`)
+	envValueLineRE   = regexp.MustCompile(`(?i)^(\s*"?value"?\s*:\s*)\S.*$`)
+	bearerRE         = regexp.MustCompile(`(?i)(\bauthorization\s*:\s*bearer\s+)([A-Za-z0-9\-._~+/]+=*)`)
 	// Command-line flags that take a credential as the next word, as seen in
 	// process listings and unit files: --token VALUE, --db-password VALUE.
 	// The flag must start a word, so prose such as "csrf-token mismatch" stays.
@@ -49,7 +61,9 @@ var (
 	jwtRE          = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b`)
 	openAIKeyRE    = regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{8,}\b`)
 	googleAPIKeyRE = regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{10,}\b`)
-	githubTokenRE  = regexp.MustCompile(`\bgh[opsur]_[A-Za-z0-9_]{10,}\b`)
+	githubTokenRE  = regexp.MustCompile(`\b(?:gh[opsur]|github_pat)_[A-Za-z0-9_]{10,}\b`)
+	gitlabTokenRE  = regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{10,}`)
+	slackTokenRE   = regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9-]{10,}`)
 )
 
 // Placeholder replaces a redacted value.
@@ -59,7 +73,7 @@ const redactedSecretValue = Placeholder
 
 // secretKeyWords are the key endings that mark a credential value. "pass" and
 // "pwd" need a separator in front: "bypass" and a shell's PWD are not secrets.
-const secretKeyWords = `password|passwd|passphrase|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key(?:[_-]?base)?|auth[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|credentials?|client[_-]?key[_-]?data|[_.-](?:pass|pwd)`
+const secretKeyWords = `password|passwd|encryption[_-]?key|signing[_-]?key|passphrase|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key(?:[_-]?base)?|auth[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|credentials?|client[_-]?key[_-]?data|[_.-](?:pass|pwd)`
 
 // Text removes likely-secret material from text outputs to reduce accidental
 // key/token leakage through AI tool results. It is intentionally conservative: if a value
@@ -75,7 +89,15 @@ func Text(input string) (string, int) {
 	redactions := 0
 
 	inPEM := false
+	innerPEMEnd := -1
+	secretEnvValue := false
 	for i, line := range lines {
+		if i <= innerPEMEnd {
+			lines[i] = ""
+			continue
+		}
+		namedSecret := secretEnvValue
+		secretEnvValue = false
 		if !inPEM && pemBeginRE.MatchString(line) {
 			inPEM = true
 			lines[i] = "[REDACTED PEM BLOCK]"
@@ -90,6 +112,37 @@ func Text(input string) (string, int) {
 			lines[i] = ""
 			continue
 		}
+
+		if pemOneLineRE.MatchString(line) {
+			var count int
+			line, count = replaceAllCounting(pemOneLineRE, line, "[REDACTED PEM BLOCK]")
+			lines[i] = line
+			redactions += count
+		}
+		// Without its end marker the rest of the text is not a block: one
+		// mention of the marker must not hide everything after it.
+		if begin := pemInnerBeginRE.FindStringIndex(line); begin != nil {
+			for j := i + 1; j < len(lines); j++ {
+				if pemInnerEndRE.MatchString(lines[j]) {
+					innerPEMEnd = j
+					break
+				}
+			}
+			if innerPEMEnd > i {
+				var prefix string
+				prefix, redactions = redactLineSecretPatterns(line[:begin[0]], redactions)
+				lines[i] = prefix + "[REDACTED PEM BLOCK]"
+				redactions++
+				continue
+			}
+		}
+
+		if namedSecret && envValueLineRE.MatchString(line) {
+			lines[i] = envValueLineRE.ReplaceAllString(line, `${1}`+redactedSecretValue)
+			redactions++
+			continue
+		}
+		secretEnvValue = envNameLineRE.MatchString(line)
 
 		if m := kvSecretRE.FindStringSubmatchIndex(line); m != nil {
 			// Replace only the value portion with a marker.
@@ -126,6 +179,8 @@ func redactLineSecretPatterns(line string, redactions int) (string, int) {
 	redactions += count
 	line, count = replaceAllCounting(escapedKVSecretRE, line, `${1}`+redactedSecretValue)
 	redactions += count
+	line, count = replaceAllCounting(envEntrySecretRE, line, `${1}`+redactedSecretValue)
+	redactions += count
 	line, count = replaceAllCounting(xmlSecretRE, line, `${1}`+redactedSecretValue+`${2}`)
 	redactions += count
 	line, count = replaceAllCounting(chatWebhookRE, line, `${1}`+redactedSecretValue)
@@ -153,6 +208,10 @@ func redactLineSecretPatterns(line string, redactions int) (string, int) {
 	line, count = replaceAllCounting(googleAPIKeyRE, line, "[REDACTED_PROVIDER_KEY]")
 	redactions += count
 	line, count = replaceAllCounting(githubTokenRE, line, "[REDACTED_PROVIDER_TOKEN]")
+	redactions += count
+	line, count = replaceAllCounting(gitlabTokenRE, line, "[REDACTED_PROVIDER_TOKEN]")
+	redactions += count
+	line, count = replaceAllCounting(slackTokenRE, line, "[REDACTED_PROVIDER_TOKEN]")
 	redactions += count
 	return line, redactions
 }
