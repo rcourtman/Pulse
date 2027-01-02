@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "30773d37e6ed12d72c4692bcd3262f43b904ea7f",
+  "verified_at": "2027-01-02T11:17:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/types/resource.ts": "eaf3fb3dbf4074aafba45ca91d0fff4744dea33b2e11590007660ffb83ebbe36"
+  },
+  "routes": [
+    "/docker",
+    "/standalone/machines",
+    "/kubernetes/autoscaling",
+    "/kubernetes/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source after merging main, with simulated Docker, Kubernetes and machine agents, 2027-01-02, Chromium.",
+    "Three containers, one killed for lack of memory. Three SAS disks: one with all its endurance used, one healthy and one that failed its health check."
+  ],
+  "interactions": [
+    "Opened the out-of-memory container's details: Observed state reads Exited (137), out of memory.",
+    "Opened the machine's details: the worn and the failed disk read Replace Now, the other reads Healthy, and the alerts for both are listed.",
+    "Loaded all four pages at both widths: no horizontal overflow and no page errors."
+  ]
+}
