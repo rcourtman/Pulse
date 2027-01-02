@@ -7182,6 +7182,9 @@ passes freshness explicitly to the manager and marks responses no-store. Manual
 checks send force=true without overriding the saved channel. UpdateInfo.releaseDate
 is optional when the provider has no publication date. Handler and client tests
 cover this transport contract.
+A failed check stays a plain-text 500. Its body is one fixed sentence chosen by
+failure category from `updates.UpdateCheckFailureMessage`, never the underlying
+error, which is only logged.
 
 
 ### Attention flapping summary and finding alert-mirror fields
@@ -10356,6 +10359,23 @@ identity splits, updater/module state, removed-agent blocks, and supported
 repair handoff hints, but it must not mutate configuration, enqueue remote
 commands, or become the canonical `/api/connections` fleet row source.
 
+A scheduled run missed by more than a day is recorded as `failed` for that
+occurrence, with the date it was due, so it can be retried instead of passing
+unnoticed. Due runs wait three minutes after startup, while sources reconnect.
+`last_report_data_state` and `last_report_data_message` apply to every schedule
+kind: a `resources` run that leaves out a resource Pulse no longer has is
+`partial` and names it.
+
+Report figures describe the requested period. `pkg/reporting` takes peaks and
+lows from a rollup's own minimum and maximum, not from its averages. Alert
+sections read saved history through `ClosedAlertsSince`, limited to alerts
+active in the period. Availability for a past period ignores what came after it.
+A metric with no samples is absent, never zero. Times use the schedule's zone,
+or the server's for a report made on demand, and the document names the zone.
+Proof: `pkg/reporting/report_accuracy_test.go`,
+`internal/api/report_schedules_test.go` and
+`internal/api/reporting_availability_test.go`.
+
 The response is a versioned additive payload. `schemaVersion` identifies the
 diagnostic schema, `serverVersion` describes the running application, and
 `agentUpdateTargetVersion` separately carries the canonical release target
@@ -11971,6 +11991,16 @@ payload shape: `agentId`, `commandsEnabled`, `settings`, `issuedAt`, and
 signed command decision and the signed settings payload, restricted to the
 agent-applied settings key schema, rather than treating `desiredConfig` itself
 as a direct member of that signature payload.
+
+Agent profile writes name their author and refuse settings that cannot work.
+`internal/api/config_profiles.go` takes the user from the authenticated request
+for profile versions, the deployment log and the signed audit log, and records
+`agent_profile_created`, `_updated`, `_rolled_back` and `_deleted` with the full
+request path. Creating or updating a profile answers 400 for an empty name, a
+parent that does not exist or would form a loop, or an interval under one
+second. Deleting a profile that others inherit from answers 409 and keeps it.
+Stored profiles are not rewritten. Proof:
+`internal/api/config_profiles_audit_test.go`.
 
 Its `agent_config_fetch` audit events record every failed fetch but a
 successful fetch only when it is new audit information: the agent's first

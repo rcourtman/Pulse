@@ -113,7 +113,8 @@ func sanitizeCompanionInstanceLabel(raw string) string {
 		return r
 	}, cleaned)
 	if len(cleaned) > companionMaxLabelLength {
-		cleaned = cleaned[:companionMaxLabelLength]
+		// The cut can fall inside a character.
+		cleaned = strings.TrimSpace(strings.ToValidUTF8(cleaned[:companionMaxLabelLength], ""))
 	}
 	return cleaned
 }

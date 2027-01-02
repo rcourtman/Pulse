@@ -3577,6 +3577,8 @@ update, or rollback transport. The server updater's own downgrade guard and
 self-update plumbing: they roll the Pulse server binary and its local
 backups, never agent binaries, and agent lifecycle surfaces must not key
 enrollment, update liveness, or fleet-control semantics off them.
+The reason `GET /api/updates/check` gives for a failed check is about the Pulse
+server's own release lookup. It is not an agent update or connection state.
 The authenticated `GET /api/updates/release-notes` projection follows the same
 server-only boundary: it reads the exact published notes for the running Pulse
 server release and must not be used as agent version, enrollment, update
@@ -4686,6 +4688,13 @@ Agent profile empty states follow that same split:
 lifecycle conditions, but compact empty-state spacing, icon treatment, and text
 hierarchy must compose frontend-primitives' `EmptyState` `variant="panel"`
 instead of lifecycle-local centered icon/text shells.
+
+Agent profile inheritance cannot be broken by a write in
+`internal/api/config_profiles.go`: a parent must exist, a chain may not loop, and
+a profile that others inherit from cannot be deleted, because the agents on its
+children would silently lose the inherited settings. An interval under one second
+is refused, so a mistyped unit cannot make a fleet report many times a second.
+How agents fetch, merge and apply their profile is unchanged.
 
 32. `scripts/run-secure-runtime-rootful-qualification.sh` shared with `deployment-installability`: the rootful runtime qualification wrapper is both an agent lifecycle typed-helper provider-boundary proof entry point and a deployment installability proof harness.
 
@@ -12045,6 +12054,11 @@ no actions, and changes no capability, token, or binding state.
 Persisted report attempts and email retries retain that boundary. Recovery of a
 report delivery never replays an infrastructure action or grants an agent new
 execution authority.
+
+Missed-run records, the startup delay and the alert, availability and peak
+figures in `internal/api/report_schedules.go` and the other reporting handlers
+only read stored monitoring data. They send agents nothing and change no
+registration, token or profile.
 
 The 23 October 2026 change to how the digest counts investigation runs, and to
 how `internal/api/patrol_digest_email.go` words their outcomes, is read-only

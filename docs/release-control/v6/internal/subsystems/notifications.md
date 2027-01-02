@@ -1716,6 +1716,12 @@ ahead of past attempts. All retains the timeline. The receiver test checks
 both views after a user dismisses the failed delivery warning while Pulse
 is still retrying the original notification.
 
+For a group, keep the first name and the number of additional alerts on
+one line. The name can shorten visually. Expanding the group shows every
+full name, including the first. Single alerts have no disclosure and keep
+their full label. The long-message receiver case checks the count and
+the space the summary takes at all four viewport sizes.
+
 `GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook
 secrets are redacted from error text at the API boundary, the payload names

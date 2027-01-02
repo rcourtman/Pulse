@@ -52,6 +52,8 @@ Browser remote access is off by default and requires explicit opt-in:
 3. Open that link on your phone or remote laptop. The relay exchanges the one-time token for an `HttpOnly` secure session cookie scoped to your instance, and Pulse still enforces your normal Pulse login on top of the relay session.
 4. Generating a new link or clicking **Revoke active link** immediately invalidates the active link and ends existing remote relay browser sessions.
 
+A browser shows one Pulse server at a time over remote access. Opening the link of a second server switches that browser to it, in every tab.
+
 Set up a Pulse sign-in before you use browser remote access. A remote browser always has to sign in, even where Pulse allows access from its own machine without one.
 
 ## Before you update to a release candidate or stable version

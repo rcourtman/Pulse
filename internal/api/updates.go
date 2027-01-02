@@ -129,7 +129,7 @@ func (h *UpdateHandlers) HandleCheckUpdates(w http.ResponseWriter, r *http.Reque
 	info, err := h.manager.CheckForUpdatesWithOptions(ctx, updates.UpdateCheckOptions{Channel: channel, Force: force})
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to check for updates")
-		http.Error(w, "Failed to check for updates", http.StatusInternalServerError)
+		http.Error(w, updates.UpdateCheckFailureMessage(err), http.StatusInternalServerError)
 		return
 	}
 

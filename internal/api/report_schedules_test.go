@@ -364,6 +364,9 @@ func TestReportingScheduledRunReadsOnlyItsOwningOrganizationsMetrics(t *testing.
 	if updated.LastRunStatus != config.ReportScheduleLastRunOK || result.path == "" {
 		t.Fatalf("org B scheduled run = %+v (%q), want a saved report", updated, updated.LastError)
 	}
+	if updated.LastReportDataState != "partial" || !strings.Contains(updated.LastReportDataMessage, "Left out because Pulse no longer has them: node-a, ") {
+		t.Fatalf("data message = %q (%s), want it to name the resources left out", updated.LastReportDataMessage, updated.LastReportDataState)
+	}
 	saved, err := os.ReadFile(filepath.Clean(result.path))
 	if err != nil {
 		t.Fatalf("read saved report: %v", err)

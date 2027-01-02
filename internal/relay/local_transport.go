@@ -7,6 +7,9 @@ import (
 	"sync"
 )
 
+// relayLocalRemoteAddr is the peer address of requests served in-process.
+const relayLocalRemoteAddr = "127.0.0.1:0"
+
 // handlerTransport dispatches proxied relay requests to the local Pulse HTTP
 // handler in-process instead of dialing the main listener over loopback. The
 // relay client runs inside the Pulse server process, and a loopback dial is
@@ -35,7 +38,7 @@ func (t *handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		// middleware (rate limits, lockouts, audit logs) behaves the same.
 		// The address is not a claim to be a local client: the proxy marks
 		// the request as forwarded (relayViaHeader).
-		outReq.RemoteAddr = "127.0.0.1:0"
+		outReq.RemoteAddr = relayLocalRemoteAddr
 	}
 	if outReq.Body == nil {
 		outReq.Body = http.NoBody

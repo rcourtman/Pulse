@@ -1354,4 +1354,8 @@ describe('docsLinks', () => {
   it('documents that a misnamed role list changes nothing', () => {
     expect(shippedGuide('API.md')).toContain('returns `400` (`missing_role_ids`)');
   });
+
+  it('documents how a scheduled report missed for too long is shown', () => {
+    expect(shippedGuide('AI.md')).toContain('Older ones are marked **Failed**');
+  });
 });
