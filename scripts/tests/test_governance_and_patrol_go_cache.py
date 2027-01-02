@@ -85,6 +85,16 @@ class GovernanceAndPatrolGoCacheTest(unittest.TestCase):
             "Validate qualification catalogue",
             "${{ hashFiles('go.mod', 'go.sum') }}",
         )
+        patrol_steps = yaml.safe_load(
+            (ROOT / ".github/workflows/patrol-qualification-regression.yml").read_text(encoding="utf-8")
+        )["jobs"]["deterministic-regression"]["steps"]
+        for name in (
+            "Validate qualification catalogue",
+            "Run deterministic qualification regression",
+            "Prove Patrol lifecycle and permission boundaries",
+        ):
+            step = next(s for s in patrol_steps if s.get("name") == name)
+            self.assertIn("-trimpath", step["run"], name)
 
     def test_canonical_governance_reuses_shard1_non_race_go_cache_read_only(
         self,
@@ -95,6 +105,15 @@ class GovernanceAndPatrolGoCacheTest(unittest.TestCase):
             "Run canonical mutation registry audits",
             "${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}",
         )
+        gov_steps = yaml.safe_load(
+            (ROOT / ".github/workflows/canonical-governance.yml").read_text(encoding="utf-8")
+        )["jobs"]["governance"]["steps"]
+        for name in (
+            "Run canonical mutation registry audits",
+            "Run governance audits and unit tests",
+        ):
+            step = next(s for s in gov_steps if s.get("name") == name)
+            self.assertEqual(step.get("env", {}).get("GOFLAGS"), "-trimpath", name)
 
 
 if __name__ == "__main__":

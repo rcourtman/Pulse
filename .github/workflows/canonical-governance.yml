@@ -213,6 +213,8 @@ jobs:
             --base "${range%%...*}" --commit "${range##*...}"
 
       - name: Run canonical mutation registry audits
+        env:
+          GOFLAGS: '-trimpath'
         run: go test ./internal/mutationregistry ./internal/ai/tools -run 'Test(EveryRegisteredMutationHasDisposition|InfrastructureAPIRoutesResolveToRegistry|TransportCommandCatalogsResolveToRegistry|PatrolJobRegistrationResolvesToRegistry|RuntimeCandidateAuditNegativeFixtures|ActionRouteMethodAuthorityIsExactAndLookalikesFailClosed|NonAdmittingTransportMessagesCannotCarryDispatchAuthority|UnknownTransportLookalikeFailsClosed|RegisteredModelMutationSchemasResolveToClosedRegistry|RetiredMutationAliasesCannotShadowExtensions)' -count=1
 
       # Run the remaining independent read-only governance audits and unit tests
@@ -223,6 +225,8 @@ jobs:
       # stay scoped to pulse; the push-only private workflow audits all repos.
       - name: Run governance audits and unit tests
         shell: bash
+        env:
+          GOFLAGS: '-trimpath'
         run: |
           python3 scripts/release_control/run_parallel_checks.py --jobs 4 <<'EOF'
           Run subsystem lookup unit tests :: python3 scripts/release_control/subsystem_lookup_test.py

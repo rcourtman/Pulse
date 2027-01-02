@@ -39,7 +39,10 @@ pages and is an instrumentation change, not a controlled comparison with older
 runs. Execution arguments, temporary paths and environment contents are not
 recorded. A failing executable still fails collection.
 
-Paired runs link both trees with `-ldflags=-funcalign=64`. By default the linker
+Paired runs compile with `-trimpath` (matching unpaired `main` cache population
+and cache-sharing CI jobs) so baseline worktrees and candidate checkouts reuse
+the same `GOCACHE` objects regardless of checkout path, without changing code
+generation, and link both trees with `-ldflags=-funcalign=64`. By default the linker
 packs functions at 32-byte boundaries, so code added anywhere can move an
 unchanged function by half a 64-byte cache line. In pull request 7305 that
 accompanied repeatable 12 to 27% changes in `ParseLogLevel` and then

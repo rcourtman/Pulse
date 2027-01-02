@@ -61,7 +61,7 @@ def recipe(source):
     for command in ("set -euo pipefail", "checkout_sha=$(git rev-parse HEAD)", "test -s frontend-modern/dist/index.html",
                     "test -d frontend-modern/dist/assets",
                     "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
-                    'go build -mod=readonly -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse',
+                    'go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse',
                     "go vet -mod=readonly ./cmd/pulse ./internal/api"):
         if command not in shell:
             raise AssertionError("required real-embed command missing: " + command)
@@ -116,7 +116,7 @@ class FrontendRealEmbed(unittest.TestCase):
     def test_success_uses_readonly_graph_and_same_checkout_assets(self):
         result, calls, output, built = self.run_recipe()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(calls, [["version"], ["build", "-mod=readonly", "-o", output, "./cmd/pulse"],
+        self.assertEqual(calls, [["version"], ["build", "-mod=readonly", "-trimpath", "-o", output, "./cmd/pulse"],
                                 ["vet", "-mod=readonly", "./cmd/pulse", "./internal/api"]])
         self.assertTrue(built)
         self.assertIn("REAL_EMBED_CHECKOUT=0123456789012345678901234567890123456789", result.stdout)

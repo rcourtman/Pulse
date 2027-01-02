@@ -315,6 +315,7 @@ jobs:
       - name: Prove authenticated default and created-org activation
         working-directory: tests/integration
         env:
+          GOFLAGS: '-trimpath'
           PULSE_E2E_USE_LOCAL_BACKEND: 'true'
           PULSE_E2E_SKIP_PLAYWRIGHT_INSTALL: 'true'
         run: >-
@@ -326,6 +327,7 @@ jobs:
       - name: Prove Settings licence activation and clear
         working-directory: tests/integration
         env:
+          GOFLAGS: '-trimpath'
           PULSE_E2E_USE_LOCAL_BACKEND: 'true'
           PULSE_E2E_SKIP_PLAYWRIGHT_INSTALL: 'true'
           PULSE_E2E_REPORT_DIR: playwright-report/license-activation

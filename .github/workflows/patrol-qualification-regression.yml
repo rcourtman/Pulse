@@ -87,10 +87,10 @@ jobs:
           "$RUNNER_TEMP/patrol-schema-venv/bin/python" tests/qualification/patrol/schema_test.py
 
       - name: Validate qualification catalogue
-        run: go run ./cmd/patrol-qualify -mode validate -catalog tests/qualification/patrol/scenarios
+        run: go run -trimpath ./cmd/patrol-qualify -mode validate -catalog tests/qualification/patrol/scenarios
 
       - name: Run deterministic qualification regression
-        run: go test ./internal/ai/qualification ./cmd/patrol-qualify -count=1
+        run: go test -trimpath ./internal/ai/qualification ./cmd/patrol-qualify -count=1
 
       - name: Stub embedded frontend dist so internal/api compiles
         # internal/api/frontend_embed.go has `//go:embed all:frontend-modern/dist`,
@@ -103,7 +103,7 @@ jobs:
 
       - name: Prove Patrol lifecycle and permission boundaries
         run: >-
-          go test ./internal/ai ./internal/ai/tools ./internal/agentcapabilities ./internal/api
+          go test -trimpath ./internal/ai ./internal/ai/tools ./internal/agentcapabilities ./internal/api
           -run 'Patrol|ExecutionProfile|InvocationPolicy' -count=1
 
       # Live fault injection is intentionally excluded. Untrusted repository
