@@ -38,6 +38,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **A cluster node in Proxmox maintenance mode stops sending alerts.** Pulse shows it as **Maintenance** and pauses its alerts until Proxmox ends the maintenance. Its VMs and containers still alert.
 - **Disk activity may change for VMs that run a Pulse agent.** The reading now comes from the agent, so it includes passed-through disks that Proxmox does not count. If you turned on a Disk I/O alert for such a VM, it now uses this reading. Containers and VMs without an agent are unchanged.
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
+- **A Ceph cluster that stops answering shows a health warning.** The Pulse agent used to leave it out of its reports, so Pulse kept showing the last healthy state.
 
 #### Storage and disks
 
