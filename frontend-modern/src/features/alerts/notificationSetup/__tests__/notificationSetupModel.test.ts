@@ -139,5 +139,25 @@ describe('notificationSetupModel', () => {
         url: 'https://discord.com/api/webhooks/123456/secret/slack',
       }),
     ).toBeNull();
+
+    const pushover = serviceById('pushover');
+    expect(
+      webhookSetupIssue(pushover, {
+        user: 'https://pushover.net/',
+        token: 'app-token-1',
+      }),
+    ).toContain('Pushover User Key, not a URL');
+    expect(
+      webhookSetupIssue(pushover, {
+        user: 'u12345',
+        token: 'bad token',
+      }),
+    ).toContain('Pushover Application Token cannot contain spaces');
+    expect(
+      webhookSetupIssue(pushover, {
+        user: 'u12345',
+        token: 'a12345',
+      }),
+    ).toBeNull();
   });
 });
