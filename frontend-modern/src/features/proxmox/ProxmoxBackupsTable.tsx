@@ -338,7 +338,7 @@ export const ProxmoxBackupsTable: Component<{
   const disabledCollectionNotice = createMemo(() =>
     describeDisabledBackupCollection(disabledCollection()),
   );
-  const canOpenGeneralSettings = () =>
+  const canOpenRecoverySettings = () =>
     !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
   const canOpenInfrastructureSettings = () =>
     !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
@@ -1321,17 +1321,17 @@ export const ProxmoxBackupsTable: Component<{
               </p>
               <Show
                 when={
-                  (notice().showGeneralSettingsLink && canOpenGeneralSettings()) ||
+                  (notice().showRecoverySettingsLink && canOpenRecoverySettings()) ||
                   (notice().showInfrastructureSettingsLink && canOpenInfrastructureSettings())
                 }
               >
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Show when={notice().showGeneralSettingsLink && canOpenGeneralSettings()}>
+                  <Show when={notice().showRecoverySettingsLink && canOpenRecoverySettings()}>
                     <A
-                      href="/settings/system-general"
+                      href="/settings/system-recovery"
                       class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                     >
-                      Open General settings
+                      Open Recovery settings
                     </A>
                   </Show>
                   <Show
