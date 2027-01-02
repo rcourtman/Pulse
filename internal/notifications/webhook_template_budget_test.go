@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,13 +14,48 @@ func TestCustomWebhookTemplatesAreBounded(t *testing.T) {
 	data := WebhookPayloadData{Message: "disk full", Value: 91.5, ResourceName: strings.Repeat("a", 60)}
 	november := time.Date(2026, time.November, 11, 11, 11, 11, 0, time.UTC)
 	data.Alerts = []*alerts.Alert{{StartTime: november}}
-	for name, tc := range map[string]struct{ source, reason string }{
-		"prints forever":        {`{{range 1000000000}}{{$.Message}}{{end}}`, "larger than 1 MiB"},
-		"prints nothing":        {`{{range 1000000000000}}{{end}}`, "too many times"},
-		"loop over variable":    {`{{$n := 1000000000000}}{{range $i := $n}}{{end}}`, "too many times"},
-		"nested loops":          {`{{range 90000}}{{range 90000}}{{range 90000}}{{end}}{{end}}{{end}}`, "too many times"},
-		"loop in a branch":      {`{{if .Message}}{{with .Message}}{{range 1000000000000}}{{continue}}{{end}}{{end}}{{end}}`, "too many times"},
-		"loop in an else":       {`{{range 0}}{{else}}{{range 1000000000000}}{{end}}{{end}}`, "too many times"},
+	type refusal struct{ source, reason string }
+	check := func(t *testing.T, tc refusal) {
+		t.Parallel()
+		done := make(chan [2]error, 1)
+		go func() {
+			_, bodyErr := (&NotificationManager{}).generatePayloadFromTemplateWithService(tc.source, data, "ntfy")
+			_, urlErr := renderWebhookURL("https://hooks.example.test/"+tc.source, data)
+			done <- [2]error{bodyErr, urlErr}
+		}()
+		select {
+		case errs := <-done:
+			for _, err := range errs {
+				if err == nil || !strings.Contains(fullErrorText(err), tc.reason) {
+					t.Fatalf("got %v, want a %q refusal", err, tc.reason)
+				}
+			}
+		case <-time.After(time.Minute):
+			t.Fatal("template render did not stop")
+		}
+	}
+	// Loops that print nothing run until the time or step limit. Under the race
+	// detector that is always the time limit, so a shorter one proves the same.
+	t.Run("silent loops", func(t *testing.T) {
+		productLimit := maxWebhookTemplateTime
+		if productLimit != 5*time.Second {
+			t.Fatalf("a custom template may run for %s, want 5s", productLimit)
+		}
+		maxWebhookTemplateTime = 250 * time.Millisecond
+		t.Cleanup(func() { maxWebhookTemplateTime = productLimit })
+		for name, tc := range map[string]refusal{
+			"prints nothing":     {`{{range 1000000000000}}{{end}}`, "too many times"},
+			"loop over variable": {`{{$n := 1000000000000}}{{range $i := $n}}{{end}}`, "too many times"},
+			"nested loops":       {`{{range 90000}}{{range 90000}}{{range 90000}}{{end}}{{end}}{{end}}`, "too many times"},
+			"loop in a branch":   {`{{if .Message}}{{with .Message}}{{range 1000000000000}}{{continue}}{{end}}{{end}}{{end}}`, "too many times"},
+			"loop in an else":    {`{{range 0}}{{else}}{{range 1000000000000}}{{end}}{{end}}`, "too many times"},
+			"costly comparisons": {`{{$x := .Message}}{{range 16}}{{$x = print $x $x}}{{end}}{{$y := print $x ""}}{{range 1000000}}` + strings.Repeat("{{if eq $x $y}}{{end}}", 50) + `{{end}}`, "too many times"},
+		} {
+			t.Run(name, func(t *testing.T) { check(t, tc) })
+		}
+	})
+	for name, tc := range map[string]refusal{
+		"prints forever":        {`{{$x := printf "%99999s" .Message}}{{range 1000000000}}{{$x}}{{end}}`, "larger than 1 MiB"},
 		"branching recursion":   {`{{define "a"}}{{if .}}{{template "a" (slice . 1)}}{{template "a" (slice . 1)}}{{end}}{{end}}{{template "a" .ResourceName}}`, "calls itself"},
 		"recursion by turns":    {`{{define "a"}}{{template "b" .}}{{end}}{{define "b"}}{{if .}}{{else}}{{template "a" .}}{{end}}{{end}}{{template "a" .}}`, "calls itself"},
 		"variable that doubles": {`{{$x := .Message}}{{range 60}}{{$x = print $x $x}}{{end}}`, "too much text"},
@@ -29,31 +65,25 @@ func TestCustomWebhookTemplatesAreBounded(t *testing.T) {
 		"layout that doubles":   {`{{$x := "1"}}{{range 60}}{{$x = (index $.Alerts 0).StartTime.Format $x}}{{end}}`, "too much text"},
 		"piped layout":          {`{{$x := "1"}}{{range 60}}{{$x = $x | (index $.Alerts 0).StartTime.Format}}{{end}}`, "too much text"},
 		"bytes that grow":       {`{{$t := (index .Alerts 0).StartTime}}{{$b := $t.MarshalJSON}}{{range 1000}}{{$b = $t.AppendFormat $b "2006"}}{{end}}`, "cannot use"},
-		"costly comparisons":    {`{{$x := .Message}}{{range 16}}{{$x = print $x $x}}{{end}}{{$y := print $x ""}}{{range 1000000}}` + strings.Repeat("{{if eq $x $y}}{{end}}", 50) + `{{end}}`, "too many times"},
 		"padding argument":      {`{{$x := printf "` + strings.Repeat("%[1]*[1]d", 200) + `" 999999}}`, "too much text"},
 		"padding by duration":   {`{{$t := (index .Alerts 0).StartTime}}{{$x := printf "` + strings.Repeat("%[1]*[1]d", 200) + `" (($t.Add 999999).Sub $t)}}`, "too much text"},
 		"padding a list":        {`{{$x := printf "%999999v" .Alerts}}{{$x = printf "%99999d" (index .Alerts 0)}}`, "too much text"},
 		"huge number in full":   {`{{$f := "%[1]f"}}{{range 17}}{{$f = print $f $f}}{{end}}{{$x := printf $f 1e308}}`, "too much text"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			done := make(chan [2]error, 1)
-			go func() {
-				_, bodyErr := (&NotificationManager{}).generatePayloadFromTemplateWithService(tc.source, data, "ntfy")
-				_, urlErr := renderWebhookURL("https://hooks.example.test/"+tc.source, data)
-				done <- [2]error{bodyErr, urlErr}
-			}()
-			select {
-			case errs := <-done:
-				for _, err := range errs {
-					if err == nil || !strings.Contains(fullErrorText(err), tc.reason) {
-						t.Fatalf("got %v, want a %q refusal", err, tc.reason)
-					}
-				}
-			case <-time.After(time.Minute):
-				t.Fatal("template render did not stop")
-			}
-		})
+		t.Run(name, func(t *testing.T) { check(t, tc) })
+	}
+}
+
+// The step limit must stop a loop on its own, however fast the machine: here
+// the time limit is out of reach and each pass runs a mebibyte of source.
+func TestCustomWebhookTemplateStepsAreBounded(t *testing.T) {
+	source := `{{range 1000000}}{{if false}}` + strings.Repeat("x", 1<<20) + `{{end}}{{end}}`
+	tmpl, err := parseCustomWebhookTemplateWithin("webhook", source, slowMachineTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executeWebhookTemplate(tmpl, WebhookPayloadData{}); !errors.Is(err, errWebhookTemplateTooCostly) {
+		t.Fatalf("got %v, want %v", err, errWebhookTemplateTooCostly)
 	}
 }
 

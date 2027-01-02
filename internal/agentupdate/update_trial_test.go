@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // installOnTrial runs a real local update into a temporary directory and
@@ -38,7 +40,7 @@ func TestCrashingUpdateGoesBackByItself(t *testing.T) {
 		t.Run(string(goos), func(t *testing.T) {
 			dir, execPath, binary, rec, u := installOnTrial(t, goos)
 			persistPath := filepath.Join(t.TempDir(), "pulse-agent")
-			if err := os.WriteFile(persistPath, []byte("old-binary"), 0o755); err != nil {
+			if err := execfile.Write(persistPath, []byte("old-binary"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			u.syncPersistentBinaryCopy(execPath, persistPath, "test")
@@ -95,7 +97,7 @@ func TestUpdateTrialIgnoresProbesAndReplacedExecutables(t *testing.T) {
 	}
 
 	// An installer put something else there: neither count it nor undo it.
-	if err := os.WriteFile(execPath, []byte("installed by hand"), 0o755); err != nil {
+	if err := execfile.Write(execPath, []byte("installed by hand"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	RecoverCrashedUpdate(nil, &bytes.Buffer{})

@@ -17,9 +17,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"github.com/rs/zerolog"
 )
 
@@ -93,7 +95,7 @@ func writeTempExec(t *testing.T) (string, string) {
 
 	dir := t.TempDir()
 	execPath := filepath.Join(dir, "agent")
-	if err := os.WriteFile(execPath, []byte("old-binary"), 0755); err != nil {
+	if err := execfile.Write(execPath, []byte("old-binary"), 0755); err != nil {
 		t.Fatalf("write exec: %v", err)
 	}
 	return dir, execPath
@@ -724,20 +726,20 @@ func TestRunLoopEarlyExit(t *testing.T) {
 		t.Fatalf("expected RunLoop to exit quickly")
 	}
 
-	u2 := newUpdaterForTest("https://example")
-	u2.cfg.CurrentVersion = "dev"
-
-	done2 := make(chan struct{})
-	go func() {
-		u2.RunLoop(context.Background())
-		close(done2)
-	}()
-
-	select {
-	case <-done2:
-	case <-time.After(5 * time.Second):
-		t.Fatalf("expected RunLoop to exit for dev")
-	}
+	// RunLoop leaves its trial check running for the life of the process. The
+	// bubble ends only once that has stopped too, so it cannot still be reading
+	// the path hooks when a later test replaces them.
+	synctest.Test(t, func(t *testing.T) {
+		u := newUpdaterForTest("https://example")
+		u.cfg.CurrentVersion = "dev"
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started := time.Now()
+		u.RunLoop(ctx)
+		if waited := time.Since(started); waited != 0 {
+			t.Fatalf("development RunLoop waited %s before it returned", waited)
+		}
+	})
 }
 
 func TestRunLoopInitialCancel(t *testing.T) {
@@ -1450,7 +1452,7 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	qnapGetcfgPath = filepath.Join(tmpDir, "getcfg")
-	if err := os.WriteFile(qnapGetcfgPath, []byte("#!/bin/sh\n"), 0755); err != nil {
+	if err := execfile.Write(qnapGetcfgPath, []byte("#!/bin/sh\n"), 0755); err != nil {
 		t.Fatalf("write qnap marker: %v", err)
 	}
 	qnapQpkgConfPath = filepath.Join(tmpDir, "qpkg.conf")

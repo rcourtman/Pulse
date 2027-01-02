@@ -8,8 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
@@ -718,4 +722,82 @@ func TestApplyUpdateProDownloadsFromBroker(t *testing.T) {
 			t.Fatalf("expected the stable-channel guard, got: %v", err)
 		}
 	})
+}
+
+// Every failed attempt used to leave a backup of the unchanged version, so a
+// few nights of them deleted the backups of earlier versions.
+func TestApplyUpdateThatCannotInstallKeepsEarlierBackups(t *testing.T) {
+	setupProUpdateTest(t, "6.0.0")
+	origVerify := verifyReleaseSignatureFunc
+	verifyReleaseSignatureFunc = func(context.Context, string, string) error { return nil }
+	t.Cleanup(func() { verifyReleaseSignatureFunc = origVerify })
+
+	fixture := newProBrokerFixture(t, "6.0.5", false)
+	fixture.tarball = buildTarballWithPulseBinary(t, []byte("#!/bin/sh\necho 'Pulse Pro v6.0.5'\n"), agentScripts[:2]...)
+	digest := sha256.Sum256(fixture.tarball)
+	fixture.sha256Hex = hex.EncodeToString(digest[:])
+	applyURL, err := proUpdateApplyURL(fixture.server.URL, "6.0.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The first script is replaced. A directory in place of the second one's
+	// staged copy then fails the update.
+	server := filepath.Join(t.TempDir(), "pulse")
+	writeTestFile(t, server, "installed server")
+	scripts := filepath.Join(os.Getenv("PULSE_INSTALL_DIR"), "scripts")
+	writeTestFile(t, filepath.Join(scripts, agentScripts[0]), "installed script")
+	writeTestFile(t, filepath.Join(scripts, agentScripts[0]+".sshsig"), "installed signature")
+	writeTestFile(t, filepath.Join(scripts, agentScripts[1]+updateStagedFileSuffix, "keep"), "x")
+
+	dataDir := os.Getenv("PULSE_DATA_DIR")
+	var earlier []string
+	for i := 0; i < maxRetainedUpdateBackups; i++ {
+		backup := filepath.Join(dataDir, fmt.Sprintf("backup-2026010%d-030000", i+1))
+		writeTestFile(t, filepath.Join(backup, "pulse"), "earlier server")
+		stamp := time.Now().Add(time.Duration(i-10) * time.Hour)
+		if err := os.Chtimes(backup, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		earlier = append(earlier, backup)
+	}
+
+	history, err := NewUpdateHistory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := NewManager(&config.Config{DataPath: t.TempDir()})
+	t.Cleanup(manager.Close)
+	manager.SetHistory(history)
+	manager.SetProUpdateCredentialSource(fixture.credentialSource())
+	manager.serverBinaryPathFn = func() (string, error) { return server, nil }
+
+	err = manager.ApplyUpdate(context.Background(), ApplyUpdateRequest{DownloadURL: applyURL, Channel: "stable"})
+	if err == nil || !strings.Contains(err.Error(), "failed to apply update") {
+		t.Fatalf("expected the update to fail while installing, got: %v", err)
+	}
+
+	for file, want := range map[string]string{"": "installed script", ".sshsig": "installed signature"} {
+		if got := readTestFile(t, filepath.Join(scripts, agentScripts[0]+file)); got != want {
+			t.Errorf("script%s after the failed update = %q, want %q", file, got, want)
+		}
+	}
+	for _, backup := range earlier {
+		if _, err := os.Stat(backup); err != nil {
+			t.Errorf("backup of an earlier version is gone: %v", err)
+		}
+	}
+	if backups, err := manager.collectManagedUpdateBackups(); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, backup := range backups {
+			if filepath.Dir(backup.Path) == dataDir && !slices.Contains(earlier, backup.Path) {
+				t.Errorf("failed update left its backup %s", backup.Path)
+			}
+		}
+	}
+	entries := history.ListEntries(HistoryFilter{})
+	if len(entries) != 1 || entries[0].Status != StatusFailed || entries[0].BackupPath != "" {
+		t.Errorf("history = %+v, want one failed update without a backup", entries)
+	}
 }

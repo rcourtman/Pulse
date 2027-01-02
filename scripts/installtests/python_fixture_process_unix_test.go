@@ -91,7 +91,7 @@ func pythonFixtureChild(t *testing.T, root string) int {
 	return 0
 }
 
-func pythonFixtureChildStopped(t *testing.T, pid int) {
+func fixtureChildStopped(t *testing.T, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -109,7 +109,7 @@ func pythonFixtureChildStopped(t *testing.T, pid int) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("owned Python fixture child %d is still running", pid)
+	t.Fatalf("owned fixture child %d is still running", pid)
 }
 
 func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
@@ -157,7 +157,7 @@ func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
 				<-finished
 				t.Fatal("cancelled Python control waited for its descendant's output pipe")
 			}
-			pythonFixtureChildStopped(t, pid)
+			fixtureChildStopped(t, pid)
 			select {
 			case <-sentinelDone:
 				t.Fatal("unrelated Python process was stopped")
@@ -193,5 +193,5 @@ func TestPythonFixtureControlsPassingLeaderWithHeldPipeFails(t *testing.T) {
 		<-finished
 		t.Fatal("passing Python leader left the observer waiting for a descendant's pipe")
 	}
-	pythonFixtureChildStopped(t, pid)
+	fixtureChildStopped(t, pid)
 }

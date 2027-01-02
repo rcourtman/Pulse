@@ -173,3 +173,17 @@ func TestComputeReportAvailability_IgnoresNonTransitionChanges(t *testing.T) {
 		t.Fatalf("non-transition changes must not affect availability, got %+v", info)
 	}
 }
+
+func TestComputeReportAvailability_PastWindowUsesTheStateItEndedIn(t *testing.T) {
+	start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, 0)
+	// Online all June, then stopped in July and still stopped.
+	changes := []unifiedresources.ResourceChange{
+		availabilityTransition(end.Add(50*time.Hour), "warning", "offline"),
+		availabilityTransition(end.Add(40*time.Hour), "online", "warning"),
+	}
+	info := computeReportAvailability(changes, "offline", start, end)
+	if info == nil || info.UptimePercent != 100 || info.TotalDowntime != 0 {
+		t.Fatalf("availability = %+v, want a fully available June", info)
+	}
+}

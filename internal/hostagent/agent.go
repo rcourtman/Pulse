@@ -243,6 +243,9 @@ type Agent struct {
 	// resolved identity instead of on every report cycle. Only the
 	// report/enroll ack paths touch it, which run sequentially.
 	canonicalIDWarned string
+	// proxmoxPending keeps unfinished Proxmox registrations by destination state
+	// directory. Startup setup and the health check run one after the other.
+	proxmoxPending map[string]pendingProxmoxRegistrations
 	// libreHardwareMonitorEndpoint is an unexported test seam. Production
 	// collection always uses the fixed loopback URL when this is empty.
 	libreHardwareMonitorEndpoint string
@@ -2843,13 +2846,26 @@ type proxmoxDestination struct {
 	setup *ProxmoxSetup
 }
 
+func (a *Agent) pendingProxmoxRegistrations(stateDir string) pendingProxmoxRegistrations {
+	pending, ok := a.proxmoxPending[stateDir]
+	if !ok {
+		if a.proxmoxPending == nil {
+			a.proxmoxPending = make(map[string]pendingProxmoxRegistrations)
+		}
+		pending = make(pendingProxmoxRegistrations)
+		a.proxmoxPending[stateDir] = pending
+	}
+	return pending
+}
+
 func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 	destinations := []proxmoxDestination{{
 		name: "primary",
 		setup: NewProxmoxSetup(a.logger, a.httpClient, a.collector, a.trimmedPulseURL, a.cfg.APIToken,
 			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify).
 			WithAgentID(a.agentID).
-			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS),
+			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS).
+			withPendingRegistrations(a.pendingProxmoxRegistrations(a.stateDir)),
 	}}
 	for _, observer := range a.observerReporters {
 		if !observer.target.ProvisionProxmox {
@@ -2864,7 +2880,8 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 			WithMonitorTokenName(tokenName).
 			WithAgentID(a.agentID).
 			WithBackupsFromPBS(a.cfg.ProxmoxBackupsFromPBS).
-			WithFallbackStateDir(a.stateDir)
+			WithFallbackStateDir(a.stateDir).
+			withPendingRegistrations(a.pendingProxmoxRegistrations(stateDir))
 		destinations = append(destinations, proxmoxDestination{name: observer.target.Name, setup: setup})
 	}
 	return destinations

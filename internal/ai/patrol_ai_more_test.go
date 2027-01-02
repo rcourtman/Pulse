@@ -1088,6 +1088,14 @@ func TestPatrolPhysicalDiskHealthIssueDistinguishesKnownZeroWearout(t *testing.T
 	}) {
 		t.Fatal("unreported SATA wearout should remain neutral")
 	}
+	if !patrolPhysicalDiskHealthIssue(patrolPhysicalDiskRow{
+		diskType:     "sata",
+		health:       "PASSED",
+		wearout:      0,
+		wearoutSpent: true,
+	}) {
+		t.Fatal("proven zero SATA life should be a health issue")
+	}
 }
 
 // A retained last-known temperature (a disk in standby, a host agent past its

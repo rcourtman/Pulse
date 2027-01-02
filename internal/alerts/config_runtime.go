@@ -1108,6 +1108,12 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			continue
 		}
 
+		// The override may be stored under the resource's registry ID, which
+		// cannot be matched yet. The next observation judges the alert.
+		if m.overrideIdentityPendingNoLock(resourceID) {
+			continue
+		}
+
 		if threshold == nil || threshold.Trigger <= 0 {
 			resolve(storageKey)
 			continue
@@ -1124,18 +1130,28 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		clearThreshold := threshold.Clear
 		hasRecoveryBand := clearThreshold > 0 && clearThreshold < threshold.Trigger
 
-		if hasRecoveryBand && alert.Value <= clearThreshold {
+		// While usage is between the trigger and the clear level, alert.Value is
+		// the last breach. A raised trigger is judged by the current reading, or
+		// the alert stays open below a trigger it never reached. Raised means
+		// above the trigger that reading was held against, so neither an unrelated
+		// save nor a level that came with a new node link ends the hold.
+		value := alert.Value
+		if status := alert.MetricStatus; status != nil && status.Value < value && threshold.Trigger > status.Trigger {
+			value = status.Value
+		}
+
+		if hasRecoveryBand && value <= clearThreshold {
 			resolve(storageKey)
 			if report {
 				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
-					alertID: alertID, reason: configBelowClear, value: alert.Value, threshold: alert.Threshold, clear: clearThreshold,
+					alertID: alertID, reason: configBelowClear, value: value, threshold: alert.Threshold, clear: clearThreshold,
 				})
 			}
-		} else if alert.Value < threshold.Trigger {
+		} else if value < threshold.Trigger {
 			resolve(storageKey)
 			if report {
 				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
-					alertID: alertID, reason: configBelowTrigger, value: alert.Value, threshold: threshold.Trigger, clear: clearThreshold,
+					alertID: alertID, reason: configBelowTrigger, value: value, threshold: threshold.Trigger, clear: clearThreshold,
 				})
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -600,11 +601,17 @@ func openAIRejectsMaxTokens(status int, errMsg string) bool {
 // the endpoint or model rejected the top-level reasoning_effort field (unknown
 // parameter, unsupported for model, or unsupported value). The request is then
 // re-sent once without reasoning_effort and remembered for the client (#7280).
-func openAIRejectsReasoningEffort(status int, errMsg string) bool {
+// It reads the whole body, because some servers name the field only in "param"
+// or "loc". Ollama's /v1 route never names it: it answers that the model "does
+// not support thinking" or that a "think value" is not supported.
+func openAIRejectsReasoningEffort(status int, body string) bool {
 	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
 		return false
 	}
-	return strings.Contains(strings.ToLower(errMsg), "reasoning_effort")
+	lower := strings.ToLower(body)
+	return strings.Contains(lower, "reasoning_effort") ||
+		strings.Contains(lower, "does not support thinking") ||
+		strings.Contains(lower, "think value")
 }
 
 func (c *OpenAIClient) supportsStreamOptions() bool {
@@ -865,7 +872,7 @@ func (c *OpenAIClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 					Msg("endpoint requires max_completion_tokens; re-sending request in that form")
 				continue
 			}
-			if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, errMsg) {
+			if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, string(respBody)) {
 				// The endpoint or model rejected reasoning_effort. Re-send once
 				// without it and remember that for this client (#7280).
 				openaiReq.ReasoningEffort = ""
@@ -900,7 +907,24 @@ func (c *OpenAIClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 	return convertOpenAIResponse(openaiResp)
 }
 
-// TestConnection validates the API key by listing models
+// modelListUnavailableError is a models request answered with a status that
+// means the endpoint has no model list, rather than that it refused the key.
+type modelListUnavailableError struct {
+	status  int
+	message string
+}
+
+func (e *modelListUnavailableError) Error() string {
+	return fmt.Sprintf("API error (%d): %s", e.status, e.message)
+}
+
+// connectionTestMaxTokens caps the reply to the connection test's chat request.
+// It leaves room for a reasoning model to finish a one-word answer.
+const connectionTestMaxTokens = 256
+
+// TestConnection validates the API key by listing models. Some gateways serve
+// chat completions without a model list, so those are asked for a short reply
+// from the configured model instead.
 func (c *OpenAIClient) TestConnection(ctx context.Context) error {
 	if c.isOpenRouter() {
 		if err := c.testOpenRouterKey(ctx); err != nil {
@@ -908,7 +932,16 @@ func (c *OpenAIClient) TestConnection(ctx context.Context) error {
 		}
 		return nil
 	}
-	if _, err := c.ListModels(ctx); err != nil {
+	_, err := c.ListModels(ctx)
+	var noList *modelListUnavailableError
+	if errors.As(err, &noList) && strings.TrimSpace(c.model) != "" {
+		_, err = c.Chat(ctx, ChatRequest{
+			Messages:  []Message{{Role: "user", Content: "Reply with OK."}},
+			Model:     c.model,
+			MaxTokens: connectionTestMaxTokens,
+		})
+	}
+	if err != nil {
 		return fmt.Errorf("openai test connection failed: %w", err)
 	}
 	return nil
@@ -1305,7 +1338,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				Msg("endpoint requires max_completion_tokens; re-sending stream request in that form")
 			continue
 		}
-		if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, errMsg) {
+		if !reasoningEffortDropped && openaiReq.ReasoningEffort != "" && openAIRejectsReasoningEffort(resp.StatusCode, string(respBody)) {
 			// Same one-shot correction as the buffered path (#7280).
 			openaiReq.ReasoningEffort = ""
 			if body, err = json.Marshal(openaiReq); err != nil {
@@ -1589,6 +1622,10 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]ModelInfo, error) {
 			return nil, fmt.Errorf("failed to read response: %w", readErr)
 		}
 		errMsg := appendRateLimitInfo(string(body), resp)
+		switch resp.StatusCode {
+		case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+			return nil, &modelListUnavailableError{status: resp.StatusCode, message: errMsg}
+		}
 		return nil, fmt.Errorf("API error (%d): %s", resp.StatusCode, errMsg)
 	}
 	if err := limitProviderResponseBody(resp); err != nil {

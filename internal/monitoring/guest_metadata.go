@@ -430,7 +430,7 @@ func (m *Monitor) fetchGuestAgentMetadata(ctx context.Context, client PVEClientI
 	}
 
 	// Network interfaces with configurable timeout and retry (refs #592)
-	interfaces, err := m.retryGuestAgentCall(ctx, m.guestAgentNetworkTimeout, m.guestAgentRetries, func(ctx context.Context) (interface{}, error) {
+	interfaces, err := m.callGuestAgentCommand(ctx, instanceName, nodeName, vmid, guestAgentCommandNetwork, m.guestAgentNetworkTimeout, func(ctx context.Context) (interface{}, error) {
 		return client.GetVMNetworkInterfaces(ctx, nodeName, vmid)
 	})
 	if m.guestMetadataFetchInvalidated(key) {
@@ -476,7 +476,7 @@ func (m *Monitor) fetchGuestAgentMetadata(ctx context.Context, client PVEClientI
 	windowsGuest, osInfoObservedAt := cached.windowsGuest, cached.osInfoObservedAt
 
 	if !osInfoSkip {
-		agentInfoRaw, err := m.retryGuestAgentCall(ctx, m.guestAgentOSInfoTimeout, m.guestAgentRetries, func(ctx context.Context) (interface{}, error) {
+		agentInfoRaw, err := m.callGuestAgentCommand(ctx, instanceName, nodeName, vmid, guestAgentCommandOSInfo, m.guestAgentOSInfoTimeout, func(ctx context.Context) (interface{}, error) {
 			return client.GetVMAgentInfo(ctx, nodeName, vmid)
 		})
 		if m.guestMetadataFetchInvalidated(key) {
@@ -569,11 +569,11 @@ func (m *Monitor) fetchGuestAgentMetadata(ctx context.Context, client PVEClientI
 	var usedSummary bool
 	if summaryClient, ok := client.(guestAgentInfoSummaryClient); ok {
 		usedSummary = true
-		versionRaw, err = m.retryGuestAgentCall(ctx, m.guestAgentVersionTimeout, m.guestAgentRetries, func(ctx context.Context) (interface{}, error) {
+		versionRaw, err = m.callGuestAgentCommand(ctx, instanceName, nodeName, vmid, guestAgentCommandInfo, m.guestAgentVersionTimeout, func(ctx context.Context) (interface{}, error) {
 			return summaryClient.GetVMAgentInfoSummary(ctx, nodeName, vmid)
 		})
 	} else {
-		versionRaw, err = m.retryGuestAgentCall(ctx, m.guestAgentVersionTimeout, m.guestAgentRetries, func(ctx context.Context) (interface{}, error) {
+		versionRaw, err = m.callGuestAgentCommand(ctx, instanceName, nodeName, vmid, guestAgentCommandInfo, m.guestAgentVersionTimeout, func(ctx context.Context) (interface{}, error) {
 			return client.GetVMAgentVersion(ctx, nodeName, vmid)
 		})
 	}

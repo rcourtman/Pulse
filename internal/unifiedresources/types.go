@@ -552,9 +552,10 @@ type PhysicalDiskMeta struct {
 	Controller           string                          `json:"controller,omitempty"`
 	Target               string                          `json:"target,omitempty"`
 	SizeBytes            int64                           `json:"sizeBytes"`
-	Health               string                          `json:"health"`      // PASSED, FAILED, UNKNOWN
-	Wearout              int                             `json:"wearout"`     // 0-100, -1 unavailable
-	Temperature          int                             `json:"temperature"` // Celsius
+	Health               string                          `json:"health"`                 // PASSED, FAILED, UNKNOWN
+	Wearout              int                             `json:"wearout"`                // 0-100, -1 unavailable
+	WearoutSpent         bool                            `json:"wearoutSpent,omitempty"` // Wearout is 0 and a source proved it
+	Temperature          int                             `json:"temperature"`            // Celsius
 	TemperatureAggregate *TemperatureAggregateMeta       `json:"temperatureAggregate,omitempty"`
 	RPM                  int                             `json:"rpm"`
 	Used                 string                          `json:"used,omitempty"`

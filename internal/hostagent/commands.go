@@ -1609,6 +1609,12 @@ func sanitizeDockerLifecycleError(value string) string {
 func sanitizeHostUpdateReceipt(result agentexec.HostUpdateResultPayload) agentexec.HostUpdateResultPayload {
 	result.Before.Packages, result.After.Packages = nil, nil
 	result.Before.Error, result.After.Error = "", ""
+	// The regular report carries these. An older agent or server doesn't know
+	// them, and refuses its whole receipt store or the result over one.
+	for _, snapshot := range []*agentexec.HostPackageUpdateSnapshot{&result.Before, &result.After} {
+		snapshot.StaleLists, snapshot.NeedsRepair = false, false
+		snapshot.OSName, snapshot.OSVersion = "", ""
+	}
 	if result.Error != "" {
 		result.Error = "typed host update did not complete"
 	}

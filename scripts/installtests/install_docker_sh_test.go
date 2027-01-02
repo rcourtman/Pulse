@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -460,7 +461,7 @@ func TestDockerComposeHealthcheckPreservesImageProbe(t *testing.T) {
 						if tc.helper == "custom" {
 							helper = []byte("#!/bin/sh\necho 'image probe refused' >&2\nexit 17\n")
 						}
-						if err := writeFileOutsideFork(helperPath, helper, mode); err != nil {
+						if err := execfile.Write(helperPath, helper, mode); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -612,7 +613,7 @@ func runInstallDockerScriptResult(t *testing.T, workDir string, envVars ...strin
 	// Execute the exact shipped script, including its admission checks. The old
 	// fixture removed root/container checks and concealed unnecessary privileges.
 	tmpScript := filepath.Join(workDir, "install-docker.sh")
-	if err := os.WriteFile(tmpScript, content, 0o755); err != nil {
+	if err := execfile.Write(tmpScript, content, 0o755); err != nil {
 		t.Fatalf("write temp install-docker.sh: %v", err)
 	}
 

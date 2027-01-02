@@ -455,6 +455,24 @@ func detectHighDiskUsage(tc *ToolCallRecord, thresholds SignalThresholds) []Dete
 	return signals
 }
 
+// backupStatusWarned reports whether a backup finished but raised warnings.
+// Proxmox writes that as "WARNINGS: 2". The backup itself is complete.
+func backupStatusWarned(status string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(status)), "warning")
+}
+
+// backupStatusFailed treats any other status than OK, a warning or running as
+// a failure, because a failed Proxmox task has its own error as its status.
+// pulse_storage says UNKNOWN when Proxmox gave none, as while a backup runs.
+func backupStatusFailed(status string) bool {
+	status = strings.ToLower(strings.TrimSpace(status))
+	if status == "" || status == "unknown" || backupStatusWarned(status) || strings.Contains(status, "running") || strings.Contains(status, "active") {
+		return false
+	}
+	return strings.Contains(status, "error") || strings.Contains(status, "fail") ||
+		(status != "ok" && !strings.Contains(status, "success"))
+}
+
 func detectBackupIssues(tc *ToolCallRecord, thresholds SignalThresholds) []DetectedSignal {
 	var signals []DetectedSignal
 
@@ -477,7 +495,6 @@ func detectBackupIssues(tc *ToolCallRecord, thresholds SignalThresholds) []Detec
 	latestByResource := make(map[string]latestBackup)
 
 	for _, task := range data.Tasks {
-		statusLower := strings.ToLower(strings.TrimSpace(task.Status))
 		errorLower := strings.ToLower(strings.TrimSpace(task.Error))
 		vmID := strings.TrimSpace(string(task.VMID))
 		if vmID == "0" {
@@ -501,16 +518,8 @@ func detectBackupIssues(tc *ToolCallRecord, thresholds SignalThresholds) []Detec
 			continue
 		}
 
-		// Check for failed backups. Treat any non-OK terminal status as failure.
-		isSuccess := statusLower == "ok" || strings.Contains(statusLower, "success")
-		isFailure := statusLower != "" && !isSuccess
-		if strings.Contains(statusLower, "error") || strings.Contains(statusLower, "fail") {
-			isFailure = true
-		}
-		if strings.Contains(statusLower, "running") || strings.Contains(statusLower, "active") {
-			isFailure = false
-		}
-		if errorLower != "" && errorLower != "null" && errorLower != "0" {
+		isFailure := backupStatusFailed(task.Status)
+		if errorLower != "" && errorLower != "null" && errorLower != "0" && !backupStatusWarned(task.Status) {
 			isFailure = true
 		}
 
@@ -598,14 +607,7 @@ func detectBackupIssuesFromBackups(tc *ToolCallRecord, thresholds SignalThreshol
 		if statusLower == "" {
 			continue
 		}
-		isSuccess := statusLower == "ok" || strings.Contains(statusLower, "success")
-		isFailure := statusLower != "" && !isSuccess
-		if strings.Contains(statusLower, "error") || strings.Contains(statusLower, "fail") {
-			isFailure = true
-		}
-		if strings.Contains(statusLower, "running") || strings.Contains(statusLower, "active") {
-			isFailure = false
-		}
+		isFailure := backupStatusFailed(task.Status)
 
 		var taskTime time.Time
 		if task.StartTime != "" {

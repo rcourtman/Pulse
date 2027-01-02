@@ -1421,6 +1421,10 @@ func cloneTrueNASConnectionConfigMap(
 	return out
 }
 
+// truenasAppRestartStartTimeout bounds the start half of a restart, which runs
+// on after the caller's own deadline so that the app is not left stopped.
+const truenasAppRestartStartTimeout = time.Minute
+
 // ControlApp executes a canonical TrueNAS app action for one tenant-scoped
 // API-backed app-container resource and refreshes the cached records afterward.
 func (p *TrueNASPoller) ControlApp(ctx context.Context, orgID, host, appID, action string) (*truenas.App, error) {
@@ -1453,9 +1457,16 @@ func (p *TrueNASPoller) ControlApp(ctx context.Context, orgID, host, appID, acti
 		nextSnapshot, err = entry.provider.ControlApp(ctx, trueNASAppCanonicalID(*currentApp), action)
 	case "restart":
 		if trueNASAppRunning(currentApp) {
-			if _, err = entry.provider.ControlApp(ctx, trueNASAppCanonicalID(*currentApp), "stop"); err != nil {
+			// Once the stop is accepted the app must be started again, even if
+			// its stopped state could not be read back or the caller's time ran
+			// out while reading it.
+			_, err = entry.provider.ControlApp(ctx, trueNASAppCanonicalID(*currentApp), "stop")
+			if err != nil && !errors.Is(err, truenas.ErrRefreshAfterAppAction) {
 				return nil, err
 			}
+			startCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), truenasAppRestartStartTimeout)
+			defer cancel()
+			ctx = startCtx
 		}
 		nextSnapshot, err = entry.provider.ControlApp(ctx, trueNASAppCanonicalID(*currentApp), "start")
 	default:
@@ -1664,8 +1675,11 @@ func classifyTrueNASError(err error, connectionID string) *internalerrors.Monito
 			errType = internalerrors.ErrorTypeAuth
 			retryable = false
 		}
+		// A held-back sign-in or a TrueNAS internal fault during sign-in does not
+		// mean the saved key or password is wrong.
+		var heldErr *truenas.RPCSignInHeldError
 		var rpcErr *truenas.RPCError
-		if errors.As(err, &rpcErr) {
+		if errors.As(err, &rpcErr) && !errors.As(err, &heldErr) && rpcErr.Code != -32603 {
 			message := strings.ToLower(rpcErr.Message + " " + rpcErr.Reason)
 			if strings.HasPrefix(rpcErr.Method, "auth.") ||
 				strings.EqualFold(rpcErr.Errname, "EACCES") ||

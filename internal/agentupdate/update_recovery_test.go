@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 var (
@@ -581,7 +582,7 @@ func TestLocalReplacementDirectorySyncFailureKeepsBackupAndReplacesStaleEvidence
 	isolateRecoveryPlatformProbes(t)
 	binary := useRecoveryPlatform(t, goOSLinux)
 	dir, execPath := writeTempExec(t)
-	if err := os.WriteFile(execPath+".backup", []byte("stale-backup"), 0o755); err != nil {
+	if err := execfile.Write(execPath+".backup", []byte("stale-backup"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	infoPath := filepath.Join(dir, ".pulse-update-info")
@@ -789,10 +790,10 @@ func TestPersistentBinaryCopySyncsFinalModeAroundRename(t *testing.T) {
 			t.Fatal(err)
 		}
 		persistPath := filepath.Join(persistDir, "pulse-agent")
-		if err := os.WriteFile(execPath, []byte("new-binary"), 0o755); err != nil {
+		if err := execfile.Write(execPath, []byte("new-binary"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(persistPath, []byte("old-binary"), 0o755); err != nil {
+		if err := execfile.Write(persistPath, []byte("old-binary"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		return execPath, persistPath, recordUpdateFS(t, persistPath)

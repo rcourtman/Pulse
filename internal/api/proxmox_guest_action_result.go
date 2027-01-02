@@ -10,15 +10,26 @@ import (
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
-func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind proxmoxGuestKind, operation string, exitCode int, output, commandError string, agentVerification *unified.ActionVerificationResult, independentBefore, independentAfter *proxmoxGuestPostconditionObservation, independentEvaluation agentexec.PostconditionEvaluation, actionStartedAt, agentReceivedAt time.Time, requireIndependent bool) (*unified.ExecutionResult, error) {
+func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind proxmoxGuestKind, operation string, facts agentexec.ProxmoxGuestLifecycleResultPayload, output string, agentVerification *unified.ActionVerificationResult, independentBefore, independentAfter *proxmoxGuestPostconditionObservation, independentEvaluation agentexec.PostconditionEvaluation, actionStartedAt, agentReceivedAt time.Time, requireIndependent bool) (*unified.ExecutionResult, error) {
+	exitCode := 0
+	if !facts.MutationCompleted {
+		exitCode = 1
+	}
 	executionSummary := fmt.Sprintf("Proxmox guest %s command exited with status %d.", strings.TrimSpace(operation), exitCode)
 	execution := unified.ActionExecutionTruth{Status: unified.ActionExecutionSucceeded, Summary: executionSummary}
 	verification := unified.ActionVerificationTruth{Status: unified.ActionVerificationInconclusive, EvidenceClass: unified.ActionEvidenceNone, ReasonCode: "agent_readback_inconclusive", Summary: "The executing agent did not return a conclusive postcondition read."}
 	legacy := &unified.ExecutionResult{Output: strings.TrimSpace(output)}
-	if exitCode != 0 {
-		execution.Status = unified.ActionExecutionFailed
-		execution.ReasonCode = "proxmox_command_failed"
-		execution.Summary = strings.TrimSpace(firstNonEmpty(commandError, output, executionSummary))
+	if !facts.MutationCompleted {
+		// The agent never confirmed the change. Once the command was handed to
+		// Proxmox the guest may still have changed, for example when a shutdown
+		// was interrupted, so the outcome is unknown. Before that, nothing ran.
+		execution.Status = unified.ActionExecutionNotRun
+		execution.ReasonCode = actionPreflightReasonCode(facts.ReasonCode)
+		if facts.MutationStarted {
+			execution.Status = unified.ActionExecutionInconclusive
+			execution.ReasonCode = "possible_partial_effect"
+		}
+		execution.Summary = strings.TrimSpace(firstNonEmpty(facts.Error, output, executionSummary))
 		verification = unified.ActionVerificationTruth{Status: unified.ActionVerificationNotAttempted, EvidenceClass: unified.ActionEvidenceNone}
 		legacy.ErrorMessage = execution.Summary
 	} else if agentVerification != nil && agentVerification.Ran && !freshProxmoxAgentReadback(agentVerification.RanAt, agentReceivedAt) {
@@ -59,7 +70,7 @@ func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind prox
 		verification.Summary = "The agent that ran this action reported the guest in the requested state. Pulse's own Proxmox check has not confirmed it."
 	}
 
-	if exitCode == 0 && usableIndependentProxmoxObservation(agentID, actionStartedAt, independentAfter) {
+	if facts.MutationCompleted && usableIndependentProxmoxObservation(agentID, actionStartedAt, independentAfter) {
 		beforeSnapshot := (*proxmoxGuestLifecycleSnapshot)(nil)
 		if independentBefore != nil && usableIndependentProxmoxBeforeObservation(actionStartedAt, independentBefore) {
 			beforeCopy := independentBefore.Snapshot

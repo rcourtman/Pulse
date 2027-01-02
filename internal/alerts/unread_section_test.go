@@ -183,3 +183,25 @@ func TestDockerAlertsSurviveContainersAndServicesThatCouldNotBeRead(t *testing.T
 		t.Fatalf("alerts for removed objects still open: %+v", left)
 	}
 }
+
+func TestPausedServiceUpdateStaysOpenWhileTasksAreMissing(t *testing.T) {
+	m := unreadSectionManager(t)
+	host := recreatedTestHost()
+	host.Services = []models.DockerService{{ID: "s", Name: "api", DesiredTasks: 2, RunningTasks: 2, UpdateStatus: &models.DockerServiceUpdate{State: "paused"}}}
+	m.CheckDockerHost(host)
+	if open := m.GetActiveAlerts(); len(open) != 1 {
+		t.Fatalf("open = %+v, want the paused update", open)
+	}
+	m.mu.Lock()
+	for _, alert := range m.activeAlerts {
+		alert.LastSeen = time.Now().Add(-25 * time.Hour)
+	}
+	m.mu.Unlock()
+
+	host.Services[0].RunningTasks = 0
+	m.CheckDockerHost(host)
+	m.cleanupStaleMaps()
+	if closed := m.GetRecentlyResolved(); len(closed) != 0 {
+		t.Fatalf("closed while the update is still paused: %+v", closed)
+	}
+}

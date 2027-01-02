@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Model tr implementations that treat POSIX classes as literal characters.
@@ -33,7 +35,7 @@ for name in ("upper", "lower", "space"):
     args = [arg.replace("[:" + name + ":]", "\\[:" + name + ":\\]") for arg in args]
 os.execv(` + fmt.Sprintf("%q", tr) + `, ["tr"] + args)
 `
-	if err := os.WriteFile(filepath.Join(dir, "tr"), []byte(wrapper), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(dir, "tr"), []byte(wrapper), 0700); err != nil {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))

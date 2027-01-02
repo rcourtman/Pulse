@@ -70,5 +70,11 @@ func chatText(s string) string {
 	return b.String()
 }
 
+// tableText keeps a value inside its cell of a Markdown table, which ends at a
+// line break or a pipe.
+func tableText(s string) string {
+	return strings.ReplaceAll(strings.Join(strings.Fields(s), " "), "|", `\|`)
+}
+
 // chatTextSize is the length of text once the template has passed it through chatText.
 func chatTextSize(s string) int { return utf8.RuneCountInString(chatText(s)) }

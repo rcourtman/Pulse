@@ -438,6 +438,14 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 	config.ActivationState = alerts.ActivationActive
 	config.ActivationTime = &now
 
+	// Save first. Alerts that are active but not saved would make a retry
+	// answer "already activated" and stop sending after the next restart.
+	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
+		log.Error().Err(err).Msg("Failed to save alert configuration for activation")
+		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+		return
+	}
+
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
 	notificationMgr := monitor.GetNotificationManager()
@@ -448,13 +456,6 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 		waiting = notificationMgr.WaitingFirings()
 	}
 	monitor.GetAlertManager().NotifyOpenAlerts(waiting)
-
-	// Save to persistent storage
-	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
-		log.Error().Err(err).Msg("Failed to save alert configuration after activation")
-		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
-		return
-	}
 
 	log.Info().Msg("Alert notifications activated")
 
@@ -848,7 +849,7 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if mockEnabled {
-		mockHistory := mock.GetMockAlertHistory(fetchLimit)
+		mockHistory := mock.GetMockAlertHistory(0)
 		filtered := make([]models.Alert, 0, len(mockHistory))
 		for _, alert := range mockHistory {
 			if matchesFilters(alert.StartTime, alert.Level, alert.ResourceID) {
@@ -868,18 +869,27 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 	}
 
 	manager := monitor.GetAlertManager()
-	var history []alerts.Alert
-	if startTime != nil {
-		history = manager.GetAlertHistorySince(*startTime, fetchLimit)
-	} else {
-		history = manager.GetAlertHistory(fetchLimit)
+	matching := func(fetch int) (matched []alerts.Alert, fetched int) {
+		var history []alerts.Alert
+		if startTime != nil {
+			history = manager.GetAlertHistorySince(*startTime, fetch)
+		} else {
+			history = manager.GetAlertHistory(fetch)
+		}
+		matched = make([]alerts.Alert, 0, len(history))
+		for _, alert := range history {
+			if matchesFilters(alert.StartTime, string(alert.Level), alert.ResourceID) {
+				matched = append(matched, alert)
+			}
+		}
+		return matched, len(history)
 	}
 
-	filtered := make([]alerts.Alert, 0, len(history))
-	for _, alert := range history {
-		if matchesFilters(alert.StartTime, string(alert.Level), alert.ResourceID) {
-			filtered = append(filtered, alert)
-		}
+	filtered, fetched := matching(fetchLimit)
+	if fetchLimit > 0 && fetched >= fetchLimit && len(filtered) < fetched {
+		// Newer alerts the filters dropped used up the limit. Read the rest,
+		// or the matching alerts behind them would look like they never were.
+		filtered, _ = matching(0)
 	}
 	filtered = trimAlertPage(filtered, offset, limit)
 

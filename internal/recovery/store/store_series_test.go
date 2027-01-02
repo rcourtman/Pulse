@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -158,5 +159,51 @@ func TestStore_ListSeriesAndFacets(t *testing.T) {
 	}
 	if prev, last := wide[len(wide)-2], wide[len(wide)-1]; prev.Day != "2026-02-13" || prev.Total != 1 || last.Day != "2026-02-14" || last.Total != 1 {
 		t.Fatalf("wide series tail = %#v, %#v, want both seeded days", prev, last)
+	}
+}
+
+func TestStore_ListPointsSeriesWindowFollowsLocalDays(t *testing.T) {
+	t.Parallel()
+
+	store, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 02:00 on 2 January at UTC+10, and 21:00 on 31 December at UTC-5.
+	for id, completed := range map[string]time.Time{
+		"ahead":  time.Date(2026, 1, 1, 16, 0, 0, 0, time.UTC),
+		"behind": time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC),
+	} {
+		if err := store.UpsertPoints(context.Background(), []recovery.RecoveryPoint{{
+			ID: id, Provider: recovery.ProviderKubernetes, Kind: recovery.KindBackup,
+			Mode: recovery.ModeLocal, Outcome: recovery.OutcomeSuccess, CompletedAt: &completed,
+		}}); err != nil {
+			t.Fatalf("UpsertPoints() error = %v", err)
+		}
+	}
+
+	from := time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 1, 1, 22, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		offset int
+		want   map[string]int
+	}{
+		{offset: 0, want: map[string]int{"2026-01-01": 2}},
+		{offset: 600, want: map[string]int{"2026-01-01": 1, "2026-01-02": 1}},
+		{offset: -300, want: map[string]int{"2025-12-31": 1, "2026-01-01": 1}},
+	} {
+		series, err := store.ListPointsSeries(context.Background(), recovery.ListPointsOptions{From: &from, To: &to}, tc.offset)
+		if err != nil {
+			t.Fatalf("ListPointsSeries(%d) error = %v", tc.offset, err)
+		}
+		got := make(map[string]int, len(series))
+		for _, bucket := range series {
+			got[bucket.Day] = bucket.Total
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("offset %d: buckets = %v, want %v", tc.offset, got, tc.want)
+		}
 	}
 }

@@ -124,6 +124,7 @@ func TestSSOOIDCCallbackEmailRestrictionsRequireVerifiedEmail(t *testing.T) {
 		{"domain list, unverified as text", domains, map[string]any{"email": "mallory@corp.example.test", "email_verified": "false"}, refused},
 		{"email list, unverified", emails, map[string]any{"email": "mallory@corp.example.test", "email_verified": false}, refused},
 		{"email list, verified", emails, map[string]any{"email": "mallory@corp.example.test", "email_verified": true}, success},
+		{"email list, another address in the domain", emails, map[string]any{"email": "alice@corp.example.test", "email_verified": true}, "/alerts?oidc=error&oidc_error=email_restricted"},
 		{"domain list, verified elsewhere", domains, map[string]any{"email": "outsider@elsewhere.example.test", "email_verified": true}, "/alerts?oidc=error&oidc_error=domain_restricted"},
 		{"domain list, address mapped from another claim", func(p *config.SSOProvider) { domains(p); p.OIDC.EmailClaim = "upn" }, map[string]any{"upn": "alice@corp.example.test", "email_verified": false}, success},
 		{"no email restriction, unverified", func(*config.SSOProvider) {}, map[string]any{"email": "mallory@corp.example.test", "email_verified": false}, success},
@@ -135,6 +136,36 @@ func TestSSOOIDCCallbackEmailRestrictionsRequireVerifiedEmail(t *testing.T) {
 			}
 			if got := runOIDCEmailVerifiedCallback(t, key, manager, tc.configure, tc.claims); got != tc.want {
 				t.Fatalf("callback redirected to %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A correctly signed ID token signs its holder in only when it answers this
+// sign-in, was issued to this Pulse and is still current.
+func TestSSOOIDCCallbackRefusesAnIDTokenForAnotherSignIn(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		claims map[string]any
+		want   string
+	}{
+		{"another sign-in", map[string]any{"nonce": "another-sign-in"}, "nonce_mismatch"},
+		{"no sign-in named", map[string]any{"nonce": ""}, "nonce_mismatch"},
+		{"another application", map[string]any{"aud": "another-application"}, "audience_mismatch"},
+		{"expired", map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}, "token_expired"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, err := internalauth.NewFileManager(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := runOIDCEmailVerifiedCallback(t, key, manager, func(*config.SSOProvider) {}, tc.claims)
+			if want := "/alerts?oidc=error&oidc_error=" + tc.want; got != want {
+				t.Fatalf("callback redirected to %q, want %q", got, want)
 			}
 		})
 	}

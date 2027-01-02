@@ -328,6 +328,12 @@ func (a *Agent) collectPeerSensors(ctx context.Context, peer clusterPeer, sshKey
 		return agentshost.Sensors{}, &clusterPeerReadError{err: err, output: output}
 	}
 
+	// ssh's stderr is part of this output. It can complain about one offered
+	// key, such as one with loose permissions, and still log in with another,
+	// so the reading starts at the JSON object.
+	if start := strings.Index(output, "{"); start > 0 {
+		output = output[start:]
+	}
 	output = strings.TrimSpace(output)
 	if output == "" || output == "{}" {
 		return agentshost.Sensors{}, nil

@@ -1964,6 +1964,12 @@ distinction afterwards. The unified risk projection gates wearout on
 `storagehealth.WearoutReported` so its verdict and the server-side alert verdict
 about the same disk cannot diverge.
 
+`PhysicalDiskMeta.WearoutSpent` (`wearoutSpent`, omitted when false) marks a `0`
+that a source proved. It is decided from the reporting source's own disk type or
+its percentage used, before a merge can replace `ssd` with an agent's `sata` or
+`sas`, and it moves with `Wearout` from then on. A `0` without it on a link-only
+type stays absent evidence. `physical_disk_spent_test.go` pins both.
+
 ### Coverage rows preserve unknown backup chronology
 
 The existing Proxmox backup Coverage projection carries unknown-date flags

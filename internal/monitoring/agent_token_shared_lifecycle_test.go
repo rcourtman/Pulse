@@ -134,3 +134,70 @@ func TestUninstallHostAgentKeepsCredentialUsedBySiblingHost(t *testing.T) {
 		t.Fatal("sibling host credential does not authenticate from the durable inventory")
 	}
 }
+
+// After a restart a machine that has not reported yet is known only from its
+// continuity entry. It still needs the install token it shares.
+func TestRemovalKeepsTokenOfHostSilentSinceRestart(t *testing.T) {
+	const tokenID = "shared-install-token"
+	for name, remove := range map[string]func(*Monitor) error{
+		"host agent": func(m *Monitor) error {
+			if _, err := m.ApplyHostReport(hostRemovalLifecycleReport("machine-a", "machine-a", "agent-a", "site-a", "linux", time.Now()), &m.config.APITokens[0]); err != nil {
+				return err
+			}
+			_, err := m.RemoveHostAgent("machine-a")
+			return err
+		},
+		"docker host": func(m *Monitor) error {
+			m.state.UpsertDockerHost(models.DockerHost{ID: "docker-a", Hostname: "docker-a", TokenID: tokenID})
+			_, err := m.RemoveDockerHost("docker-a")
+			return err
+		},
+		"kubernetes cluster": func(m *Monitor) error {
+			m.state.UpsertKubernetesCluster(models.KubernetesCluster{ID: "cluster-a", Name: "cluster-a", TokenID: tokenID})
+			_, err := m.RemoveKubernetesCluster("cluster-a")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataPath := t.TempDir()
+			token := config.APITokenRecord{ID: tokenID, CreatedAt: time.Now().Add(-time.Hour)}
+			before := newHostRemovalLifecycleMonitor(t, dataPath)
+			for _, site := range []string{"a", "b"} {
+				if _, err := before.ApplyHostReport(hostRemovalLifecycleReport("machine-"+site, "machine-"+site, "agent-"+site, "site-"+site, "linux", time.Now()), &token); err != nil {
+					t.Fatalf("report from site-%s: %v", site, err)
+				}
+			}
+
+			restarted := newHostRemovalLifecycleMonitor(t, dataPath)
+			restarted.config.APITokens = []config.APITokenRecord{token}
+			restarted.removedKubernetesClusters = make(map[string]time.Time)
+			if err := remove(restarted); err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+			requireAgentTokenPresent(t, restarted, tokenID)
+		})
+	}
+}
+
+// A machine that stopped reporting long ago does not keep a token alive.
+func TestRemoveHostAgentRevokesTokenOfLongGoneHost(t *testing.T) {
+	const tokenID = "old-install-token"
+	m := newHostRemovalLifecycleMonitor(t, t.TempDir())
+	token := config.APITokenRecord{ID: tokenID, CreatedAt: time.Now().Add(-time.Hour)}
+	m.config.APITokens = []config.APITokenRecord{token}
+	if err := m.hostContinuityStore.Upsert(config.HostContinuityEntry{
+		HostID: "machine-b", MachineID: "machine-b", Hostname: "site-b", TokenID: tokenID,
+		LastSeen: time.Now().Add(-2 * hostContinuityRetention),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ApplyHostReport(hostRemovalLifecycleReport("machine-a", "machine-a", "agent-a", "site-a", "linux", time.Now()), &token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.RemoveHostAgent("machine-a"); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.config.APITokens) != 0 {
+		t.Fatalf("token kept for a host last seen beyond the retention: %+v", m.config.APITokens)
+	}
+}

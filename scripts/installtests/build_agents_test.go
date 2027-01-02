@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestAgentBuildRecipePreservesEveryPublishedTarget(t *testing.T) {
@@ -27,7 +29,7 @@ func TestAgentBuildRecipePreservesEveryPublishedTarget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(scripts, name), body, 0700); err != nil {
+		if err := execfile.Write(filepath.Join(scripts, name), body, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,7 +49,7 @@ func TestAgentBuildRecipePreservesEveryPublishedTarget(t *testing.T) {
 	}
 	log := filepath.Join(root, "invocations")
 	compiler := []byte("#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' \"$GOOS\" \"$GOARCH\" \"${GOARM-}\" \"$CGO_ENABLED\" \"$*\" >> \"$PULSE_TEST_COMPILER_LOG\"\n")
-	if err := os.WriteFile(filepath.Join(tools, "go"), compiler, 0700); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "go"), compiler, 0700); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("bash", filepath.Join(scripts, "build-agents.sh"))
@@ -108,16 +110,16 @@ func checkUniversalWrapper(t *testing.T, name string) {
 	}
 	dir := t.TempDir()
 	wrapper := filepath.Join(dir, name)
-	if err := os.WriteFile(wrapper, source[start:start+end], 0700); err != nil {
+	if err := execfile.Write(wrapper, source[start:start+end], 0700); err != nil {
 		t.Fatal(err)
 	}
 	uname := filepath.Join(dir, "uname")
-	if err := os.WriteFile(uname, []byte("#!/bin/sh\nprintf '%s\\n' \"$PULSE_TEST_ARCH\"\n"), 0700); err != nil {
+	if err := execfile.Write(uname, []byte("#!/bin/sh\nprintf '%s\\n' \"$PULSE_TEST_ARCH\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, target := range []string{"amd64", "arm64", "armv6", "armv7", "386"} {
 		body := []byte("#!/bin/sh\nprintf '%s:%s\\n' " + target + " \"$1\"\n")
-		if err := os.WriteFile(filepath.Join(dir, name+"-linux-"+target), body, 0700); err != nil {
+		if err := execfile.Write(filepath.Join(dir, name+"-linux-"+target), body, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,7 +151,7 @@ func TestAgentBuildRecipeDevDeploymentUsesCanonicalIdentity(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, body, 0700); err != nil {
+		if err := execfile.Write(path, body, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -167,11 +169,11 @@ while [ "$#" -gt 0 ]; do
  shift
 done
 `
-	if err := os.WriteFile(filepath.Join(tools, "go"), []byte(compiler), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "go"), []byte(compiler), 0700); err != nil {
 		t.Fatal(err)
 	}
 	// Refuse the explicit test host before any service or deployment command.
-	if err := os.WriteFile(filepath.Join(tools, "ssh"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "ssh"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(root, "compiler.log")
@@ -204,7 +206,7 @@ func TestAgentBuildRecipeDevDeploymentContinuesAfterFailedHost(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, body, 0700); err != nil {
+		if err := execfile.Write(path, body, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -232,7 +234,7 @@ esac
 `,
 	}
 	for name, body := range doubles {
-		if err := os.WriteFile(filepath.Join(tools, name), []byte(body), 0700); err != nil {
+		if err := execfile.Write(filepath.Join(tools, name), []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

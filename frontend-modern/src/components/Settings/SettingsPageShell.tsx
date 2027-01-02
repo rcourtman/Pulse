@@ -248,7 +248,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                         {group.label}
                       </p>
                     </Show>
-                    <div class="flex flex-col divide-y divide-border-subtle overflow-hidden rounded-md border border-border-subtle bg-surface-alt lg:space-y-1.5 lg:divide-y-0 lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent">
+                    <div class="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface-alt lg:space-y-1.5 lg:divide-y-0 lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent">
                       <For each={group.items}>
                         {(item) => {
                           const isActive = () => isSidebarItemActive(item.id);
@@ -322,7 +322,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
           <Show when={props.flatTabs().length > 0}>
             <div
               ref={mobileHeader}
-              class="sticky top-0 z-40 flex min-h-12 items-center border-b border-border-subtle bg-surface/95 px-2 backdrop-blur-sm lg:hidden"
+              class="sticky top-0 z-40 flex min-h-12 items-center border-b border-border bg-surface/95 px-2 backdrop-blur-sm lg:hidden"
             >
               <button
                 type="button"

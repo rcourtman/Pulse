@@ -1025,6 +1025,7 @@ func buildSeriesFromPoints(points []recovery.RecoveryPoint, opts recovery.ListPo
 	if end.Before(start) {
 		start, end = end, start
 	}
+	start, end = start.Add(offset), end.Add(offset)
 	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
 	end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
 	// Same bound as store.ListPointsSeries: the window decides the bucket count.
