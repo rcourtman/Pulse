@@ -113,13 +113,73 @@ verify_release_signature() {
     return 0
 }
 
+# Whether a PULSE_DISABLE_AUTO_UPDATE value turns updates off. Pulse reads it the
+# same way.
+disables_auto_updates() {
+    [[ "$1" =~ ^[[:space:]]*([Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss])[[:space:]]*$ ]]
+}
+
+# Whether the Pulse server was told not to update. This updater is a service of
+# its own, so it doesn't inherit the server's environment: read what the running
+# server was started with, then the .env files the server loads. Pulse looks for
+# this function by name to tell whether an installed copy of this script obeys
+# the variable.
+# 0 = updates are off, 1 = not turned off here, 2 = could not find out.
+server_disables_auto_updates() {
+    local pid="" entry="" file="" line="" value=""
+    pid=$(LC_ALL=C timeout -k 1 5 systemctl show --property=MainPID --value -- "$SERVICE_NAME" 2>/dev/null) || return 2
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 2
+    if [[ "$pid" != 0 ]]; then
+        [[ -r "/proc/$pid/environ" ]] || return 2
+        while IFS= read -r -d '' entry; do
+            if [[ "$entry" == PULSE_DISABLE_AUTO_UPDATE=* ]]; then
+                disables_auto_updates "${entry#*=}"
+                return
+            fi
+        done < "/proc/$pid/environ" || return 2
+    fi
+    # The first file that sets it wins, and its last line does within a file.
+    for file in "$CONFIG_DIR/.env" "$INSTALL_DIR/.env"; do
+        [[ -f "$file" ]] || continue
+        [[ -r "$file" ]] || return 2
+        entry=""
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?PULSE_DISABLE_AUTO_UPDATE[[:space:]]*[=:][[:space:]]*(.*)$ ]]; then
+                entry="set"
+                value="${BASH_REMATCH[2]}"
+            fi
+        done < "$file"
+        if [[ -n "$entry" ]]; then
+            case "$value" in
+                \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+                \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+                *) value="${value%%#*}" ;;
+            esac
+            disables_auto_updates "$value"
+            return
+        fi
+    done
+    return 1
+}
+
 # Check if auto-updates are enabled and resolve the admitted channel
 check_auto_updates_enabled() {
     AUTO_UPDATE_CHANNEL="stable"
-    if [[ "${PULSE_DISABLE_AUTO_UPDATE:-}" =~ ^([Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss])$ ]]; then
-        log info "Auto-updates disabled by PULSE_DISABLE_AUTO_UPDATE environment variable"
-        exit 0
+    local server_status=0
+    if ! disables_auto_updates "${PULSE_DISABLE_AUTO_UPDATE:-}"; then
+        server_disables_auto_updates || server_status=$?
     fi
+    case "$server_status" in
+        0)
+            log info "Auto-updates disabled by PULSE_DISABLE_AUTO_UPDATE environment variable"
+            exit 0
+            ;;
+        1) ;;
+        *)
+            log error "Cannot read the environment of $SERVICE_NAME to check PULSE_DISABLE_AUTO_UPDATE; no unattended update attempted"
+            exit 1
+            ;;
+    esac
     # Consent must come from one complete object, not matching text in a
     # truncated file, nested setting or quoted string. jq is already an
     # installer dependency; without it, leave manual updates available but

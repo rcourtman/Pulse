@@ -37,7 +37,7 @@ func extractAutoUpdateAdmissionFunction(t *testing.T, name string) string {
 	if match == nil {
 		t.Fatalf("cannot find actual unattended-update function %s", name)
 	}
-	for _, helper := range []string{"probe_pulse_version", "fill_binary_stage", "pin_staging_dir", "run_as_pulse"} {
+	for _, helper := range []string{"probe_pulse_version", "fill_binary_stage", "pin_staging_dir", "run_as_pulse", "server_disables_auto_updates", "disables_auto_updates"} {
 		if name != helper && strings.Contains(string(match), helper+" ") {
 			match = []byte(extractAutoUpdateAdmissionFunction(t, helper) + "\n" + string(match))
 		}
@@ -51,6 +51,7 @@ func autoUpdateTimerEnvironment(t *testing.T, state string, status int) []string
 	t.Helper()
 	bin := t.TempDir()
 	manager := `#!/bin/sh
+if test "$*" = "show --property=MainPID --value -- pulse"; then echo "${PULSE_TEST_MAIN_PID-0}"; exit "${PULSE_TEST_SHOW_EXIT:-0}"; fi
 test "$#" -eq 3 && test "$1" = is-enabled && test "$2" = -- && test "$3" = "$UPDATE_TIMER_UNIT" || exit 97
 if test -n "${PULSE_TEST_TIMER_CALLS:-}"; then printf 'READ\n' >> "$PULSE_TEST_TIMER_CALLS"; fi
 printf '%s' "$PULSE_TEST_TIMER_STATE"
@@ -66,6 +67,7 @@ exit "$PULSE_TEST_TIMER_EXIT"
 		t.Fatal(err)
 	}
 	return append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"),
+		"SERVICE_NAME=pulse", "INSTALL_DIR="+t.TempDir(),
 		"PULSE_TEST_TIMER_STATE="+state, "PULSE_TEST_TIMER_EXIT="+strconv.Itoa(status))
 }
 
@@ -720,5 +722,78 @@ func TestAutoUpdateEnvVetoExitsCleanly(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "PULSE_DISABLE_AUTO_UPDATE") {
 		t.Fatalf("expected env veto log line, got output=%q", out)
+	}
+}
+
+func TestAutoUpdateObeysTheServersEnvironment(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		process     []string // Environment of the running server; nil when none runs.
+		configEnv   string
+		installEnv  string
+		showPID     string
+		showExit    string
+		wantAdmit   bool
+		wantFailure bool
+	}{
+		{name: "nothing_set", process: []string{"A=b"}, wantAdmit: true},
+		{name: "service_true", process: []string{"PULSE_DISABLE_AUTO_UPDATE=true"}},
+		{name: "service_yes_with_spaces", process: []string{"PULSE_DISABLE_AUTO_UPDATE= Yes "}},
+		{name: "service_one", process: []string{"PULSE_DISABLE_AUTO_UPDATE=1"}},
+		{name: "service_false", process: []string{"PULSE_DISABLE_AUTO_UPDATE=false"}, wantAdmit: true},
+		{name: "service_beats_env_file", process: []string{"PULSE_DISABLE_AUTO_UPDATE=false"}, configEnv: "PULSE_DISABLE_AUTO_UPDATE=true\n", wantAdmit: true},
+		{name: "other_variable", process: []string{"X_PULSE_DISABLE_AUTO_UPDATE=true"}, wantAdmit: true},
+		{name: "env_file", process: []string{"A=b"}, configEnv: "A=b\nPULSE_DISABLE_AUTO_UPDATE=true"},
+		{name: "env_file_quoted", process: []string{"A=b"}, configEnv: "export PULSE_DISABLE_AUTO_UPDATE=\"true\" # no nightly updates\r\n"},
+		{name: "env_file_single_quoted", configEnv: "PULSE_DISABLE_AUTO_UPDATE = '1'\n"},
+		{name: "env_file_comment_after_value", configEnv: "PULSE_DISABLE_AUTO_UPDATE=yes # why\r\n"},
+		{name: "env_file_commented_out", configEnv: "# PULSE_DISABLE_AUTO_UPDATE=true\n", wantAdmit: true},
+		{name: "env_file_last_line_wins", configEnv: "PULSE_DISABLE_AUTO_UPDATE=true\nPULSE_DISABLE_AUTO_UPDATE=false\n", wantAdmit: true},
+		{name: "install_folder_env_file", installEnv: "PULSE_DISABLE_AUTO_UPDATE=true\n"},
+		{name: "config_folder_beats_install_folder", configEnv: "PULSE_DISABLE_AUTO_UPDATE=no\n", installEnv: "PULSE_DISABLE_AUTO_UPDATE=true\n", wantAdmit: true},
+		{name: "manager_fails", showExit: "1", wantFailure: true},
+		{name: "manager_answers_nonsense", showPID: "unknown", wantFailure: true},
+		{name: "process_gone", showPID: "999999999", wantFailure: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.process != nil && runtime.GOOS != "linux" {
+				t.Skip("reads /proc")
+			}
+			configDir, installDir := t.TempDir(), t.TempDir()
+			for dir, content := range map[string]string{configDir: tc.configEnv, installDir: tc.installEnv} {
+				if content != "" {
+					if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(content), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			pid := tc.showPID
+			if tc.process != nil {
+				server := exec.Command("/bin/sleep", "60")
+				server.Env = tc.process
+				if err := server.Start(); err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = server.Process.Kill(); _ = server.Wait() }()
+				pid = strconv.Itoa(server.Process.Pid)
+			}
+			if pid == "" {
+				pid = "0"
+			}
+			cmd := exec.Command("bash", "-c", "set -euo pipefail\nlog() { printf '%s\\n' \"$*\"; }\n"+
+				extractAutoUpdateConsentGate(t)+"\ncheck_auto_updates_enabled\necho ADMITTED\n")
+			cmd.Env = append(autoUpdateTimerEnvironment(t, "enabled\n", 0), "CONFIG_DIR="+configDir, "INSTALL_DIR="+installDir,
+				"UPDATE_TIMER_UNIT=pulse-update.timer", "PULSE_TEST_MAIN_PID="+pid, "PULSE_TEST_SHOW_EXIT="+tc.showExit)
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.wantFailure || strings.Contains(string(out), "ADMITTED") != tc.wantAdmit {
+				t.Fatalf("err=%v; want failure=%t, admitted=%t; output:\n%s", err, tc.wantFailure, tc.wantAdmit, out)
+			}
+			if !tc.wantAdmit && !strings.Contains(string(out), "PULSE_DISABLE_AUTO_UPDATE") {
+				t.Fatalf("refusal doesn't name the variable:\n%s", out)
+			}
+		})
 	}
 }

@@ -137,3 +137,39 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 		}
 	})
 }
+
+func TestOldTimerIgnoresEnvVeto(t *testing.T) {
+	t.Parallel()
+	script, err := os.ReadFile("../../scripts/pulse-auto-update.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		veto, pro bool
+		helper    string
+		want      bool
+	}{
+		{"old helper", true, false, "#!/bin/bash\n", true},
+		{"this release's helper", true, false, string(script), false},
+		{"no helper", true, false, "", false},
+		{"variable not set", false, false, "#!/bin/bash\n", false},
+		{"Pulse Pro", true, true, "#!/bin/bash\n", false},
+	} {
+		p := autoUpdateProbe{
+			isEnvDisabled: func() bool { return tc.veto },
+			isPro:         func() bool { return tc.pro },
+			getenv:        func(string) string { return "" },
+			stat:          func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
+			readFile: func(path string) ([]byte, error) {
+				if path != "/usr/local/bin/pulse-auto-update.sh" || tc.helper == "" {
+					return nil, os.ErrNotExist
+				}
+				return []byte(tc.helper), nil
+			},
+		}
+		if got := p.oldTimerIgnoresEnvVeto(); got != tc.want {
+			t.Errorf("%s: got %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
