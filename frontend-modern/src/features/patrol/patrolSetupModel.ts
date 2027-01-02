@@ -73,9 +73,243 @@ interface PatrolSetupInput {
   signedIn?: boolean;
 }
 
+export interface PatrolSetupApiKeyIssue {
+  message: string;
+  actionLabel?: string;
+  suggestedApiKey?: string;
+  suggestedProvider?: PatrolSetupProvider;
+}
+
+export interface PatrolSetupOllamaUrlIssue {
+  message: string;
+  actionLabel?: string;
+  suggestedUrl?: string;
+}
+
+const INVALID_OLLAMA_URL_MESSAGE =
+  'Enter a valid http:// or https:// Ollama server URL (for example, http://localhost:11434).';
+const OLLAMA_ENDPOINT_SUFFIX_RE =
+  /\/(?:api\/(?:tags|chat|generate|show|ps|version|embed|embeddings|pull)|v1(?:\/(?:chat\/completions|completions|models|embeddings))?)\/?$/i;
+
+const providerTitle = (provider: PatrolSetupProvider): string =>
+  PATROL_SETUP_PROVIDER_OPTIONS.find((option) => option.value === provider)?.title ?? provider;
+
+const stripMatchingWrapper = (value: string, allowAngleBrackets = false): string | null => {
+  if (value.length < 3) return null;
+  const pairs: readonly [string, string][] = allowAngleBrackets
+    ? [
+        ['"', '"'],
+        ["'", "'"],
+        ['`', '`'],
+        ['<', '>'],
+      ]
+    : [
+        ['"', '"'],
+        ["'", "'"],
+        ['`', '`'],
+      ];
+  for (const [open, close] of pairs) {
+    if (value.startsWith(open) && value.endsWith(close)) return value.slice(1, -1).trim();
+  }
+  return null;
+};
+
+const detectApiKeyProvider = (key: string): PatrolSetupProvider | null => {
+  if (/^sk-ant-/i.test(key)) return 'anthropic';
+  if (/^sk-or-/i.test(key)) return 'openrouter';
+  if (/^AIza[0-9A-Za-z_-]{4,}$/.test(key)) return 'gemini';
+  if (/^sk-(?:proj|svcacct|live|test)-/i.test(key)) return 'openai';
+  return null;
+};
+
+const isPlaceholderApiKey = (key: string): boolean =>
+  /(?:\.\.\.|…|<[^>]+>|\{[^}]+\}|\[[^\]]+\])/.test(key) ||
+  /^(?:(?:your|my|paste|insert|enter|replace)[_-]?)?(?:anthropic|openai|gemini|google|deepseek|openrouter|provider|api)?[_-]?(?:api[_-]?)?key(?:[_-]?(?:here|placeholder|value))?$/i.test(
+    key,
+  ) ||
+  /^(?:changeme|placeholder|replace[-_]?me|xxx+|redacted|example[-_]?key)$/i.test(key);
+
+const unwrapApiKey = (trimmed: string): string | null => {
+  let candidate = trimmed;
+  let changed = false;
+  for (let pass = 0; pass < 4; pass++) {
+    const before = candidate;
+    candidate = candidate.replace(/^(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=\s*/i, '').trim();
+    candidate = candidate
+      .replace(
+        /^(?:(?:authorization|x-api-key|x-goog-api-key)\s*:\s*(?:bearer\s+)?|bearer\s+)/i,
+        '',
+      )
+      .trim();
+    if (candidate.endsWith(';') && candidate.length > 1) candidate = candidate.slice(0, -1).trim();
+    candidate = stripMatchingWrapper(candidate) ?? candidate;
+    if (candidate === before) break;
+    changed = true;
+  }
+  return changed && candidate ? candidate : null;
+};
+
+/** Catch pasted headers, env assignments, placeholders, and wrong-provider keys before saving. */
+export function getPatrolSetupApiKeyIssue(
+  provider: PatrolSetupProvider,
+  raw: string,
+): PatrolSetupApiKeyIssue | null {
+  if (provider === 'ollama' || provider === 'chatgpt') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const unwrapped = unwrapApiKey(trimmed);
+  if (unwrapped) {
+    if (isPlaceholderApiKey(unwrapped)) {
+      return { message: 'Replace the placeholder with your actual API key.' };
+    }
+    if (!/\s/.test(unwrapped) && !/^https?:\/\//i.test(unwrapped)) {
+      const detected = detectApiKeyProvider(unwrapped);
+      if (detected && detected !== provider) {
+        const target = providerTitle(detected);
+        return {
+          message: `Paste only the API key without headers, variable names, or quotes. This key matches ${target}.`,
+          actionLabel: `Use key in ${target}`,
+          suggestedApiKey: unwrapped,
+          suggestedProvider: detected,
+        };
+      }
+      return {
+        message: 'Paste only the API key without headers, variable names, or quotes.',
+        actionLabel: 'Use key',
+        suggestedApiKey: unwrapped,
+      };
+    }
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return { message: 'Paste the API key itself, not a web page address.' };
+  }
+  if (isPlaceholderApiKey(trimmed)) {
+    return { message: 'Replace the placeholder with your actual API key.' };
+  }
+  if (/\s/.test(trimmed)) {
+    return { message: 'API key must not contain spaces or line breaks.' };
+  }
+  const detected = detectApiKeyProvider(trimmed);
+  if (detected && detected !== provider) {
+    const target = providerTitle(detected);
+    return {
+      message: `This key matches ${target}, not ${providerTitle(provider)}.`,
+      actionLabel: `Switch to ${target}`,
+      suggestedProvider: detected,
+    };
+  }
+  return null;
+}
+
+const isOllamaPlaceholder = (raw: string, parsed?: URL): boolean =>
+  /(?:<[^>]+>|\{[^}]+\}|%3c[^%]+%3e|%7b[^%]+%7d)/i.test(raw) ||
+  Boolean(
+    parsed &&
+    /^(?:your[-_]?(?:ollama(?:[-_]?host)?|host|server|ip)|ollama[-_]?host|host[-_]?ip)$/i.test(
+      parsed.hostname,
+    ),
+  );
+
+const formatOllamaBaseUrl = (url: URL): string =>
+  `${url.origin}${url.pathname.replace(OLLAMA_ENDPOINT_SUFFIX_RE, '').replace(/\/+$/, '')}`;
+
+const parseOllamaUrl = (raw: string): URL | null => {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+};
+
+const suggestOllamaUrl = (raw: string): string | null => {
+  const cleaned = raw.trim().replace(/^["'`<]+|["'`>,;)]+$/g, '');
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(cleaned) ? cleaned : `http://${cleaned}`;
+  const parsed = parseOllamaUrl(withScheme);
+  if (
+    !parsed ||
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    !parsed.hostname ||
+    isOllamaPlaceholder(withScheme, parsed)
+  ) {
+    return null;
+  }
+  return formatOllamaBaseUrl(parsed);
+};
+
+/** Catch pasted commands, missing schemes, placeholders, and API endpoint paths before saving. */
+export function getPatrolSetupOllamaUrlIssue(raw: string): PatrolSetupOllamaUrlIssue | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^(?:curl|wget)\s+/i.test(trimmed)) {
+    const urlToken = trimmed.match(/https?:\/\/[^\s"'`<>]+/i)?.[0];
+    const suggestedUrl = urlToken ? suggestOllamaUrl(urlToken) : null;
+    return {
+      message: 'Paste only the Ollama server URL, not the full command.',
+      ...(suggestedUrl ? { actionLabel: 'Use URL', suggestedUrl } : {}),
+    };
+  }
+  const unwrapped = stripMatchingWrapper(trimmed, /https?:\/\//i.test(trimmed));
+  const unwrappedUrl = unwrapped ? suggestOllamaUrl(unwrapped) : null;
+  if (unwrappedUrl) {
+    return {
+      message: 'Remove the extra quotes or brackets around the Ollama server URL.',
+      actionLabel: 'Use URL',
+      suggestedUrl: unwrappedUrl,
+    };
+  }
+  const duplicateScheme = trimmed.match(/^https?:\/\/(https?:\/\/.+)$/i);
+  if (duplicateScheme) {
+    const suggestedUrl = suggestOllamaUrl(duplicateScheme[1]);
+    return {
+      message: 'Remove the duplicate http:// or https:// prefix.',
+      ...(suggestedUrl ? { actionLabel: 'Use URL', suggestedUrl } : {}),
+    };
+  }
+  if (/\s/.test(trimmed)) {
+    return { message: 'Ollama server URL must not contain spaces or line breaks.' };
+  }
+  if (isOllamaPlaceholder(trimmed)) {
+    return { message: 'Replace the placeholder with your actual Ollama server address.' };
+  }
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    const looksLikeHost =
+      /^(?:localhost(?::\d+)?|\[[^\]]+\](?::\d+)?|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?|[a-z0-9-]+:\d+)(?:\/.*)?$/i.test(
+        trimmed,
+      );
+    const suggestedUrl = looksLikeHost ? suggestOllamaUrl(trimmed) : null;
+    return suggestedUrl
+      ? {
+          message: 'Include http:// or https:// before the Ollama server address.',
+          actionLabel: 'Add http://',
+          suggestedUrl,
+        }
+      : { message: INVALID_OLLAMA_URL_MESSAGE };
+  }
+
+  const parsed = parseOllamaUrl(trimmed);
+  if (!parsed || !parsed.hostname) return { message: INVALID_OLLAMA_URL_MESSAGE };
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { message: 'Ollama server URL must start with http:// or https://.' };
+  }
+  if (isOllamaPlaceholder(trimmed, parsed)) {
+    return { message: 'Replace the placeholder with your actual Ollama server address.' };
+  }
+  if (OLLAMA_ENDPOINT_SUFFIX_RE.test(parsed.pathname)) {
+    return {
+      message:
+        'Use the Ollama server base URL without the API endpoint path. Pulse adds the Ollama API path automatically.',
+      actionLabel: 'Use base URL',
+      suggestedUrl: formatOllamaBaseUrl(parsed),
+    };
+  }
+  return null;
+}
+
 /**
  * The settings write that connects the provider and turns Pulse
- * Intelligence on, or null while the required field is empty.
+ * Intelligence on, or null while the required field is empty or invalid.
  */
 export function buildPatrolSetupConnectRequest(
   provider: PatrolSetupProvider,
@@ -83,11 +317,13 @@ export function buildPatrolSetupConnectRequest(
 ): AISettingsUpdateRequest | null {
   if (provider === 'ollama') {
     const url = input.ollamaUrl.trim();
-    return url ? { enabled: true, ollama_base_url: url } : null;
+    return url && !getPatrolSetupOllamaUrlIssue(url)
+      ? { enabled: true, ollama_base_url: url }
+      : null;
   }
   if (provider === 'chatgpt') return input.signedIn ? { enabled: true } : null;
   const key = input.apiKey.trim();
-  if (!key) return null;
+  if (!key || getPatrolSetupApiKeyIssue(provider, key)) return null;
   return { enabled: true, [PATROL_SETUP_API_KEY_FIELDS[provider]]: key };
 }
 

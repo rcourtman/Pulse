@@ -8,12 +8,14 @@ import type {
 import {
   buildPatrolSetupConnectRequest,
   buildPatrolSetupModelRequest,
+  getPatrolSetupApiKeyIssue,
   getPatrolSetupCheckVerdict,
   getPatrolSetupCostLine,
   getPatrolSetupInitialProvider,
   getPatrolSetupIntervalAdjust,
   getPatrolSetupNoModelMessage,
   getPatrolSetupOllamaHint,
+  getPatrolSetupOllamaUrlIssue,
   getPatrolSetupProviderFailure,
   getPatrolSetupSuggestedRoute,
   PATROL_SETUP_PROVIDER_OPTIONS,
@@ -248,5 +250,125 @@ describe('patrolSetupModel', () => {
       'Run "ollama pull qwen3:8b" on the Ollama server',
     );
     expect(getPatrolSetupNoModelMessage('anthropic', '')).toMatch(/Provider & Models/);
+  });
+
+  it('catches wrapped, placeholder, whitespace, URL, and wrong-provider API keys', () => {
+    expect(getPatrolSetupApiKeyIssue('anthropic', '')).toBeNull();
+    expect(getPatrolSetupApiKeyIssue('anthropic', 'sk-ant-api03-valid123')).toBeNull();
+    expect(getPatrolSetupApiKeyIssue('deepseek', 'sk-deepseek-key-123')).toBeNull();
+
+    expect(
+      getPatrolSetupApiKeyIssue('anthropic', 'export ANTHROPIC_API_KEY="sk-ant-api03-abc";'),
+    ).toEqual({
+      message: 'Paste only the API key without headers, variable names, or quotes.',
+      actionLabel: 'Use key',
+      suggestedApiKey: 'sk-ant-api03-abc',
+    });
+
+    expect(
+      getPatrolSetupApiKeyIssue('anthropic', 'Authorization: Bearer sk-proj-openai123'),
+    ).toEqual({
+      message:
+        'Paste only the API key without headers, variable names, or quotes. This key matches OpenAI.',
+      actionLabel: 'Use key in OpenAI',
+      suggestedApiKey: 'sk-proj-openai123',
+      suggestedProvider: 'openai',
+    });
+
+    expect(getPatrolSetupApiKeyIssue('anthropic', 'sk-or-v1-abc123')).toEqual({
+      message: 'This key matches OpenRouter, not Anthropic.',
+      actionLabel: 'Switch to OpenRouter',
+      suggestedProvider: 'openrouter',
+    });
+
+    expect(getPatrolSetupApiKeyIssue('openai', 'AIzaSyTestGeminiKey123')).toEqual({
+      message: 'This key matches Gemini, not OpenAI.',
+      actionLabel: 'Switch to Gemini',
+      suggestedProvider: 'gemini',
+    });
+
+    expect(getPatrolSetupApiKeyIssue('gemini', 'sk-ant-api03-abc')).toEqual({
+      message: 'This key matches Anthropic, not Gemini.',
+      actionLabel: 'Switch to Anthropic',
+      suggestedProvider: 'anthropic',
+    });
+
+    expect(getPatrolSetupApiKeyIssue('anthropic', 'YOUR_API_KEY')?.message).toMatch(/placeholder/i);
+    expect(
+      getPatrolSetupApiKeyIssue('anthropic', 'ANTHROPIC_API_KEY=YOUR_API_KEY')?.message,
+    ).toMatch(/placeholder/i);
+    expect(getPatrolSetupApiKeyIssue('anthropic', 'sk-ant-...')?.message).toMatch(/placeholder/i);
+    expect(getPatrolSetupApiKeyIssue('anthropic', 'sk-ant-abc def')?.message).toMatch(/spaces/i);
+    expect(
+      getPatrolSetupApiKeyIssue('anthropic', 'https://console.anthropic.com/settings/keys')
+        ?.message,
+    ).toMatch(/not a web page address/i);
+
+    expect(
+      buildPatrolSetupConnectRequest('anthropic', {
+        apiKey: 'sk-proj-wrong-provider',
+        ollamaUrl: '',
+      }),
+    ).toBeNull();
+  });
+
+  it('catches common Ollama URL setup mistakes and leaves valid URLs alone', () => {
+    expect(getPatrolSetupOllamaUrlIssue('')).toBeNull();
+    expect(getPatrolSetupOllamaUrlIssue('http://localhost:11434')).toBeNull();
+    expect(getPatrolSetupOllamaUrlIssue('https://ollama.example.com/ollama/')).toBeNull();
+    expect(getPatrolSetupOllamaUrlIssue('http://192.168.1.50:11434/api')).toBeNull();
+
+    expect(getPatrolSetupOllamaUrlIssue('192.168.1.50:11434')).toEqual({
+      message: 'Include http:// or https:// before the Ollama server address.',
+      actionLabel: 'Add http://',
+      suggestedUrl: 'http://192.168.1.50:11434',
+    });
+
+    expect(getPatrolSetupOllamaUrlIssue('http://192.168.1.50:11434/api/tags')).toEqual({
+      message:
+        'Use the Ollama server base URL without the API endpoint path. Pulse adds the Ollama API path automatically.',
+      actionLabel: 'Use base URL',
+      suggestedUrl: 'http://192.168.1.50:11434',
+    });
+
+    expect(
+      getPatrolSetupOllamaUrlIssue('https://ai.example.com/ollama/v1/chat/completions'),
+    ).toEqual({
+      message:
+        'Use the Ollama server base URL without the API endpoint path. Pulse adds the Ollama API path automatically.',
+      actionLabel: 'Use base URL',
+      suggestedUrl: 'https://ai.example.com/ollama',
+    });
+
+    expect(getPatrolSetupOllamaUrlIssue('curl http://192.168.1.50:11434/api/tags')).toEqual({
+      message: 'Paste only the Ollama server URL, not the full command.',
+      actionLabel: 'Use URL',
+      suggestedUrl: 'http://192.168.1.50:11434',
+    });
+
+    expect(getPatrolSetupOllamaUrlIssue('"http://192.168.1.50:11434"')).toEqual({
+      message: 'Remove the extra quotes or brackets around the Ollama server URL.',
+      actionLabel: 'Use URL',
+      suggestedUrl: 'http://192.168.1.50:11434',
+    });
+
+    expect(getPatrolSetupOllamaUrlIssue('http://http://192.168.1.50:11434')).toEqual({
+      message: 'Remove the duplicate http:// or https:// prefix.',
+      actionLabel: 'Use URL',
+      suggestedUrl: 'http://192.168.1.50:11434',
+    });
+
+    expect(getPatrolSetupOllamaUrlIssue('http://<ollama-host>:11434')?.message).toMatch(
+      /placeholder/i,
+    );
+    expect(getPatrolSetupOllamaUrlIssue('ftp://192.168.1.50:11434')?.message).toMatch(
+      /http:\/\/ or https:\/\//i,
+    );
+    expect(
+      buildPatrolSetupConnectRequest('ollama', {
+        apiKey: '',
+        ollamaUrl: 'http://192.168.1.50:11434/api/tags',
+      }),
+    ).toBeNull();
   });
 });

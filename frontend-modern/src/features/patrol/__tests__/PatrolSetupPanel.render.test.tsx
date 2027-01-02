@@ -297,4 +297,55 @@ describe('PatrolSetupPanel', () => {
     expect(screen.getByTestId('patrol-setup-error')).toHaveAttribute('role', 'alert');
     expect(mocks.runPatrolModelReadiness).not.toHaveBeenCalled();
   });
+
+  it('preserves a saved remote Ollama URL instead of resetting to localhost', async () => {
+    mocks.getSettings.mockResolvedValue(
+      settings({ enabled: false, ollama_base_url: 'http://192.168.1.50:11434' }),
+    );
+    renderPanel('ollama');
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Ollama server URL')).toHaveValue('http://192.168.1.50:11434'),
+    );
+  });
+
+  it('catches wrong-provider and wrapped API keys with one-click fixes before saving', async () => {
+    renderPanel();
+    await screen.findByText('claude-haiku-4-5');
+
+    const input = screen.getByLabelText('Anthropic API key');
+    fireEvent.input(input, { target: { value: 'Authorization: Bearer sk-proj-openai123' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/This key matches OpenAI/i);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Connect and check' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use key in OpenAI' }));
+    expect(screen.getByRole('button', { name: /OpenAI/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('sk-proj-openai123');
+    expect(screen.getByRole('button', { name: 'Connect and check' })).toBeEnabled();
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('catches Ollama URL endpoint suffixes and missing schemes with one-click fixes', async () => {
+    renderPanel('ollama');
+
+    const input = screen.getByLabelText('Ollama server URL');
+    fireEvent.input(input, { target: { value: '192.168.1.50:11434/api/tags' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Include http:\/\/ or https:\/\//i);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Connect and check' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add http://' }));
+    expect(input).toHaveValue('http://192.168.1.50:11434');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect and check' })).toBeEnabled();
+
+    fireEvent.input(input, { target: { value: 'http://192.168.1.50:11434/v1/chat/completions' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/without the API endpoint path/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(input).toHaveValue('http://192.168.1.50:11434');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+  });
 });
