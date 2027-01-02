@@ -464,6 +464,16 @@ export function getAlertWebhookUrlIssue(
         };
       }
       const segments = normalizedPath.split('/').filter(Boolean);
+      if (/^botbot\d+:/i.test(segments[0])) {
+        const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+          rawPath.replace(/^\/botbot(?=\d+:)/i, '/bot'),
+        );
+        return {
+          message:
+            'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+          ...(suggestedUrl ? { actionLabel: 'Remove duplicate "bot"', suggestedUrl } : {}),
+        };
+      }
       if (segments.length >= 2 && segments[segments.length - 1].toLowerCase() === 'getupdates') {
         const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
           rawPath.replace(/\/getupdates\/*$/i, '/sendMessage'),

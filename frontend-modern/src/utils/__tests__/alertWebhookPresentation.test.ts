@@ -450,6 +450,17 @@ describe('alertWebhookPresentation', () => {
       suggestedUrl: 'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123456',
     });
     expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/botbot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+        'telegram',
+      ),
+    ).toEqual({
+      message:
+        'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+      actionLabel: 'Remove duplicate "bot"',
+      suggestedUrl: 'https://api.telegram.org/bot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+    });
+    expect(
       getAlertWebhookUrlIssue('https://api.telegram.org/sendMessage?chat_id=-100123', 'telegram')
         ?.message,
     ).toContain('/bot<BOT_TOKEN>/sendMessage');
