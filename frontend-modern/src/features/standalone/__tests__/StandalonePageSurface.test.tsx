@@ -95,6 +95,7 @@ vi.mock('../AgentsMachinesTable', () => ({
 }));
 
 vi.mock('../StandaloneVirtualMachinesTable', () => ({
+  STANDALONE_VMS_HEADING_ID: 'standalone-vms-heading',
   StandaloneVirtualMachinesTable: mocks.StandaloneVirtualMachinesTable,
 }));
 
@@ -468,8 +469,14 @@ describe('StandalonePageSurface', () => {
     );
     const machineProps = mocks.AgentsMachinesTable.mock.calls.at(-1)?.[0];
     expect(machineProps?.vmCountByMachineId?.().get('agent:tower')).toBe(1);
+    const vmsHeading = document.createElement('h2');
+    vmsHeading.id = 'standalone-vms-heading';
+    vmsHeading.tabIndex = -1;
+    document.body.append(vmsHeading);
     machineProps?.onOpenHostVms?.(tower);
     expect(mocks.navigate).toHaveBeenCalledWith('/standalone/vms?host=agent%3Atower');
+    await waitFor(() => expect(vmsHeading).toHaveFocus());
+    vmsHeading.remove();
 
     cleanup();
     mocks.pathname = '/standalone/vms';
