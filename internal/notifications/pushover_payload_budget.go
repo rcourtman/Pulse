@@ -19,12 +19,13 @@ const (
 	pushoverTitleLimit            = 250
 	pushoverURLLimit              = 512
 	pushoverURLTitleLimit         = 100
+	pushoverDeviceNameLimit       = 25
+	pushoverMinPriority           = -2
 	pushoverEmergencyPriority     = 2
 	pushoverMinRetrySeconds       = 30
 	pushoverDefaultRetrySeconds   = 60
 	pushoverMaxExpireSeconds      = 10800
 	pushoverDefaultExpireSeconds  = 3600
-	pushoverTruncationMarker      = "…"
 	pushoverGroupedOmissionBuffer = 36
 )
 
@@ -37,7 +38,7 @@ func pushoverGroupedMessage(primary string, total int, others []string, messageB
 	if messageBudget <= 0 {
 		return fmt.Sprintf("%s\n\n%s:\n%s", primary, moreAlerts(total-1), strings.Join(others, "\n"))
 	}
-	return fitGroupedAlertLines(primary, total, others, messageBudget, pushoverGroupedOmissionBuffer, pushoverTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, messageBudget, pushoverGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
 }
 
 // pushoverGroupedResolvedMessage builds the message body of a grouped Pushover
@@ -133,10 +134,32 @@ func fitPushoverPayload(payload []byte) []byte {
 	}
 
 	changed := false
+	for _, key := range []string{"token", "user"} {
+		if raw, ok := body[key].(string); ok {
+			if trimmed := strings.TrimSpace(raw); trimmed != raw {
+				body[key] = trimmed
+				changed = true
+			}
+		}
+	}
+	if rawSound, exists := body["sound"]; exists {
+		if sound, ok := rawSound.(string); ok {
+			if trimmed := strings.TrimSpace(sound); trimmed == "" {
+				delete(body, "sound")
+				changed = true
+			} else if trimmed != sound {
+				body["sound"] = trimmed
+				changed = true
+			}
+		} else if rawSound == nil {
+			delete(body, "sound")
+			changed = true
+		}
+	}
 
 	// Title limit (250 characters).
 	if title, ok := body["title"].(string); ok {
-		if cut, truncated := truncatePushoverText(title, pushoverTitleLimit); truncated {
+		if cut, truncated := truncateWebhookText(title, pushoverTitleLimit, webhookBudgetTruncationMarker); truncated {
 			body["title"] = cut
 			changed = true
 		}
@@ -151,24 +174,25 @@ func fitPushoverPayload(payload []byte) []byte {
 		if strings.TrimSpace(msg) == "" {
 			body["message"] = pushoverFallbackMessage(body["title"])
 			changed = true
-		} else if cut, truncated := truncatePushoverText(msg, pushoverMessageLimit); truncated {
+		} else if cut, truncated := truncateWebhookText(msg, pushoverMessageLimit, webhookBudgetTruncationMarker); truncated {
 			body["message"] = cut
 			changed = true
 		}
 	}
 
-	// Omit blank device rather than sending an empty device name.
+	// Normalize comma-separated Pushover device names (1..25 ASCII [A-Za-z0-9_-]);
+	// omit blank or wholly invalid values so Pushover delivers to all user devices.
 	if devRaw, exists := body["device"]; exists {
 		if devRaw == nil {
 			delete(body, "device")
 			changed = true
 		} else if dev, ok := devRaw.(string); ok {
-			trimmed := strings.TrimSpace(dev)
-			if trimmed == "" {
+			normalized := normalizePushoverDevices(dev)
+			if normalized == "" {
 				delete(body, "device")
 				changed = true
-			} else if trimmed != dev {
-				body["device"] = trimmed
+			} else if normalized != dev {
+				body["device"] = normalized
 				changed = true
 			}
 		}
@@ -188,9 +212,10 @@ func fitPushoverPayload(payload []byte) []byte {
 			trimmed := strings.TrimSpace(urlStr)
 			if trimmed == "" || utf8.RuneCountInString(trimmed) > pushoverURLLimit {
 				delete(body, "url")
-				if _, hasURLTitle := body["url_title"]; hasURLTitle {
-					delete(body, "url_title")
-				}
+				delete(body, "url_title")
+				changed = true
+			} else if trimmed != urlStr {
+				body["url"] = trimmed
 				changed = true
 			}
 		}
@@ -203,7 +228,7 @@ func fitPushoverPayload(payload []byte) []byte {
 			if strings.TrimSpace(urlTitle) == "" {
 				delete(body, "url_title")
 				changed = true
-			} else if cut, truncated := truncatePushoverText(urlTitle, pushoverURLTitleLimit); truncated {
+			} else if cut, truncated := truncateWebhookText(urlTitle, pushoverURLTitleLimit, webhookBudgetTruncationMarker); truncated {
 				body["url_title"] = cut
 				changed = true
 			}
@@ -227,11 +252,33 @@ func fitPushoverPayload(payload []byte) []byte {
 func pushoverFallbackMessage(title any) string {
 	if s, ok := title.(string); ok {
 		if trimmed := strings.TrimSpace(s); trimmed != "" {
-			cut, _ := truncatePushoverText(trimmed, pushoverMessageLimit)
+			cut, _ := truncateWebhookText(trimmed, pushoverMessageLimit, webhookBudgetTruncationMarker)
 			return cut
 		}
 	}
 	return "Pulse Alert"
+}
+
+func normalizePushoverDevices(raw string) string {
+	var valid []string
+	for _, part := range strings.Split(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" || len(name) > pushoverDeviceNameLimit {
+			continue
+		}
+		ok := true
+		for i := 0; i < len(name); i++ {
+			c := name[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			valid = append(valid, name)
+		}
+	}
+	return strings.Join(valid, ",")
 }
 
 func fitPushoverTimestamp(body map[string]any, raw any) bool {
@@ -244,10 +291,6 @@ func fitPushoverTimestamp(body map[string]any, raw any) bool {
 		return true
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if trimmed == "" {
-			delete(body, "timestamp")
-			return true
-		}
 		if n, err := strconv.ParseInt(trimmed, 10, 64); err == nil && n >= 0 {
 			body["timestamp"] = n
 			return true
@@ -266,14 +309,17 @@ func fitPushoverTimestamp(body map[string]any, raw any) bool {
 
 func fitPushoverPriorityAndEmergency(body map[string]any) bool {
 	changed := false
-	priority, hasPriority, convertedPriority := parsePushoverIntField(body["priority"])
-	if convertedPriority {
+	rawPriority, hasPriorityKey := body["priority"]
+	priority, hasPriority, convertedPriority := parsePushoverPriority(rawPriority)
+	if hasPriorityKey && !hasPriority {
+		delete(body, "priority")
+		changed = true
+	} else if convertedPriority {
 		body["priority"] = priority
 		changed = true
 	}
 
 	if !hasPriority || priority != pushoverEmergencyPriority {
-		// Normalize string retry/expire if present from custom fields, or drop blank.
 		for _, key := range []string{"retry", "expire"} {
 			raw, exists := body[key]
 			if !exists {
@@ -291,34 +337,54 @@ func fitPushoverPriorityAndEmergency(body map[string]any) bool {
 		return changed
 	}
 
-	// Emergency priority (2) requires integer retry >= 30 and 1 <= expire <= 10800.
-	retry, okRetry, convertedRetry := parsePushoverIntField(body["retry"])
-	switch {
-	case !okRetry || retry <= 0:
-		body["retry"] = pushoverDefaultRetrySeconds
-		changed = true
-	case retry < pushoverMinRetrySeconds:
-		body["retry"] = pushoverMinRetrySeconds
-		changed = true
-	case convertedRetry:
-		body["retry"] = retry
+	if fitPushoverEmergencyParam(body, "retry", pushoverDefaultRetrySeconds, pushoverMinRetrySeconds, 0) {
 		changed = true
 	}
-
-	expire, okExpire, convertedExpire := parsePushoverIntField(body["expire"])
-	switch {
-	case !okExpire || expire <= 0:
-		body["expire"] = pushoverDefaultExpireSeconds
-		changed = true
-	case expire > pushoverMaxExpireSeconds:
-		body["expire"] = pushoverMaxExpireSeconds
-		changed = true
-	case convertedExpire:
-		body["expire"] = expire
+	if fitPushoverEmergencyParam(body, "expire", pushoverDefaultExpireSeconds, 1, pushoverMaxExpireSeconds) {
 		changed = true
 	}
-
 	return changed
+}
+
+func fitPushoverEmergencyParam(body map[string]any, key string, fallback, minVal, maxVal int64) bool {
+	val, ok, converted := parsePushoverIntField(body[key])
+	target := val
+	if !ok || val <= 0 {
+		target = fallback
+	} else if minVal > 0 && val < minVal {
+		target = minVal
+	} else if maxVal > 0 && val > maxVal {
+		target = maxVal
+	}
+	if !ok || converted || target != val {
+		body[key] = target
+		return true
+	}
+	return false
+}
+
+func parsePushoverPriority(raw any) (int64, bool, bool) {
+	if val, ok, converted := parsePushoverIntField(raw); ok {
+		if val < pushoverMinPriority || val > pushoverEmergencyPriority {
+			return 0, false, false
+		}
+		return val, true, converted
+	}
+	if s, ok := raw.(string); ok {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "lowest":
+			return -2, true, true
+		case "low":
+			return -1, true, true
+		case "normal":
+			return 0, true, true
+		case "high":
+			return 1, true, true
+		case "emergency":
+			return 2, true, true
+		}
+	}
+	return 0, false, false
 }
 
 // parsePushoverIntField reads a Pushover integer parameter from a JSON number
@@ -328,27 +394,11 @@ func parsePushoverIntField(raw any) (value int64, ok bool, converted bool) {
 	switch v := raw.(type) {
 	case json.Number:
 		n, err := strconv.ParseInt(v.String(), 10, 64)
-		if err != nil {
-			return 0, false, false
-		}
-		return n, true, false
+		return n, err == nil, false
 	case string:
-		trimmed := strings.TrimSpace(v)
-		if trimmed == "" {
-			return 0, false, false
-		}
-		n, err := strconv.ParseInt(trimmed, 10, 64)
-		if err != nil {
-			return 0, false, false
-		}
-		return n, true, true
+		n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		return n, err == nil, err == nil
 	default:
 		return 0, false, false
 	}
-}
-
-// truncatePushoverText cuts text to at most limit code points, ending with an
-// ellipsis when anything was removed. It never splits a UTF-8 sequence.
-func truncatePushoverText(text string, limit int) (string, bool) {
-	return truncateWebhookText(text, limit, pushoverTruncationMarker)
 }

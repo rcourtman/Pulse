@@ -25,7 +25,6 @@ const (
 	pagerDutyDedupKeyLimit         = 255
 	pagerDutyDefaultSource         = "pulse-monitoring"
 	pagerDutyDefaultSummary        = "Pulse Alert"
-	pagerDutyTruncationMarker      = "…"
 	pagerDutyGroupedOmissionBuffer = 40
 )
 
@@ -34,7 +33,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", "\n", "\n", utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -65,6 +64,12 @@ func fitPagerDutyPayload(payload []byte) []byte {
 	}
 
 	changed := false
+	if rk, ok := body["routing_key"].(string); ok {
+		if trimmed := strings.TrimSpace(rk); trimmed != rk {
+			body["routing_key"] = trimmed
+			changed = true
+		}
+	}
 
 	if dedupKey, ok := body["dedup_key"].(string); ok {
 		if fittedKey, shortened := fitPagerDutyDedupKey(dedupKey); shortened {
@@ -79,71 +84,11 @@ func fitPagerDutyPayload(payload []byte) []byte {
 			changed = true
 		}
 	}
-
-	if rawLinks, exists := body["links"]; exists {
-		if links, ok := rawLinks.([]any); ok {
-			keptLinks := make([]any, 0, len(links))
-			linksChanged := false
-			for _, rawLink := range links {
-				linkObj, ok := rawLink.(map[string]any)
-				if !ok {
-					linksChanged = true
-					continue
-				}
-				href, ok := linkObj["href"].(string)
-				if !ok || !isValidPagerDutyHTTPURL(href) {
-					linksChanged = true
-					continue
-				}
-				keptLinks = append(keptLinks, linkObj)
-			}
-			if len(keptLinks) == 0 {
-				delete(body, "links")
-				changed = true
-			} else if linksChanged {
-				body["links"] = keptLinks
-				changed = true
-			}
-		} else if rawLinks == nil {
-			delete(body, "links")
-			changed = true
-		}
+	if fitPagerDutyURLObjects(body, "links", "href", "") {
+		changed = true
 	}
-
-	if rawImages, exists := body["images"]; exists {
-		if images, ok := rawImages.([]any); ok {
-			keptImages := make([]any, 0, len(images))
-			imagesChanged := false
-			for _, rawImg := range images {
-				imgObj, ok := rawImg.(map[string]any)
-				if !ok {
-					imagesChanged = true
-					continue
-				}
-				src, ok := imgObj["src"].(string)
-				if !ok || !isValidPagerDutyHTTPURL(src) {
-					imagesChanged = true
-					continue
-				}
-				if rawHref, hasHref := imgObj["href"]; hasHref {
-					if href, ok := rawHref.(string); !ok || !isValidPagerDutyHTTPURL(href) {
-						delete(imgObj, "href")
-						imagesChanged = true
-					}
-				}
-				keptImages = append(keptImages, imgObj)
-			}
-			if len(keptImages) == 0 {
-				delete(body, "images")
-				changed = true
-			} else if imagesChanged {
-				body["images"] = keptImages
-				changed = true
-			}
-		} else if rawImages == nil {
-			delete(body, "images")
-			changed = true
-		}
+	if fitPagerDutyURLObjects(body, "images", "src", "href") {
+		changed = true
 	}
 
 	if eventPayload, ok := body["payload"].(map[string]any); ok {
@@ -161,6 +106,51 @@ func fitPagerDutyPayload(payload []byte) []byte {
 	return payload
 }
 
+func fitPagerDutyURLObjects(body map[string]any, key, requiredURLKey, optionalURLKey string) bool {
+	rawItems, exists := body[key]
+	if !exists {
+		return false
+	}
+	items, ok := rawItems.([]any)
+	if !ok {
+		if rawItems == nil {
+			delete(body, key)
+			return true
+		}
+		return false
+	}
+	kept := make([]any, 0, len(items))
+	changed := false
+	for _, rawItem := range items {
+		obj, ok := rawItem.(map[string]any)
+		if !ok {
+			changed = true
+			continue
+		}
+		if required, ok := obj[requiredURLKey].(string); !ok || !isValidPagerDutyHTTPURL(required) {
+			changed = true
+			continue
+		}
+		if optionalURLKey != "" {
+			if rawOpt, hasOpt := obj[optionalURLKey]; hasOpt {
+				if opt, ok := rawOpt.(string); !ok || !isValidPagerDutyHTTPURL(opt) {
+					delete(obj, optionalURLKey)
+					changed = true
+				}
+			}
+		}
+		kept = append(kept, obj)
+	}
+	if len(kept) == 0 {
+		delete(body, key)
+		return true
+	}
+	if changed {
+		body[key] = kept
+	}
+	return changed
+}
+
 func fitPagerDutyEventPayload(eventPayload map[string]any) bool {
 	changed := false
 
@@ -176,7 +166,7 @@ func fitPagerDutyEventPayload(eventPayload map[string]any) bool {
 	if !okSummary || strings.TrimSpace(summary) == "" {
 		eventPayload["summary"] = pagerDutyFallbackSummary(eventPayload)
 		changed = true
-	} else if cut, truncated := truncatePagerDutyText(summary, pagerDutySummaryLimit); truncated {
+	} else if cut, truncated := truncateWebhookText(summary, pagerDutySummaryLimit, webhookBudgetTruncationMarker); truncated {
 		eventPayload["summary"] = cut
 		changed = true
 	}
@@ -191,15 +181,36 @@ func fitPagerDutyEventPayload(eventPayload map[string]any) bool {
 	}
 
 	// timestamp is optional; if present it must be valid ISO 8601 / RFC3339.
-	if rawTS, exists := eventPayload["timestamp"]; exists {
-		ts, ok := rawTS.(string)
-		if !ok || !isValidPagerDutyTimestamp(ts) {
-			delete(eventPayload, "timestamp")
-			changed = true
-		}
+	if fitWebhookRFC3339Timestamp(eventPayload, "timestamp") {
+		changed = true
 	}
 
 	return changed
+}
+
+// fitWebhookRFC3339Timestamp trims a valid RFC3339 string timestamp or deletes
+// an absent/invalid one so strict receivers (PagerDuty, Discord) do not reject
+// the payload with HTTP 400.
+func fitWebhookRFC3339Timestamp(obj map[string]any, key string) bool {
+	rawTS, exists := obj[key]
+	if !exists {
+		return false
+	}
+	ts, ok := rawTS.(string)
+	trimmed := strings.TrimSpace(ts)
+	if !ok || trimmed == "" {
+		delete(obj, key)
+		return true
+	}
+	if _, err := time.Parse(time.RFC3339Nano, trimmed); err != nil {
+		delete(obj, key)
+		return true
+	}
+	if trimmed != ts {
+		obj[key] = trimmed
+		return true
+	}
+	return false
 }
 
 func pagerDutyFallbackSource(eventPayload map[string]any) string {
@@ -222,7 +233,7 @@ func pagerDutyFallbackSummary(eventPayload map[string]any) string {
 	for _, key := range []string{"component", "source"} {
 		if val, ok := eventPayload[key].(string); ok {
 			if trimmed := strings.TrimSpace(val); trimmed != "" {
-				cut, _ := truncatePagerDutyText(trimmed, pagerDutySummaryLimit)
+				cut, _ := truncateWebhookText(trimmed, pagerDutySummaryLimit, webhookBudgetTruncationMarker)
 				return cut
 			}
 		}
@@ -258,17 +269,6 @@ func isValidPagerDutyHTTPURL(raw string) bool {
 	return (scheme == "http" || scheme == "https") && u.Hostname() != ""
 }
 
-func isValidPagerDutyTimestamp(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return false
-	}
-	if _, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
-		return true
-	}
-	return false
-}
-
 // fitPagerDutyDedupKey deterministically shortens a dedup_key exceeding 255
 // code points by keeping a prefix plus a 16-hex SHA-256 hash suffix, so
 // trigger and resolve events for the same alert ID still correlate.
@@ -285,12 +285,6 @@ func fitPagerDutyDedupKey(key string) (string, bool) {
 		end += size
 	}
 	return key[:end] + suffix, true
-}
-
-// truncatePagerDutyText cuts text to at most limit Unicode code points, ending
-// with an ellipsis when anything was removed. It never splits a UTF-8 sequence.
-func truncatePagerDutyText(text string, limit int) (string, bool) {
-	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
 
 var templateAlertID = regexp.MustCompile(`\.ID\b`)

@@ -19,10 +19,12 @@ import (
 // these with HTTP 400 and drops the whole message.
 func discordLimitViolation(body []byte) string {
 	var message struct {
-		Content string `json:"content"`
-		Embeds  []struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
+		Username string `json:"username"`
+		Content  string `json:"content"`
+		Embeds   []struct {
+			Title       string  `json:"title"`
+			Description string  `json:"description"`
+			Timestamp   *string `json:"timestamp"`
 			Footer      *struct {
 				Text string `json:"text"`
 			} `json:"footer"`
@@ -39,6 +41,9 @@ func discordLimitViolation(body []byte) string {
 		return "body is not JSON: " + err.Error()
 	}
 	count := utf8.RuneCountInString
+	if count(message.Username) > discordUsernameLimit {
+		return "username too long"
+	}
 	if count(message.Content) > discordContentLimit {
 		return "content too long"
 	}
@@ -53,16 +58,24 @@ func discordLimitViolation(body []byte) string {
 		if count(embed.Description) > discordEmbedDescriptionLimit {
 			return fmt.Sprintf("embeds[%d].description too long (%d)", i, count(embed.Description))
 		}
+		if embed.Timestamp != nil {
+			if *embed.Timestamp == "" || strings.TrimSpace(*embed.Timestamp) != *embed.Timestamp {
+				return fmt.Sprintf("embeds[%d].timestamp blank or padded", i)
+			}
+			if _, err := time.Parse(time.RFC3339Nano, *embed.Timestamp); err != nil {
+				return fmt.Sprintf("embeds[%d].timestamp invalid RFC3339: %q", i, *embed.Timestamp)
+			}
+		}
 		total += count(embed.Title) + count(embed.Description)
 		if embed.Footer != nil {
-			if count(embed.Footer.Text) > discordFooterTextLimit {
-				return fmt.Sprintf("embeds[%d].footer.text too long", i)
+			if strings.TrimSpace(embed.Footer.Text) == "" || count(embed.Footer.Text) > discordFooterTextLimit {
+				return fmt.Sprintf("embeds[%d].footer.text invalid", i)
 			}
 			total += count(embed.Footer.Text)
 		}
 		if embed.Author != nil {
-			if count(embed.Author.Name) > discordAuthorNameLimit {
-				return fmt.Sprintf("embeds[%d].author.name too long", i)
+			if strings.TrimSpace(embed.Author.Name) == "" || count(embed.Author.Name) > discordAuthorNameLimit {
+				return fmt.Sprintf("embeds[%d].author.name invalid", i)
 			}
 			total += count(embed.Author.Name)
 		}
@@ -322,7 +335,7 @@ func TestFitDiscordPayloadEnforcesEveryDocumentedLimit(t *testing.T) {
 			"fields":      fields,
 		})
 	}
-	raw, err := json.Marshal(map[string]any{"content": long(2500), "embeds": embeds})
+	raw, err := json.Marshal(map[string]any{"username": long(120), "content": long(2500), "embeds": embeds})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,6 +349,41 @@ func TestFitDiscordPayloadEnforcesEveryDocumentedLimit(t *testing.T) {
 	}
 	if !utf8.Valid(fitted) {
 		t.Fatal("truncation split a UTF-8 sequence")
+	}
+
+	// Blank footer/author labels and blank/invalid timestamps must be removed,
+	// while a whitespace-padded valid RFC3339 timestamp is trimmed.
+	badEmbeds, _ := json.Marshal(map[string]any{
+		"username": long(95),
+		"embeds": []map[string]any{
+			{
+				"title":     "Alert",
+				"timestamp": "",
+				"footer":    map[string]any{"text": "   "},
+				"author":    map[string]any{"name": ""},
+			},
+			{
+				"title":     "Second",
+				"timestamp": "not-a-timestamp",
+				"footer":    map[string]any{},
+			},
+			{
+				"title":     "Third",
+				"timestamp": " 2026-12-19T19:00:00Z ",
+			},
+		},
+	})
+	fittedBad := fitDiscordPayload(badEmbeds)
+	if violation := discordLimitViolation(fittedBad); violation != "" {
+		t.Fatalf("fitted embed metadata still rejected: %s\nbody: %s", violation, fittedBad)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(fittedBad, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	third := decoded["embeds"].([]any)[2].(map[string]any)
+	if third["timestamp"] != "2026-12-19T19:00:00Z" {
+		t.Fatalf("padded valid timestamp = %#v, want trimmed RFC3339", third["timestamp"])
 	}
 }
 

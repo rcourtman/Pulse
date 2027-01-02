@@ -321,6 +321,60 @@ func TestPushoverBuiltInDeliverySatisfiesProviderRules(t *testing.T) {
 		}
 	})
 
+	t.Run("named, invalid, or out-of-range priority and spaced/invalid devices stay valid Pushover JSON", func(t *testing.T) {
+		freshManager := newPushoverTestManager(t, server.Client())
+		alert := &alerts.Alert{
+			ID:           "emergency-disk",
+			Type:         "disk",
+			Level:        alerts.AlertLevelCritical,
+			ResourceName: "storage-01",
+			Node:         "pve-1",
+			Message:      "Root disk 99% full",
+			Value:        99,
+			Threshold:    90,
+			StartTime:    time.Now().Add(-time.Minute),
+		}
+
+		hookNamed := copyWebhookConfig(baseHook)
+		hookNamed.CustomFields["priority"] = " Emergency "
+		hookNamed.CustomFields["device"] = " iphone-ops, ipad-ops , "
+		hookNamed.CustomFields["sound"] = "   "
+		hookNamed.CustomFields["token"] = " synthetic-app-token "
+		hookNamed.CustomFields["user"] = " synthetic-user-key\n"
+		if err := freshManager.sendGroupedWebhook(hookNamed, []*alerts.Alert{alert}); err != nil {
+			t.Fatalf("named priority + spaced device list rejected: %v", err)
+		}
+		body := receiver.lastBody(t)
+		if body["priority"] != json.Number("2") || body["retry"] != json.Number("60") || body["expire"] != json.Number("3600") {
+			t.Fatalf("named emergency priority=%v retry=%v expire=%v, want 2/60/3600", body["priority"], body["retry"], body["expire"])
+		}
+		if body["device"] != "iphone-ops,ipad-ops" {
+			t.Fatalf("device = %#v, want iphone-ops,ipad-ops", body["device"])
+		}
+		if _, hasSound := body["sound"]; hasSound {
+			t.Fatalf("blank sound should be omitted, got %#v", body["sound"])
+		}
+		if body["token"] != "synthetic-app-token" || body["user"] != "synthetic-user-key" {
+			t.Fatalf("credentials not trimmed: token=%q user=%q", body["token"], body["user"])
+		}
+
+		for _, rawPriority := range []string{"   ", "5", "-9", "urgent"} {
+			hookBad := copyWebhookConfig(baseHook)
+			hookBad.CustomFields["priority"] = rawPriority
+			hookBad.CustomFields["device"] = "My iPhone (Work)"
+			if err := freshManager.sendGroupedWebhook(hookBad, []*alerts.Alert{alert}); err != nil {
+				t.Fatalf("Pushover rejected priority=%q with invalid device: %v", rawPriority, err)
+			}
+			body = receiver.lastBody(t)
+			if _, hasPriority := body["priority"]; hasPriority {
+				t.Fatalf("out-of-range/invalid priority %q should be omitted, got %#v", rawPriority, body["priority"])
+			}
+			if _, hasDevice := body["device"]; hasDevice {
+				t.Fatalf("invalid device should be omitted, got %#v", body["device"])
+			}
+		}
+	})
+
 	t.Run("large grouped firing and resolved batches keep whole lines and details footer within 1024 chars", func(t *testing.T) {
 		now := time.Now()
 		batch := make([]*alerts.Alert, 50)
@@ -444,23 +498,29 @@ func TestFitPushoverPayloadPassThroughAndLimits(t *testing.T) {
 		}
 	})
 
-	t.Run("valid url with oversized url_title truncates only url_title", func(t *testing.T) {
+	t.Run("valid url with oversized url_title truncates only url_title and trims url whitespace", func(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{
 			"token":     "tok",
 			"user":      "usr",
 			"message":   "OK",
-			"url":       "https://pulse.example.test/alerts",
+			"url":       "  https://pulse.example.test/alerts  ",
 			"url_title": strings.Repeat("A", 140),
 			"timestamp": "not-a-timestamp",
+			"priority":  "high",
 		})
 		fitted := fitPushoverPayload(raw)
 		if violation := pushoverLimitViolation(fitted); violation != "" {
 			t.Fatalf("violation: %s", violation)
 		}
 		var decoded map[string]any
-		_ = json.Unmarshal(fitted, &decoded)
+		dec := json.NewDecoder(bytes.NewReader(fitted))
+		dec.UseNumber()
+		_ = dec.Decode(&decoded)
 		if decoded["url"] != "https://pulse.example.test/alerts" {
 			t.Fatalf("url = %v", decoded["url"])
+		}
+		if decoded["priority"] != json.Number("1") {
+			t.Fatalf("priority = %v, want 1", decoded["priority"])
 		}
 		if utf8.RuneCountInString(decoded["url_title"].(string)) != pushoverURLTitleLimit {
 			t.Fatalf("url_title len = %d, want %d", utf8.RuneCountInString(decoded["url_title"].(string)), pushoverURLTitleLimit)

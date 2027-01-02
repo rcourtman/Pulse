@@ -402,7 +402,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
 				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}\n{{with .DetailNode}}• Node: {{. | jsonString}}\n{{end}}{{if not .MessageShowsReading}}• Type: {{.Type | alertType | jsonString}}{{if .HasReading}}\n• Value: {{.ValueFormatted | jsonString}}{{end}}\n{{end}}{{if .HasReading}}• Threshold: {{.ThresholdFormatted | jsonString}}\n{{end}}• Duration: {{.Duration | jsonString}}",
-				"priority": {{if .CustomFields.priority}}{{.CustomFields.priority}}{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
+				"priority": {{if .CustomFields.priority}}"{{.CustomFields.priority | jsonString}}"{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
 				"sound": "{{if .CustomFields.sound}}{{.CustomFields.sound | jsonString}}{{else}}{{if eq .Level "critical"}}siren{{else if eq .Level "warning"}}tugboat{{else}}pushover{{end}}{{end}}",
 				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
 				{{if .CustomFields.retry}}"retry": "{{.CustomFields.retry | jsonString}}",{{end}}

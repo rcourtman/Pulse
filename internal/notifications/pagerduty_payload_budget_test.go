@@ -230,6 +230,31 @@ func TestFitPagerDutyPayloadNormalizesInvalidFieldsAndDedupKey(t *testing.T) {
 	if _, hasTS := pl["timestamp"]; hasTS {
 		t.Fatal("unparseable timestamp should be omitted")
 	}
+
+	// Whitespace around routing_key and a valid RFC3339 timestamp must be trimmed.
+	paddedRaw, _ := json.Marshal(map[string]any{
+		"routing_key":  "  rk-padded  \n",
+		"event_action": "trigger",
+		"dedup_key":    "alert-1",
+		"payload": map[string]any{
+			"summary":   "Disk full",
+			"source":    "pve1",
+			"severity":  "critical",
+			"timestamp": "  2026-12-19T19:00:00Z  ",
+		},
+	})
+	fittedPadded := fitPagerDutyPayload(paddedRaw)
+	if err := validatePagerDutyEventsV2Payload(fittedPadded); err != nil {
+		t.Fatalf("fitted padded PagerDuty trigger failed strict validator: %v\npayload: %s", err, fittedPadded)
+	}
+	var paddedMap map[string]any
+	_ = json.Unmarshal(fittedPadded, &paddedMap)
+	if paddedMap["routing_key"] != "rk-padded" {
+		t.Fatalf("routing_key = %q, want rk-padded", paddedMap["routing_key"])
+	}
+	if paddedMap["payload"].(map[string]any)["timestamp"] != "2026-12-19T19:00:00Z" {
+		t.Fatalf("timestamp = %#v, want trimmed RFC3339", paddedMap["payload"].(map[string]any)["timestamp"])
+	}
 }
 
 func TestPagerDutyStrictReceiverAcceptsSystemAlertGroupedAndLongDedup(t *testing.T) {
