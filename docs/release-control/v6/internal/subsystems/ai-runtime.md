@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Approval clean-up, bounded log reads and empty tool input (1 January 2027)
+
+An approval request nobody answered leaves the saved file 24 hours after it expired; an answered one still leaves 24 hours after the decision. A pending request is never removed by clean-up. The rule that refuses reads which never end also recognises a follow flag combined with other short options, such as `journalctl -xef` and `docker logs -tf`. Letters that belong to an option's value are not flags, and a line count or a timeout still bounds the read. An Anthropic `tool_use` block that is sent back always carries `input`, as an empty object when the call had no arguments.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.

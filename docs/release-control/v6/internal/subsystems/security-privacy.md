@@ -18,6 +18,10 @@
 
 ## Purpose
 
+### A permission list keeps unconditional grants (1 January 2027)
+
+A user's permission list treats two grants for the same action, resource and effect as one only when their conditions are the same too. An unconditional grant is listed beside a conditional one. Access decisions never used this list and are unchanged.
+
 ### Security and privacy settings lead with what to know first (27 December 2026)
 
 Usage data says on the page that Pulse sends it, what is sent, including the

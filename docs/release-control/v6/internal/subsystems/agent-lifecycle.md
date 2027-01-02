@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Agent reports, refused package actions and ignored guests (1 January 2027)
+
+Accepting a report compares it with `AppendHostIdentities`, which carries only the fields that identity resolution reads. Its records are shared with the state and must only be read. The identity rules are unchanged, and the records are read again after waiting for an earlier report. A package action result that reports failure, no change and no observation at all is accepted without observation times, because the agent gave up before it looked at the machine. Every other result keeps its time checks. Removing a connection also drops its record of guests on ignored nodes. Counts of guest agent commands that keep timing out are dropped by age, with the other guest agent records.
+
 ### Agent Proxmox setup and readings (26 December 2026)
 
 Backup Server setup grants the monitoring user and its token `RemoteAudit` on

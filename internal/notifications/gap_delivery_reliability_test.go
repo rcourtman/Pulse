@@ -433,7 +433,7 @@ func TestAlertsBehindABusyReceiverFollowWithoutAPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q, err := NewNotificationQueue(t.TempDir())
 		require.NoError(t, err)
-		defer q.Stop()
+		defer func() { _ = q.Stop() }()
 		add := func(id string) {
 			require.NoError(t, q.Enqueue(&QueuedNotification{ID: id, Type: "webhook", Config: []byte(`{}`), Alerts: []*alerts.Alert{{ID: id}}}))
 		}
@@ -474,7 +474,7 @@ func TestReplacedMailServerDoesNotHoldUpTheNewOne(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q, err := NewNotificationQueue(t.TempDir())
 		require.NoError(t, err)
-		defer q.Stop()
+		defer func() { _ = q.Stop() }()
 		add := func(host string) {
 			config, err := json.Marshal(EmailConfig{Enabled: true, SMTPHost: host, SMTPPort: 25, From: "pulse@example.test", To: []string{"ops@example.test"}})
 			require.NoError(t, err)

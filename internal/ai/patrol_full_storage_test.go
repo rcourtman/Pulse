@@ -2,11 +2,12 @@ package ai
 
 import (
 	"context"
-	"github.com/rcourtman/pulse-go-rewrite/internal/models"
-	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 func TestPatrolRoundReportsAFullDatastoreOnce(t *testing.T) {

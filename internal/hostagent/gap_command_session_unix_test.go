@@ -5,13 +5,11 @@ package hostagent
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -76,40 +74,32 @@ func gapWait[T any](t *testing.T, what string, ch <-chan T) T {
 // it, children included, or copies pile up on the host.
 func TestGapLostConnectionStopsTheRunningCommand(t *testing.T) {
 	client, conns := gapPulse(t)
-	fifo := filepath.Join(t.TempDir(), "alive")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dir := t.TempDir()
+	shellFile, childFile := filepath.Join(dir, "shell.pid"), filepath.Join(dir, "child.pid")
 	ended := make(chan error, 1)
 	go func() { ended <- client.connectAndHandle(context.Background()) }()
 	conn := gapWait(t, "the agent", conns)
 
-	// Every process of the command holds the pipe open, so the reader sees its
-	// end only once all of them are gone.
-	started, gone := make(chan string, 1), make(chan struct{})
-	go func() {
-		defer close(gone)
-		pipe, err := os.Open(fifo)
-		if err != nil {
-			started <- err.Error()
-			return
+	gapSend(t, conn, executeCommandPayload{RequestID: "req-1", Trusted: true, Timeout: 30,
+		Command: "echo $$ > " + shellFile + "; sleep 30 & echo $! > " + childFile + ".part; mv " + childFile + ".part " + childFile + "; wait"})
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(childFile); err == nil {
+			break
 		}
-		defer pipe.Close()
-		first := make([]byte, 2)
-		_, _ = io.ReadFull(pipe, first)
-		started <- string(first)
-		_, _ = io.Copy(io.Discard, pipe)
-	}()
-	gapSend(t, conn, executeCommandPayload{RequestID: "req-1", Command: "exec 3>" + fifo + "; echo up >&3; sleep 30 & wait", Trusted: true, Timeout: 30})
-	if got := gapWait(t, "the command to start", started); got != "up" {
-		t.Fatalf("command start = %q", got)
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the command to start")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
+	shell, child := readPidFile(t, shellFile), readPidFile(t, childFile)
 
 	_ = conn.Close()
 	if err := gapWait(t, "the session to end", ended); err == nil {
 		t.Fatal("a lost connection was reported as a normal end, so the agent would not reconnect")
 	}
-	gapWait(t, "the command to stop", gone)
+	waitForProcessGone(t, shell, 10*time.Second)
+	waitForProcessGone(t, child, 10*time.Second)
 }
 
 // The agent checks approvals itself, so that a Pulse server that was tampered

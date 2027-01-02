@@ -2,10 +2,11 @@ package ai
 
 import (
 	"encoding/json"
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 )
 
 func TestDetectSignals_SMARTFailure(t *testing.T) {
