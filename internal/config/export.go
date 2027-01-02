@@ -207,6 +207,17 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	if err := json.Unmarshal(decrypted, &exportData); err != nil {
 		return fmt.Errorf("failed to unmarshal import data: %w", err)
 	}
+	// A v4 or v5 backup keeps its machine alert settings under host names.
+	var stored struct {
+		Alerts json.RawMessage `json:"alerts"`
+	}
+	if err := json.Unmarshal(decrypted, &stored); err != nil {
+		return fmt.Errorf("failed to unmarshal import data: %w", err)
+	}
+	if err := json.Unmarshal(alerts.MigrateLegacyHostKeys(stored.Alerts), &exportData.Alerts); err != nil {
+		return fmt.Errorf("failed to unmarshal imported alert config: %w", err)
+	}
+	backfillLegacyAlertFields(stored.Alerts, &exportData.Alerts)
 	if err := notifications.ValidateWebhookInventory(exportData.Webhooks); err != nil {
 		return fmt.Errorf("invalid imported webhook inventory: %w", err)
 	}

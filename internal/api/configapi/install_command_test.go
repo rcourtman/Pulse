@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // A real controlling terminal is necessary: stdin must not accidentally become
@@ -150,7 +152,7 @@ func runBootstrap(t *testing.T, command, token string, env []string, tty bool) (
 
 func writeExecutable(t *testing.T, path, body string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+	if err := execfile.Write(path, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
 	}
 }

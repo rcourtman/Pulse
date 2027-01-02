@@ -58,7 +58,7 @@ func investigationTerminalTools(available []providers.Tool, includePropose bool)
 	return terminal
 }
 
-const investigationFinalConclusionSystemNote = "\nThis is the investigation's final turn. Do not gather more evidence. Record your conclusion now with patrol_conclude_investigation, based only on the evidence already collected; you will then be asked for the final summary."
+const investigationFinalConclusionSystemNote = "\nThis is the investigation's final turn. Do not gather more evidence. Record your conclusion now with patrol_conclude_investigation (include reason, and for needs_attention or cannot_fix set handoff_reason to human_decision, missing_evidence, or unsupported_remediation), based only on the evidence already collected; you will then be asked for the final summary."
 
 // Turn-time estimates for reserving a conclusion before the investigation
 // deadline. Concluding takes up to two provider calls: the conclusion turn

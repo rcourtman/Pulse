@@ -325,6 +325,17 @@ func requestedAlertClass(alert *Alert) string {
 	}
 }
 
+// AlertSubject returns the canonical ID of the unified resource an alert is
+// about.
+func (m *Manager) AlertSubject(alert *Alert) string {
+	if m == nil || alert == nil {
+		return ""
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.alertSubjectNoLock(alert)
+}
+
 // alertSubjectNoLock returns the unified resource an alert is about. A
 // filesystem's alert belongs to the machine it is on.
 func (m *Manager) alertSubjectNoLock(alert *Alert) string {

@@ -37,6 +37,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 const nativeProfileRoot = "/opt/pulse-agent-profile-native"
@@ -629,7 +631,7 @@ func TestAgentInstalledProfileSystemd(t *testing.T) {
 		t.Fatal(err)
 	}
 	installerPath := filepath.Join(keyDir, "install.sh")
-	if err := os.WriteFile(installerPath, []byte(installer), 0o700); err != nil {
+	if err := execfile.Write(installerPath, []byte(installer), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	fixture := newSecureRuntimeLabFixture(artifacts["collector-v1"], "", artifacts["helper"], artifacts["runner"], versions["collector-v1"])

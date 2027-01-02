@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "d39d251c26eecd52cd860f83c4f2f51a714f17b9",
+  "verified_at": "2027-01-02T09:35:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "56ac797769192aaaf82278d1751d37e054db9d46091cd4daa0eb80f3461c556d"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications#email-notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite builds of main (d39d251c26e, dist-before) and this tree (dist-after) served over loopback HTTP with matching API/WebSocket fixtures via pulse-worker-browser at 1440x900 light, 390x844 light, and 390x844 dark.",
+    "Guided Email setup with an email address pasted into SMTP server (alerts@gmail.com): after blocked Send a test (sentDelta=0) with inline role=alert 'Enter the SMTP server hostname (for example, smtp.example.com), not an email address.' (before sentDelta=1 and showed 'Test sent. Check your inbox.').",
+    "Guided Email setup with Postmark selected and blank API token: after blocked Send a test (sentDelta=0) with inline role=alert 'Enter your provider API key to authenticate with this mail provider.' and updated Username placeholder to 'API token (optional)' (before sentDelta=1 and showed 'username@example.com').",
+    "Email notifications editor (/alerts/notifications#email-notifications) with alerts@gmail.com in SMTP server: after rendered inline alert and disabled Send test email (before rendered no alert and left Send test email enabled).",
+    "Email notifications editor with smtp.example.com:587/relay in SMTP server: after rendered inline alert with one-click 'Use smtp.example.com (port 587)' button (before rendered no action button); clicking it repaired server to smtp.example.com, port to 587, cleared alerts, and re-enabled Send test email.",
+    "Email notifications editor with Postmark, From alerts@example.com/ops, and Username https://postmarkapp.com: after flagged invalid From address, URL in Username, and missing password/API key inline (before missed both the invalid From domain path and the URL in Username).",
+    "Zero console errors, zero page errors, and zero horizontal overflow (scrollWidth === clientWidth) across all 3 viewport/theme pairs on both before and after; all 30 PNGs (15 matched pairs) materialized as worker-owned regular files in the output directory and visually inspected."
+  ],
+  "interactions": [
+    "Open /alerts/overview?setup=notifications, select Email, test pasting an email address into SMTP server and selecting Postmark with blank API token, click Send a test, and confirm outbound test requests are blocked with inline alerts.",
+    "Open /alerts/notifications#email-notifications, test pasted email in SMTP server, test host:port/path one-click repair ('Use smtp.example.com (port 587)'), and verify Postmark API key, Username URL, and From domain path validation.",
+    "Captured and visually reviewed 15 matched before/after PNG pairs (30 screenshots) at 1440x900 light, 390x844 light, and 390x844 dark."
+  ]
+}

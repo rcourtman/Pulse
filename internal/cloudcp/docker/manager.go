@@ -1244,6 +1244,24 @@ func (m *Manager) StopAndRemove(ctx context.Context, containerID string) error {
 	return m.Remove(ctx, containerID)
 }
 
+// RemoveTenantRuntime stops and removes a tenant's container by its well-known
+// name, for callers whose container ID was lost. A missing container is not an
+// error; one this control plane does not manage is left alone.
+func (m *Manager) RemoveTenantRuntime(ctx context.Context, tenantID string) error {
+	name := "pulse-" + tenantID
+	inspected, err := m.cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect container %s: %w", name, err)
+	}
+	if inspected.Container.Config == nil || inspected.Container.Config.Labels["pulse.managed"] != "true" {
+		return fmt.Errorf("container %s is not managed by this control plane", name)
+	}
+	return m.StopAndRemove(ctx, inspected.Container.ID)
+}
+
 // HealthCheck performs an HTTP health check against a running container.
 // It connects to the container's published port via the Docker network.
 func (m *Manager) HealthCheck(ctx context.Context, containerID string) (bool, error) {

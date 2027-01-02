@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,9 +33,17 @@ func newLogStreamRouter(t *testing.T) (*Router, *config.Config, *httptest.Server
 	return router, cfg, server
 }
 
+var logMarkerSequence atomic.Int64
+
+// uniqueLogMarker keeps a line apart from the process-wide log history, which
+// replays what an earlier run of the same test wrote.
+func uniqueLogMarker(text string) string {
+	return fmt.Sprintf("%s-%d", text, logMarkerSequence.Add(1))
+}
+
 func openLogStream(t *testing.T, server *httptest.Server, raw, transport string) *bufio.Reader {
 	t.Helper()
-	marker := "admitted-" + t.Name() + "-" + transport
+	marker := uniqueLogMarker("admitted-" + t.Name() + "-" + transport)
 	logging.GetBroadcaster().Write([]byte(marker))
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	t.Cleanup(cancel)
@@ -188,7 +197,7 @@ func TestLogStreamChecksHistoryAndQueuedLines(t *testing.T) {
 				cfg.RemoveAPIToken(cfg.APITokens[0].ID)
 				config.Mu.Unlock()
 			}
-			first, forbidden := "first-history-"+t.Name(), "private-later-line-"+t.Name()
+			first, forbidden := uniqueLogMarker("first-history"), uniqueLogMarker("private-later-line")
 			logging.GetBroadcaster().Write([]byte(first))
 			logging.GetBroadcaster().Write([]byte(forbidden))
 			writer := &logStreamMutationWriter{ResponseRecorder: httptest.NewRecorder()}
@@ -229,12 +238,13 @@ func TestLogStreamChecksHistoryAndQueuedLines(t *testing.T) {
 }
 
 func TestLogStreamIdleTokenWithdrawal(t *testing.T) {
+	recheckIdleStreamsQuickly(t)
 	_, cfg, server := newLogStreamRouter(t)
 	primary := openLogStream(t, server, logStreamToken, "header")
 	config.Mu.Lock()
 	cfg.RemoveAPIToken(cfg.APITokens[0].ID)
 	config.Mu.Unlock()
-	// No log write wakes the handler: use the production 15-second recheck.
+	// No log write wakes the handler: only the periodic recheck can end it.
 	wantLogStreamClosed(t, primary, "data:")
 }
 

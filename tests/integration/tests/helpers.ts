@@ -194,6 +194,18 @@ export async function waitForAuthenticatedAppShell(page: Page, timeoutMs = 20_00
   }
 }
 
+// WebKit can lose the next document, or some of its first files, when it opens
+// over a page that is still loading: the navigation fails with "WebKit
+// encountered an internal error", or the new page never finishes starting.
+// Call this before leaving a page. It waits for the page's own requests to end;
+// the limit only stops a page that never goes quiet from holding the test.
+export async function finishLoadingBeforeLeaving(page: Page) {
+  if (page.context().browser()?.browserType().name() !== "webkit") return;
+  await page
+    .waitForLoadState("networkidle", { timeout: 15_000 })
+    .catch(() => undefined);
+}
+
 export async function waitForPulseReady(page: Page, timeoutMs = 120_000) {
   const startedAt = Date.now();
   let lastError: unknown = null;
@@ -1121,6 +1133,7 @@ export async function authenticateWithAPIToken(page: Page, token: string): Promi
     // the application. Its pending default-workspace redirect must finish
     // before the caller navigates to a specific onboarding route.
     await waitForAuthenticatedAppShell(page);
+    await finishLoadingBeforeLeaving(page);
     return true;
   }
 
@@ -1168,6 +1181,8 @@ export async function ensureAuthenticated(page: Page) {
     await rememberSharedCookieSession(page);
   }
   await expect(page).toHaveURL(AUTHENTICATED_URL);
+  // Most callers open the page under test straight after this.
+  await finishLoadingBeforeLeaving(page);
 }
 
 // Deterministic cookie-session auth. Use instead of ensureAuthenticated when
@@ -1179,6 +1194,7 @@ export async function ensureSessionAuthenticated(page: Page) {
   await maybeCompleteSetupWizard(page);
   await login(page);
   await expect(page).toHaveURL(AUTHENTICATED_URL);
+  await finishLoadingBeforeLeaving(page);
 }
 
 // Playwright storage states persist cookies and localStorage only. The

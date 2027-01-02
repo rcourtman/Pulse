@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 const productionMCPReleaseKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+BldzOkq1A8KVTcFk73nAyrE8aJOyf7i00jm pulse-installer"
@@ -300,7 +302,7 @@ func TestInstallMCPPowerShellFailsClosed(t *testing.T) {
 
 func writeTestFile(t *testing.T, path string, content []byte, mode os.FileMode) {
 	t.Helper()
-	if err := os.WriteFile(path, content, mode); err != nil {
+	if err := execfile.Write(path, content, mode); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }

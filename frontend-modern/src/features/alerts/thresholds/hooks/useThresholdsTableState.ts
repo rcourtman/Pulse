@@ -1019,36 +1019,47 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     cancelEdit,
   });
 
-  const { setOfflineState, toggleDisabled, toggleNodeConnectivity } =
-    useThresholdsAvailabilityMutations({
-      props,
-      resources: {
-        nodesWithOverrides,
-        agentsWithOverrides,
-        agentDisksWithOverrides,
-        agentSensorsWithOverrides,
-        guestDisksWithOverrides,
-        dockerHostsWithOverrides,
-        guestsFlat,
-        dockerContainersFlat,
-        pbsServersWithOverrides,
-        pmgServersWithOverrides,
-        storageWithOverrides,
-        kubernetesClustersWithOverrides,
-        kubernetesNodesWithOverrides,
-        kubernetesNamespacesWithOverrides,
-        kubernetesDeploymentsWithOverrides,
-        kubernetesPodsWithOverrides,
-        trueNASSystemsWithOverrides,
-        trueNASPoolsWithOverrides,
-        trueNASDatasetsWithOverrides,
-        trueNASDisksWithOverrides,
-        vmwareHostsWithOverrides,
-        vmwareVMsWithOverrides,
-        vmwareDatastoresWithOverrides,
-        vmwareNetworksWithOverrides,
-      },
-    });
+  const availabilityMutations = useThresholdsAvailabilityMutations({
+    props,
+    resources: {
+      nodesWithOverrides,
+      agentsWithOverrides,
+      agentDisksWithOverrides,
+      agentSensorsWithOverrides,
+      guestDisksWithOverrides,
+      dockerHostsWithOverrides,
+      guestsFlat,
+      dockerContainersFlat,
+      pbsServersWithOverrides,
+      pmgServersWithOverrides,
+      storageWithOverrides,
+      kubernetesClustersWithOverrides,
+      kubernetesNodesWithOverrides,
+      kubernetesNamespacesWithOverrides,
+      kubernetesDeploymentsWithOverrides,
+      kubernetesPodsWithOverrides,
+      trueNASSystemsWithOverrides,
+      trueNASPoolsWithOverrides,
+      trueNASDatasetsWithOverrides,
+      trueNASDisksWithOverrides,
+      vmwareHostsWithOverrides,
+      vmwareVMsWithOverrides,
+      vmwareDatastoresWithOverrides,
+      vmwareNetworksWithOverrides,
+    },
+  });
+  // Rows stand still while one is open, so a switch would neither be seen to move
+  // nor survive saving the row. Keep what was typed and close it first.
+  const closingOpenEdit =
+    <Args extends unknown[]>(change: (...args: Args) => void) =>
+    (...args: Args) => {
+      const resourceId = editingId();
+      if (resourceId !== null) saveEdit(resourceId);
+      change(...args);
+    };
+  const setOfflineState = closingOpenEdit(availabilityMutations.setOfflineState);
+  const toggleDisabled = closingOpenEdit(availabilityMutations.toggleDisabled);
+  const toggleNodeConnectivity = closingOpenEdit(availabilityMutations.toggleNodeConnectivity);
 
   const updateGuestBackupFreshness = (
     target: GuestBackupFreshnessTarget,

@@ -53,20 +53,27 @@ func availabilityChangeTime(change unifiedresources.ResourceChange) time.Time {
 // computeReportAvailability derives an availability summary for one report
 // subject from its recorded state timeline. The walk reconstructs the state
 // for every moment of [start, end]: the state before the first in-window
-// transition is that transition's From; with no transitions at all the
-// resource sat in currentState for the whole window (any change would have
-// been journaled).
+// transition is that transition's From. With no in-window transition it is the
+// From of the first transition after the window, for a window that ended in the
+// past, such as last month's. With no transitions at all the resource sat in
+// currentState for the whole window (any change would have been journaled).
 func computeReportAvailability(changes []unifiedresources.ResourceChange, currentState string, start, end time.Time) *reporting.AvailabilityInfo {
 	if !end.After(start) {
 		return nil
 	}
 
+	initialState := currentState
+	var afterWindow time.Time
 	transitions := make([]unifiedresources.ResourceChange, 0, len(changes))
 	for _, change := range changes {
 		if change.Kind != unifiedresources.ChangeStateTransition {
 			continue
 		}
 		at := availabilityChangeTime(change)
+		if at.After(end) && (afterWindow.IsZero() || at.Before(afterWindow)) {
+			afterWindow = at
+			initialState = change.From
+		}
 		if at.Before(start) || at.After(end) {
 			continue
 		}
@@ -76,7 +83,6 @@ func computeReportAvailability(changes []unifiedresources.ResourceChange, curren
 		return availabilityChangeTime(transitions[i]).Before(availabilityChangeTime(transitions[j]))
 	})
 
-	initialState := currentState
 	if len(transitions) > 0 {
 		initialState = transitions[0].From
 	}

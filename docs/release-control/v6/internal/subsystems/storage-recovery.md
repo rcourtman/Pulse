@@ -67,6 +67,23 @@ always stays visible, so old storage and backup readings never pass as current.
 
 `internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.
 
+### Retention keeps a backup its server still lists (1 January 2027)
+
+The 90-day cleanup leaves a PVE or PBS backup file in place, whatever its age,
+while reads of its connection within the last 90 days confirm it: either a
+complete read, which also removes what it no longer lists, or a partial read
+when the point itself was written in that time. Polling writes only changed
+points, so a pruned one would otherwise stay away until a restart. Task records,
+snapshots, other providers and connections that are no longer read keep the
+plain 90-day limit. Proof: `internal/recovery/store/retention_test.go`.
+
+### Activity series cover the caller's local days (1 January 2027)
+
+Recovery series group points by the caller's local day, so the first and last
+bucket come from the requested window moved by the same offset. The stored and
+in-memory builders agree. Proof: `internal/recovery/store/store_series_test.go`
+and `internal/api/recovery_series_window_test.go`.
+
 ### Indexed recovery point history
 
 Each subject can have many retained backups and a few frequently updated
@@ -2578,7 +2595,8 @@ The physical-disks surface consumes every page in the server-declared unified
 resource result, scopes same-named Proxmox nodes by instance, and never hides a
 disk behind a client-side page ceiling. Search includes vendor, WWN, transport,
 instance, controller, and member target. Explicit `0%` life remaining is a
-known critical value for SSD/NVMe media; absent or negative wearout remains the
+known critical value for SSD/NVMe media, and for any disk the server marks
+`wearoutSpent`; absent or negative wearout remains the
 neutral unknown state.
 The shared `internal/api/resourceapi/resources.go` registry builder may repair
 availability-check identity by replaying authoritative supplemental records.
@@ -2641,7 +2659,8 @@ metric target resolution.
 
 The Physical Disks surface reads wearout through the same evidence boundary the
 server applies. `-1` is unreported and renders as a muted placeholder, a `0`
-from an endurance-reporting device is a spent disk and renders critical, and a
+from an endurance-reporting device, or one marked `wearoutSpent`, is a spent disk
+and renders critical, and a
 `0` from a rotational or untyped disk is absence rather than a fault.
 
 An external availability probe that stops reporting contributes only
@@ -8993,6 +9012,11 @@ only from an AI service that is already running
 service, whose construction opens that tenant's SQLite resource export store.
 Report content, backup and recovery enrichment, and tenant storage are
 otherwise unchanged.
+
+Reports now read peaks from the minimum and maximum already stored in metric
+rollups, and closed alerts from saved alert history. Nothing new is stored: a
+missed schedule uses the existing run status fields, and backup and recovery
+enrichment is unchanged.
 
 ### Audit-read activity is a bounded, content-free local history
 

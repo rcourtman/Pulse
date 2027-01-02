@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func resetKnownHostsFns() {
@@ -50,6 +52,84 @@ func TestEnsureCreatesFileAndCaches(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("expected keyscan once, got %d", calls)
+	}
+}
+
+func TestEnsureScansAgainAfterEntryRemoved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	key := "OLDKEY"
+	keyscan := func(ctx context.Context, host string, port int, timeout time.Duration) ([]byte, error) {
+		return []byte(host + " ssh-ed25519 " + key), nil
+	}
+	mgr, err := NewKnownHostsManager(path, WithKeyscanFunc(keyscan))
+	if err != nil {
+		t.Fatalf("NewKnownHostsManager: %v", err)
+	}
+
+	ctx := context.Background()
+	if err := mgr.Ensure(ctx, "example.com"); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	for name, clearEntry := range map[string]func() error{
+		"file deleted": func() error { return os.Remove(path) },
+		"line removed": func() error { return os.WriteFile(path, []byte("other.com ssh-ed25519 AAAA\n"), 0o600) },
+	} {
+		key += "NEW"
+		if err := clearEntry(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := mgr.Ensure(ctx, "example.com"); err != nil {
+			t.Fatalf("%s: Ensure: %v", name, err)
+		}
+		contents, _ := os.ReadFile(path)
+		if !strings.Contains(string(contents), "example.com ssh-ed25519 "+key+"\n") {
+			t.Fatalf("%s: known_hosts = %q, want the current key %s", name, contents, key)
+		}
+	}
+}
+
+// Only a removed key is replaced. While the file may still hold the host's old
+// key, a changed one must not be added, or ssh would start to accept it.
+func TestEnsureNeverAddsChangedKeyBesideSavedOne(t *testing.T) {
+	const changed = "CHANGEDKEY"
+	for name, contents := range map[string]string{
+		"saved key":                "example.com ssh-ed25519 OLDKEY\n",
+		"saved key of other type":  "example.com ecdsa-sha2-nistp256 OLDKEY\n",
+		"saved key, several names": "192.0.2.10,example.com ssh-ed25519 OLDKEY\n",
+		"hashed by ssh-keygen -H":  "|1|c2FsdA==|aGFzaA== ssh-ed25519 OLDKEY\n",
+		"pattern":                  "*.com ssh-ed25519 OLDKEY\n",
+		"revoked":                  "@revoked example.com ssh-ed25519 OLDKEY\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "known_hosts")
+			key := "OLDKEY"
+			mgr, err := NewKnownHostsManager(path, WithKeyscanFunc(func(_ context.Context, host string, _ int, _ time.Duration) ([]byte, error) {
+				return []byte(host + " ssh-ed25519 " + key), nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			if err := mgr.Ensure(ctx, "example.com"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			key = changed
+			_ = mgr.Ensure(ctx, "example.com")
+			if got, _ := os.ReadFile(path); string(got) != contents {
+				t.Fatalf("known_hosts = %q, want it unchanged: %q", got, contents)
+			}
+			if !strings.Contains(name, "saved key") {
+				return
+			}
+			// A caller that does scan is told about the change.
+			err = mgr.EnsureWithEntries(ctx, "example.com", 22, [][]byte{[]byte("example.com ssh-ed25519 " + changed)})
+			if !errors.Is(err, ErrHostKeyChanged) {
+				t.Fatalf("changed key: err = %v, want ErrHostKeyChanged", err)
+			}
+		})
 	}
 }
 
@@ -724,7 +804,7 @@ func TestKeyscanCmdRunnerDefault(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "ssh-keyscan")
 	script := []byte("#!/bin/sh\necho example.com ssh-ed25519 AAAA\n")
-	if err := os.WriteFile(scriptPath, script, 0700); err != nil {
+	if err := execfile.Write(scriptPath, script, 0700); err != nil {
 		t.Fatalf("failed to write script: %v", err)
 	}
 

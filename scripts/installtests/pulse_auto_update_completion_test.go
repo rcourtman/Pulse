@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // A caller's discovery can become stale before it takes the installation lock.
@@ -87,12 +89,12 @@ exit "$FIXTURE_PROBE_EXIT"
 				primary = filepath.Join(install, "pulse")
 			}
 			if tc.layout != "missing" {
-				if err := os.WriteFile(primary, binary, 0700); err != nil {
+				if err := execfile.Write(primary, binary, 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if tc.layout == "both" || tc.layout == "unusable" {
-				if err := os.WriteFile(filepath.Join(install, "pulse"), []byte("#!/bin/sh\necho legacy >> \"$FIXTURE/unexpected\"\necho 'Pulse v6.7.0'\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(install, "pulse"), []byte("#!/bin/sh\necho legacy >> \"$FIXTURE/unexpected\"\necho 'Pulse v6.7.0'\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}

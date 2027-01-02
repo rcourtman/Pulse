@@ -383,13 +383,28 @@ describe('alertEmailPresentation', () => {
       expect(getAlertEmailBlockingIssue({ ...base, provider, password: 'api-key' })).toBeNull();
     }
 
-    // Postmark derives username from API token/password on the backend.
+    // Postmark derives username from API token/password on the backend, and still requires an API key.
+    expect(getAlertEmailUsernamePlaceholder('Postmark')).toBe('API token (optional)');
+    expect(getAlertEmailBlockingIssue({ ...base, provider: 'Postmark' })).toBe(
+      ALERT_EMAIL_PROVIDER_API_KEY_REQUIRED_ERROR,
+    );
     expect(
       getAlertEmailBlockingIssue({ ...base, provider: 'Postmark', password: 'pm-token' }),
     ).toBeNull();
     expect(
       getAlertEmailBlockingIssue({ ...base, provider: 'Postmark', username: 'pm-token' }),
     ).toBe(ALERT_EMAIL_PASSWORD_REQUIRED_ERROR);
+
+    // Pasted URLs or control characters in SMTP username are rejected inline.
+    expect(getAlertEmailUsernameIssue({ ...base, username: 'https://smtp.gmail.com' })).toBe(
+      'Enter your SMTP username or login, not a URL.',
+    );
+    expect(getAlertEmailUsernameIssue({ ...base, username: 'ops@example.com\nsecret' })).toBe(
+      'SMTP username cannot contain line breaks or control characters.',
+    );
+    expect(
+      getAlertEmailBlockingIssue({ ...base, username: 'https://postmarkapp.com', password: 'tok' }),
+    ).toBe('Enter your SMTP username or login, not a URL.');
 
     // Destination change requiring saved-password re-entry does not double-flag Username.
     const changedHost = {
@@ -405,5 +420,62 @@ describe('alertEmailPresentation', () => {
     expect(getAlertEmailPasswordIssue(changedHost, { required: true })).toBe(
       ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
     );
+  });
+
+  it('catches pasted emails, placeholders, paths/queries, and invalid ports in SMTP server and addresses', () => {
+    expect(getAlertEmailServerIssue('alerts@gmail.com')).toEqual({
+      message:
+        'Enter the SMTP server hostname (for example, smtp.example.com), not an email address.',
+    });
+    expect(getAlertEmailServerIssue('mailto:alerts@example.com')).toEqual({
+      message:
+        'Enter the SMTP server hostname (for example, smtp.example.com), not an email address.',
+    });
+    expect(getAlertEmailServerIssue('{smtp_host}')).toEqual({
+      message: 'Replace the placeholder {smtp_host} with your SMTP server hostname.',
+    });
+    expect(getAlertEmailServerIssue('<smtp-server>')).toEqual({
+      message: 'Replace the placeholder <smtp-server> with your SMTP server hostname.',
+    });
+    expect(getAlertEmailServerIssue('smtp://{smtp_host}:587')).toEqual({
+      message: 'Replace the placeholder {smtp_host} with your SMTP server hostname.',
+    });
+    expect(getAlertEmailServerIssue('smtp.example.com:587/relay')).toEqual({
+      message: 'Enter only the SMTP hostname or IP address, without spaces or a path.',
+      actionLabel: 'Use smtp.example.com (port 587)',
+      patch: { server: 'smtp.example.com', port: 587 },
+    });
+    expect(getAlertEmailServerIssue('smtp.example.com?tls=1')).toEqual({
+      message: 'Enter only the SMTP hostname or IP address, without a query or fragment.',
+      actionLabel: 'Use smtp.example.com',
+      patch: { server: 'smtp.example.com' },
+    });
+    expect(getAlertEmailServerIssue('smtp.example.com:')).toEqual({
+      message: 'Enter the port in the SMTP port field, not in SMTP server.',
+      actionLabel: 'Use smtp.example.com',
+      patch: { server: 'smtp.example.com' },
+    });
+    expect(getAlertEmailServerIssue('smtp.example.com:abc')).toEqual({
+      message: 'Enter the port in the SMTP port field, not in SMTP server.',
+      actionLabel: 'Use smtp.example.com',
+      patch: { server: 'smtp.example.com' },
+    });
+    expect(getAlertEmailServerIssue('[::1]:abc')).toEqual({
+      message: 'Enter the port in the SMTP port field, not in SMTP server.',
+      actionLabel: 'Use ::1',
+      patch: { server: '::1' },
+    });
+
+    // Reject template placeholders and URL path/query characters in From and Recipients.
+    expect(getAlertEmailFromIssue('alerts@example.com/ops')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('alerts@example.com?subject=hi')).toBe(
+      ALERT_EMAIL_FROM_INVALID_ERROR,
+    );
+    expect(getAlertEmailFromIssue('{user}@example.com')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('alerts@{domain}')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailRecipientsIssue(['ops@example.com/path'])).toEqual({
+      message:
+        'Recipient line 1 ("ops@example.com/path") is not a valid email address. Use address@example.com or Name <address@example.com>.',
+    });
   });
 });

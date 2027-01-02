@@ -707,3 +707,91 @@ func TestUpdateRollbackRejectsWrongIdentityAndChangedBinary(t *testing.T) {
 		t.Fatal("rollback accepted changed active binary")
 	}
 }
+
+// restartUpdateActivator starts a second helper on the same files.
+func restartUpdateActivator(provider UpdateProvider) (*updateActivator, error) {
+	old := provider.(*updateActivator)
+	restarted, err := NewUpdateActivator(UpdateActivatorConfig{
+		QuarantineDir: old.quarantineDir, StagingDir: old.stagingDir, TargetPath: old.targetPath, StatePath: old.statePath,
+		VerifySignature: old.verifySignature, InspectVersion: old.inspectVersion, ValidateCommitter: old.validateCommitter,
+		ValidateOwner: old.validateOwner, ValidateQuarantineOwner: old.validateQuarantineOwner,
+		Now: old.now, ScheduleRollback: old.scheduleRollback,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return restarted.(*updateActivator), nil
+}
+
+func activateForTest(t *testing.T, provider UpdateProvider, quarantine, artifactID string) {
+	t.Helper()
+	digest := stageUpdate(t, quarantine, artifactID, testELF(artifactID))
+	promoteUpdate(t, provider, artifactID, digest)
+	if _, err := provider.Activate(context.Background(), UpdateActivateRequest{ArtifactID: artifactID, SHA256: digest, Version: "1.1.0"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdateActivatorRestartFinishesInterruptedCleanup(t *testing.T) {
+	for _, removed := range [][]string{{"pulse-agent"}, {"pulse-agent", "pulse-agent.sig"}} {
+		provider, quarantine, target, _ := testUpdateActivator(t, func([]byte, string) error { return nil })
+		activateForTest(t, provider, quarantine, "release-cut")
+		for _, name := range removed {
+			if err := os.Remove(filepath.Join(provider.(*updateActivator).stagingDir, "release-cut", name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		restarted, err := restartUpdateActivator(provider)
+		if err != nil {
+			t.Fatalf("helper cannot start after %v were removed: %v", removed, err)
+		}
+		if state, err := restarted.readState(); err != nil || state.Action != "rolled_back" {
+			t.Fatalf("state = %#v, %v", state, err)
+		}
+		if got, _ := os.ReadFile(target); string(got) != string(testELF("old-signed-binary")) {
+			t.Fatalf("installed agent = %q", got)
+		}
+	}
+}
+
+func TestUpdateStagingRemovesAbandonedAttempts(t *testing.T) {
+	provider, quarantine, target, _ := testUpdateActivator(t, func([]byte, string) error { return nil })
+	activator := provider.(*updateActivator)
+	activateForTest(t, provider, quarantine, "release-pending")
+	promoteUpdate := func(id string) {
+		promoteUpdate(t, provider, id, stageUpdate(t, quarantine, id, testELF(id)))
+	}
+	// The pending agent reports 1.1.0 here; let later artifacts count as newer.
+	activator.inspectVersion = func(_ context.Context, path string) (string, error) {
+		if path == target {
+			return "1.0.0", nil
+		}
+		return "1.1.0", nil
+	}
+	half := filepath.Join(activator.stagingDir, ".pulse-agent-stage-1")
+	if err := os.Mkdir(half, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	halfInstalled := filepath.Join(filepath.Dir(target), ".pulse-agent-active-1")
+	for _, path := range []string{filepath.Join(half, "pulse-agent"), halfInstalled} {
+		if err := os.WriteFile(path, testELF("half"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	promoteUpdate("release-refused")
+	promoteUpdate("release-retry")
+	var names []string
+	entries, err := os.ReadDir(activator.stagingDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if strings.Join(names, " ") != "release-pending release-retry" {
+		t.Fatalf("staging holds %v", names)
+	}
+	if _, err := os.Stat(halfInstalled); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("half-installed agent left behind: %v", err)
+	}
+}

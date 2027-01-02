@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"golang.org/x/sys/unix"
 )
 
@@ -192,7 +193,7 @@ func TestTypedActionLauncherProviderHandoffSkipsSubreaperAndScan(t *testing.T) {
 	withTypedActionLinuxHooks(t)
 	tmp := t.TempDir()
 	target := filepath.Join(tmp, "target.sh")
-	if err := os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+	if err := execfile.Write(target, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var subreaperCalls atomic.Int32
@@ -226,7 +227,7 @@ func TestTypedActionLauncherSidebandDisambiguatesReservedExitAndDescendants(t *t
 	withTypedActionLinuxHooks(t)
 	tmp := t.TempDir()
 	target := filepath.Join(tmp, "target.sh")
-	if err := os.WriteFile(target, []byte("#!/bin/sh\nexit 200\n"), 0o700); err != nil {
+	if err := execfile.Write(target, []byte("#!/bin/sh\nexit 200\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveTarget = func(typedActionCatalog, string) (string, error) { return target, nil }
@@ -261,7 +262,7 @@ func TestTypedActionLauncherInspectionFailureIsIndeterminate(t *testing.T) {
 	withTypedActionLinuxHooks(t)
 	tmp := t.TempDir()
 	target := filepath.Join(tmp, "target.sh")
-	if err := os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+	if err := execfile.Write(target, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveTarget = func(typedActionCatalog, string) (string, error) { return target, nil }
@@ -312,7 +313,7 @@ func TestTypedActionAdoptedChildFailureIsIndeterminate(t *testing.T) {
 func TestValidateTrustedExecutableRequiresControlledExecutableFile(t *testing.T) {
 	t.Parallel()
 	valid := filepath.Join(t.TempDir(), "valid")
-	if err := os.WriteFile(valid, []byte("binary"), 0o700); err != nil {
+	if err := execfile.Write(valid, []byte("binary"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := validateTrustedExecutable(valid, uint32(os.Geteuid())); err != nil {
@@ -326,7 +327,7 @@ func TestValidateTrustedExecutableRequiresControlledExecutableFile(t *testing.T)
 		t.Fatal("non-executable file was trusted")
 	}
 	writable := filepath.Join(t.TempDir(), "group-writable")
-	if err := os.WriteFile(writable, []byte("binary"), 0o720); err != nil {
+	if err := execfile.Write(writable, []byte("binary"), 0o720); err != nil {
 		t.Fatal(err)
 	}
 	// WriteFile filters mode through the process umask, which strips the
@@ -364,7 +365,7 @@ done
 printf '%s' '{"version":1,"target_started":true,"exit_code":0,"scan_complete":true,"descendants_observed":false}' > "$result"
 chmod 600 "$result"
 `
-	if err := os.WriteFile(fakeRun, []byte(script), 0o700); err != nil {
+	if err := execfile.Write(fakeRun, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveSystemdTool = func(string) (string, error) { return fakeRun, nil }
@@ -413,7 +414,7 @@ func TestTypedActionCancellationBeforeUnitCreationStillStopsLateUnit(t *testing.
 	releasePath := filepath.Join(tmp, "release")
 	fakeRun := filepath.Join(tmp, "systemd-run")
 	script := "#!/bin/sh\n: > " + startedPath + "\nwhile [ ! -f " + releasePath + " ]; do sleep 0.01; done\n"
-	if err := os.WriteFile(fakeRun, []byte(script), 0o700); err != nil {
+	if err := execfile.Write(fakeRun, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveSystemdTool = func(string) (string, error) { return fakeRun, nil }
@@ -480,7 +481,7 @@ done
 printf '%s' '{"version":1,"target_started":true,"exit_code":0,"scan_complete":true,"descendants_observed":false}' > "$result"
 chmod 600 "$result"
 `
-	if err := os.WriteFile(fakeRun, []byte(script), 0o700); err != nil {
+	if err := execfile.Write(fakeRun, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveSystemdTool = func(string) (string, error) { return fakeRun, nil }
@@ -557,7 +558,7 @@ done
 printf '%s' '{"version":1,"target_started":true,"exit_code":0,"scan_complete":true,"descendants_observed":false}' > "$result"
 chmod 600 "$result"
 `
-	if err := os.WriteFile(fakeRun, []byte(script), 0o700); err != nil {
+	if err := execfile.Write(fakeRun, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionResolveSystemdTool = func(string) (string, error) { return fakeRun, nil }
@@ -631,7 +632,7 @@ func TestTypedActionRealSystemdContainmentProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(runnerPath, binary, 0o700); err != nil {
+	if err := execfile.Write(runnerPath, binary, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionCurrentExecutable = func() (string, error) { return runnerPath, nil }
@@ -666,18 +667,18 @@ func TestTypedActionRealSystemdKillsDetachedDescendantBeforeReturn(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(testBinary, binary, 0o700); err != nil {
+	if err := execfile.Write(testBinary, binary, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	pidFile := filepath.Join(stateDir, "descendant.pid")
 	target := filepath.Join(stateDir, "detached-target.sh")
 	targetScript := "#!/bin/sh\nsh -c 'sleep 300 >/dev/null 2>&1 & echo $! > \"$1\"; exit 0' child " + pidFile + " &\nwait\nexit 0\n"
-	if err := os.WriteFile(target, []byte(targetScript), 0o700); err != nil {
+	if err := execfile.Write(target, []byte(targetScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	runnerPath := filepath.Join(stateDir, "pulse-agent-runner-test")
 	runnerScript := "#!/bin/sh\nexport PULSE_TEST_TYPED_ACTION_TARGET=" + target + "\nexec " + testBinary + " \"$@\"\n"
-	if err := os.WriteFile(runnerPath, []byte(runnerScript), 0o700); err != nil {
+	if err := execfile.Write(runnerPath, []byte(runnerScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionCurrentExecutable = func() (string, error) { return runnerPath, nil }
@@ -714,18 +715,18 @@ func TestTypedActionRealSystemdPackageUnitCanInstallSetuidPayload(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(testBinary, binary, 0o700); err != nil {
+	if err := execfile.Write(testBinary, binary, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	payload := filepath.Join(stateDir, "setuid-payload")
 	target := filepath.Join(stateDir, "package-target.sh")
 	targetScript := "#!/bin/sh\n: > " + payload + "\nchmod 4755 " + payload + "\n"
-	if err := os.WriteFile(target, []byte(targetScript), 0o700); err != nil {
+	if err := execfile.Write(target, []byte(targetScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	runnerPath := filepath.Join(stateDir, "pulse-agent-runner-test")
 	runnerScript := "#!/bin/sh\nexport PULSE_TEST_TYPED_ACTION_TARGET=" + target + "\nexec " + testBinary + " \"$@\"\n"
-	if err := os.WriteFile(runnerPath, []byte(runnerScript), 0o700); err != nil {
+	if err := execfile.Write(runnerPath, []byte(runnerScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionCurrentExecutable = func() (string, error) { return runnerPath, nil }
@@ -767,17 +768,17 @@ func TestTypedActionRealSystemdProxmoxNetlinkIsCatalogSpecific(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(testBinary, binary, 0o700); err != nil {
+	if err := execfile.Write(testBinary, binary, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(stateDir, "netlink-target")
 	targetScript := "#!/bin/sh\nexport PULSE_TEST_TYPED_ACTION_NETLINK_CANARY=1\nif [ \"$1\" = start ]; then export PULSE_TEST_TYPED_ACTION_NO_NEW_PRIVS_CANARY=1; fi\nexec " + testBinary + " \"$@\"\n"
-	if err := os.WriteFile(target, []byte(targetScript), 0o700); err != nil {
+	if err := execfile.Write(target, []byte(targetScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	runnerPath := filepath.Join(stateDir, "pulse-agent-runner-test")
 	runnerScript := "#!/bin/sh\nexport PULSE_TEST_TYPED_ACTION_TARGET=" + target + "\nexec " + testBinary + " \"$@\"\n"
-	if err := os.WriteFile(runnerPath, []byte(runnerScript), 0o700); err != nil {
+	if err := execfile.Write(runnerPath, []byte(runnerScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	typedActionCurrentExecutable = func() (string, error) { return runnerPath, nil }

@@ -1,6 +1,10 @@
 package hostagent
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -160,6 +164,49 @@ func TestPoolForSMARTEntryMatchesSASLink(t *testing.T) {
 	}
 }
 
+// annotateFakeZpools runs pool collection and SMART annotation against zpool
+// output with one member per pool.
+func annotateFakeZpools(t *testing.T, members map[string]string, disks []agentshost.DiskSMART) []agentshost.DiskSMART {
+	t.Helper()
+	origPaths, origStat, origRun := commonZpoolPaths, zpoolStat, zpoolRun
+	t.Cleanup(func() { commonZpoolPaths, zpoolStat, zpoolRun = origPaths, origStat, origRun })
+	commonZpoolPaths = []string{filepath.Join(t.TempDir(), "zpool")} // absolute on every system
+	zpoolStat = func(string) (os.FileInfo, error) { return nil, nil }
+	zpoolRun = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "list" {
+			names := make([]string, 0, len(members))
+			for name := range members {
+				names = append(names, name)
+			}
+			return []byte(strings.Join(names, "\n") + "\n"), nil
+		}
+		pool := args[len(args)-1]
+		return []byte("config:\n\tNAME STATE\n\t" + pool + " ONLINE 0 0 0\n\t  " + members[pool] + " ONLINE 0 0 0\nerrors: none\n"), nil
+	}
+	pools, err := ZFSDiskPoolMap(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := append([]agentshost.DiskSMART(nil), disks...)
+	annotateSMARTWithZFSPools(result, pools)
+	return result
+}
+
+// The number in ada1 is the disk, not a partition.
+func TestZFSPoolsOnWholeFreeBSDDisks(t *testing.T) {
+	members := map[string]string{"tank": "/dev/ada1", "backup": "/dev/ada2", "boot": "/dev/ada0p3"}
+	want := map[string]string{"ada0": "boot", "ada1": "tank", "ada2": "backup", "ada5": ""}
+	// Map order used to decide the pool, so one pass could be right by luck.
+	for range 50 {
+		disks := annotateFakeZpools(t, members, []agentshost.DiskSMART{{Device: "ada0"}, {Device: "ada1"}, {Device: "ada2"}, {Device: "ada5"}})
+		for _, disk := range disks {
+			if disk.Pool != want[disk.Device] {
+				t.Fatalf("%s is shown in pool %q, want %q", disk.Device, disk.Pool, want[disk.Device])
+			}
+		}
+	}
+}
+
 func TestStripZFSPartitionSuffix(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -168,6 +215,9 @@ func TestStripZFSPartitionSuffix(t *testing.T) {
 		"nvme0n1":              "nvme0n1",
 		"nvme0n1p1":            "nvme0n1",
 		"nvme10n1p3":           "nvme10n1",
+		"xvda2":                "xvda",
+		"ada1":                 "ada1",
+		"ada0p3":               "ada0",
 		"ata-Foo_SERIAL-part3": "ata-Foo_SERIAL",
 		"":                     "",
 	}

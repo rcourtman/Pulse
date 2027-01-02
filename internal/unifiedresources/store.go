@@ -874,49 +874,54 @@ func migrateLegacyResourceStore(dataDir, orgID, newPath string) error {
 		return nil
 	}
 
-	if err := copyFileIfMissing(legacyPath, newPath, 0600); err != nil {
-		return fmt.Errorf("migrate legacy resource store %q -> %q: %w", legacyPath, newPath, err)
+	// The legacy files stay where they are, so only a missing store is copied.
+	// Once it has been opened, an old write-ahead log beside it would put the
+	// pages it holds back over newer ones.
+	if _, err := os.Lstat(newPath); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
 	}
-	// Copy SQLite sidecar files when present to preserve uncheckpointed state.
-	for _, suffix := range []string{"-wal", "-shm"} {
-		legacyCompanion := legacyPath + suffix
-		newCompanion := newPath + suffix
-		if err := copyFileIfMissing(legacyCompanion, newCompanion, 0600); err != nil {
-			return fmt.Errorf("migrate legacy resource store companion %q -> %q: %w", legacyCompanion, newCompanion, err)
+	// The store itself goes last and appears whole, so a copy that is cut short
+	// is done again on the next start. SQLite rebuilds the -shm index.
+	for _, suffix := range []string{"-wal", ""} {
+		if err := copyLegacyStoreFile(legacyPath+suffix, newPath+suffix); err != nil {
+			return fmt.Errorf("migrate legacy resource store %q -> %q: %w", legacyPath+suffix, newPath+suffix, err)
 		}
 	}
 	return nil
 }
 
-func copyFileIfMissing(src, dst string, perm os.FileMode) error {
-	srcFile, err := os.Open(src)
+const legacyStoreCopySuffix = ".copying"
+
+// copyLegacyStoreFile puts a complete copy of src at dst. A missing src leaves
+// no dst.
+func copyLegacyStoreFile(src, dst string) error {
+	in, err := os.Open(src)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			err = os.Remove(dst)
+			if os.IsNotExist(err) {
+				return nil
+			}
 		}
 		return err
 	}
-	defer srcFile.Close()
+	defer in.Close()
 
-	dstFile, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	partial := dst + legacyStoreCopySuffix
+	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
-		if os.IsExist(err) {
-			return nil
-		}
 		return err
 	}
-
-	_, copyErr := io.Copy(dstFile, srcFile)
-	closeErr := dstFile.Close()
-	if copyErr != nil {
-		_ = os.Remove(dst)
-		return copyErr
+	_, err = io.Copy(out, in)
+	if err = errors.Join(err, out.Sync(), out.Close()); err == nil {
+		err = os.Rename(partial, dst)
 	}
-	if closeErr != nil {
-		_ = os.Remove(dst)
-		return closeErr
+	if err != nil {
+		_ = os.Remove(partial)
 	}
-	return nil
+	return err
 }
 
 func (s *SQLiteResourceStore) initSchema() error {

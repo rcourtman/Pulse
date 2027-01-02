@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Agent reports, refused package actions and ignored guests (1 January 2027)
+
+Accepting a report compares it with `AppendHostIdentities`, which carries only the fields that identity resolution reads. Its records are shared with the state and must only be read. The identity rules are unchanged, and the records are read again after waiting for an earlier report. A package action result that reports failure, no change and no observation at all is accepted without observation times, because the agent gave up before it looked at the machine. Every other result keeps its time checks. Removing a connection also drops its record of guests on ignored nodes. Counts of guest agent commands that keep timing out are dropped by age, with the other guest agent records.
+
 ### Agent Proxmox setup and readings (26 December 2026)
 
 Backup Server setup grants the monitoring user and its token `RemoteAudit` on
@@ -2177,6 +2181,10 @@ not disable the local host, SMART, Ceph, or Proxmox reporting modules, alter
 agent enrollment or identity, or add remote command authority. The disabled
 path is pinned by `TestCollectClusterSensors_Disabled`; configuration parsing
 is pinned by `TestLoadConfigDisableClusterPeerSensorsFlag`.
+Every root key that exists is offered, and ssh's stderr shares the reading's
+output, so the agent parses from the first `{`: a complaint about one key must
+not discard a reading made with another
+(`TestCollectPeerSensors_StubSSHUsesTrustedKeyDespiteKeyWarning`).
 Pulse attributes peer readings to the agent that reported them. Peers are
 named by bare Proxmox node name, which a node of another connection can share,
 so monitoring keys its cluster sensor cache by reporting agent and node name.
@@ -5209,13 +5217,15 @@ those checks without them. Administrator sessions keep the complete read.
    FreeBSD SMART probing must retry through the canonical typed and untyped
    device modes and the SCT temperature status path before settling on standby
    or no-data results, and partial or plain-text smartctl output must still
-   preserve model, serial, health, and temperature data through the same
-   host-agent runtime boundary instead of leaving monitoring to guess.
+   preserve model, serial, health, temperature, and ATA attribute counters
+   through the same host-agent runtime boundary instead of leaving monitoring to
+   guess.
    Vendor smartctl compatibility is proved in
    `internal/hostagent/smartctl_standby_guard_test.go`: a JSON-option rejection
    retries in text mode, DSM `/dev/sataN` gains a SAT attempt, an explicit
    binary path bypasses PATH lookup, `STANDBY (OS)` is recognized, and stderr
-   survives command failure wrapping.
+   survives command failure wrapping. The ATA attribute table that such a build
+   prints only as text yields the same counters as the JSON table.
    macOS thermal telemetry belongs in the same host-agent sensor contract, but
    it must report Darwin `pmset` thermal and performance pressure as
    `sensors.thermalState` instead of inventing Celsius readings from unavailable
@@ -12004,6 +12014,11 @@ Persisted report attempts and email retries retain that boundary. Recovery of a
 report delivery never replays an infrastructure action or grants an agent new
 execution authority.
 
+Missed-run records, the startup delay and the alert, availability and peak
+figures in `internal/api/report_schedules.go` and the other reporting handlers
+only read stored monitoring data. They send agents nothing and change no
+registration, token or profile.
+
 The 23 October 2026 change to how the digest counts investigation runs, and to
 how `internal/api/patrol_digest_email.go` words their outcomes, is read-only
 counting and copy. The email still renders the digest and issues no agent
@@ -13515,6 +13530,12 @@ read-only channel connect, disconnect, connection failure, and throttled local
 proxy failures at Info/Warn with destination context. Proofs:
 `internal/hostagent/proxmox_proxy_test.go`,
 `internal/hostagent/proxmox_setup_test.go`.
+
+A Proxmox registration that Pulse did not accept because it was unreachable stays
+pending per destination while the agent runs. The five-minute health check
+finishes it and sends the token already created, so an outage neither needs an
+agent restart nor rotates the token on every check. Proof:
+`internal/hostagent/proxmox_pending_registration_test.go`.
 
 ### Time for an update preflight (23 December 2026)
 

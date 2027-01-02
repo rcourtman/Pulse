@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 type portableBootstrapCaller struct {
@@ -82,7 +84,7 @@ exec `+posixShellQuote(stty)+` "$@"
 		if err := os.Mkdir(filepath.Join(root, "native"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, "native", "busybox"), body, 0700); err != nil {
+		if err := execfile.Write(filepath.Join(root, "native", "busybox"), body, 0700); err != nil {
 			t.Fatal(err)
 		}
 		writeExecutable(t, filepath.Join(bin, "busybox"), `#!/bin/sh

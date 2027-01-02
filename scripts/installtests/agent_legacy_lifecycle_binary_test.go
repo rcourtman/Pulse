@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // legacyAgentStub behaves like a v5.1.x (or pre-v6.4.3) pulse-agent given an
@@ -140,7 +142,7 @@ func TestInstallSHSelectsInstalledAgentThatServesLifecycleCommands(t *testing.T)
 		t.Fatal(err)
 	}
 	installed := filepath.Join(installDir, "pulse-agent")
-	if err := os.WriteFile(installed, payload, 0o755); err != nil {
+	if err := execfile.Write(installed, payload, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(installed, 0o755); err != nil {

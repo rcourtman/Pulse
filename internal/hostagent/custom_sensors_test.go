@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -28,7 +29,7 @@ func writeCustomSensorFixture(t *testing.T, configBody string) (string, string) 
 	if runtime.GOOS == "windows" {
 		commandPath += ".exe"
 	}
-	if err := os.WriteFile(commandPath, []byte("#!/bin/sh\nprintf '1\\n'\n"), 0o700); err != nil {
+	if err := execfile.Write(commandPath, []byte("#!/bin/sh\nprintf '1\\n'\n"), 0o700); err != nil {
 		t.Fatalf("write command fixture: %v", err)
 	}
 	configPath := filepath.Join(directory, "custom-sensors.yaml")
@@ -428,7 +429,7 @@ func TestExecuteCustomSensorCommandDoesNotExposeStderr(t *testing.T) {
 		t.Skip("shell fixture is POSIX-only")
 	}
 	commandPath := filepath.Join(t.TempDir(), "failing-sensor")
-	if err := os.WriteFile(commandPath, []byte("#!/bin/sh\nprintf 'database-password' >&2\nexit 1\n"), 0o700); err != nil {
+	if err := execfile.Write(commandPath, []byte("#!/bin/sh\nprintf 'database-password' >&2\nexit 1\n"), 0o700); err != nil {
 		t.Fatalf("write command: %v", err)
 	}
 
@@ -438,5 +439,29 @@ func TestExecuteCustomSensorCommandDoesNotExposeStderr(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "database-password") {
 		t.Fatalf("stderr escaped the local execution boundary: %q", err)
+	}
+}
+
+func TestExecuteCustomSensorCommandStopsWhatTheScriptStarted(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture is POSIX-only")
+	}
+	directory := t.TempDir()
+	marker := filepath.Join(directory, "child-survived")
+	commandPath := filepath.Join(directory, "slow-sensor")
+	script := "#!/bin/sh\nsh -c 'sleep 1; : > \"" + marker + "\"'\necho 1\n"
+	if err := os.WriteFile(commandPath, []byte(script), 0o700); err != nil {
+		t.Fatalf("write command: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := executeCustomSensorCommand(ctx, commandPath); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected timeout, got %v", err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the command the timed-out script was waiting for kept running")
 	}
 }

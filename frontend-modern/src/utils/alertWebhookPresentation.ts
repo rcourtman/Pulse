@@ -40,9 +40,7 @@ const ALERT_WEBHOOK_SERVICE_PRESENTATION: Record<
   AlertWebhookService,
   AlertWebhookServicePresentation
 > = {
-  generic: {
-    label: 'Generic',
-  },
+  generic: { label: 'Generic' },
   discord: {
     label: 'Discord',
     mentionPlaceholder: '@everyone or <@USER_ID> or <@&ROLE_ID>',
@@ -58,35 +56,19 @@ const ALERT_WEBHOOK_SERVICE_PRESENTATION: Record<
     mentionPlaceholder: '@channel, @all, or @username',
     mentionHelp: 'Mattermost: Use @channel, @all, or @username',
   },
-  telegram: {
-    label: 'Telegram',
-  },
+  telegram: { label: 'Telegram' },
   teams: {
     label: 'Microsoft Teams',
     mentionPlaceholder: '@General or user email',
     mentionHelp: 'Teams: Use channel names like @General',
   },
-  'teams-adaptive': {
-    label: 'Teams (Adaptive)',
-  },
-  pagerduty: {
-    label: 'PagerDuty',
-  },
-  pushover: {
-    label: 'Pushover',
-  },
-  gotify: {
-    label: 'Gotify',
-  },
-  ntfy: {
-    label: 'ntfy',
-  },
-  halopsa: {
-    label: 'HaloPSA',
-  },
-  connectwise: {
-    label: 'ConnectWise PSA',
-  },
+  'teams-adaptive': { label: 'Teams (Adaptive)' },
+  pagerduty: { label: 'PagerDuty' },
+  pushover: { label: 'Pushover' },
+  gotify: { label: 'Gotify' },
+  ntfy: { label: 'ntfy' },
+  halopsa: { label: 'HaloPSA' },
+  connectwise: { label: 'ConnectWise PSA' },
 };
 
 const ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS: Partial<
@@ -139,26 +121,10 @@ export const ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP =
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP =
   'PagerDuty Events API v2 requires your Integration Key as routing_key.';
 export const ALERT_WEBHOOK_CANCEL_LABEL = 'Cancel';
-const ALERT_WEBHOOK_TEST_LABEL = 'Test';
-const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
-const ALERT_WEBHOOK_TESTING_ASCII_LABEL = 'Testing...';
 export const ALERT_WEBHOOK_TEST_FAILURE = 'Failed to send test webhook';
-const ALERT_WEBHOOKS_SECTION_TITLE = 'Webhooks';
-const ALERT_WEBHOOKS_SECTION_DESCRIPTION =
-  'Discord, Telegram, Slack, Teams, ntfy, Gotify, Pushover, PagerDuty or any HTTP endpoint.';
-const ALERT_WEBHOOK_ADD_SUCCESS = 'Webhook added successfully';
-const ALERT_WEBHOOK_ADD_FAILURE = 'Failed to add webhook';
-const ALERT_WEBHOOK_UPDATE_SUCCESS = 'Webhook updated successfully';
-const ALERT_WEBHOOK_UPDATE_FAILURE = 'Failed to update webhook';
-const ALERT_WEBHOOK_DELETE_SUCCESS = 'Webhook deleted successfully';
-const ALERT_WEBHOOK_DELETE_FAILURE = 'Failed to delete webhook';
 export const ALERT_WEBHOOK_ADD_LABEL = 'Add Webhook';
 export const ALERT_WEBHOOK_EDIT_LABEL = 'Edit';
 export const ALERT_WEBHOOK_DELETE_LABEL = 'Delete';
-const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
-const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
-const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
-const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
 export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable a webhook to test it.';
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
@@ -187,13 +153,65 @@ const ALERT_WEBHOOK_DISCORD_HOSTS = new Set([
 
 const ALERT_WEBHOOK_NTFY_MANAGED_HEADERS = new Set(['title', 'priority', 'tags']);
 
-function isTeamsWorkflowHost(hostname: string): boolean {
-  return hostname.endsWith('.logic.azure.com') || hostname.endsWith('.powerplatform.com');
-}
+const isPagerDutyEventsHost = (hostname: string) =>
+  hostname === 'events.pagerduty.com' || hostname === 'events.eu.pagerduty.com';
 
-function isTeamsConnectorHost(hostname: string): boolean {
-  return hostname.endsWith('.webhook.office.com');
-}
+const isTeamsWorkflowHost = (hostname: string) =>
+  hostname.endsWith('.logic.azure.com') || hostname.endsWith('.powerplatform.com');
+
+const isTeamsConnectorHost = (hostname: string) => hostname.endsWith('.webhook.office.com');
+
+type KnownWebhookServiceEntry = readonly [
+  service: AlertWebhookService,
+  matches: (host: string, lowerPath: string) => boolean,
+  message: string,
+];
+
+const KNOWN_WEBHOOK_SERVICES: readonly KnownWebhookServiceEntry[] = [
+  [
+    'discord',
+    (host, path) =>
+      ALERT_WEBHOOK_DISCORD_HOSTS.has(host) &&
+      /^\/api\/(?:v\d+\/)?webhooks\//.test(path) &&
+      !/\/(?:slack|github)\/*$/.test(path),
+    'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
+  ],
+  [
+    'slack',
+    (host, path) => host === 'hooks.slack.com' && path.startsWith('/services/'),
+    'This looks like a Slack webhook URL. Switch Service Type to Slack so Pulse formats Block Kit payloads and enforces Slack limits.',
+  ],
+  [
+    'telegram',
+    (host, path) => host === 'api.telegram.org' && path.startsWith('/bot'),
+    'This looks like a Telegram Bot API URL. Switch Service Type to Telegram so Pulse formats HTML messages, extracts chat_id, and splits long batches.',
+  ],
+  [
+    'pushover',
+    (host) => host === 'api.pushover.net',
+    'This looks like a Pushover Messages API URL. Switch Service Type to Pushover so Pulse includes token/user fields and enforces Pushover limits.',
+  ],
+  [
+    'pagerduty',
+    isPagerDutyEventsHost,
+    'This looks like a PagerDuty Events API v2 URL. Switch Service Type to PagerDuty so Pulse formats trigger/resolve events and deduplication keys.',
+  ],
+  [
+    'ntfy',
+    (host) => host === 'ntfy.sh',
+    'This looks like an ntfy.sh URL. Switch Service Type to ntfy so Pulse sends plain-text alerts with Title, Priority, and Tags headers.',
+  ],
+  [
+    'teams-adaptive',
+    isTeamsWorkflowHost,
+    'This looks like a Microsoft Teams Workflows URL. Switch Service Type to Teams (Adaptive) so Pulse sends an Adaptive Card payload.',
+  ],
+  [
+    'teams-adaptive',
+    isTeamsConnectorHost,
+    'This looks like a Microsoft Teams webhook URL. Switch Service Type to Teams (Adaptive) for Adaptive Cards, or Microsoft Teams for legacy MessageCard.',
+  ],
+];
 
 function replaceUrlPath(
   rawUrl: string,
@@ -226,16 +244,8 @@ const ALERT_WEBHOOK_DEFAULT_URLS: Partial<Record<string, string>> = {
 
 const ALERT_WEBHOOK_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const ALERT_WEBHOOK_HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-
-function hasControlCharacter(value: string, allowTab = false): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if ((code <= 0x1f && (!allowTab || code !== 0x09)) || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
+const ALERT_WEBHOOK_URL_PLACEHOLDER_RE = /\{[A-Za-z][A-Za-z0-9_-]*\}|<[A-Za-z][A-Za-z0-9_-]*>/;
+const ALERT_WEBHOOK_HTTP_URL_RE = /^https?:\/\//i;
 const ALERT_WEBHOOK_NUMERIC_IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 const ALERT_WEBHOOK_TELEGRAM_NUMERIC_ID_RE = /^-?\d+$/;
 const ALERT_WEBHOOK_TELEGRAM_USERNAME_RE = /^@[A-Za-z][A-Za-z0-9_]{3,31}$/;
@@ -244,6 +254,20 @@ const ALERT_WEBHOOK_WHOLE_NUMBER_RE = /^\d+$/;
 const ALERT_WEBHOOK_PUSHOVER_MIN_RETRY_SECONDS = 30;
 const ALERT_WEBHOOK_PUSHOVER_MIN_EXPIRE_SECONDS = 1;
 const ALERT_WEBHOOK_PUSHOVER_MAX_EXPIRE_SECONDS = 10800;
+
+function hasControlCharacter(value: string, allowTab = false): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if ((code <= 0x1f && (!allowTab || code !== 0x09)) || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function parseWholeNumberInRange(value: string, min: number, max = Number.MAX_SAFE_INTEGER) {
+  if (!ALERT_WEBHOOK_WHOLE_NUMBER_RE.test(value)) return false;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isSafeInteger(parsed) && parsed >= min && parsed <= max;
+}
 
 function formatHumanList(items: readonly string[]): string {
   if (items.length === 0) return '';
@@ -298,28 +322,23 @@ function replaceGoTemplateExpressions(value: string, replacement: string): strin
 
 function parseNotificationOrigin(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.includes('{{')) {
-    return null;
-  }
+  if (!trimmed || trimmed.includes('{{')) return null;
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
     return null;
   }
-  if (parsed.username || parsed.password) {
-    return null;
-  }
   const scheme = parsed.protocol.toLowerCase();
-  if (scheme !== 'http:' && scheme !== 'https:') {
+  if (
+    parsed.username ||
+    parsed.password ||
+    !parsed.hostname ||
+    (scheme !== 'http:' && scheme !== 'https:')
+  ) {
     return null;
   }
-  if (!parsed.hostname) {
-    return null;
-  }
-  const defaultPort = scheme === 'https:' ? '443' : '80';
-  const port = parsed.port || defaultPort;
-  return `${scheme}//${parsed.hostname.toLowerCase()}:${port}`;
+  return `${scheme}//${parsed.hostname.toLowerCase()}:${parsed.port || (scheme === 'https:' ? '443' : '80')}`;
 }
 
 export function webhookUrlKeepsOrigin(savedUrl: string, requestedUrl: string): boolean {
@@ -328,8 +347,7 @@ export function webhookUrlKeepsOrigin(savedUrl: string, requestedUrl: string): b
   if (!saved) return false;
   if (saved === requested) return true;
   const savedOrigin = parseNotificationOrigin(saved);
-  const requestedOrigin = parseNotificationOrigin(requested);
-  return savedOrigin !== null && requestedOrigin !== null && savedOrigin === requestedOrigin;
+  return savedOrigin !== null && savedOrigin === parseNotificationOrigin(requested);
 }
 
 function hasAuthorityUserinfo(urlString: string): boolean {
@@ -337,8 +355,7 @@ function hasAuthorityUserinfo(urlString: string): boolean {
   if (schemeIdx === -1) return false;
   const rest = urlString.slice(schemeIdx + 3);
   const endIdx = rest.search(/[/?#]/);
-  const authority = endIdx === -1 ? rest : rest.slice(0, endIdx);
-  return authority.includes('@');
+  return (endIdx === -1 ? rest : rest.slice(0, endIdx)).includes('@');
 }
 
 function isNumericIPHost(hostname: string): boolean {
@@ -358,20 +375,15 @@ export function getAlertWebhookUrlIssue(
   if (!trimmed) return null;
 
   if (hasUnbalancedGoTemplateBraces(trimmed)) {
-    return {
-      message: 'Webhook URL has an unclosed or nested {{ template brace.',
-    };
+    return { message: 'Webhook URL has an unclosed or nested {{ template brace.' };
   }
 
   const sanitized = replaceGoTemplateExpressions(trimmed, 'template');
   if (/\s/.test(sanitized) || hasControlCharacter(sanitized)) {
-    return {
-      message: 'Webhook URL cannot contain spaces or control characters.',
-    };
+    return { message: 'Webhook URL cannot contain spaces or control characters.' };
   }
 
-  const lower = sanitized.toLowerCase();
-  if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+  if (!ALERT_WEBHOOK_HTTP_URL_RE.test(sanitized)) {
     if (!ALERT_WEBHOOK_SCHEME_RE.test(sanitized)) {
       try {
         const candidate = new URL(`https://${sanitized}`);
@@ -394,12 +406,15 @@ export function getAlertWebhookUrlIssue(
       } catch {
         // Fall through to generic scheme message.
       }
-      return {
-        message: 'Webhook URL must start with http:// or https://.',
-      };
+      return { message: 'Webhook URL must start with http:// or https://.' };
     }
+    return { message: 'Webhook URL must use http:// or https://.' };
+  }
+
+  const placeholderMatch = ALERT_WEBHOOK_URL_PLACEHOLDER_RE.exec(sanitized);
+  if (placeholderMatch) {
     return {
-      message: 'Webhook URL must use http:// or https://.',
+      message: `Replace placeholder "${placeholderMatch[0]}" in the webhook URL with your real value.`,
     };
   }
 
@@ -407,15 +422,11 @@ export function getAlertWebhookUrlIssue(
   try {
     parsed = new URL(sanitized);
   } catch {
-    return {
-      message: 'Enter a valid http:// or https:// webhook URL.',
-    };
+    return { message: 'Enter a valid http:// or https:// webhook URL.' };
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return {
-      message: 'Webhook URL must use http:// or https://.',
-    };
+    return { message: 'Webhook URL must use http:// or https://.' };
   }
 
   if (parsed.username || parsed.password || hasAuthorityUserinfo(sanitized)) {
@@ -426,11 +437,7 @@ export function getAlertWebhookUrlIssue(
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (!host) {
-    return {
-      message: 'Webhook URL must include a hostname.',
-    };
-  }
+  if (!host) return { message: 'Webhook URL must include a hostname.' };
 
   const bareHost = host.replace(/^\[|\]$/g, '');
   if (bareHost === '0.0.0.0' || bareHost === '::') {
@@ -438,32 +445,40 @@ export function getAlertWebhookUrlIssue(
       message: 'Webhook URLs pointing to unspecified addresses (0.0.0.0 or ::) are not allowed.',
     };
   }
-
   if (bareHost.startsWith('169.254.') || bareHost.startsWith('fe80:')) {
     return {
       message:
         'Webhook URLs pointing to link-local addresses (169.254.x.x or fe80::) are not allowed.',
     };
   }
-
   if (bareHost === 'metadata.google.internal' || bareHost === 'metadata.goog') {
-    return {
-      message: 'Webhook URLs pointing to cloud metadata endpoints are not allowed.',
-    };
+    return { message: 'Webhook URLs pointing to cloud metadata endpoints are not allowed.' };
   }
 
-  const normalizedService = service.trim().toLowerCase();
+  if (trimmed.includes('{{')) return null;
 
-  if (normalizedService === 'telegram' && !trimmed.includes('{{')) {
+  const normalizedService = service.trim().toLowerCase();
+  const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+  const lowerPath = normalizedPath.toLowerCase();
+
+  if (normalizedService === 'telegram') {
     if (bareHost === 'api.telegram.org') {
-      const normalizedPath = parsed.pathname.replace(/\/+$/, '');
-      const lowerPath = normalizedPath.toLowerCase();
       if (!lowerPath.startsWith('/bot') || normalizedPath.length <= 4) {
         return {
           message: 'Telegram Bot API URLs must use /bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>.',
         };
       }
       const segments = normalizedPath.split('/').filter(Boolean);
+      if (/^botbot\d+:/i.test(segments[0])) {
+        const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+          rawPath.replace(/^\/botbot(?=\d+:)/i, '/bot'),
+        );
+        return {
+          message:
+            'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+          ...(suggestedUrl ? { actionLabel: 'Remove duplicate "bot"', suggestedUrl } : {}),
+        };
+      }
       if (segments.length >= 2 && segments[segments.length - 1].toLowerCase() === 'getupdates') {
         const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
           rawPath.replace(/\/getupdates\/*$/i, '/sendMessage'),
@@ -507,23 +522,112 @@ export function getAlertWebhookUrlIssue(
     }
   }
 
-  if (
-    normalizedService === 'discord' &&
-    !trimmed.includes('{{') &&
-    ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) &&
-    parsed.pathname.toLowerCase().startsWith('/channels/')
-  ) {
-    return {
-      message:
-        'This is a Discord channel link, not a webhook URL. Copy the webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
-    };
+  if (normalizedService === 'discord' && ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost)) {
+    if (lowerPath.startsWith('/channels/')) {
+      return {
+        message:
+          'This is a Discord channel link, not a webhook URL. Copy the webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+      };
+    }
+    const compatMatch = /^\/api\/(?:v\d+\/)?webhooks\/.+\/(slack|github)\/*$/i.exec(
+      parsed.pathname,
+    );
+    if (compatMatch) {
+      const suffix = compatMatch[1].toLowerCase();
+      const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+        rawPath.replace(/\/(?:slack|github)\/*$/i, ''),
+      );
+      return {
+        message: `Discord webhook URLs ending in /${suffix} reject Pulse’s Discord embed payloads. Remove /${suffix}.`,
+        ...(suggestedUrl ? { actionLabel: `Remove /${suffix}`, suggestedUrl } : {}),
+      };
+    }
+    if (!/^\/api\/(?:v\d+\/)?webhooks\/\d+\/[^/]+\/*$/i.test(parsed.pathname)) {
+      return {
+        message:
+          'Enter a Discord webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+      };
+    }
   }
 
   if (
-    normalizedService === 'ntfy' &&
-    !trimmed.includes('{{') &&
-    !parsed.pathname.replace(/\/+$/, '')
+    normalizedService === 'slack' &&
+    (bareHost === 'slack.com' || bareHost.endsWith('.slack.com'))
   ) {
+    if (bareHost !== 'hooks.slack.com') {
+      return {
+        message:
+          'This is a Slack workspace or channel link, not an Incoming Webhook URL. Copy the webhook URL from Slack Apps → Incoming Webhooks (https://hooks.slack.com/services/...).',
+      };
+    }
+    if (!/^\/services\/[^/]+\/[^/]+\/[^/]+\/*$/i.test(parsed.pathname)) {
+      return {
+        message:
+          'Slack Incoming Webhook URLs must use https://hooks.slack.com/services/T.../B.../....',
+      };
+    }
+  }
+
+  if (normalizedService === 'pagerduty') {
+    if (isPagerDutyEventsHost(bareHost)) {
+      if (lowerPath !== '/v2/enqueue') {
+        const suggestedUrl = replaceUrlPath(trimmed, () => '/v2/enqueue');
+        return {
+          message: 'PagerDuty Events API v2 URLs must use /v2/enqueue.',
+          ...(suggestedUrl ? { actionLabel: 'Use /v2/enqueue', suggestedUrl } : {}),
+        };
+      }
+    } else if (bareHost === 'pagerduty.com' || bareHost.endsWith('.pagerduty.com')) {
+      return {
+        message:
+          'This is a PagerDuty web or REST API link, not the Events API v2 endpoint. Use https://events.pagerduty.com/v2/enqueue (or events.eu.pagerduty.com for EU).',
+        actionLabel: 'Use default URL',
+        suggestedUrl: ALERT_WEBHOOK_DEFAULT_URLS.pagerduty,
+      };
+    }
+  }
+
+  if (normalizedService === 'pushover') {
+    if (bareHost === 'api.pushover.net') {
+      if (lowerPath !== '/1/messages.json') {
+        const suggestedUrl = replaceUrlPath(trimmed, () => '/1/messages.json');
+        return {
+          message: 'Pushover Messages API URLs must use /1/messages.json.',
+          ...(suggestedUrl ? { actionLabel: 'Use /1/messages.json', suggestedUrl } : {}),
+        };
+      }
+    } else if (bareHost === 'pushover.net' || bareHost.endsWith('.pushover.net')) {
+      return {
+        message:
+          'This is a Pushover website link, not the Messages API endpoint. Use https://api.pushover.net/1/messages.json.',
+        actionLabel: 'Use default URL',
+        suggestedUrl: ALERT_WEBHOOK_DEFAULT_URLS.pushover,
+      };
+    }
+  }
+
+  if (
+    (normalizedService === 'teams' || normalizedService === 'teams-adaptive') &&
+    (bareHost === 'teams.microsoft.com' || bareHost === 'teams.live.com')
+  ) {
+    return {
+      message:
+        'This is a Microsoft Teams app or channel link, not a webhook URL. Copy the Workflows or Incoming Webhook URL from your Teams channel.',
+    };
+  }
+
+  if (normalizedService === 'gotify' && /\/message\/message(?:\/|$)/i.test(parsed.pathname)) {
+    const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+      rawPath.replace(/(?:\/message){2,}(?=\/|$)/i, '/message'),
+    );
+    return {
+      message:
+        'Gotify webhook URL repeats /message in the path (/message/message). Use a single /message endpoint.',
+      ...(suggestedUrl ? { actionLabel: 'Remove duplicate "/message"', suggestedUrl } : {}),
+    };
+  }
+
+  if (normalizedService === 'ntfy' && !normalizedPath) {
     return {
       message:
         'Include a topic name in the ntfy URL path (for example, https://ntfy.sh/my-pulse-alerts).',
@@ -577,73 +681,6 @@ export function getAlertWebhookUrlNotice(
   const bareHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const lowerPath = parsed.pathname.toLowerCase();
 
-  if (normalizedService === 'generic' && !payloadTemplate.trim()) {
-    if (ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) && lowerPath.startsWith('/api/webhooks/')) {
-      return {
-        message:
-          'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
-        actionLabel: 'Switch to Discord',
-        suggestedService: 'discord',
-      };
-    }
-    if (bareHost === 'hooks.slack.com' && lowerPath.startsWith('/services/')) {
-      return {
-        message:
-          'This looks like a Slack webhook URL. Switch Service Type to Slack so Pulse formats Block Kit payloads and enforces Slack limits.',
-        actionLabel: 'Switch to Slack',
-        suggestedService: 'slack',
-      };
-    }
-    if (bareHost === 'api.telegram.org' && lowerPath.startsWith('/bot')) {
-      return {
-        message:
-          'This looks like a Telegram Bot API URL. Switch Service Type to Telegram so Pulse formats HTML messages, extracts chat_id, and splits long batches.',
-        actionLabel: 'Switch to Telegram',
-        suggestedService: 'telegram',
-      };
-    }
-    if (bareHost === 'api.pushover.net') {
-      return {
-        message:
-          'This looks like a Pushover Messages API URL. Switch Service Type to Pushover so Pulse includes token/user fields and enforces Pushover limits.',
-        actionLabel: 'Switch to Pushover',
-        suggestedService: 'pushover',
-      };
-    }
-    if (bareHost === 'events.pagerduty.com') {
-      return {
-        message:
-          'This looks like a PagerDuty Events API v2 URL. Switch Service Type to PagerDuty so Pulse formats trigger/resolve events and deduplication keys.',
-        actionLabel: 'Switch to PagerDuty',
-        suggestedService: 'pagerduty',
-      };
-    }
-    if (bareHost === 'ntfy.sh') {
-      return {
-        message:
-          'This looks like an ntfy.sh URL. Switch Service Type to ntfy so Pulse sends plain-text alerts with Title, Priority, and Tags headers.',
-        actionLabel: 'Switch to ntfy',
-        suggestedService: 'ntfy',
-      };
-    }
-    if (isTeamsWorkflowHost(bareHost)) {
-      return {
-        message:
-          'This looks like a Microsoft Teams Workflows URL. Switch Service Type to Teams (Adaptive) so Pulse sends an Adaptive Card payload.',
-        actionLabel: 'Switch to Teams (Adaptive)',
-        suggestedService: 'teams-adaptive',
-      };
-    }
-    if (isTeamsConnectorHost(bareHost)) {
-      return {
-        message:
-          'This looks like a Microsoft Teams webhook URL. Switch Service Type to Teams (Adaptive) for Adaptive Cards, or Microsoft Teams for legacy MessageCard.',
-        actionLabel: 'Switch to Teams (Adaptive)',
-        suggestedService: 'teams-adaptive',
-      };
-    }
-  }
-
   if (normalizedService === 'teams' && isTeamsWorkflowHost(bareHost)) {
     return {
       message:
@@ -651,6 +688,23 @@ export function getAlertWebhookUrlNotice(
       actionLabel: 'Switch to Teams (Adaptive)',
       suggestedService: 'teams-adaptive',
     };
+  }
+
+  const matchedService = KNOWN_WEBHOOK_SERVICES.find(([, matches]) => matches(bareHost, lowerPath));
+  if (matchedService) {
+    const [suggestedService, , message] = matchedService;
+    const allowMatch =
+      normalizedService === 'generic'
+        ? !payloadTemplate.trim()
+        : suggestedService !== normalizedService &&
+          !(normalizedService === 'teams' && isTeamsConnectorHost(bareHost));
+    if (allowMatch) {
+      return {
+        message,
+        actionLabel: `Switch to ${getAlertWebhookServiceLabel(suggestedService)}`,
+        suggestedService,
+      };
+    }
   }
 
   if (normalizedService === 'gotify') {
@@ -685,13 +739,8 @@ export function hasAlertWebhookMaskedValues(
   headers: readonly { key: string; value: string }[],
   customFields: readonly { key: string; value: string }[],
 ): boolean {
-  return (
-    headers.some(
-      (item) => Boolean(item.key.trim()) && item.value === ALERT_WEBHOOK_REDACTED_VALUE,
-    ) ||
-    customFields.some(
-      (item) => Boolean(item.key.trim()) && item.value === ALERT_WEBHOOK_REDACTED_VALUE,
-    )
+  return [...headers, ...customFields].some(
+    (item) => Boolean(item.key.trim()) && item.value === ALERT_WEBHOOK_REDACTED_VALUE,
   );
 }
 
@@ -702,10 +751,12 @@ export function getAlertWebhookMaskedSecretOriginIssue(
   headers: readonly { key: string; value: string }[],
   customFields: readonly { key: string; value: string }[],
 ): AlertWebhookMaskedSecretOriginIssue | null {
-  if (!isEditing || !savedUrl.trim() || !currentUrl.trim()) {
-    return null;
-  }
-  if (webhookUrlKeepsOrigin(savedUrl, currentUrl)) {
+  if (
+    !isEditing ||
+    !savedUrl.trim() ||
+    !currentUrl.trim() ||
+    webhookUrlKeepsOrigin(savedUrl, currentUrl)
+  ) {
     return null;
   }
 
@@ -713,15 +764,11 @@ export function getAlertWebhookMaskedSecretOriginIssue(
   const affectedKeys: string[] = [];
   for (const item of [...headers, ...customFields]) {
     const key = item.key.trim();
-    if (!key || item.value !== ALERT_WEBHOOK_REDACTED_VALUE) continue;
-    if (seen.has(key)) continue;
+    if (!key || item.value !== ALERT_WEBHOOK_REDACTED_VALUE || seen.has(key)) continue;
     seen.add(key);
     affectedKeys.push(key);
   }
-
-  if (affectedKeys.length === 0) {
-    return null;
-  }
+  if (affectedKeys.length === 0) return null;
 
   return {
     affectedKeys,
@@ -733,13 +780,8 @@ export function getAlertWebhookPayloadTemplateIssue(
   service: string,
   payloadTemplate: string,
 ): string | null {
-  if (service.trim().toLowerCase() !== 'generic') {
-    return null;
-  }
   const trimmed = payloadTemplate.trim();
-  if (!trimmed) {
-    return null;
-  }
+  if (service.trim().toLowerCase() !== 'generic' || !trimmed) return null;
   if (hasUnbalancedGoTemplateBraces(trimmed)) {
     return 'Custom payload template has an unclosed or nested {{ template brace.';
   }
@@ -753,27 +795,44 @@ export function getAlertWebhookPayloadTemplateIssue(
   return null;
 }
 
+function getCredentialFieldIssue(value: string, label: string): string | null {
+  if (!value || value === ALERT_WEBHOOK_REDACTED_VALUE) return null;
+  if (ALERT_WEBHOOK_HTTP_URL_RE.test(value)) return `Enter only your ${label}, not a URL.`;
+  if (/\s/.test(value) || hasControlCharacter(value)) {
+    return `${label} cannot contain spaces or line breaks.`;
+  }
+  return null;
+}
+
 export function getAlertWebhookCustomFieldsIssue(
   service: string,
   customFields: readonly { key: string; value: string }[],
 ): string | null {
-  const seen = new Set<string>();
+  const byKey = new Map<string, string>();
   for (const field of customFields) {
     const key = field.key.trim();
     if (!key && field.value.trim()) {
       return 'Enter a field name for each custom field value, or remove the row so it is not dropped on save.';
     }
     if (key) {
-      if (seen.has(key)) {
+      if (byKey.has(key)) {
         return `Duplicate custom field "${key}". Remove or rename the duplicate so one value does not overwrite the other.`;
       }
-      seen.add(key);
+      byKey.set(key, field.value.trim());
     }
   }
 
-  if (service.trim().toLowerCase() === 'pushover') {
-    const priorityField = customFields.find((field) => field.key.trim() === 'priority');
-    const priorityValue = priorityField?.value.trim() ?? '';
+  const normalized = service.trim().toLowerCase();
+  if (normalized === 'pushover') {
+    const tokenIssue = getCredentialFieldIssue(
+      byKey.get('token') ?? '',
+      'Pushover Application Token',
+    );
+    if (tokenIssue) return tokenIssue;
+    const userIssue = getCredentialFieldIssue(byKey.get('user') ?? '', 'Pushover User Key');
+    if (userIssue) return userIssue;
+
+    const priorityValue = byKey.get('priority') ?? '';
     if (
       priorityValue &&
       priorityValue !== ALERT_WEBHOOK_REDACTED_VALUE &&
@@ -782,34 +841,35 @@ export function getAlertWebhookCustomFieldsIssue(
       return 'Pushover priority must be a whole number from -2 to 2 (non-numeric values break the JSON payload).';
     }
 
-    const retryField = customFields.find((field) => field.key.trim() === 'retry');
-    const retryValue = retryField?.value.trim() ?? '';
-    if (retryValue && retryValue !== ALERT_WEBHOOK_REDACTED_VALUE) {
-      const retrySeconds = ALERT_WEBHOOK_WHOLE_NUMBER_RE.test(retryValue)
-        ? Number.parseInt(retryValue, 10)
-        : Number.NaN;
-      if (
-        !Number.isSafeInteger(retrySeconds) ||
-        retrySeconds < ALERT_WEBHOOK_PUSHOVER_MIN_RETRY_SECONDS
-      ) {
-        return 'Pushover retry must be a whole number of seconds, at least 30 (default 60).';
-      }
+    const retryValue = byKey.get('retry') ?? '';
+    if (
+      retryValue &&
+      retryValue !== ALERT_WEBHOOK_REDACTED_VALUE &&
+      !parseWholeNumberInRange(retryValue, ALERT_WEBHOOK_PUSHOVER_MIN_RETRY_SECONDS)
+    ) {
+      return 'Pushover retry must be a whole number of seconds, at least 30 (default 60).';
     }
 
-    const expireField = customFields.find((field) => field.key.trim() === 'expire');
-    const expireValue = expireField?.value.trim() ?? '';
-    if (expireValue && expireValue !== ALERT_WEBHOOK_REDACTED_VALUE) {
-      const expireSeconds = ALERT_WEBHOOK_WHOLE_NUMBER_RE.test(expireValue)
-        ? Number.parseInt(expireValue, 10)
-        : Number.NaN;
-      if (
-        !Number.isSafeInteger(expireSeconds) ||
-        expireSeconds < ALERT_WEBHOOK_PUSHOVER_MIN_EXPIRE_SECONDS ||
-        expireSeconds > ALERT_WEBHOOK_PUSHOVER_MAX_EXPIRE_SECONDS
-      ) {
-        return 'Pushover expire must be a whole number of seconds from 1 to 10800 (default 3600).';
-      }
+    const expireValue = byKey.get('expire') ?? '';
+    if (
+      expireValue &&
+      expireValue !== ALERT_WEBHOOK_REDACTED_VALUE &&
+      !parseWholeNumberInRange(
+        expireValue,
+        ALERT_WEBHOOK_PUSHOVER_MIN_EXPIRE_SECONDS,
+        ALERT_WEBHOOK_PUSHOVER_MAX_EXPIRE_SECONDS,
+      )
+    ) {
+      return 'Pushover expire must be a whole number of seconds from 1 to 10800 (default 3600).';
     }
+  }
+
+  if (normalized === 'pagerduty') {
+    const routingKeyIssue = getCredentialFieldIssue(
+      byKey.get('routing_key') ?? '',
+      'PagerDuty Integration Key',
+    );
+    if (routingKeyIssue) return routingKeyIssue;
   }
 
   return null;
@@ -876,17 +936,12 @@ export function getAlertWebhookHeadersNotice(
   return null;
 }
 
-export function getAlertWebhookDeleteConfirmPrompt(name: string) {
-  const label = name.trim() || 'this webhook';
-  return `Delete "${label}"?`;
-}
+export const getAlertWebhookDeleteConfirmPrompt = (name: string) =>
+  `Delete "${name.trim() || 'this webhook'}"?`;
 
 export function getAlertWebhookMissingRequiredMessage(missingLabels: readonly string[]) {
   const items = missingLabels.map((item) => item.trim()).filter(Boolean);
-  if (items.length === 0) return '';
-  if (items.length === 1) return `Enter ${items[0]} to save or test.`;
-  if (items.length === 2) return `Enter ${items[0]} and ${items[1]} to save or test.`;
-  return `Enter ${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]} to save or test.`;
+  return items.length ? `Enter ${formatHumanList(items)} to save or test.` : '';
 }
 
 export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) {
@@ -897,65 +952,44 @@ export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) 
   }));
 }
 
-function getServicePresentation(service: string): AlertWebhookServicePresentation | undefined {
-  return ALERT_WEBHOOK_SERVICE_PRESENTATION[service.trim().toLowerCase() as AlertWebhookService];
-}
+const getServicePresentation = (service: string): AlertWebhookServicePresentation | undefined =>
+  ALERT_WEBHOOK_SERVICE_PRESENTATION[service.trim().toLowerCase() as AlertWebhookService];
 
-function getAlertWebhookServiceLabel(service: string) {
-  return getServicePresentation(service)?.label || service;
-}
+export const getAlertWebhookServiceLabel = (service: string) =>
+  getServicePresentation(service)?.label || service;
 
-export function getAlertWebhookServiceLabelFromTemplates(
+const getTemplateOrPresentation = (service: string, templates: AlertWebhookTemplate[] = []) =>
+  templates.find((item) => item.service === service) ?? getServicePresentation(service);
+
+export const getAlertWebhookServiceLabelFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template?.label?.trim()) {
-    return template.label.trim();
-  }
-  return getAlertWebhookServiceLabel(service);
-}
+) =>
+  templates.find((item) => item.service === service)?.label?.trim() ||
+  getAlertWebhookServiceLabel(service);
 
-export function getAlertWebhookMentionPlaceholderFromTemplates(
+export const getAlertWebhookMentionPlaceholderFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return template.mentionPlaceholder?.trim() || ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
-  }
-  return (
-    getServicePresentation(service)?.mentionPlaceholder ||
-    ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER
-  );
-}
+) =>
+  getTemplateOrPresentation(service, templates)?.mentionPlaceholder?.trim() ||
+  ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
 
-export function getAlertWebhookMentionHelpFromTemplates(
+export const getAlertWebhookMentionHelpFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return template.mentionHelp?.trim() || '';
-  }
-  return getServicePresentation(service)?.mentionHelp || '';
-}
+) => getTemplateOrPresentation(service, templates)?.mentionHelp?.trim() || '';
 
-export function hasAlertWebhookMentionSupportFromTemplates(
+export const hasAlertWebhookMentionSupportFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return Boolean(template.mentionPlaceholder?.trim() || template.mentionHelp?.trim());
-  }
-  const fallback = getServicePresentation(service);
-  return Boolean(fallback?.mentionPlaceholder || fallback?.mentionHelp);
-}
+) => {
+  const entry = getTemplateOrPresentation(service, templates);
+  return Boolean(entry?.mentionPlaceholder?.trim() || entry?.mentionHelp?.trim());
+};
 
-export function getAlertWebhookCustomFieldPresets(service: string) {
-  return ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS[service.trim().toLowerCase()];
-}
+export const getAlertWebhookCustomFieldPresets = (service: string) =>
+  ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS[service.trim().toLowerCase()];
 
 export function shouldShowAlertWebhookCustomFields(service: string, customFieldCount: number) {
   if (customFieldCount > 0) return true;
@@ -975,11 +1009,10 @@ export function isAlertWebhookCustomFieldSatisfiedByHeaders(
   fieldKey: string,
   headers: readonly { key: string; value: string }[],
 ) {
-  if (service.trim().toLowerCase() !== 'pagerduty' || fieldKey !== 'routing_key') {
-    return false;
-  }
-  return headers.some(
-    (header) => header.key.trim() === 'routing_key' && Boolean(header.value.trim()),
+  return (
+    service.trim().toLowerCase() === 'pagerduty' &&
+    fieldKey === 'routing_key' &&
+    headers.some((header) => header.key.trim() === 'routing_key' && Boolean(header.value.trim()))
   );
 }
 
@@ -989,41 +1022,23 @@ export function getAlertWebhookCustomFieldInputs(
 ): AlertWebhookCustomFieldInput[] {
   const presets = getAlertWebhookCustomFieldPresets(service);
   const normalizedExisting = normalizeAlertWebhookCustomFields(service, existing);
-
   if (!presets) {
-    return Object.entries(normalizedExisting).map(([key, value]) => ({
-      key,
-      value,
-    }));
+    return Object.entries(normalizedExisting).map(([key, value]) => ({ key, value }));
   }
 
-  const inputs: AlertWebhookCustomFieldInput[] = presets.map((preset) => ({
-    key: preset.key,
-    value: normalizedExisting[preset.key] ?? '',
-    label: preset.label,
-    placeholder: preset.placeholder,
-    required: preset.required,
-  }));
-
-  Object.entries(normalizedExisting)
-    .filter(([key]) => !presets.some((preset) => preset.key === key))
-    .forEach(([key, value]) => {
-      inputs.push({
-        key,
-        value,
-      });
-    });
-
-  return inputs;
+  return [
+    ...presets.map((preset) => ({ ...preset, value: normalizedExisting[preset.key] ?? '' })),
+    ...Object.entries(normalizedExisting)
+      .filter(([key]) => !presets.some((preset) => preset.key === key))
+      .map(([key, value]) => ({ key, value })),
+  ];
 }
 
 export function normalizeAlertWebhookCustomFields(
   service: string,
   fields: Record<string, string> = {},
 ) {
-  if (service.trim().toLowerCase() !== 'pushover') {
-    return { ...fields };
-  }
+  if (service.trim().toLowerCase() !== 'pushover') return { ...fields };
 
   const normalized = { ...fields };
   if (!normalized.token?.trim() && normalized.app_token?.trim()) {
@@ -1037,55 +1052,23 @@ export function normalizeAlertWebhookCustomFields(
   return normalized;
 }
 
-export function getAlertWebhookSummaryLabel(enabledCount: number, totalCount: number) {
-  return `${enabledCount} of ${totalCount} webhooks enabled`;
-}
-
-export function getAlertWebhookToggleAllLabel(enabled: boolean) {
-  return enabled ? ALERT_WEBHOOK_ENABLE_ALL_LABEL : ALERT_WEBHOOK_DISABLE_ALL_LABEL;
-}
-
-export function getAlertWebhookToggleLabel(enabled: boolean) {
-  return enabled ? ALERT_WEBHOOK_ENABLED_LABEL : ALERT_WEBHOOK_DISABLED_LABEL;
-}
-
-export function getAlertWebhookTestLabel(isTesting: boolean, ascii = false) {
-  if (!isTesting) {
-    return ALERT_WEBHOOK_TEST_LABEL;
-  }
-  return ascii ? ALERT_WEBHOOK_TESTING_ASCII_LABEL : ALERT_WEBHOOK_TESTING_LABEL;
-}
-
-export function getAlertWebhookTestFailure() {
-  return ALERT_WEBHOOK_TEST_FAILURE;
-}
-
-export function getAlertWebhooksSectionTitle() {
-  return ALERT_WEBHOOKS_SECTION_TITLE;
-}
-
-export function getAlertWebhooksSectionDescription() {
-  return ALERT_WEBHOOKS_SECTION_DESCRIPTION;
-}
-
-export function getAlertWebhookMutationSuccess(action: 'add' | 'update' | 'delete') {
-  switch (action) {
-    case 'add':
-      return ALERT_WEBHOOK_ADD_SUCCESS;
-    case 'update':
-      return ALERT_WEBHOOK_UPDATE_SUCCESS;
-    default:
-      return ALERT_WEBHOOK_DELETE_SUCCESS;
-  }
-}
-
-export function getAlertWebhookMutationFailure(action: 'add' | 'update' | 'delete') {
-  switch (action) {
-    case 'add':
-      return ALERT_WEBHOOK_ADD_FAILURE;
-    case 'update':
-      return ALERT_WEBHOOK_UPDATE_FAILURE;
-    default:
-      return ALERT_WEBHOOK_DELETE_FAILURE;
-  }
-}
+export const getAlertWebhookSummaryLabel = (enabledCount: number, totalCount: number) =>
+  `${enabledCount} of ${totalCount} webhooks enabled`;
+export const getAlertWebhookToggleAllLabel = (enabled: boolean) =>
+  enabled ? 'Enable All' : 'Disable All';
+export const getAlertWebhookToggleLabel = (enabled: boolean) => (enabled ? 'Enabled' : 'Disabled');
+export const getAlertWebhookTestLabel = (isTesting: boolean, ascii = false) =>
+  !isTesting ? 'Test' : ascii ? 'Testing...' : 'Testing…';
+export const getAlertWebhookTestFailure = () => ALERT_WEBHOOK_TEST_FAILURE;
+export const getAlertWebhooksSectionTitle = () => 'Webhooks';
+export const getAlertWebhooksSectionDescription = () =>
+  'Discord, Telegram, Slack, Teams, ntfy, Gotify, Pushover, PagerDuty or any HTTP endpoint.';
+const WEBHOOK_MUTATION_LABELS = {
+  add: ['Webhook added successfully', 'Failed to add webhook'],
+  update: ['Webhook updated successfully', 'Failed to update webhook'],
+  delete: ['Webhook deleted successfully', 'Failed to delete webhook'],
+} as const;
+export const getAlertWebhookMutationSuccess = (action: 'add' | 'update' | 'delete') =>
+  WEBHOOK_MUTATION_LABELS[action][0];
+export const getAlertWebhookMutationFailure = (action: 'add' | 'update' | 'delete') =>
+  WEBHOOK_MUTATION_LABELS[action][1];

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // The -n standby guard exists to avoid spinning up sleeping rotational disks.
@@ -259,7 +261,7 @@ func setupIssue6451Smartctl(t *testing.T, mode string) string {
 	t.Setenv("PULSE_SMARTCTL_PATH", executable)
 	t.Setenv("PULSE_TEST_SMARTCTL_PROBE_LOG", probeLog)
 	t.Setenv("PULSE_TEST_SMARTCTL_MODE", mode)
-	if err := os.WriteFile(executable, []byte(`#!/bin/sh
+	if err := execfile.Write(executable, []byte(`#!/bin/sh
 if [ "$*" = "--scan" ]; then
   printf '%s\n' '/dev/sdb -d scsi # /dev/sdb, SCSI device'
   exit 0
@@ -293,7 +295,14 @@ case "$PULSE_TEST_SMARTCTL_MODE" in
 esac
 printf '%s\n' 'Device Model: Fixture NAS HDD' 'Serial Number: FIXTURE-HDD' \
   'SMART overall-health self-assessment test result: PASSED' \
-  '194 Temperature_Celsius 0x0022 100 100 000 Old_age Always - 31'
+  'ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE' \
+  '  5 Reallocated_Sector_Ct   0x0033   200   200   140    Pre-fail  Always       -       0' \
+  '  9 Power_On_Hours          0x0032   077   077   000    Old_age   Always       -       16951 (223 173 0)' \
+  ' 12 Power_Cycle_Count       0x0032   100   100   000    Old_age   Always       -       42' \
+  '194 Temperature_Celsius     0x0022   100   100   000    Old_age   Always       -       31' \
+  '197 Current_Pending_Sector  0x0032   200   200   000    Old_age   Always   In_the_past 8' \
+  '198 Offline_Uncorrectable   0x0030   100   253   000    Old_age   Offline      -       2' \
+  '199 UDMA_CRC_Error_Count    0x0032   200   200   000    Old_age   Always       -       5'
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -357,5 +366,73 @@ func TestIssue6451LegacySMARTStandbyGuard(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// smartctl 6.5 prints the attribute table only as text, so a NAS disk that is
+// read through the text fallback must still report its wear counters.
+func TestIssue6451LegacySMARTTextKeepsAttributes(t *testing.T) {
+	setupIssue6451Smartctl(t, "json-first")
+	disks, err := CollectSMARTLocal(context.Background(), nil)
+	if err != nil || len(disks) != 1 || disks[0].Attributes == nil {
+		t.Fatalf("CollectSMARTLocal() = %+v, %v; want one disk with attributes", disks, err)
+	}
+	attrs := disks[0].Attributes
+	for name, reading := range map[string]struct {
+		got  *int64
+		want int64
+	}{
+		"reallocated sectors":   {attrs.ReallocatedSectors, 0},
+		"power-on hours":        {attrs.PowerOnHours, 16951},
+		"power cycles":          {attrs.PowerCycles, 42},
+		"pending sectors":       {attrs.PendingSectors, 8},
+		"offline uncorrectable": {attrs.OfflineUncorrectable, 2},
+		"CRC errors":            {attrs.UDMACRCErrors, 5},
+	} {
+		if reading.got == nil || *reading.got != reading.want {
+			t.Errorf("%s = %v, want %d", name, reading.got, reading.want)
+		}
+	}
+	if attrs.PercentageUsed != nil || attrs.AvailableSpare != nil || attrs.MediaErrors != nil {
+		t.Errorf("NVMe-only counters were invented: %+v", attrs)
+	}
+}
+
+func TestIssue6451TextWithoutAttributeTableReportsNone(t *testing.T) {
+	t.Parallel()
+	result, err := parseSMARTTextOutput(strings.Join([]string{
+		"Vendor:               Fixture",
+		"SMART Health Status: OK",
+		"Current Drive Temperature:     31 C",
+		"  5 not an attribute row",
+	}, "\n"), smartctlTarget{Path: "/dev/sdb", DeviceType: "scsi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Attributes != nil {
+		t.Fatalf("attributes = %+v, want none", result.Attributes)
+	}
+}
+
+// The text path knows the same Kingston A400 exception as the JSON path: its
+// attribute 231 holds the life left in the raw value, not the normalised one.
+func TestIssue6451TextKeepsKingstonA400LifeReading(t *testing.T) {
+	t.Parallel()
+	read := func(model string) *int {
+		result, err := parseSMARTTextOutput(strings.Join([]string{
+			"Device Model:     " + model,
+			"SMART overall-health self-assessment test result: PASSED",
+			"231 SSD_Life_Left           0x0000   001   001   000    Old_age   Offline      -       98",
+		}, "\n"), smartctlTarget{Path: "/dev/sda", DeviceType: "sat"})
+		if err != nil || result.Attributes == nil {
+			t.Fatalf("result = %+v, %v", result, err)
+		}
+		return result.Attributes.PercentageUsed
+	}
+	if used := read("KINGSTON SA400S37240G"); used == nil || *used != 2 {
+		t.Errorf("Kingston A400 percentage used = %v, want 2", used)
+	}
+	if used := read("Fixture SSD"); used != nil {
+		t.Errorf("other SSD percentage used = %d, want none", *used)
 	}
 }

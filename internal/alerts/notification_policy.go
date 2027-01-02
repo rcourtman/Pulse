@@ -1191,7 +1191,7 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 		return true
 	}
 	now := m.policyNow()
-	if _, snoozed := alertSnoozeUntil(alert, now); snoozed {
+	if _, snoozed := alertSnoozeUntil(alert, now); snoozed || resolvedWhileSnoozed(alert) {
 		clearQuietHoursNotificationReplay(alert)
 		diagnostics.add("Recovery notification suppressed for snoozed alert", log.Debug().Str("alertID", alert.ID))
 		return true

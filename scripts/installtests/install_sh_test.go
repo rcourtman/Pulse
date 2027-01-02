@@ -25,6 +25,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestAgentURLAdmissionRefusesUnsupportedOrUnexecutableValidator(t *testing.T) {
@@ -345,7 +347,7 @@ func containerAgentWrapperCommand(t *testing.T, arguments ...string) (*exec.Cmd,
 		t.Fatal(err)
 	}
 	path := filepath.Join(scriptDir, "install-container-agent.sh")
-	if err := os.WriteFile(path, wrapper, 0o700); err != nil {
+	if err := execfile.Write(path, wrapper, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -482,7 +484,7 @@ func TestContainerAgentCompatibilityWrapperPrefersAdjacentInstaller(t *testing.T
 	t.Parallel()
 	cmd, root := containerAgentWrapperCommand(t, "--uninstall")
 	local := filepath.Join(root, "scripts with spaces", "install.sh")
-	if err := os.WriteFile(local, []byte("#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$WRAPPER_ARGS\"\nexit 39\n"), 0o700); err != nil {
+	if err := execfile.Write(local, []byte("#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$WRAPPER_ARGS\"\nexit 39\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	output, err := cmd.CombinedOutput()
@@ -607,7 +609,7 @@ run_collector_lifecycle_read "$1" collector-read-token
 `
 	for _, body := range []string{"printf 'prefix\\000suffix\\n'", "printf 'partial\\n'\nexit 1"} {
 		reader := filepath.Join(t.TempDir(), "older-reader")
-		if err := os.WriteFile(reader, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+		if err := execfile.Write(reader, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command("bash", "-c", script, "test", reader)
@@ -2132,7 +2134,7 @@ func TestInstallSHIgnoresForeignProcessesNamedLikeTheAgent(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(foreign), 0700); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.WriteFile(foreign, []byte("#!/bin/sh\nread -r _\n"), 0700); err != nil {
+	if err := execfile.Write(foreign, []byte("#!/bin/sh\nread -r _\n"), 0700); err != nil {
 		t.Fatalf("write foreign process: %v", err)
 	}
 	pids := []string{start(foreign, "--url", "http://attacker.invalid:8655", "--token", "deadbeef", "--enable-commands")}
@@ -2150,7 +2152,7 @@ func TestInstallSHIgnoresForeignProcessesNamedLikeTheAgent(t *testing.T) {
 			t.Fatalf("read bash: %v", err)
 		}
 		agent := filepath.Join(dir, "pulse-agent")
-		if err := os.WriteFile(agent, binary, 0700); err != nil {
+		if err := execfile.Write(agent, binary, 0700); err != nil {
 			t.Fatalf("write agent stand-in: %v", err)
 		}
 		want = start(agent, "-c", "read -r _; :", "--url", "http://pulse.invalid:7655")
@@ -3018,7 +3020,7 @@ func TestInstallSHQNAPStopEndsRealWatchdogsAndAgents(t *testing.T) {
 		agent:   sleepBinary,
 		wrapper: []byte("#!/bin/sh\nwhile :; do\n\"" + agent + "\" 300 &\necho $! >> \"" + root + "/agents\"\nwait\nsleep 1\ndone\n"),
 	} {
-		if err := os.WriteFile(path, content, 0o755); err != nil {
+		if err := execfile.Write(path, content, 0o755); err != nil {
 			t.Fatalf("write %s: %v", path, err)
 		}
 	}
@@ -3131,10 +3133,10 @@ func TestRenderedQNAPWatchdogRejectsASecondSupervisor(t *testing.T) {
 		"echo \"$$\" >> " + strconv.Quote(startsPath) + "\n" +
 		"trap 'exit 0' INT TERM HUP\n" +
 		"while :; do sleep 1; done\n"
-	if err := os.WriteFile(storedPath, []byte(agentScript), 0o755); err != nil {
+	if err := execfile.Write(storedPath, []byte(agentScript), 0o755); err != nil {
 		t.Fatalf("write fake agent: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(mockBinDir, "pkill"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(mockBinDir, "pkill"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("write fake pkill: %v", err)
 	}
 
@@ -3900,7 +3902,7 @@ mv() {
 			write := func(path, body string, mode os.FileMode) {
 				t.Helper()
 				// Parallel tests fork while these scripts are written and then run.
-				if err := writeFileOutsideFork(path, []byte(body), mode); err != nil {
+				if err := execfile.Write(path, []byte(body), mode); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -4493,7 +4495,7 @@ func TestInstallSHUnraidGoEntryDoesNotBlockLaterBootLines(t *testing.T) {
 	// Like the generated watchdog loop, this wrapper does not return. The PID
 	// is renamed into place so a reader never sees a partial write.
 	stub := "#!/bin/bash\necho $$ > '" + pidFile + ".tmp' && mv '" + pidFile + ".tmp' '" + pidFile + "'\nexec sleep 120\n"
-	if err := os.WriteFile(wrapper, []byte(stub), 0755); err != nil {
+	if err := execfile.Write(wrapper, []byte(stub), 0755); err != nil {
 		t.Fatal(err)
 	}
 	waitForWrapper := func(limit time.Duration) (int, bool) {
@@ -5359,7 +5361,7 @@ func TestInstallSHSavedInstallerDiscoversItsCustomStateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	installerPath := filepath.Join(stateDir, "install.sh")
-	if err := os.WriteFile(installerPath, []byte("#!/usr/bin/env bash\n"), 0700); err != nil {
+	if err := execfile.Write(installerPath, []byte("#!/usr/bin/env bash\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(stateDir, "connection.env"), []byte("PULSE_URL='https://pulse.example'\n"), 0600); err != nil {
@@ -5741,7 +5743,7 @@ func TestInstallSHLeastPrivilegeLifecycleStateIsRootBoundarySeparated(t *testing
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sourceInstaller, []byte("#!/usr/bin/env bash\necho lifecycle\n"), 0700); err != nil {
+	if err := execfile.Write(sourceInstaller, []byte("#!/usr/bin/env bash\necho lifecycle\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"connection.env", "install.sh", "install.sh.sha256"} {
@@ -5864,7 +5866,7 @@ func TestInstallSHFreshPreflightIgnoresUnsearchableSavedLifecycle(t *testing.T) 
 	// directory into the fixture; do not replace trust, curl or preflight code.
 	fixture := strings.Replace(string(source), config, "INSTALLER_LIFECYCLE_DIR="+strconv.Quote(lifecycleDir), 1)
 	installer := filepath.Join(root, "install.sh")
-	if err := os.WriteFile(installer, []byte(fixture), 0700); err != nil {
+	if err := execfile.Write(installer, []byte(fixture), 0700); err != nil {
 		t.Fatal(err)
 	}
 	tokenPath := filepath.Join(root, "bootstrap.token")
@@ -5933,7 +5935,7 @@ func TestInstallSHSavedInstallerTamperAndUntrustedStateFailClosed(t *testing.T) 
 		t.Fatal(err)
 	}
 	installerPath := filepath.Join(lifecycleDir, "install.sh")
-	if err := os.WriteFile(installerPath, []byte("#!/usr/bin/env bash\necho original\n"), 0700); err != nil {
+	if err := execfile.Write(installerPath, []byte("#!/usr/bin/env bash\necho original\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	installer, err := os.ReadFile(installerPath)
@@ -5963,7 +5965,7 @@ func TestInstallSHSavedInstallerTamperAndUntrustedStateFailClosed(t *testing.T) 
 			t.Fatalf("untampered installer failed verification through %s: %v\n%s", path, err, out)
 		}
 	}
-	if err := os.WriteFile(installerPath, []byte("#!/usr/bin/env bash\necho replaced\n"), 0700); err != nil {
+	if err := execfile.Write(installerPath, []byte("#!/usr/bin/env bash\necho replaced\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range paths {
@@ -5987,7 +5989,7 @@ func TestInstallSHSavedInstallerTamperAndUntrustedStateFailClosed(t *testing.T) 
 		t.Fatal(err)
 	}
 	attackerInstaller := filepath.Join(attackerDir, "install.sh")
-	if err := os.WriteFile(attackerInstaller, []byte("#!/usr/bin/env bash\n"), 0700); err != nil {
+	if err := execfile.Write(attackerInstaller, []byte("#!/usr/bin/env bash\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(attackerDir, "connection.env"), []byte("PULSE_STATE_DIR='"+sentinelDir+"'\n"), 0600); err != nil {
@@ -6176,7 +6178,7 @@ func TestInstallSHLegacyCollectorOwnedTokenReaderFailsClosed(t *testing.T) {
 	}
 	fakeBinary := filepath.Join(root, "collector-owned-pulse-agent")
 	marker := filepath.Join(root, "executed")
-	if err := os.WriteFile(fakeBinary, []byte("#!/usr/bin/env bash\ntouch '"+marker+"'\n"), 0755); err != nil {
+	if err := execfile.Write(fakeBinary, []byte("#!/usr/bin/env bash\ntouch '"+marker+"'\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	script := `
@@ -6384,10 +6386,10 @@ func TestSetupUpdateCommandFailsWhenInstallerDownloadFails(t *testing.T) {
 	if err := os.WriteFile(bashrcPath, []byte(""), 0644); err != nil {
 		t.Fatalf("write bashrc: %v", err)
 	}
-	if err := os.WriteFile(curlPath, []byte("#!/bin/sh\nexit 22\n"), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte("#!/bin/sh\nexit 22\n"), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
-	if err := os.WriteFile(fakeBashPath, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0755); err != nil {
+	if err := execfile.Write(fakeBashPath, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0755); err != nil {
 		t.Fatalf("write bash stub: %v", err)
 	}
 
@@ -6594,7 +6596,7 @@ func TestResolveLatestReleaseTagForStableChannelSkipsPrereleaseShapedTags(t *tes
 	timeoutPath := filepath.Join(tmpDir, "timeout")
 	curlPath := filepath.Join(tmpDir, "curl")
 
-	if err := os.WriteFile(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
+	if err := execfile.Write(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
 		t.Fatalf("write timeout stub: %v", err)
 	}
 
@@ -6608,7 +6610,7 @@ done
 echo "unexpected curl invocation: $*" >&2
 exit 1
 `
-	if err := os.WriteFile(curlPath, []byte(curlStub), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte(curlStub), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
 
@@ -6668,7 +6670,7 @@ func TestResolveInstallScriptDownloadURLUsesStableReleaseTag(t *testing.T) {
 	timeoutPath := filepath.Join(tmpDir, "timeout")
 	curlPath := filepath.Join(tmpDir, "curl")
 
-	if err := os.WriteFile(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
+	if err := execfile.Write(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
 		t.Fatalf("write timeout stub: %v", err)
 	}
 
@@ -6682,7 +6684,7 @@ done
 echo "unexpected curl invocation: $*" >&2
 exit 1
 `
-	if err := os.WriteFile(curlPath, []byte(curlStub), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte(curlStub), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
 
@@ -6722,7 +6724,7 @@ func TestResolveInstallScriptDownloadURLUsesRCReleaseTag(t *testing.T) {
 	timeoutPath := filepath.Join(tmpDir, "timeout")
 	curlPath := filepath.Join(tmpDir, "curl")
 
-	if err := os.WriteFile(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
+	if err := execfile.Write(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
 		t.Fatalf("write timeout stub: %v", err)
 	}
 
@@ -6736,7 +6738,7 @@ done
 echo "unexpected curl invocation: $*" >&2
 exit 1
 `
-	if err := os.WriteFile(curlPath, []byte(curlStub), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte(curlStub), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
 
@@ -6777,7 +6779,7 @@ func TestInstallAdditionalAgentBinariesCopiesLocalExtrasWithoutNetwork(t *testin
 		t.Fatalf("mkdir install bin: %v", err)
 	}
 	agentPath := filepath.Join(sourceDir, "bin", "pulse-agent-linux-arm64")
-	if err := os.WriteFile(agentPath, []byte("unified-agent\n"), 0755); err != nil {
+	if err := execfile.Write(agentPath, []byte("unified-agent\n"), 0755); err != nil {
 		t.Fatalf("write agent: %v", err)
 	}
 
@@ -6948,7 +6950,7 @@ done
 cp "${PULSE_TEST_INSTALLER_PAYLOAD:?}" "$output"
 printf '%s\n' "${PULSE_TEST_INSTALLER_SIGNATURE:?}"
 `
-	if err := os.WriteFile(fakeLifecycle, []byte(fakeScript), 0755); err != nil {
+	if err := execfile.Write(fakeLifecycle, []byte(fakeScript), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -7349,14 +7351,14 @@ case "$url" in
 		;;
 esac
 `
-	if err := os.WriteFile(curlPath, []byte(curlStub), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte(curlStub), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
 
 	sshKeygenStub := `#!/usr/bin/env bash
 exit 0
 `
-	if err := os.WriteFile(sshKeygenPath, []byte(sshKeygenStub), 0755); err != nil {
+	if err := execfile.Write(sshKeygenPath, []byte(sshKeygenStub), 0755); err != nil {
 		t.Fatalf("write ssh-keygen stub: %v", err)
 	}
 
@@ -7426,7 +7428,7 @@ func TestPulseAutoUpdatePerformUpdateUsesVersionedInstallerURL(t *testing.T) {
 			}
 			old := "#!/bin/sh\necho 'Pulse v1.0.0'\n"
 			binary := filepath.Join(installDir, "bin", "pulse")
-			if err := os.WriteFile(binary, []byte(old), 0755); err != nil {
+			if err := execfile.Write(binary, []byte(old), 0755); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(installDir, "VERSION"), []byte("v1.0.0\n"), 0644); err != nil {
@@ -7434,7 +7436,7 @@ func TestPulseAutoUpdatePerformUpdateUsesVersionedInstallerURL(t *testing.T) {
 			}
 			writeTool := func(name, script string) {
 				t.Helper()
-				if err := os.WriteFile(filepath.Join(tmpDir, "tools", name), []byte(script), 0755); err != nil {
+				if err := execfile.Write(filepath.Join(tmpDir, "tools", name), []byte(script), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -7747,7 +7749,7 @@ func TestRootPrintCompletionRevealsBootstrapTokenThroughCLI(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(configDir, ".bootstrap_token"), []byte(`{"version":2,"token_ciphertext":"encrypted-token","token_hash":"hash"}`), 0600); err != nil {
 		t.Fatalf("write encrypted bootstrap token marker: %v", err)
 	}
-	if err := os.WriteFile(pulseBin, []byte(`#!/usr/bin/env bash
+	if err := execfile.Write(pulseBin, []byte(`#!/usr/bin/env bash
 if [[ "$1" != "bootstrap-token" ]]; then
   exit 2
 fi
@@ -7890,7 +7892,7 @@ func TestResolveTargetReleaseIgnoresHostConfiguredRCChannelForFreshLXCInstall(t 
 	timeoutPath := filepath.Join(tmpDir, "timeout")
 	curlPath := filepath.Join(tmpDir, "curl")
 
-	if err := os.WriteFile(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
+	if err := execfile.Write(timeoutPath, []byte("#!/usr/bin/env bash\nshift\nexec \"$@\"\n"), 0755); err != nil {
 		t.Fatalf("write timeout stub: %v", err)
 	}
 
@@ -7904,7 +7906,7 @@ done
 echo "unexpected curl invocation: $*" >&2
 exit 1
 `
-	if err := os.WriteFile(curlPath, []byte(curlStub), 0755); err != nil {
+	if err := execfile.Write(curlPath, []byte(curlStub), 0755); err != nil {
 		t.Fatalf("write curl stub: %v", err)
 	}
 
@@ -7953,7 +7955,7 @@ func TestSetupAutoUpdatesCreatesSystemJSONWithSelectedChannel(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 
@@ -8024,7 +8026,7 @@ func TestSetupAutoUpdatesConfiguresInstalledAutoUpdateRepo(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(autoUpdateDest), 0755); err != nil {
 		t.Fatalf("mkdir auto-update dest dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\nGITHUB_REPO=\"rcourtman/Pulse\"\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\nGITHUB_REPO=\"rcourtman/Pulse\"\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 
@@ -8108,7 +8110,7 @@ func TestSetupAutoUpdatesTreatsPrereleaseVersionAsRCChannel(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 
@@ -8164,7 +8166,7 @@ func TestSetupAutoUpdatesPreservesRCChannelWhenUpdatingExistingConfig(t *testing
 	if err := os.MkdirAll(filepath.Dir(autoUpdateSrc), 0755); err != nil {
 		t.Fatalf("mkdir auto-update src dir: %v", err)
 	}
-	if err := os.WriteFile(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
+	if err := execfile.Write(autoUpdateSrc, []byte("#!/usr/bin/env bash\n"), 0755); err != nil {
 		t.Fatalf("write auto-update src: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(configDir, "system.json"), []byte(`{"updateChannel":"rc","autoUpdateEnabled":false}`), 0644); err != nil {
@@ -10891,7 +10893,7 @@ func TestInstallSHNASRemovalTreatsLiveUnraidGoShellAsUnknownOwner(t *testing.T) 
 	if err := os.MkdirAll(tools, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tools, "ps"), []byte("#!/bin/sh\nexec cat \"$PS_LISTING\"\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "ps"), []byte("#!/bin/sh\nexec cat \"$PS_LISTING\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	script := "set -euo pipefail\n" +
@@ -11476,7 +11478,7 @@ func TestAgentPreflightNamesFailureInPlainText(t *testing.T) {
 func TestAgentPreflightNamesLowDiskOnce(t *testing.T) {
 	bin := t.TempDir()
 	df := "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/x 100 99 1 99%% /\\n'\n"
-	if err := os.WriteFile(filepath.Join(bin, "df"), []byte(df), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(bin, "df"), []byte(df), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--url", "http://127.0.0.1:1", "--insecure",

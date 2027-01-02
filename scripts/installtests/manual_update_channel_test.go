@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Exercise the generated helper, not a second copy of its channel parser. The
@@ -219,7 +221,7 @@ case "$url" in
     *) exit 96 ;;
 esac
 `
-			if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(curl), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(dir, "curl"), []byte(curl), 0700); err != nil {
 				t.Fatal(err)
 			}
 			path := dir + string(os.PathListSeparator) + os.Getenv("PATH")

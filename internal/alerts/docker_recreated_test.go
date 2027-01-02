@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +101,39 @@ func TestPendingImageUpdateKeepsItsAgeWhenTheContainerIsRecreated(t *testing.T) 
 		if got := updates(); len(got) != 0 {
 			t.Fatalf("a different image inherited the age: %+v", got)
 		}
+	}
+}
+
+func TestRecreatedContainerWithoutAKnownUpdateDoesNotClaimOne(t *testing.T) {
+	for name, test := range map[string]struct {
+		status    *models.DockerContainerUpdateStatus
+		recovered bool
+	}{
+		"pinned":        {&models.DockerContainerUpdateStatus{Error: "digest-pinned image", LastChecked: time.Now()}, true},
+		"built locally": {&models.DockerContainerUpdateStatus{Error: "local image", LastChecked: time.Now()}, true},
+		"check failed":  {&models.DockerContainerUpdateStatus{Error: "registry timeout", LastChecked: time.Now()}, false},
+		"not checked":   {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := unreadSectionManager(t)
+			m.mu.Lock()
+			m.config.DockerDefaults.UpdateAlertDelayHours = 24
+			m.mu.Unlock()
+			m.CheckDockerHost(recreatedTestHost(pendingImageUpdate("one", "web", "nginx:1")))
+			ageDockerUpdateStateForTest(m, 25*time.Hour)
+			m.CheckDockerHost(recreatedTestHost(pendingImageUpdate("one", "web", "nginx:1")))
+			if open := m.GetActiveAlerts(); len(open) != 1 {
+				t.Fatalf("open = %+v, want the update alert", open)
+			}
+
+			m.CheckDockerHost(recreatedTestHost(models.DockerContainer{ID: "two", Name: "web", Image: "nginx:1", State: "running", UpdateStatus: test.status}))
+			closed := m.GetRecentlyResolved()
+			if len(closed) != 1 || (closed[0].Resolution == nil) != test.recovered {
+				t.Fatalf("closed = %+v, want one with recovered = %v", closed, test.recovered)
+			}
+			if !test.recovered && !strings.Contains(closed[0].Resolution.Summary, "if the new container has the same problem") {
+				t.Fatalf("summary = %q claims a problem nobody saw", closed[0].Resolution.Summary)
+			}
+		})
 	}
 }

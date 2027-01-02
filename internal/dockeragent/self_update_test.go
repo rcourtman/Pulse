@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/rs/zerolog"
 )
@@ -465,7 +466,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -489,7 +490,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -526,7 +527,7 @@ func TestSelfUpdate(t *testing.T) {
 
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -562,7 +563,7 @@ func TestSelfUpdate(t *testing.T) {
 
 		dir := t.TempDir()
 		target := filepath.Join(dir, "exec-target")
-		if err := os.WriteFile(target, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(target, elfBytes(), 0700); err != nil {
 			t.Fatalf("write target: %v", err)
 		}
 		link := filepath.Join(dir, "exec-link")
@@ -597,7 +598,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -654,7 +655,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -684,7 +685,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -715,7 +716,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -750,7 +751,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -781,7 +782,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -812,7 +813,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -843,7 +844,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -877,7 +878,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -911,7 +912,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -951,7 +952,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -996,7 +997,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1041,7 +1042,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1089,7 +1090,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1138,7 +1139,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1180,7 +1181,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1214,7 +1215,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1256,7 +1257,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1323,7 +1324,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1376,7 +1377,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1414,7 +1415,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {
@@ -1453,7 +1454,7 @@ func TestSelfUpdate(t *testing.T) {
 		}
 		dir := t.TempDir()
 		execPath := filepath.Join(dir, "exec")
-		if err := os.WriteFile(execPath, elfBytes(), 0700); err != nil {
+		if err := execfile.Write(execPath, elfBytes(), 0700); err != nil {
 			t.Fatalf("write exec: %v", err)
 		}
 		swap(t, &osExecutableFn, func() (string, error) {

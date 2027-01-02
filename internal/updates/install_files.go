@@ -1,6 +1,7 @@
 package updates
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -149,6 +150,34 @@ func backupAgentScripts(installRoot, backupDir string) error {
 		}
 		if err := replaceSignedScript(srcDir, destDir, script); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// restoreAgentScripts puts back the scripts that differ from the backup. It
+// writes nothing when none do, as the directory can be unwritable.
+func restoreAgentScripts(backupDir, installRoot string) error {
+	srcDir := filepath.Join(backupDir, "scripts")
+	destDir := filepath.Join(installRoot, "scripts")
+	for _, script := range agentScripts {
+		if _, err := os.Stat(filepath.Join(srcDir, script)); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return err
+		}
+		same := true
+		for _, suffix := range append([]string{""}, signatureSuffixes...) {
+			saved, savedErr := os.ReadFile(filepath.Join(srcDir, script+suffix))
+			installed, installedErr := os.ReadFile(filepath.Join(destDir, script+suffix))
+			same = same && os.IsNotExist(savedErr) == os.IsNotExist(installedErr) && bytes.Equal(saved, installed)
+		}
+		if same {
+			continue
+		}
+		if err := replaceSignedScript(srcDir, destDir, script); err != nil {
+			return fmt.Errorf("put back agent script %s: %w", script, err)
 		}
 	}
 	return nil

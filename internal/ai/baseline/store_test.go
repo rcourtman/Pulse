@@ -505,7 +505,8 @@ func TestFormatRatio(t *testing.T) {
 		{2.5, "2x"},
 		{4.0, "3x"},
 		{6.0, "~6x"},
-		{16.0, "~16x"},
+		{45.0, "~45x"},
+		{math.Inf(1), "more than 100x"},
 	}
 
 	for _, tc := range testCases {
@@ -554,6 +555,7 @@ func TestFormatAnomalyDescription(t *testing.T) {
 		{"cpu", 2.0, "above", AnomalyCritical, "Critical anomaly: CPU usage"},
 		{"memory", 1.5, "above", AnomalyHigh, "High anomaly: Memory usage"},
 		{"disk", 1.8, "above", AnomalyMedium, "Moderate anomaly: Disk usage"},
+		{"memory", 1.2, "above", AnomalyHigh, "Memory usage is slightly above normal baseline"},
 		{"network_in", 2.0, "below", AnomalyLow, "Minor anomaly: Network inbound"},
 		{"network_out", 1.5, "above", AnomalyNone, "Network outbound"},
 	}

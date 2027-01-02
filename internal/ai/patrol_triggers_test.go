@@ -741,3 +741,201 @@ func TestCleanupOldEvents(t *testing.T) {
 		t.Errorf("expected 2 events after cleanup, got %d", count)
 	}
 }
+
+func TestTriggerPatrol_DoesNotConflateDistinctAlertsOrAnomaliesOnSameResource(t *testing.T) {
+	t.Parallel()
+	tm := NewTriggerManager(DefaultTriggerManagerConfig())
+
+	cpuAlert := AlertTriggeredPatrolScope("vm-101-cpu", "vm-101", "vm", "cpu")
+	diskAlert := AlertTriggeredPatrolScope("vm-101-disk", "vm-101", "vm", "disk")
+	if !tm.TriggerPatrol(cpuAlert) || !tm.TriggerPatrol(diskAlert) {
+		t.Fatal("expected both distinct alerts on vm-101 to be queued")
+	}
+	if got := tm.GetPendingCount(); got != 2 {
+		t.Fatalf("distinct alerts on same resource were conflated: pending=%d, want 2", got)
+	}
+
+	cpuCleared := AlertClearedPatrolScope("vm-101-cpu", "vm-101", "vm")
+	diskCleared := AlertClearedPatrolScope("vm-101-disk", "vm-101", "vm")
+	if !tm.TriggerPatrol(cpuCleared) || !tm.TriggerPatrol(diskCleared) {
+		t.Fatal("expected both distinct cleared alerts on vm-101 to be queued")
+	}
+	if got := tm.GetPendingCount(); got != 4 {
+		t.Fatalf("distinct cleared alerts on same resource were conflated: pending=%d, want 4", got)
+	}
+
+	cpuAnomaly := AnomalyTriggeredPatrolScope("vm-101", "vm", "cpu", "high")
+	memAnomaly := AnomalyTriggeredPatrolScope("vm-101", "vm", "memory", "critical")
+	if !tm.TriggerPatrol(cpuAnomaly) || !tm.TriggerPatrol(memAnomaly) {
+		t.Fatal("expected distinct anomaly metrics on vm-101 to be queued")
+	}
+	if got := tm.GetPendingCount(); got != 6 {
+		t.Fatalf("distinct anomaly metrics on same resource were conflated: pending=%d, want 6", got)
+	}
+
+	// Escalating the same anomaly metric merges and upgrades priority + context.
+	cpuCritical := AnomalyTriggeredPatrolScope("vm-101", "vm", "cpu", "critical")
+	if !tm.TriggerPatrol(cpuCritical) {
+		t.Fatal("expected escalated anomaly on same metric to merge")
+	}
+	if got := tm.GetPendingCount(); got != 6 {
+		t.Fatalf("same anomaly metric should merge: pending=%d, want 6", got)
+	}
+	tm.mu.Lock()
+	var mergedCPU PatrolScope
+	for _, s := range tm.pendingTriggers {
+		if s.Reason == TriggerReasonAnomalyDetected && s.Context == cpuCritical.Context {
+			mergedCPU = s
+		}
+	}
+	tm.mu.Unlock()
+	if mergedCPU.Priority != 85 || mergedCPU.Context != "Anomaly: cpu (critical)" {
+		t.Fatalf("merged anomaly did not upgrade context/priority: %+v", mergedCPU)
+	}
+
+	verifyA := PatrolScope{Reason: TriggerReasonVerification, ResourceIDs: []string{"vm-101"}, FindingID: "finding-a", Priority: 60}
+	verifyB := PatrolScope{Reason: TriggerReasonVerification, ResourceIDs: []string{"vm-101"}, FindingID: "finding-b", Priority: 60}
+	if !tm.TriggerPatrol(verifyA) || !tm.TriggerPatrol(verifyB) {
+		t.Fatal("expected distinct finding verifications on vm-101 to be queued")
+	}
+	if got := tm.GetPendingCount(); got != 8 {
+		t.Fatalf("distinct findings on same resource were conflated: pending=%d, want 8", got)
+	}
+}
+
+func TestTriggerPatrol_MergeUpgradesSustainedAlertAndClearsRetryBackoff(t *testing.T) {
+	t.Parallel()
+	tm := NewTriggerManager(DefaultTriggerManagerConfig())
+
+	sustained := SustainedAlertPatrolScope("alert-1", "vm-101", "vm", "cpu")
+	sustained.Context = "Alert still active: cpu = 86.0 (threshold 85.0)"
+	sustained.AlertContext = &PatrolAlertContext{AlertType: "cpu", Level: "warning", Value: 86, Threshold: 85}
+	sustained.RetryCount = 1
+	sustained.RetryAfter = time.Now().Add(time.Hour)
+	if !tm.TriggerPatrol(sustained) {
+		t.Fatal("expected sustained alert trigger to queue")
+	}
+
+	fresh := AlertTriggeredPatrolScope("alert-1", "vm-101", "vm", "cpu")
+	fresh.Context = "Alert: cpu = 98.0 (threshold 85.0)"
+	fresh.AlertContext = &PatrolAlertContext{AlertType: "cpu", Level: "critical", Value: 98, Threshold: 85}
+	if !tm.TriggerPatrol(fresh) {
+		t.Fatal("expected fresh alert trigger to merge")
+	}
+	// A stale sustained or retry trigger arriving later must not overwrite the fresh trigger.
+	if !tm.TriggerPatrol(sustained) {
+		t.Fatal("expected later sustained trigger to merge")
+	}
+	staleRetry := fresh
+	staleRetry.Context = "Alert: stale retry"
+	staleRetry.RetryCount = 1
+	staleRetry.RetryAfter = time.Now().Add(time.Hour)
+	if !tm.TriggerPatrol(staleRetry) {
+		t.Fatal("expected stale retry to merge")
+	}
+	if got := tm.GetPendingCount(); got != 1 {
+		t.Fatalf("expected 1 merged trigger, got %d", got)
+	}
+
+	tm.mu.Lock()
+	merged := tm.pendingTriggers[0]
+	tm.mu.Unlock()
+	if merged.Priority != triggerPriorityAlertFired {
+		t.Errorf("priority = %d, want %d", merged.Priority, triggerPriorityAlertFired)
+	}
+	if merged.AlertSustained {
+		t.Error("expected fresh firing to clear AlertSustained")
+	}
+	if merged.Context != fresh.Context {
+		t.Errorf("context = %q, want %q", merged.Context, fresh.Context)
+	}
+	if merged.AlertContext == nil || merged.AlertContext.Value != 98 {
+		t.Errorf("alertContext = %+v, want fresher value 98", merged.AlertContext)
+	}
+	if !merged.RetryAfter.IsZero() || merged.RetryCount != 0 {
+		t.Errorf("expected fresh firing to clear retry backoff, got count=%d retryAfter=%v", merged.RetryCount, merged.RetryAfter)
+	}
+}
+
+func TestProcessPendingTriggers_RetryNotStalledByResourceRateLimitOrBusyCount(t *testing.T) {
+	t.Parallel()
+	cfg := DefaultTriggerManagerConfig()
+	cfg.MinGlobalInterval = 1 * time.Millisecond
+	cfg.MinResourceInterval = 1 * time.Hour
+	cfg.BusyThreshold = 2
+	tm := NewTriggerManager(cfg)
+
+	var executed []PatrolScope
+	var mu sync.Mutex
+	tm.SetOnTrigger(func(_ context.Context, scope PatrolScope) {
+		mu.Lock()
+		executed = append(executed, scope)
+		mu.Unlock()
+	})
+
+	// Simulate an alert popped and dropped because another patrol was in progress.
+	first := AlertTriggeredPatrolScope("alert-1", "vm-101", "vm", "cpu")
+	tm.TriggerPatrol(first)
+	tm.processPendingTriggers(context.Background())
+
+	// Re-queue as retry 1 with an already-elapsed backoff.
+	retry := first
+	retry.RetryCount = 1
+	retry.RetryAfter = time.Now().Add(-time.Second)
+	if !tm.TriggerPatrol(retry) {
+		t.Fatal("expected retry trigger to queue")
+	}
+	if status := tm.GetStatus(); status.RecentEvents != 1 || status.IsBusyMode {
+		t.Errorf("retry should not inflate recentEvents or busy mode: %+v", status)
+	}
+
+	// Ensure adaptive global interval has elapsed (lastGlobalPatrol is shifted back).
+	tm.mu.Lock()
+	tm.lastGlobalPatrol = time.Now().Add(-time.Hour)
+	tm.mu.Unlock()
+
+	tm.processPendingTriggers(context.Background())
+
+	mu.Lock()
+	count := len(executed)
+	mu.Unlock()
+	if count != 2 {
+		t.Fatalf("expected retry to run once RetryAfter elapsed despite minResourceInterval; executions=%d", count)
+	}
+}
+
+func TestProcessPendingTriggers_ExpiresStaleEventsAndResourceEntries(t *testing.T) {
+	t.Parallel()
+	cfg := DefaultTriggerManagerConfig()
+	cfg.EventWindow = time.Minute
+	cfg.BusyThreshold = 2
+	cfg.MinResourceInterval = time.Minute
+	tm := NewTriggerManager(cfg)
+	tm.SetOnTrigger(func(context.Context, PatrolScope) {})
+
+	tm.mu.Lock()
+	stale := time.Now().Add(-5 * time.Minute)
+	tm.recentEvents = []time.Time{stale, stale}
+	tm.currentInterval = 5 * time.Minute
+	tm.lastPatrolByResource["ephemeral-container"] = stale
+	tm.pendingTriggers = append(tm.pendingTriggers, PatrolScope{
+		Priority:    triggerPriorityAlertFired,
+		Reason:      TriggerReasonAlertFired,
+		ResourceIDs: []string{"vm-1"},
+	})
+	tm.mu.Unlock()
+
+	tm.processPendingTriggers(context.Background())
+
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	if len(tm.recentEvents) != 0 {
+		t.Errorf("expected stale recentEvents to be pruned, got %d", len(tm.recentEvents))
+	}
+	if tm.currentInterval != 30*time.Minute {
+		t.Errorf("expected currentInterval to recover to quiet mode (30m), got %v", tm.currentInterval)
+	}
+	if _, exists := tm.lastPatrolByResource["ephemeral-container"]; exists {
+		t.Error("expected expired resource rate-limit entry to be pruned")
+	}
+}

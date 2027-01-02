@@ -198,7 +198,7 @@ func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget,
 	case docker.UpdateStatus == nil:
 		return patrolUpdateTarget{}, "Pulse has not checked its image for updates yet."
 	case strings.TrimSpace(docker.UpdateStatus.Error) != "":
-		return patrolUpdateTarget{}, "Pulse can't check its image for updates."
+		return patrolUpdateTarget{}, ai.PatrolImageCheckProblem(docker.UpdateStatus.Error)
 	}
 	return patrolUpdateTarget{resource: resource, capability: dockerUpdateCapability}, ""
 }
