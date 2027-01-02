@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
@@ -214,72 +213,62 @@ func (r *Router) handleUpdateCompanionConfig(w http.ResponseWriter, req *http.Re
 
 	r.relayEditMu.Lock()
 	defer r.relayEditMu.Unlock()
-	r.relayConfigMu.Lock()
-	unlockConfig := sync.OnceFunc(r.relayConfigMu.Unlock)
-	defer unlockConfig()
-
-	prev, err := r.persistence.LoadRelayConfig()
-	if err != nil {
-		http.Error(w, "failed to load companion config", http.StatusInternalServerError)
-		return
-	}
-
-	cfg := *prev
-	comp := cfg.Companion
-
-	if update.ClearWebhook {
-		comp.WebhookURL = ""
-	} else if update.WebhookURL != nil && strings.TrimSpace(*update.WebhookURL) != "" {
-		validated, err := validateCompanionWebhookInput(*update.WebhookURL)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		comp.WebhookURL = validated
-	}
-
-	if update.WatchdogEnabled != nil {
-		comp.WatchdogEnabled = *update.WatchdogEnabled
-	}
-	if update.GraceSeconds != nil {
-		comp.GraceSeconds = relay.NormalizeCompanionGraceSeconds(*update.GraceSeconds)
-	} else if comp.GraceSeconds == 0 {
-		comp.GraceSeconds = relay.NormalizeCompanionGraceSeconds(0)
-	}
-	if update.WebhookFormat != nil {
-		comp.WebhookFormat = relay.NormalizeCompanionWebhookFormat(*update.WebhookFormat)
-	} else if comp.WebhookFormat == "" {
-		comp.WebhookFormat = "generic"
-	}
-	if update.InstanceLabel != nil {
-		comp.InstanceLabel = sanitizeCompanionInstanceLabel(*update.InstanceLabel)
-	}
-	if update.BrowserRemoteEnabled != nil {
-		comp.BrowserRemoteEnabled = *update.BrowserRemoteEnabled
-	}
-
-	if comp.WatchdogEnabled && comp.WebhookURL == "" {
-		http.Error(w, "configure an off-site https webhook URL before enabling the watchdog", http.StatusBadRequest)
-		return
-	}
-
-	cfg.Companion = comp
-
-	// Auto-enable the outbound relay tunnel when either Cloud Companion capability is enabled.
 	identityGenerated := false
-	if comp.WatchdogEnabled || comp.BrowserRemoteEnabled {
-		cfg.Enabled = true
-		generated, err := ensureRelayIdentityKeyPair(&cfg)
-		if err != nil {
-			log.Error().Err(err).Msg("Failed to generate relay identity keypair for Cloud Companion")
-			http.Error(w, "failed to prepare relay tunnel identity", http.StatusInternalServerError)
-			return
-		}
-		identityGenerated = generated
-	}
+	prev, cfg, ok := r.editRelayConfig(w, "companion config", func(cfg *relay.Config) bool {
+		comp := cfg.Companion
 
-	if err := r.persistence.SaveRelayConfig(cfg); err != nil {
-		http.Error(w, "failed to save companion config", http.StatusInternalServerError)
+		if update.ClearWebhook {
+			comp.WebhookURL = ""
+		} else if update.WebhookURL != nil && strings.TrimSpace(*update.WebhookURL) != "" {
+			validated, err := validateCompanionWebhookInput(*update.WebhookURL)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return false
+			}
+			comp.WebhookURL = validated
+		}
+
+		if update.WatchdogEnabled != nil {
+			comp.WatchdogEnabled = *update.WatchdogEnabled
+		}
+		if update.GraceSeconds != nil {
+			comp.GraceSeconds = relay.NormalizeCompanionGraceSeconds(*update.GraceSeconds)
+		} else if comp.GraceSeconds == 0 {
+			comp.GraceSeconds = relay.NormalizeCompanionGraceSeconds(0)
+		}
+		if update.WebhookFormat != nil {
+			comp.WebhookFormat = relay.NormalizeCompanionWebhookFormat(*update.WebhookFormat)
+		} else if comp.WebhookFormat == "" {
+			comp.WebhookFormat = "generic"
+		}
+		if update.InstanceLabel != nil {
+			comp.InstanceLabel = sanitizeCompanionInstanceLabel(*update.InstanceLabel)
+		}
+		if update.BrowserRemoteEnabled != nil {
+			comp.BrowserRemoteEnabled = *update.BrowserRemoteEnabled
+		}
+
+		if comp.WatchdogEnabled && comp.WebhookURL == "" {
+			http.Error(w, "configure an off-site https webhook URL before enabling the watchdog", http.StatusBadRequest)
+			return false
+		}
+
+		cfg.Companion = comp
+
+		// Auto-enable the outbound relay tunnel when either Cloud Companion capability is enabled.
+		if comp.WatchdogEnabled || comp.BrowserRemoteEnabled {
+			cfg.Enabled = true
+			generated, err := ensureRelayIdentityKeyPair(cfg)
+			if err != nil {
+				log.Error().Err(err).Msg("Failed to generate relay identity keypair for Cloud Companion")
+				http.Error(w, "failed to prepare relay tunnel identity", http.StatusInternalServerError)
+				return false
+			}
+			identityGenerated = generated
+		}
+		return true
+	})
+	if !ok {
 		return
 	}
 
@@ -288,7 +277,6 @@ func (r *Router) handleUpdateCompanionConfig(w http.ResponseWriter, req *http.Re
 	r.relayMu.RUnlock()
 
 	if (cfg.Enabled && !prev.Enabled) || identityGenerated || (cfg.Enabled && client == nil) {
-		unlockConfig() // StartRelay loads the settings again.
 		r.StopRelay()
 		r.StartRelay(context.Background())
 	} else if compClient, ok := client.(companionRelayClient); ok {
@@ -298,7 +286,7 @@ func (r *Router) handleUpdateCompanionConfig(w http.ResponseWriter, req *http.Re
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(r.buildCompanionResponse(&cfg))
+	_ = json.NewEncoder(w).Encode(r.buildCompanionResponse(cfg))
 }
 
 func (r *Router) handleCompanionTestAlert(w http.ResponseWriter, req *http.Request) {
