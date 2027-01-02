@@ -6694,3 +6694,11 @@ Proof: `internal/telemetry/availability_push_test.go`,
 update when the host module is off. Only the authenticated primary destination counts.
 Privileges, helper checks and the data sent for updates are unchanged.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.
+
+### Sign-out addresses are web addresses (1 January 2027)
+
+An OIDC provider's sign-out address must be an absolute `http` or `https` URL without a sign-in
+name or password. Pulse checks it when a provider is added or changed, and again before
+`GET /api/security/status` sends it to the browser, so imported, older and environment values are
+covered. An address that fails is left out and sign-out stays local.
+Proof: `internal/api/sso_logout_url_test.go`.

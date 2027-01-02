@@ -412,7 +412,10 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			SessionCapabilities:          r.securityStatusSessionCapabilities(req.Context()),
 			SettingsCapabilities:         r.securityStatusSettingsCapabilitiesFromSnapshot(authSnapshot),
 		}
-		if primaryOIDCConfig != nil && ssoSessionUsername != "" {
+		// The browser opens this address at sign-out. Saved, imported and
+		// environment values are checked here too, not only when settings change.
+		if primaryOIDCConfig != nil && ssoSessionUsername != "" &&
+			validateURL(primaryOIDCConfig.LogoutURL, []string{"https", "http"}) {
 			authenticatedStatus.SSOLogoutURL = primaryOIDCConfig.LogoutURL
 		}
 		if !authSnapshot.canAccessAdminSurface(config.ScopeSettingsRead) {
