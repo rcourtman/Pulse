@@ -360,4 +360,37 @@ describe('GuestDrawerHistory filesystem provenance', () => {
     setFromAgent(false);
     expect(screen.queryByText('Latest from Pulse agent')).not.toBeInTheDocument();
   });
+
+  // #3830: agent and Proxmox rates differ widely, so the step needs a mark.
+  it('marks where stored Disk I/O changes source', async () => {
+    const minute = (index: number) => start + index * 60_000;
+    const rates = [0, 0, 68, 70, 0].map((value, index) => point(minute(index), value));
+    const marks = (...indexes: number[]) => indexes.map((index) => point(minute(index), 1));
+    const fetch = vi.spyOn(ChartsAPI, 'getMetricsHistory');
+    const show = async (metrics: AllMetricsHistoryResponse['metrics']) => {
+      cleanup();
+      resetCreateNonSuspendingQueryCacheForTest();
+      fetch.mockResolvedValue(response(metrics));
+      render(() => <GuestDrawerHistory target={target} range="1h" />);
+      await screen.findByRole('slider', { name: 'Inspect Disk I/O history' });
+      return {
+        lines: [...document.querySelectorAll('[data-history-source-change]')].map((line) =>
+          line.getAttribute('data-history-source-change'),
+        ),
+        note: document.querySelector('[data-history-source-changes]')?.textContent,
+      };
+    };
+    const io = { diskread: rates, diskwrite: rates };
+    expect(await show(io)).toEqual({ lines: [], note: undefined });
+    expect(await show({ ...io, diskio_agent: marks(0, 1, 2, 3, 4) })).toEqual({
+      lines: [],
+      note: undefined,
+    });
+    const once = await show({ ...io, diskio_agent: marks(2, 3, 4) });
+    expect(once.lines).toEqual(['agent']);
+    expect(once.note).toMatch(/^Source changed: Proxmox to Pulse agent, .+\.$/);
+    const twice = await show({ ...io, diskio_agent: marks(2, 3) });
+    expect(twice.lines).toEqual(['agent', 'proxmox']);
+    expect(twice.note).toMatch(/^Source changed 2 times\. Latest: Pulse agent to Proxmox, .+\.$/);
+  });
 });

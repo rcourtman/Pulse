@@ -144,6 +144,10 @@ Enrollment still requires a private write before releasing credentials.
 
 `cmd/pulse-agent/main.go` records the version as failed whenever the rollback deadline passes, also when it was ready and reporting but the helper could not commit it. The retry then waits an hour, doubling to a day, instead of downloading the same version every two minutes.
 
+### Per-guest backup age limits leave agent lifecycle unchanged (25 December 2026)
+
+`internal/api/{recovery_handlers.go,attention_handlers.go}` also pass each guest's own backup age limit into protection posture reads (`#5915`), and `internal/api/reporting_backup_health.go` marks workloads excluded from Recovery Coverage. Agent registration, enrollment, command execution and token scopes do not change.
+
 ### Recovery posture coverage exclusions leave agent lifecycle unchanged (21 December 2026)
 
 `internal/api/{recovery_handlers.go,attention_handlers.go,router.go}` wire tenant-scoped `AlertConfig` Recovery Coverage exclusions into protection posture reads (`#4909`) without altering agent registration, enrollment, command execution, or token scopes.
@@ -6749,7 +6753,12 @@ tenant admission, approvals and typed action-runner exclusions are unchanged.
 The host agent validates and canonicalises the numeric VMID, requires its
 current local-node config, and reads the fixed trusted `qm config --current`
 without QGA before and after one absolute-path `qm guest exec`. Missing,
-ambiguous, oversized or locked config fails closed. Per-VM process-wide
+ambiguous, oversized or locked config fails closed. Replication freezes a guest
+without a config lock, so both checks first look for the VM in
+`/etc/pve/replication.cfg`. Only a VM with a job costs a `pvesh` status read,
+which defers the command while that job may be freezing the guest, by the same
+one-hour rule as the server's reads. An unreadable status fails closed, and the
+config lock is read last. Per-VM process-wide
 admission serialises concurrent commands, respects cancellation and bounds
 state to 4,096 entries. Unknown handed-off completion or postflight lock/owner
 loss imposes a one-minute uncertainty pause; no command is replayed. The next
@@ -6774,6 +6783,7 @@ thaw or automatically restart from this guard. Raw host-shell commands and
 typed VM lifecycle operations are not relabelled as guarded guest reads.
 
 `TestCommandClientGuestExecutionAdmissionContract` pins no unverified handoff.
+`TestGuestExecWaitsForReplicationFreeze` pins the replication checks.
 `TestVMGuestExecCapabilityBoundToRegisteredSession` pins old/unknown
 agent rejection and retained deferral. Config ambiguity, cancellation,
 serialization/capacity and explicit-resumption controls are source proofs, not
@@ -11657,7 +11667,8 @@ the next report tick. Repeated timeouts double the wait, up to 12 hours. Live im
 shared-size computation; they keep image identity fresh while projecting size
 and container-count detail from that cached storage snapshot. This changes
 neither agent enrollment nor report authority; it bounds the collection work
-attached to that lifecycle (#1729).
+attached to that lifecycle (#1729). Image digests and container sizes follow the
+same 15-minute limit, and a report does not repeat a Docker call that timed out.
 
 ### Host removal blocks clear from every store on re-enroll
 

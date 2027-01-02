@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -546,6 +547,8 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 	intelCtx, intelCancel := context.WithTimeout(ctx, 5*time.Second)
 	guestIntel := p.gatherGuestIntelligenceForScope(intelCtx, snap, scope)
 	intelCancel()
+
+	snap = p.withBackupPostures(snap)
 
 	// Phase 1: Deterministic triage
 	triageResult := p.runDeterministicTriageState(ctx, snap, scope, guestIntel)
@@ -1184,9 +1187,9 @@ type seedSection struct {
 
 // seedForecast represents a capacity forecast for seed context.
 type seedForecast struct {
-	name, resourceID, metric, severity string
-	daysToFull                         int
-	dailyChange, current               float64
+	name, resourceID, metric string
+	daysToFull               int
+	dailyChange, current     float64
 }
 
 func (p *PatrolService) buildTriageSeedContextState(
@@ -1227,17 +1230,31 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 		_, connection := snap.ConnectionHealth[id]
 		return connection && !scopedSet[id]
 	})
+	for _, flag := range triage.Flags {
+		if flag.ReportID != "" {
+			// An alert names a disk or a container by its own reference. The
+			// inventory rows below are keyed by the resource it belongs to.
+			seedSet[flag.ReportID] = true
+		}
+	}
 
 	var findingsCtx string
 	var seededFindingIDs []string
 	if !isPatrolObjectivePlanningScope(scope) {
 		findingsCtx, seededFindingIDs = p.seedFindingsAndContextState(scope, snap)
+		for _, id := range seededFindingIDs {
+			// The seed asks whether each open finding still holds, so it also
+			// carries the current row of the resource the finding is on.
+			if f := p.findings.Get(id); f != nil && f.ResourceID != "" {
+				seedSet[f.ResourceID] = true
+			}
+		}
 	}
 	now := time.Now()
 
 	sections := []seedSection{
 		// P0 — always include.
-		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage)},
+		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage) + "Current time: " + now.UTC().Format("2006-01-02 15:04 UTC") + ".\n\n"},
 		{priority: 0, name: "filesystem_observation", content: patrolFilesystemObservationBriefing(triage.hostFilesystems)},
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
@@ -1660,6 +1677,7 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 	p.mu.RLock()
 	bs := p.baselineStore
 	mh := p.metricsHistory
+	stored := p.watchHistory
 	pd := p.patternDetector
 	p.mu.RUnlock()
 
@@ -1740,74 +1758,74 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 	// finding with a verified capacity signal. Low, stable utilization is
 	// ignored so calm resources do not add noise.
 	const elevatedUsagePct = 80.0
+	addForecast := func(resourceID, resourceName, metricName string, points []MetricPoint, currentValue float64) {
+		trend := patrolDiskTrendFrom(points, currentValue)
+		if !trend.known || (!trend.filling && currentValue < elevatedUsagePct) {
+			return
+		}
+		forecast := seedForecast{
+			name:        resourceName,
+			resourceID:  resourceID,
+			metric:      metricName,
+			daysToFull:  -1,
+			dailyChange: trend.perDay,
+			current:     currentValue,
+		}
+		if trend.filling {
+			forecast.daysToFull = int(math.Ceil(trend.daysToFull))
+			if forecast.daysToFull > 30 && currentValue < elevatedUsagePct {
+				return
+			}
+		}
+		intel.forecasts = append(intel.forecasts, forecast)
+	}
+	// The points kept in memory reach back hours, too short to predict days
+	// ahead. The stored history does, and is found by the ID used here.
+	diskHistory := func(resourceID string, inMemory func() []MetricPoint) []MetricPoint {
+		if stored != nil {
+			return stored(resourceID, patrolWatchHistoryWindow)
+		}
+		if mh == nil {
+			return nil
+		}
+		return inMemory()
+	}
+	guestHistory := func(g patrolPrecomputeGuestSource, metric string) []MetricPoint {
+		points := mh.GetGuestMetrics(g.metricsID, metric, 48*time.Hour)
+		if len(points) < 5 && g.id != g.metricsID {
+			points = mh.GetGuestMetrics(g.id, metric, 48*time.Hour)
+		}
+		return points
+	}
 	if mh != nil {
-		addForecast := func(resourceID, resourceName, metricName string, points []MetricPoint, currentValue float64) {
-			if len(points) < 5 {
-				return
-			}
-			samples := make([]float64, len(points))
-			for i, pt := range points {
-				samples[i] = pt.Value
-			}
-			trend := baseline.CalculateTrend(samples, currentValue)
-			if trend == nil {
-				return
-			}
-			filling := trend.DaysToFull > 0 && trend.DaysToFull <= 30
-			elevated := currentValue >= elevatedUsagePct
-			if !filling && !elevated {
-				return
-			}
-			intel.forecasts = append(intel.forecasts, seedForecast{
-				name:        resourceName,
-				resourceID:  resourceID,
-				metric:      metricName,
-				severity:    trend.Severity,
-				daysToFull:  trend.DaysToFull,
-				dailyChange: trend.DailyChange,
-				current:     currentValue,
-			})
-		}
 		for _, n := range nodeSources {
-			pts := mh.GetNodeMetrics(n.metricsID, "memory", 48*time.Hour)
-			if len(pts) < 5 && n.id != n.metricsID {
-				pts = mh.GetNodeMetrics(n.id, "memory", 48*time.Hour)
+			points := mh.GetNodeMetrics(n.metricsID, "memory", 48*time.Hour)
+			if len(points) < 5 && n.id != n.metricsID {
+				points = mh.GetNodeMetrics(n.id, "memory", 48*time.Hour)
 			}
-			if len(pts) >= 5 {
-				addForecast(n.id, n.name, "memory", pts, n.memPercent)
-			}
+			addForecast(n.id, n.name, "memory", points, n.memPercent)
 		}
-		for _, g := range guestSources {
-			if g.template || g.status != "running" {
-				continue
-			}
-			if g.memoryKnown {
-				pts := mh.GetGuestMetrics(g.metricsID, "memory", 48*time.Hour)
-				if len(pts) < 5 && g.id != g.metricsID {
-					pts = mh.GetGuestMetrics(g.id, "memory", 48*time.Hour)
-				}
-				if len(pts) >= 5 {
-					addForecast(g.id, g.name, "memory", pts, g.memPercent)
-				}
-			}
-			pts := mh.GetGuestMetrics(g.metricsID, "disk", 48*time.Hour)
-			if len(pts) < 5 && g.id != g.metricsID {
-				pts = mh.GetGuestMetrics(g.id, "disk", 48*time.Hour)
-			}
-			if len(pts) >= 5 {
-				addForecast(g.id, g.name, "disk", pts, g.diskPercent)
-			}
+	}
+	for _, g := range guestSources {
+		if g.template || g.status != "running" {
+			continue
 		}
-		for _, s := range storageSources {
+		if g.memoryKnown && mh != nil {
+			addForecast(g.id, g.name, "memory", guestHistory(g, "memory"), g.memPercent)
+		}
+		// Proxmox reports 0 for a VM whose disks it cannot look inside.
+		if g.diskPercent > 0 {
+			addForecast(g.id, g.name, "disk", diskHistory(g.id, func() []MetricPoint { return guestHistory(g, "disk") }), g.diskPercent)
+		}
+	}
+	for _, s := range storageSources {
+		addForecast(s.id, s.name, "usage", diskHistory(s.id, func() []MetricPoint {
 			queryID := s.metricsID
 			if strings.TrimSpace(queryID) == "" {
 				queryID = s.id
 			}
-			allMetrics := mh.GetAllStorageMetrics(queryID, 48*time.Hour)
-			if pts, ok := allMetrics["usage"]; ok && len(pts) >= 5 {
-				addForecast(s.id, s.name, "usage", pts, s.usagePercent)
-			}
-		}
+			return mh.GetAllStorageMetrics(queryID, 48*time.Hour)["usage"]
+		}), s.usagePercent)
 	}
 
 	// Failure predictions
@@ -1846,7 +1864,9 @@ type patrolGuestInventoryRow struct {
 	backupsUnseen bool
 	// backupsExcluded says that somebody left it out of the backup checks.
 	backupsExcluded bool
-	reachable       string
+	// backupMaxAge is the guest's own limit, zero without one.
+	backupMaxAge time.Duration
+	reachable    string
 	// fullest is how full the fullest filesystem is, and fullestWhere names it.
 	// disk is of all of them together, and can hide a full one.
 	fullest      float64
@@ -1999,6 +2019,12 @@ func patrolNodeInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool)
 	return scopedNodes
 }
 
+// applyBackupPosture takes over what somebody set for this guest's backups.
+func (g *patrolGuestInventoryRow) applyBackupPosture(posture recoverymodel.ProtectionPosture) {
+	g.backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+	g.backupMaxAge = time.Duration(posture.FreshnessWindowSeconds) * time.Second
+}
+
 // withBackupHistory adds what the recovery history knows to these guests: a
 // good backup that Pulse can't list right now, as after a restart while the
 // backup server is away, and that somebody left a guest out of the checks.
@@ -2009,13 +2035,13 @@ func (p *PatrolService) withBackupHistory(guests []patrolGuestInventoryRow) []pa
 			ids = append(ids, guest.id)
 		}
 	}
-	postures, _ := p.readBackupPostures(ids)
+	postures, _ := p.guestBackupPostures(ids)
 	for i := range guests {
 		posture, found := postures[guests[i].id]
 		if !found {
 			continue
 		}
-		guests[i].backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+		guests[i].applyBackupPosture(posture)
 		if good := posture.LastSuccessfulPointAt; good != nil && good.After(guests[i].lastBackup) {
 			guests[i].lastBackup = *good
 		}
@@ -2034,6 +2060,16 @@ func patrolFullestGuestFilesystem(disks []unifiedresources.DiskInfo) (percent fl
 }
 
 func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
+	rows := patrolGuestInventoryRowsWithoutBackupPolicy(snap, scopedSet, guestIntel)
+	for i := range rows {
+		if posture, ok := snap.backupPostures[rows[i].id]; ok {
+			rows[i].applyBackupPosture(posture)
+		}
+	}
+	return rows
+}
+
+func patrolGuestInventoryRowsWithoutBackupPolicy(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
 	rs := snap.readState
 	if rs != nil {
 		guests := make([]patrolGuestInventoryRow, 0, len(rs.VMs())+len(rs.Containers()))
@@ -2990,6 +3026,9 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
+				if g.backupMaxAge > 0 && !g.backupsExcluded && !g.backupsUnseen {
+					backup += " (its own limit: " + formatPatrolWatchAge(g.backupMaxAge) + ")"
+				}
 				sb.WriteString(seedf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
 					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g), g.status, g.reachable, backup))
 			}
@@ -3017,8 +3056,8 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 		rows := patrolDockerHostRows(snap, scopedSet)
 		if len(rows) > 0 {
 			sb.WriteString("# Docker\n")
-			sb.WriteString("| Host | Containers | Running | Stopped |\n")
-			sb.WriteString("|------|------------|---------|--------|\n")
+			sb.WriteString("| Host | Containers | Running | Not running |\n")
+			sb.WriteString("|------|------------|---------|-------------|\n")
 			for _, row := range rows {
 				sb.WriteString(seedf("| %s | %d | %d | %d |\n",
 					row.host, row.containerCount, row.runningCount, row.stoppedCount))
@@ -3673,7 +3712,7 @@ func (p *PatrolService) seedFindingsAndContextState(scope *PatrolScope, snap pat
 			}
 
 			sb.WriteString(seedf("- [%s] %s on %s (ID: %s, Severity: %s, Detected: %s)\n",
-				f.ID, f.Title, f.ResourceName, f.ResourceID, f.Severity, f.DetectedAt.Format("2006-01-02 15:04")))
+				f.ID, f.Title, f.ResourceName, f.ResourceID, f.Severity, f.DetectedAt.UTC().Format("2006-01-02 15:04 UTC")))
 			if f.UserNote != "" {
 				sb.WriteString(fmt.Sprintf("  User note: %q\n", f.UserNote))
 			}

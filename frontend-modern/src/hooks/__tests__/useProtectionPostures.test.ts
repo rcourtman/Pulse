@@ -46,6 +46,27 @@ describe('useProtectionPostures transport', () => {
     expect(requestLine.length).toBeLessThan(8190);
   });
 
+  it("keeps a guest's own backup age limit beside the shared policy", async () => {
+    const own = { ...protectionPosture('vm:weekly'), freshnessWindowSeconds: 777_600 };
+    apiFetchJSONMock.mockResolvedValue({
+      data: [own, protectionPosture('vm:plain')],
+      policy: protectionPolicy,
+    });
+    let dispose = () => {};
+    const hook = createRoot((rootDispose) => {
+      dispose = rootDispose;
+      return useProtectionPostures(() => ['vm:plain', 'vm:weekly']);
+    });
+    try {
+      await vi.waitFor(() => expect(hook.postures()).toHaveLength(2));
+      expect(hook.postureByResourceID().get('vm:weekly')?.freshnessWindowSeconds).toBe(777_600);
+      expect(hook.postureByResourceID().get('vm:plain')?.freshnessWindowSeconds).toBeUndefined();
+      expect(hook.policy()).toEqual(protectionPolicy);
+    } finally {
+      dispose();
+    }
+  });
+
   it('rejects a batch larger than the limit', () => {
     const resourceIDs = Array.from(
       { length: MAX_PROTECTION_POSTURE_BATCH_SIZE + 1 },

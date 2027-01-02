@@ -384,6 +384,8 @@ export interface BackupDisplayThresholds {
   staleHours: number;
   freshHoursFromOverride: boolean;
   staleHoursFromOverride: boolean;
+  /** Someone left this guest out of Recovery Coverage on purpose. */
+  excludedFromCoverage?: boolean;
 }
 
 /**
@@ -413,6 +415,7 @@ export const resolveBackupDisplayThresholds = (
     staleHours: Math.max(overrideStale ?? defaultStale, freshHours),
     freshHoursFromOverride: overrideFresh !== null,
     staleHoursFromOverride: overrideStale !== null,
+    ...(backupOverride?.excludeFromCoverage ? { excludedFromCoverage: true } : {}),
   };
 };
 

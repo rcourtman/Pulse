@@ -69,6 +69,23 @@ const STATE_FALLBACK_LABEL: Record<BackupExceptionTone, string> = {
 const isExceptionTone = (key: string): key is BackupExceptionTone =>
   key === 'attention' || key === 'unprotected' || key === 'unknown';
 
+// Guests with their own backup age limit can share the overdue group with
+// guests on the shared one. Name a limit only when it is true of every row.
+const overdueGroupLabel = (
+  rows: readonly WorkloadCoverageRow[],
+  policy: ProtectionPosturePolicy | null,
+): string => {
+  const windows = new Set(
+    rows.map(
+      (row) => row.protectionPosture?.freshnessWindowSeconds ?? policy?.freshnessWindowSeconds ?? 0,
+    ),
+  );
+  const [seconds] = windows;
+  return windows.size === 1 && seconds > 0
+    ? `No backup in ${formatPostureWindow(seconds)}`
+    : 'Backup overdue';
+};
+
 /** A group's name even when no guest is in it, so a filter for it stays readable. */
 export const backupExceptionGroupLabel = (
   key: string,
@@ -157,6 +174,9 @@ export function buildBackupVerdict(
     }
     group.rows.push(row);
   }
+
+  const overdue = groups.get('stale');
+  if (overdue) overdue.label = overdueGroupLabel(overdue.rows, policy);
 
   const exceptions = [...groups.values()].sort(
     (a, b) =>

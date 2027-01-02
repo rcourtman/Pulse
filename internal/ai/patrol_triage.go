@@ -1,14 +1,19 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 // TriageFlag represents a single deterministic issue detected during triage.
@@ -105,14 +110,15 @@ func (p *PatrolService) runDeterministicTriageState(
 	flags = append(flags, triageConnectivityChecksState(snap, guestIntel, scopedSet)...)
 	flags = append(flags, triageRecentChanges(intel)...)
 	flags = deduplicateTriageFlags(flags)
-	reportIDs := patrolReportIDResolver(snap)
-	resourceTypes := patrolResourceTypesByID(snap)
+	reportTargets := patrolReportTargetResolver(snap)
 	for i := range flags {
-		// "node" is also what an ID of unknown shape falls back to.
-		if resourceType := resourceTypes[canonicalPatrolScopeToken(flags[i].ResourceID)]; resourceType != "" && flags[i].ResourceType == "node" {
-			flags[i].ResourceType = resourceType
+		target := reportTargets(flags[i])
+		flags[i].ReportID = target.id
+		if target.resourceType != "" && !target.isType(flags[i].ResourceType) {
+			// An alert or trend names a resource by ID alone, so its type was
+			// only guessed from how the ID is spelled.
+			flags[i].ResourceType = target.resourceType
 		}
-		flags[i].ReportID = reportIDs(flags[i].ResourceID)
 	}
 
 	flaggedIDs := make(map[string]bool, len(flags))
@@ -519,7 +525,7 @@ func triageBackupChecks(guests []patrolGuestInventoryRow) []TriageFlag {
 		if guest.gType == "VM" {
 			resourceType = "vm"
 		}
-		flags = append(flags, triageBackupFlag(guest.id, guest.name, resourceType, guest.lastBackup, now)...)
+		flags = append(flags, triageBackupFlag(guest.id, guest.name, resourceType, guest.lastBackup, guest.backupMaxAge, now)...)
 	}
 
 	return flags
@@ -866,15 +872,15 @@ func formatTriageHealthySummarySection(triage *TriageResult) string {
 	if triage.Summary.UnknownGuests > 0 {
 		sb.WriteString(fmt.Sprintf(", %d unknown (Pulse can't tell whether they run)", triage.Summary.UnknownGuests))
 	}
-	sb.WriteString("\n")
-	sb.WriteString(fmt.Sprintf("Storage: %d resources monitored (%d pools, %d physical disks)\n",
+	sb.WriteString(fmt.Sprintf("; %d unflagged\n", healthyGuests))
+	sb.WriteString(fmt.Sprintf("Storage: %d unflagged (all storage: %d pools, %d physical disks)\n",
 		healthyStorage,
 		triage.Summary.TotalStoragePools,
 		triage.Summary.TotalPhysicalDisks))
-	sb.WriteString(fmt.Sprintf("Docker: %d hosts\n", healthyDocker))
-	sb.WriteString(fmt.Sprintf("TrueNAS: %d systems\n", healthyTrueNAS))
-	sb.WriteString(fmt.Sprintf("PBS: %d instances\n", healthyPBS))
-	sb.WriteString(fmt.Sprintf("PMG: %d instances\n", healthyPMG))
+	sb.WriteString(fmt.Sprintf("Docker: %d hosts unflagged\n", healthyDocker))
+	sb.WriteString(fmt.Sprintf("TrueNAS: %d systems unflagged\n", healthyTrueNAS))
+	sb.WriteString(fmt.Sprintf("PBS: %d instances unflagged\n", healthyPBS))
+	sb.WriteString(fmt.Sprintf("PMG: %d instances unflagged\n", healthyPMG))
 	return sb.String()
 }
 
@@ -939,7 +945,11 @@ func triageBuildSummaryState(snap patrolRuntimeState, flaggedIDs map[string]bool
 	return summary
 }
 
-func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup, now time.Time) []TriageFlag {
+// patrolBackupMaxAge is how old a guest's backup may be in a Patrol run when the
+// guest has no backup age limit of its own.
+const patrolBackupMaxAge = 48 * time.Hour
+
+func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup time.Time, maxAge time.Duration, now time.Time) []TriageFlag {
 	if lastBackup.IsZero() {
 		return []TriageFlag{{
 			ResourceID:   resourceID,
@@ -951,8 +961,11 @@ func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup,
 		}}
 	}
 
+	if maxAge <= 0 {
+		maxAge = patrolBackupMaxAge
+	}
 	age := now.Sub(lastBackup)
-	if age <= 48*time.Hour {
+	if age <= maxAge {
 		return nil
 	}
 
@@ -963,9 +976,9 @@ func triageBackupFlag(resourceID, resourceName, resourceType string, lastBackup,
 		ResourceType: resourceType,
 		Category:     "backup",
 		Severity:     "warning",
-		Reason:       fmt.Sprintf("Last backup %dh ago (threshold: 48h)", hours),
+		Reason:       fmt.Sprintf("Last backup %dh ago (threshold: %dh)", hours, int(maxAge.Hours())),
 		Value:        age.Hours(),
-		Threshold:    48,
+		Threshold:    maxAge.Hours(),
 	}}
 }
 
@@ -983,17 +996,24 @@ func triageMapAnomalySeverity(anomaly baseline.AnomalyReport) (string, bool) {
 	}
 }
 
+// triageAlertCategory reads the alert's type, not merely the word "disk" in it:
+// a failing, worn or hot disk is a health problem, and neither that nor disk
+// throughput says anything about how full it is.
 func triageAlertCategory(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
 	switch {
 	case triageAlertReportsCondition(typ):
 		return "health"
-	case strings.Contains(typ, "cpu"), strings.Contains(typ, "memory"):
-		return "performance"
-	case strings.Contains(typ, "disk"), strings.Contains(typ, "storage"):
-		return "capacity"
 	case strings.Contains(typ, "backup"):
 		return "backup"
+	case strings.Contains(typ, "health"), strings.Contains(typ, "wearout"), strings.Contains(typ, "temp"),
+		strings.Contains(typ, "topology"), strings.Contains(typ, "oom"):
+		return "health"
+	case strings.Contains(typ, "cpu"), strings.Contains(typ, "memory"),
+		strings.Contains(typ, "diskread"), strings.Contains(typ, "diskwrite"):
+		return "performance"
+	case typ == "usage", strings.Contains(typ, "disk"), strings.Contains(typ, "storage"):
+		return "capacity"
 	default:
 		return "health"
 	}
@@ -1013,16 +1033,20 @@ func triageAlertReportsCondition(typ string) bool {
 
 func triageAlertMetric(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
-	switch {
-	case triageAlertReportsCondition(typ):
-		return ""
-	case strings.Contains(typ, "cpu"):
-		return "cpu"
-	case strings.Contains(typ, "memory"):
-		return "memory"
-	case strings.Contains(typ, "disk"):
-		return "disk"
-	case strings.Contains(typ, "storage"):
+	switch triageAlertCategory(typ) {
+	case "performance":
+		switch {
+		case strings.Contains(typ, "cpu"):
+			return "cpu"
+		case strings.Contains(typ, "memory"):
+			return "memory"
+		default:
+			return "diskio"
+		}
+	case "capacity":
+		if strings.Contains(typ, "disk") {
+			return "disk"
+		}
 		return "usage"
 	default:
 		return ""
@@ -1240,6 +1264,8 @@ func triageFlagLabel(flag TriageFlag) string {
 		return "High CPU"
 	case flag.Category == "performance" && flag.Metric == "memory":
 		return "High Memory"
+	case flag.Category == "performance" && flag.Metric == "diskio":
+		return "High Disk I/O"
 	case flag.Category == "capacity" && (flag.Metric == "disk" || flag.Metric == "usage"):
 		return "High Disk Usage"
 	case flag.Category == "backup":
@@ -1268,10 +1294,7 @@ func triageUniqueFlaggedByType(flags []TriageFlag, resourceType string) int {
 		if flag.ResourceType != resourceType {
 			continue
 		}
-		id := flag.ResourceID
-		if id == "" {
-			id = flag.ResourceName
-		}
+		id := cmp.Or(flag.ReportID, flag.ResourceID, flag.ResourceName)
 		if id != "" {
 			unique[id] = true
 		}
@@ -1289,10 +1312,7 @@ func triageUniqueFlaggedByTypes(flags []TriageFlag, resourceTypes ...string) int
 		if !allowed[flag.ResourceType] {
 			continue
 		}
-		id := flag.ResourceID
-		if id == "" {
-			id = flag.ResourceName
-		}
+		id := cmp.Or(flag.ReportID, flag.ResourceID, flag.ResourceName)
 		if id != "" {
 			unique[id] = true
 		}
@@ -1300,12 +1320,23 @@ func triageUniqueFlaggedByTypes(flags []TriageFlag, resourceTypes ...string) int
 	return len(unique)
 }
 
-// patrolReportIDResolver maps a triage resource reference to the canonical ID
-// a finding about it is filed under: a runtime record's first ID when the
-// reference is one of its IDs, else the alert resolver's owner when that is a
-// runtime record. It indexes the inventory once per triage.
-func patrolReportIDResolver(snap patrolRuntimeState) func(string) string {
-	canonical := map[string]string{}
+// patrolReportTarget is the resource a finding about a triage flag is filed
+// under. One ID can carry several types: a Docker host is also an agent.
+type patrolReportTarget struct {
+	id, resourceType string
+	otherTypes       []string
+}
+
+func (t patrolReportTarget) isType(resourceType string) bool {
+	return t.resourceType == resourceType || slices.Contains(t.otherTypes, resourceType)
+}
+
+// patrolReportTargetResolver maps a triage resource reference to the resource
+// a finding about it is filed under: a runtime record when the reference is one
+// of its IDs, else the alert resolver's owner when that is a runtime record. It
+// indexes the inventory once per triage.
+func patrolReportTargetResolver(snap patrolRuntimeState) func(TriageFlag) patrolReportTarget {
+	canonical := map[string]patrolReportTarget{}
 	patrolVisitRuntimeResources(snap, func(record patrolRuntimeResourceRecord) bool {
 		first := ""
 		for _, id := range record.ids {
@@ -1317,28 +1348,78 @@ func patrolReportIDResolver(snap patrolRuntimeState) func(string) string {
 		if first == "" {
 			return true
 		}
+		resourceType := triageCanonicalResourceType(record.resourceType)
 		for _, id := range record.ids {
-			if token := canonicalPatrolScopeToken(id); token != "" {
-				if _, taken := canonical[token]; !taken {
-					canonical[token] = first
-				}
+			token := canonicalPatrolScopeToken(id)
+			if token == "" {
+				continue
 			}
+			target, taken := canonical[token]
+			switch {
+			case !taken:
+				target = patrolReportTarget{id: first, resourceType: resourceType}
+			case target.id == first && resourceType != "" && !target.isType(resourceType):
+				target.otherTypes = append(target.otherTypes, resourceType)
+			}
+			canonical[token] = target
 		}
 		return true
 	})
-	return func(ref string) string {
-		if id, ok := canonical[canonicalPatrolScopeToken(ref)]; ok {
-			return id
+	var resolver unifiedresources.AlertResourceReferenceResolver
+	return func(flag TriageFlag) patrolReportTarget {
+		ref := flag.ResourceID
+		if target, ok := canonical[canonicalPatrolScopeToken(ref)]; ok {
+			return target
 		}
-		if snap.alertResourceResolver != nil && strings.TrimSpace(ref) != "" {
-			if binding, ok := snap.alertResourceResolver.ResolveAlertResourceReference(ref); ok {
-				if id, ok := canonical[canonicalPatrolScopeToken(binding.ResourceID)]; ok {
-					return id
-				}
+		if strings.TrimSpace(ref) == "" {
+			return patrolReportTarget{}
+		}
+		if resolver == nil {
+			resolver = patrolAlertReferenceResolver(snap)
+		}
+		binding, _ := resolver.ResolveAlertResourceReference(ref)
+		if flag.Category == "health" {
+			if diskID := patrolAlertPhysicalDiskID(snap, ref, binding); diskID != "" {
+				return canonical[canonicalPatrolScopeToken(diskID)]
 			}
 		}
+		if binding.ResourceID == "" {
+			return patrolReportTarget{}
+		}
+		return canonical[canonicalPatrolScopeToken(binding.ResourceID)]
+	}
+}
+
+// patrolAlertPhysicalDiskID finds the disk a disk health alert is about. The
+// alert names it by machine and device path, which the shared resolver binds to
+// the machine at most because a path is not durable. Within one snapshot it is
+// exact, and the disk is what the finding belongs to.
+func patrolAlertPhysicalDiskID(snap patrolRuntimeState, ref string, owner unifiedresources.AlertResourceReference) string {
+	if snap.unifiedResourceProvider == nil || !strings.Contains(ref, "disk:") {
 		return ""
 	}
+	found := ""
+	for _, r := range snap.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypePhysicalDisk) {
+		disk := r.PhysicalDisk
+		if disk == nil {
+			continue
+		}
+		matches := r.Proxmox != nil && ref == unifiedresources.ProxmoxPhysicalDiskAlertResourceID(r.Proxmox.Instance, r.Proxmox.NodeName, disk.DevPath)
+		if !matches && owner.ResourceID != "" && r.ParentID != nil && *r.ParentID == owner.ResourceID {
+			reported := models.HostDiskSMART{Device: disk.DevPath, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model}
+			matches = slices.ContainsFunc(owner.SourceTargets, func(target unifiedresources.SourceTarget) bool {
+				return strings.EqualFold(ref, alerts.HostSMARTDiskResourceID(target.SourceID, reported))
+			})
+		}
+		if !matches {
+			continue
+		}
+		if found != "" && found != r.ID {
+			return ""
+		}
+		found = r.ID
+	}
+	return found
 }
 
 // patrolSeedID is the Resource ID cell of a seed table.

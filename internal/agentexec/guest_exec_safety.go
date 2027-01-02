@@ -25,6 +25,7 @@ const (
 	GuestExecInvalidTarget     = "the local VM identity is invalid"
 	GuestExecLockUnverified    = "the local VM backup lock could not be verified"
 	GuestExecVMLocked          = "the VM has an active operation lock"
+	GuestExecVMReplicating     = "a replication job may be freezing the VM"
 	GuestExecCompletionUnknown = "guest command completion could not be verified"
 	GuestExecCooldown          = "a previous guest command is still uncertain"
 	GuestExecCapacity          = "guest command admission is at capacity"

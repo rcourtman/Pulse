@@ -6,6 +6,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -100,6 +101,9 @@ type patrolRuntimeState struct {
 	// thresholdProvider carries the user's alert thresholds into the run. Nil
 	// means the factory alert configuration.
 	thresholdProvider ThresholdProvider
+	// backupPostures carries what the Backups page concluded, by resource ID,
+	// so a run honours exclusions and a guest's own backup age limit.
+	backupPostures map[string]recoverymodel.ProtectionPosture
 }
 
 // diskTemperatureLimits resolves the alert disk temperature policy for one

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
 
 const (
@@ -26,15 +27,18 @@ type guestExecGuard struct {
 	mu         sync.Mutex
 	entries    map[string]guestExecEntry
 	readConfig func(context.Context, string) ([]byte, error)
-	now        func() time.Time
+	// readReplication returns PVE's replication job list for a VM, or nil when
+	// the VM has no job.
+	readReplication func(context.Context, string) ([]byte, error)
+	now             func() time.Time
 }
 
 // Shared across reconnects and CommandClients in this agent process. This is
 // not a lock shared with the Pulse HTTP poller, other processes, or PVE/QGA.
-var localGuestExecGuard = newGuestExecGuard(readLocalGuestExecConfig)
+var localGuestExecGuard = newGuestExecGuard(readLocalGuestExecConfig, readLocalGuestReplication)
 
-func newGuestExecGuard(readConfig func(context.Context, string) ([]byte, error)) *guestExecGuard {
-	return &guestExecGuard{entries: make(map[string]guestExecEntry), readConfig: readConfig, now: time.Now}
+func newGuestExecGuard(readConfig, readReplication func(context.Context, string) ([]byte, error)) *guestExecGuard {
+	return &guestExecGuard{entries: make(map[string]guestExecEntry), readConfig: readConfig, readReplication: readReplication, now: time.Now}
 }
 
 func canonicalGuestExecVMID(raw string) (string, bool) {
@@ -104,6 +108,21 @@ func (g *guestExecGuard) verifyUnlocked(ctx context.Context, vmid string) error 
 	if err := ctx.Err(); err != nil {
 		return agentexec.GuestExecDeferred(agentexec.GuestExecLockUnverified)
 	}
+	// Replication freezes the guest without setting a config lock. The lock is
+	// read last, so a backup that starts during this check is still seen.
+	jobs, err := g.readReplication(ctx, vmid)
+	if err != nil {
+		return agentexec.GuestExecDeferred(agentexec.GuestExecLockUnverified)
+	}
+	if jobs != nil {
+		freezing, valid := proxmox.ReplicationJobsMayBeFreezing(jobs, g.now())
+		if !valid {
+			return agentexec.GuestExecDeferred(agentexec.GuestExecLockUnverified)
+		}
+		if freezing {
+			return agentexec.GuestExecDeferred(agentexec.GuestExecVMReplicating)
+		}
+	}
 	config, err := g.readConfig(ctx, vmid)
 	if err != nil || ctx.Err() != nil {
 		return agentexec.GuestExecDeferred(agentexec.GuestExecLockUnverified)
@@ -116,6 +135,21 @@ func (g *guestExecGuard) verifyUnlocked(ctx context.Context, vmid string) error 
 		return agentexec.GuestExecDeferred(agentexec.GuestExecVMLocked)
 	}
 	return nil
+}
+
+// guestHasReplicationJob reads PVE's replication.cfg, where each job starts a
+// section named <type>: <vmid>-<number>.
+func guestHasReplicationJob(config []byte, vmid string) bool {
+	for _, line := range strings.Split(string(config), "\n") {
+		if line == "" || line[0] == ' ' || line[0] == '\t' || line[0] == '#' {
+			continue
+		}
+		_, id, ok := strings.Cut(line, ":")
+		if ok && strings.HasPrefix(strings.TrimSpace(id), vmid+"-") {
+			return true
+		}
+	}
+	return false
 }
 
 // qm config --current emits one key/value dictionary, not pending/snapshot

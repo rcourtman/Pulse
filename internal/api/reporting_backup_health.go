@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
@@ -28,6 +29,10 @@ func backupHealthWorkloads(snapshot reportingEnrichmentSnapshot, scope config.Re
 		tags[strings.ToLower(strings.TrimSpace(tag))] = struct{}{}
 	}
 	all := len(selected) == 0 && len(tags) == 0
+	var excluded map[string]struct{}
+	if snapshot.alertManager != nil {
+		excluded = alerts.CoverageExcludedResourceIDs(snapshot.alertManager.GetConfig())
+	}
 	workloads := []model.BackupHealthWorkload{}
 	for i := range snapshot.Resources {
 		resource := &snapshot.Resources[i]
@@ -38,6 +43,7 @@ func backupHealthWorkloads(snapshot reportingEnrichmentSnapshot, scope config.Re
 			continue
 		}
 		workload := model.BackupHealthWorkload{ID: resource.ID, Name: resource.Name, Type: string(resource.Type)}
+		_, workload.Excluded = excluded[resource.ID]
 		if workload.Name == "" {
 			workload.Name = resource.ID
 		}

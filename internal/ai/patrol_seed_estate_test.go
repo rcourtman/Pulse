@@ -120,3 +120,53 @@ func TestPatrolSeedSaysWhatItLeftOut(t *testing.T) {
 		t.Errorf("a complete seed claims something is missing:\n%s", large)
 	}
 }
+
+// An alert names its resource by the collector's ID. The flag then reached the
+// model as a "node" and the resource itself was missing from the inventory.
+func TestPatrolSeedDescribesTheResourceAnAlertIsAbout(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	seed, triage, registry := patrolEstateSeed(t, models.StateSnapshot{
+		Nodes: []models.Node{
+			{ID: "office-pve1", Name: "pve1", Instance: "office", Status: "online", LastSeen: now},
+			{ID: "office-pve2", Name: "pve2", Instance: "office", Status: "online", LastSeen: now},
+		},
+		VMs:          []models.VM{{ID: "office:pve1:100", VMID: 100, Name: "DC01", Node: "pve1", Instance: "office", Status: "stopped", Type: "qemu", LastSeen: now, LastBackup: now}},
+		PMGInstances: []models.PMGInstance{{ID: "pmg-mailgw", Name: "mailgw", Host: "https://mailgw:8006", Status: "online", LastSeen: now}},
+		DockerHosts: []models.DockerHost{{ID: "dk1", AgentID: "dk1", Hostname: "docker1", Status: "online", LastSeen: now,
+			Containers: []models.DockerContainer{{ID: "0123456789ab", Name: "billing", State: "exited", Status: "Exited (1) 2 hours ago", ExitCode: 1}}}},
+		ConnectionHealth: map[string]bool{"office": true, "pmg-mailgw": true, "docker-dk1": true},
+		ActiveAlerts: []models.Alert{
+			{ID: "1", Type: "powered-off", Level: "warning", ResourceID: "office:pve1:100", ResourceName: "DC01", Message: "VM 'DC01' is powered off", StartTime: now},
+			{ID: "2", Type: "queue-deferred", Level: "critical", ResourceID: "pmg-mailgw", ResourceName: "mailgw", Message: "640 deferred messages", StartTime: now},
+			{ID: "3", Type: "docker-container-state", Level: "warning", ResourceID: "docker:dk1/0123456789ab", ResourceName: "billing", Message: "exited with code 1", StartTime: now},
+		},
+	}, nil, 100_000)
+
+	ids := map[string]string{}
+	for _, resource := range registry.List() {
+		ids[resource.Name] = resource.ID
+	}
+	for _, flag := range triage.Flags {
+		wantType := map[string]string{"DC01": "vm", "mailgw": "pmg", "billing": "app-container"}[flag.ResourceName]
+		if flag.ResourceType != wantType || flag.ReportID != ids[flag.ResourceName] {
+			t.Errorf("flag for %s = type %q, ID %q; want %q, %q", flag.ResourceName, flag.ResourceType, flag.ReportID, wantType, ids[flag.ResourceName])
+		}
+	}
+	for _, want := range []string{
+		"| DC01 | " + ids["DC01"] + " | VM | pve1 |",
+		"| billing | " + ids["billing"] + " | exited |",
+		"Nodes: 2 unflagged",
+		"All 3 instances connected.",
+	} {
+		if !strings.Contains(seed, want) {
+			t.Errorf("seed lacks %q", want)
+		}
+	}
+	if strings.Contains(seed, "# Hosts\n\n") {
+		t.Error("seed has a Hosts heading with nothing under it")
+	}
+	if t.Failed() {
+		t.Log(seed)
+	}
+}

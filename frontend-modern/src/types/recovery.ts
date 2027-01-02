@@ -148,6 +148,8 @@ export interface ProtectionPosture {
   reason?: ProtectionReason | (string & {});
   explanation: string;
   evaluatedAt: string;
+  /** The workload's own backup age limit. Absent when the shared policy applied. */
+  freshnessWindowSeconds?: number;
 }
 
 export interface ProtectionPosturePolicy {

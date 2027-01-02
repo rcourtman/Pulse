@@ -1663,7 +1663,9 @@ the group for each container. Release builds keep the existing inventory.
     cannot contradict the guest's backup alerts. The wording names "this
     guest's Fresh Hours override" (or Stale Hours) only for a limit the
     override set. Resolution reads the already-loaded alert config; it adds no
-    request, poll or per-row subscription. `metricThresholds.test.ts`,
+    request, poll or per-row subscription. The same lookup says whether the
+    guest was excluded from Recovery Coverage; the row and drawer then use the
+    muted tone, also without a request. `metricThresholds.test.ts`,
     `workloadGuestPresentation.test.ts` and `GuestRow.test.tsx` pin the
     precedence, wording and row wiring.
 11. Extend workload drawer derivations and runtime wiring through `frontend-modern/src/components/Workloads/guestDrawerModel.ts` and `frontend-modern/src/components/Workloads/useGuestDrawerState.ts`, and extend drawer overview rendering through `frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx`, rather than rebuilding canonical guest identity, discovery routing, or drawer-local normalization inside `frontend-modern/src/components/Workloads/GuestDrawer.tsx`
@@ -1920,6 +1922,9 @@ the group for each container. Release builds keep the existing inventory.
     trend point from those bytes and the bounded parent-node total. If raw-byte
     history is unavailable, the trend remains empty rather than substituting the
     guest-relative percentage.
+    A VM whose disk rates come from its linked agent stores one more series,
+    `diskio_agent`, in the same write batch; every other guest stores nothing
+    extra. The drawer reads it from its existing history response.
 22. Extend metric-bar width, label-fit logic, and resize-observer runtime through `frontend-modern/src/components/Workloads/metricBarModel.ts` and `frontend-modern/src/components/Workloads/useMetricBarState.ts` rather than rebuilding metric-local state and threshold mapping inside `frontend-modern/src/components/Workloads/MetricBar.tsx`
 23. Extend enhanced CPU bar usage/anomaly presentation and tooltip runtime through `frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts` and `frontend-modern/src/components/Workloads/useEnhancedCPUBarState.ts` rather than rebuilding tooltip-local state and CPU-threshold formatting inside `frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx`
     Workload and unified-resource metric bars may accept resolved alert display

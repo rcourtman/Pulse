@@ -73,6 +73,14 @@ equals the default: legacy copies are indistinguishable from intentional
 choices. The marker has no effect on global defaults. See
 `TestGuestBackupDisplayEditsFollowDefaultAfterReload`.
 
+### Disk identity shared with Patrol (1 January 2027)
+
+`HostSMARTDiskResourceID` returns the resource ID that a host agent's disk health and temperature alerts carry. Patrol uses it to find the disk an alert is about. Alert identity and evaluation are unchanged. Covered by `TestPatrolSeedNamesAlertSubjectsCorrectly`.
+
+### Per-guest backup hours reach Recovery Coverage (25 December 2026)
+
+`CoverageFreshnessWindows` turns a guest's own `freshHours` and `staleHours` into the age limit that Recovery Coverage applies (`#5915`). It resolves them through `mergeBackupOverride` and uses Stale Hours, never below Fresh Hours, capped at 10000. A guest whose Stale Hours equals the global value has no limit of its own, so frozen copies of the global hours in older configs do not shorten the default seven days. Keys map to resources as they do for `CoverageExcludedResourceIDs`, and a `guest:` key wins over an older per-node key. Backup-age alerts keep their day values. Covered by `TestCoverageFreshnessWindowsFollowGuestStaleHours`.
+
 ### Host filesystem fill policy
 
 Patrol reads the same filesystem identity and usage threshold as the host alert evaluator. The read honors per-mount and inherited settings, hardware defaults, and disabled monitoring. Reading the policy leaves the alert activation and recovery timers untouched.

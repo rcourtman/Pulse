@@ -429,9 +429,11 @@ never added together. There is no setting to choose the source.
 - Pulse returns to Proxmox's figure when the agent stops reporting, reports no
   disks, or has not yet sent the two reports needed for a rate, as just after a
   restart.
-- History keeps what was stored at the time and does not mark which source each
-  point came from. A step in the chart can be the change of source, not a
-  change in the VM.
+- History keeps what was stored at the time. A vertical line and a note under the
+  chart show where the source changed. A step there can be the change of source,
+  not a change in the VM. On longer ranges one point covers a period, and it
+  counts as the agent's if the agent supplied any of it. Reports do not mark the
+  source.
 - Disks left out with `--disk-exclude` are left out of the VM's Disk I/O too.
 - A container always uses Proxmox's figure: an agent inside one sees the whole
   node's disks.

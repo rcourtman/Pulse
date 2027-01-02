@@ -17,7 +17,10 @@ import (
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
+	networktypes "github.com/moby/moby/api/types/network"
 	systemtypes "github.com/moby/moby/api/types/system"
+	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenthelper"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
@@ -191,6 +194,10 @@ type Agent struct {
 	storageUsageCache   dockerStorageUsageCache
 	inactiveInspectMu   sync.Mutex
 	inactiveInspects    map[string]inactiveContainerInspectCacheEntry
+	containerSizes      map[string]containerSizeCacheEntry // also under inactiveInspectMu
+	imageList           inventoryListCache[image.Summary]  // the three lists are used under collectMu only
+	volumeList          inventoryListCache[volume.Volume]
+	networkList         inventoryListCache[networktypes.Summary]
 	reportBuffer        *utils.Queue[agentsdocker.Report]
 	reportBuffers       map[string]*utils.Queue[agentsdocker.Report]
 	registryChecker     *RegistryChecker // For checking container image updates
@@ -226,6 +233,12 @@ type dockerStorageUsageCache struct {
 	pending     chan error
 	cancel      context.CancelFunc
 	timeouts    int // scans in a row that timed out
+}
+
+type containerSizeCacheEntry struct {
+	rw          *int64
+	rootFS      *int64
+	nextRefresh time.Time
 }
 
 type inactiveContainerInspectCacheEntry struct {

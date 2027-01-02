@@ -375,7 +375,8 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 
 	// Convert to report format and calculate statistics
 	for metricType, points := range metricsMap {
-		if len(points) == 0 {
+		// The disk I/O source marker is a label, not a reading to report.
+		if len(points) == 0 || metricType == metrics.DiskIOAgentMetric {
 			continue
 		}
 

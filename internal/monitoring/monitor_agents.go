@@ -5200,7 +5200,9 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	}
 
 	if m.alertManager != nil {
-		m.alertManager.CheckHost(host)
+		if alertHost, judged := m.hostForAlerts(host, receivedAt); judged {
+			m.alertManager.CheckHost(alertHost)
+		}
 	}
 
 	// Record host-agent metrics for sparkline charts.
@@ -6936,7 +6938,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 			} else {
 				hostCopy.Status = "offline"
 			}
-			if m.alertManager != nil {
+			if m.alertManager != nil && !m.hostReportsRenamed(host.ID, hosts) {
 				m.alertManager.HandleHostOfflineWithCorrelation(
 					hostCopy,
 					offlineCorrelation(hostCopy),
@@ -6962,7 +6964,7 @@ func (m *Monitor) evaluateHostAgents(now time.Time) {
 		}
 		host := hostFromContinuityEntry(entry)
 		host.Status = "offline"
-		if m.alertManager != nil {
+		if m.alertManager != nil && !m.hostReportsRenamed(entry.HostID, hosts) {
 			m.alertManager.HandleHostOfflineWithCorrelation(
 				host,
 				offlineCorrelation(host),

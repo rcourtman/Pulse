@@ -41,7 +41,7 @@ func testGuestExecProjectsGuestOutcome(t *testing.T) {
 			guard := newGuestExecGuard(func(context.Context, string) ([]byte, error) {
 				reads.Add(1)
 				return []byte("name: vm\n"), nil
-			})
+			}, noGuestReplication)
 			c := &CommandClient{guestExecAdmission: guard}
 			oldExec := execCommandContext
 			execCommandContext = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {

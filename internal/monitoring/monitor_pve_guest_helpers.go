@@ -6,6 +6,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
@@ -151,6 +152,7 @@ func (m *Monitor) recordGuestMetrics(allVMs []models.VM, allContainers []models.
 				}
 			}
 			m.recordGuestMetric("vm", vm.ID, unifiedresources.ProxmoxGuestCPUPercent(vm.CPU), memoryUsage, memoryUsed, diskUsage, diskRead, diskWrite, networkIn, networkOut, now)
+			m.recordGuestDiskIOSource(vm, now)
 		}
 	}
 	for _, ct := range allContainers {
@@ -162,6 +164,16 @@ func (m *Monitor) recordGuestMetrics(allVMs []models.VM, allContainers []models.
 			m.recordGuestMetric("container", ct.ID, unifiedresources.ProxmoxGuestCPUPercent(ct.CPU), historyMemoryUsage(ct.Memory), historyMemoryUsed(ct.Memory), ct.Disk.Usage, diskRead, diskWrite, networkIn, networkOut, now)
 		}
 	}
+}
+
+// recordGuestDiskIOSource marks the disk rates just stored for a VM as its
+// linked agent's, so History can show where the source changed (#3830). Only
+// agent readings are marked, so a VM without an agent stores nothing extra.
+func (m *Monitor) recordGuestDiskIOSource(vm models.VM, now time.Time) {
+	if m.metricsStore == nil || vm.DiskIOAgentObservedAt.IsZero() || shouldSkipNativeMockStateMetricWrites() {
+		return
+	}
+	m.metricsStore.Write("vm", vm.ID, metrics.DiskIOAgentMetric, 1, now)
 }
 
 func guestHistoryRates(diskRead, diskWrite, networkIn, networkOut int64, validity models.IORateValidity) (int64, int64, int64, int64) {

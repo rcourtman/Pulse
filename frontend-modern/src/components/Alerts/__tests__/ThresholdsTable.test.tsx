@@ -1,3 +1,4 @@
+import { BackupGuestFreshnessOverridesCard } from '../BackupGuestFreshnessOverridesCard';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
@@ -2282,5 +2283,24 @@ describe('AlertResourceMetricEditor range entry', () => {
     expect(
       screen.getByText(/Orphaned backup alerts are paused while Backup alerts are disabled\./i),
     ).toBeInTheDocument();
+  });
+
+  // #5915: the hours set here also decide when Coverage and Patrol call a
+  // guest's backup old, so the card has to say so.
+  it('says what per-guest Stale Hours change', () => {
+    render(() => (
+      <BackupGuestFreshnessOverridesCard
+        globalFreshHours={24}
+        globalStaleHours={72}
+        rows={[]}
+        availableCandidates={[]}
+        onAddDraft={() => {}}
+        onUpdateFreshness={() => {}}
+        onResetFreshness={() => {}}
+      />
+    ));
+    expect(screen.getByTestId('backup-guest-freshness-overrides-card')).toHaveTextContent(
+      "Coverage and Patrol use the guest's Stale Hours too.",
+    );
   });
 });

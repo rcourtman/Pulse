@@ -1146,10 +1146,21 @@ func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresource
 			guests = append(guests, resource.ID)
 		}
 	}
-	return p.readBackupPostures(guests)
+	return p.guestBackupPostures(guests)
 }
 
-func (p *PatrolService) readBackupPostures(guests []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+// withBackupPostures adds the guests' backup verdicts to a run. Without them
+// the run judges every guest by the default age.
+func (p *PatrolService) withBackupPostures(snap patrolRuntimeState) patrolRuntimeState {
+	var guests []string
+	for _, guest := range patrolGuestInventoryRows(snap, nil, nil) {
+		guests = append(guests, guest.id)
+	}
+	snap.backupPostures, _ = p.guestBackupPostures(guests)
+	return snap
+}
+
+func (p *PatrolService) guestBackupPostures(guests []string) (map[string]recoverymodel.ProtectionPosture, bool) {
 	p.mu.RLock()
 	postures := p.backupPostures
 	p.mu.RUnlock()
@@ -1216,7 +1227,11 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 		return says(PatrolRoundNote, "Its last backup is dated in the future, so Pulse can't tell how old it is. Check the clocks.")
 	}
 	age := now.Sub(last)
-	if age > patrolRoundBackupAge {
+	maxAge := time.Duration(posture.FreshnessWindowSeconds) * time.Second
+	if maxAge <= 0 {
+		maxAge = patrolRoundBackupAge
+	}
+	if age > maxAge {
 		return says(PatrolRoundAttention, "Its last backup is "+formatPatrolWatchAge(age)+" old.")
 	}
 	if overcome {

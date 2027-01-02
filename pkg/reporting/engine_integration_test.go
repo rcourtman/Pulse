@@ -119,6 +119,7 @@ func TestReportEngineWithMetricsStore_VM(t *testing.T) {
 		store.Write("vm", vmID, "disk", float64(40+i), ts)
 	}
 
+	store.Write("vm", vmID, metrics.DiskIOAgentMetric, 1, now.Add(-time.Minute))
 	store.Flush()
 
 	req := MetricReportRequest{
@@ -147,6 +148,12 @@ func TestReportEngineWithMetricsStore_VM(t *testing.T) {
 	if len(data) < 1000 {
 		t.Errorf("PDF seems too small (%d bytes), likely has no data", len(data))
 	}
+
+	// The disk I/O source marker labels stored rates. It is not a reading.
+	req.Format = FormatCSV
+	csv, _, err := engine.Generate(req)
+	require.NoError(t, err)
+	require.NotContains(t, string(csv), metrics.DiskIOAgentMetric)
 }
 
 func TestReportEngineWithMetricsStore_CanonicalContainerAliases(t *testing.T) {

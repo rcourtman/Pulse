@@ -59,6 +59,12 @@ always stays visible, so old storage and backup readings never pass as current.
 
 `ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.
 
+### A guest's own backup age limit decides its posture (25 December 2026)
+
+`ProtectionPostureQuery.FreshnessWindows` carries the age limit of workloads that have their own backup hours (`#5915`). `ProtectionPosturePolicy.WithSubjectFreshnessWindow` replaces the seven-day freshness window for that workload. It also extends the verification window when the limit is longer, because verification is dated by the backup point it checked; a shorter limit never shortens it. Everyone else keeps `DefaultProtectionPosturePolicy`. Stored postures use the default policy, so an unfiltered list assesses workloads with their own limit again at read time, before state filtering and totals. Covered by `TestStore_ListProtectionPosturesUsesGuestFreshnessWindows`.
+
+An excluded workload with no recorded attempts is not one of a backup health report's `MissingWorkloads`.
+
 ### Per-PBS optional verification expectation in Recovery Coverage (21 December 2026)
 
 `PBSInstance.VerificationExpected` (`*bool`, default `true`) is exposed via `configapi` (`verificationExpected`) and passed into `ProtectionProviderObservation.VerificationExpected` for PBS backup enumeration and discovery-failure observations (`#5181`). Recovery posture derivation (`DeriveProtectionPostureAt`) already evaluates `VerificationExpected: false` as `protected` (`recent`) for fresh unverified backups; existing PBS connections retain `VerificationExpected: true` unless explicitly opted out. Covered by `TestPBSOrdinaryPollOptionalVerificationExpectation` and `TestPBSVerificationExpectedAPIRoundTrip`.
@@ -10770,7 +10776,9 @@ that need a look is labelled Attention; its stored value is unchanged.
 `frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
 when a VM's disk rates are its linked agent's. It is derived on each read and is
 not stored. Storage, backup and recovery formats and read/write paths do not use
-it, and stored metric History keeps its schema.
+it, and stored metric History keeps its schema: the source of a stored rate is an
+ordinary `diskio_agent` series with the same retention, written only while the
+agent supplies the VM's rates.
 
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 

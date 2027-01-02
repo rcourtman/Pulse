@@ -192,7 +192,11 @@ func BuildBackupHealth(workloads []model.BackupHealthWorkload, points []Recovery
 			row.HistoryReason = "Some multi-guest backup jobs could not be fully attributed to workloads."
 		}
 		if row.Counts.Total() == 0 {
-			result.MissingWorkloads++
+			if row.Excluded {
+				row.HistoryReason = "Left out of Recovery Coverage on purpose."
+			} else {
+				result.MissingWorkloads++
+			}
 		}
 		if row.HistoryState != "complete" {
 			result.HistoryState = "partial"

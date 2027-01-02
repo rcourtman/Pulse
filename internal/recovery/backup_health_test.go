@@ -42,6 +42,11 @@ func TestBackupHealthMissingHistoryAndZeroRecordedAttemptsAreDistinct(t *testing
 	require.Equal(t, "complete", summary.HistoryState)
 	require.Equal(t, 1, summary.MissingWorkloads)
 	require.Zero(t, summary.Counts.Total())
+	// #4909: a workload left out on purpose is not missing a backup.
+	excluded := append([]model.BackupHealthWorkload{{ID: "pbs", Instance: "site", VMID: 101, Excluded: true}}, workloads...)
+	withExcluded := BuildBackupHealth(excluded, nil, coverage, from, to, time.UTC)
+	require.Equal(t, 1, withExcluded.MissingWorkloads)
+	require.Equal(t, "Left out of Recovery Coverage on purpose.", withExcluded.Workloads[1].HistoryReason)
 	artifact := backupHealthPoint("artifact", "site", 100, OutcomeSuccess, from.Add(time.Hour))
 	artifact.Kind = KindBackup
 	summary = BuildBackupHealth(workloads, []RecoveryPoint{artifact}, coverage, from, to, time.UTC)

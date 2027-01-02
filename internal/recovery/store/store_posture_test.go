@@ -1355,3 +1355,88 @@ func TestStore_ListProtectionPosturesWithCoverageExclusions(t *testing.T) {
 		t.Fatalf("excluded filtered query = (%+v, %d, %v), want [resource:backed-excluded]", exclRows, exclTotal, err)
 	}
 }
+
+// Reported in #5915: a weekly guest judged by the shared seven days turned
+// amber as soon as its backup ran slightly late.
+func TestStore_ListProtectionPosturesUsesGuestFreshnessWindows(t *testing.T) {
+	t.Parallel()
+
+	store, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	obs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-1",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, true, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation() error = %v", err)
+	}
+	if err := store.UpsertProtectionProviderObservations(ctx, []recovery.ProtectionProviderObservation{obs}); err != nil {
+		t.Fatalf("UpsertProtectionProviderObservations() error = %v", err)
+	}
+	verified := true
+	var points []recovery.RecoveryPoint
+	for id, age := range map[string]time.Duration{
+		"vm-weekly": 8 * 24 * time.Hour, "vm-plain": 8 * 24 * time.Hour,
+		"vm-daily": 3 * 24 * time.Hour, "vm-late": 10 * 24 * time.Hour,
+	} {
+		at := now.Add(-age)
+		point := recovery.RecoveryPoint{
+			ID: "pbs:" + id, Provider: recovery.ProviderProxmoxPBS, Kind: recovery.KindBackup,
+			Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, StartedAt: &at, CompletedAt: &at,
+			Verified: &verified, SubjectResourceID: id, ProviderScope: "pbs-1",
+		}
+		if point.Evidence, err = recovery.NewRecoveryPointEvidence(point, "pbs-backup-enumeration", now); err != nil {
+			t.Fatalf("NewRecoveryPointEvidence() error = %v", err)
+		}
+		points = append(points, point)
+	}
+	if err := store.UpsertPoints(ctx, points); err != nil {
+		t.Fatalf("UpsertPoints() error = %v", err)
+	}
+
+	windows := map[string]time.Duration{
+		"vm-weekly": 216 * time.Hour, "vm-late": 216 * time.Hour, "vm-daily": 48 * time.Hour,
+		"vm-without-history": 216 * time.Hour,
+	}
+	ids := []string{"vm-weekly", "vm-plain", "vm-daily", "vm-late"}
+	// Asked by ID, and read from the stored index: both must agree.
+	for name, query := range map[string]recovery.ProtectionPostureQuery{
+		"by id":  {SubjectResourceIDs: ids, FreshnessWindows: windows},
+		"stored": {FreshnessWindows: windows, Page: 1, Limit: 20},
+	} {
+		postures, total, err := store.ListProtectionPostures(ctx, query)
+		if err != nil || total != len(ids) {
+			t.Fatalf("%s: total = %d, err = %v, want %d", name, total, err, len(ids))
+		}
+		byID := make(map[string]recovery.ProtectionPosture, len(postures))
+		for _, posture := range postures {
+			byID[posture.SubjectResourceID] = posture
+		}
+		if p := byID["vm-weekly"]; p.State != recovery.ProtectionStateProtected || p.Reason != recovery.ProtectionReasonRecentVerified || p.FreshnessWindowSeconds != 216*3600 {
+			t.Errorf("%s: weekly guest = %s/%s window %d", name, p.State, p.Reason, p.FreshnessWindowSeconds)
+		}
+		if p := byID["vm-plain"]; p.Reason != recovery.ProtectionReasonStale || p.FreshnessWindowSeconds != 0 || !strings.Contains(p.Explanation, "7 days") {
+			t.Errorf("%s: guest without a limit = %s window %d %q", name, p.Reason, p.FreshnessWindowSeconds, p.Explanation)
+		}
+		if p := byID["vm-daily"]; p.Reason != recovery.ProtectionReasonStale || !strings.Contains(p.Explanation, "2 days") {
+			t.Errorf("%s: guest past a shorter limit = %s %q", name, p.Reason, p.Explanation)
+		}
+		if p := byID["vm-late"]; p.Reason != recovery.ProtectionReasonStale || !strings.Contains(p.Explanation, "9 days") {
+			t.Errorf("%s: guest past a longer limit = %s %q", name, p.Reason, p.Explanation)
+		}
+	}
+
+	protected, total, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		FreshnessWindows: windows, State: recovery.ProtectionStateProtected, Page: 1, Limit: 20,
+	})
+	if err != nil || total != 1 || len(protected) != 1 || protected[0].SubjectResourceID != "vm-weekly" {
+		t.Fatalf("protected count = %d %+v, %v, want only vm-weekly", total, protected, err)
+	}
+}

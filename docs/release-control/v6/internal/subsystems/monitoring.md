@@ -3988,6 +3988,22 @@ expiry keeps its existing whole-host RAID clear.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
 incomplete/legacy path, partial retirement and re-raising on return.
 
+### A renamed machine keeps its alerts
+
+A report under a new hostname with the machine ID and token of an existing
+record first gets a forked identity, because a cloned machine looks the same
+(#1584). `internal/monitoring/host_rename.go` keeps the alerts in one place
+until that is settled. The fork raises no alerts of its own while the old name
+is still on time, continues the old record's alerts once the old name has missed
+three reports, and the old record going quiet raises no offline alert while the
+fork reports. When the fork heals back (#1667) the identity stays the same, so
+its alerts stay open and take the new name. Only the retired fork's alerts close.
+
+A fork with `HostContinuityEntry.SharesMachineID` is a second machine, and both
+then alert on their own.
+`internal/monitoring/host_rename_alerts_test.go` pins the rename, a new problem
+during it, a Pulse restart during it and the clone.
+
 ### Kubernetes inventories close alerts
 
 After each resource publication `closeAlertsOfGoneKubernetesObjects` gives the
@@ -8437,8 +8453,12 @@ value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
 that has no rate yet. Containers are excluded: an agent there reads the node's
 kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
 carries the agent's own report time and marks the reading as the agent's.
+Each stored agent-supplied rate also gets a `diskio_agent` point of 1 at the same
+time (`metrics.DiskIOAgentMetric`), so History can show where the source changed.
+A VM whose rates are Proxmox's stores no marker. It is a label, not a reading:
+reports skip it.
 `guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
-wire label and History.
+wire label, History and the marker.
 
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,
@@ -10877,6 +10897,15 @@ Image digests for update checks are read once per image and reused for up to 15
 minutes, for running and stopped containers alike. A name or digest that changes
 in the live image list, another image ID, or a manual update check reads them
 again. `TestLocalImageDigestsAreReusedUntilTheImageCanDiffer` pins this.
+
+The other Docker calls of a report are bounded too. Container sizes,
+where an agent collects them, are asked for at most every 15 minutes per
+container, and reports in between carry the last sizes. A call that times out is
+not repeated within the report, because the daemon can still be working on it; a
+refused connection still gets its second try. After a timeout the image, volume
+and network lists each keep their last complete list and wait one minute, then
+twice as long each time up to 15 minutes. `daemon_load_test.go` counts the
+requests of whole reports against a stub Docker API and pins these limits.
 
 ### External dead-man proves canonical loop liveness across restarts
 

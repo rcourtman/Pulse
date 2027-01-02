@@ -9,6 +9,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -203,6 +204,54 @@ func TestTriageBackupChecks(t *testing.T) {
 	stale := triageFindFlag(flags, func(f TriageFlag) bool { return f.ResourceID == "lxc/200" })
 	if stale == nil || !strings.Contains(stale.Reason, "threshold: 48h") {
 		t.Fatalf("expected stale-backup flag for lxc/200, got %#v", stale)
+	}
+}
+
+func TestPatrolRunHonoursBackupExclusionsAndGuestLimits(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	h := func(hours int) time.Time { return now.Add(-time.Duration(hours) * time.Hour) }
+	state := patrolRuntimeState{VMs: []models.VM{
+		{ID: "excluded-never", Name: "pbs", Status: "running"},
+		{ID: "excluded-old", Name: "scratch", Status: "running", LastBackup: h(900)},
+		{ID: "weekly", Name: "weekly", Status: "running", LastBackup: h(190)},
+		{ID: "weekly-late", Name: "weekly-late", Status: "running", LastBackup: h(240)},
+		{ID: "daily", Name: "daily", Status: "running", LastBackup: h(72)},
+	}}
+	p := &PatrolService{}
+	p.SetBackupPostures(func(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		if len(ids) != 5 {
+			t.Errorf("asked about %v", ids)
+		}
+		excluded := recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded}
+		own := recoverymodel.ProtectionPosture{FreshnessWindowSeconds: 216 * 3600}
+		return map[string]recoverymodel.ProtectionPosture{
+			"excluded-never": excluded, "excluded-old": excluded, "weekly": own, "weekly-late": own, "daily": {},
+		}, true
+	})
+	state = p.withBackupPostures(state)
+
+	flags := triageBackupChecks(patrolGuestInventoryRows(state, nil, nil))
+	if len(flags) != 2 {
+		t.Fatalf("flags = %+v, want weekly-late and daily", flags)
+	}
+	late := triageFindFlag(flags, func(f TriageFlag) bool { return f.ResourceID == "weekly-late" })
+	if late == nil || late.Threshold != 216 || !strings.Contains(late.Reason, "threshold: 216h") {
+		t.Fatalf("weekly-late flag = %+v", late)
+	}
+	for id, want := range map[string]bool{
+		"excluded-never": true, "excluded-old": true, "weekly": true, "weekly-late": false, "daily": false,
+	} {
+		if resolved, err := verifyBackupFreshState(state, id); err != nil || resolved != want {
+			t.Errorf("verify %s = %v, %v, want %v", id, resolved, err, want)
+		}
+	}
+
+	seed := p.seedResourceInventoryState(state, nil, PatrolConfig{AnalyzeGuests: true}, now, false, nil)
+	for _, want := range []string{"left out of backup checks by the user", "(its own limit: 9 days)"} {
+		if !strings.Contains(seed, want) {
+			t.Errorf("run context lacks %q:\n%s", want, seed)
+		}
 	}
 }
 
@@ -958,7 +1007,7 @@ func TestFormatTriageSections(t *testing.T) {
 	if !strings.Contains(out, "Scanned 7 resources: 0 hosts, 1 nodes, 2 guests, 1 storage resources (1 pools, 0 physical disks), 1 docker hosts, 1 TrueNAS systems, 1 PBS, 0 PMG.") {
 		t.Fatalf("expected explicit storage breakdown in scanned summary, got:\n%s", out)
 	}
-	if !strings.Contains(out, "Storage: 1 resources monitored (1 pools, 0 physical disks)") {
+	if !strings.Contains(out, "Storage: 1 unflagged (all storage: 1 pools, 0 physical disks)") {
 		t.Fatalf("expected storage resources wording in output, got:\n%s", out)
 	}
 }

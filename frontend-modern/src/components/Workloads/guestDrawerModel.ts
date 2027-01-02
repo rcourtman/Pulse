@@ -24,6 +24,8 @@ import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getWorkloadGuestDiskRead,
   getWorkloadGuestDiskStatusMessage,
+  EXCLUDED_BACKUP_LABEL,
+  getWorkloadsGuestBackupDisplayStatus,
   getWorkloadsGuestBackupStatusPresentation,
 } from '@/utils/workloadGuestPresentation';
 import { getWorkloadCPUPercent, resolveWorkloadType } from '@/utils/workloads';
@@ -374,6 +376,31 @@ export const getGuestDrawerHistorySegments = (
     previousIndex = index;
   }
   return segments;
+};
+
+// Stored beside each disk rate a VM's linked agent supplied. A rate without a
+// marker is the platform's.
+const DISK_IO_AGENT_METRIC = 'diskio_agent';
+
+export interface GuestDrawerHistorySourceChange {
+  timestamp: number;
+  toAgent: boolean;
+}
+
+// The first reading from each new Disk I/O source. Agent and platform rates
+// can differ widely, so a step there is not a change in the VM's activity.
+export const getDiskIOSourceChanges = (
+  metrics: Record<string, readonly AggregatedMetricPoint[] | undefined>,
+  observationTimes: readonly number[],
+): GuestDrawerHistorySourceChange[] => {
+  const agentTimes = new Set(metrics[DISK_IO_AGENT_METRIC]?.map((point) => point.timestamp));
+  if (agentTimes.size === 0) return [];
+  return observationTimes.flatMap((timestamp, index) => {
+    const toAgent = agentTimes.has(timestamp);
+    return index > 0 && toAgent !== agentTimes.has(observationTimes[index - 1])
+      ? [{ timestamp, toAgent }]
+      : [];
+  });
 };
 
 export const buildGuestDrawerHistoryPath = (
@@ -802,7 +829,17 @@ export const getGuestDrawerBackupPresentation = (
 ): GuestDrawerBackupPresentation => {
   const timestamp = lastBackup instanceof Date ? lastBackup.getTime() : lastBackup;
   const info = getBackupInfo(timestamp, thresholds, now);
-  const statusPresentation = getWorkloadsGuestBackupStatusPresentation(info.status);
+  const displayStatus = getWorkloadsGuestBackupDisplayStatus(info.status, {
+    excludedFromCoverage: thresholds?.excludedFromCoverage,
+  });
+  const statusPresentation = getWorkloadsGuestBackupStatusPresentation(displayStatus);
+  if (displayStatus === 'excluded' && info.status === 'never') {
+    return {
+      ageClass: statusPresentation.color,
+      ageLabel: EXCLUDED_BACKUP_LABEL,
+      dateLabel: 'Unknown',
+    };
+  }
   if (info.ageMs === null) {
     return {
       ageClass: statusPresentation.color,

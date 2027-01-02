@@ -1000,13 +1000,13 @@ func (s *Store) ListProtectionPostures(
 
 	requestedIDs := normalizeProtectionStrings(query.SubjectResourceIDs)
 	if len(requestedIDs) > 0 {
-		return s.listRequestedProtectionPostures(ctx, requestedIDs, query.ExcludedResourceIDs, query.State)
+		return s.listRequestedProtectionPostures(ctx, requestedIDs, query)
 	}
 
 	limit := normalizeLimit(query.Limit)
 	page := normalizePage(query.Page)
-	if len(query.ExcludedResourceIDs) > 0 {
-		return s.listStoredProtectionPosturesWithExclusions(ctx, query.ExcludedResourceIDs, query.State, page, limit)
+	if len(query.ExcludedResourceIDs) > 0 || len(query.FreshnessWindows) > 0 {
+		return s.listStoredProtectionPosturesWithOverrides(ctx, query, page, limit)
 	}
 	offset := (page - 1) * limit
 	whereSQL := ""
@@ -1059,10 +1059,9 @@ func (s *Store) ListProtectionPostures(
 	return postures, total, rows.Err()
 }
 
-func (s *Store) listStoredProtectionPosturesWithExclusions(
+func (s *Store) listStoredProtectionPosturesWithOverrides(
 	ctx context.Context,
-	excludedIDs map[string]struct{},
-	state recovery.ProtectionState,
+	query recovery.ProtectionPostureQuery,
 	page int,
 	limit int,
 ) ([]recovery.ProtectionPosture, int, error) {
@@ -1077,6 +1076,7 @@ func (s *Store) listStoredProtectionPosturesWithExclusions(
 	defer rows.Close()
 
 	matched := make([]recovery.ProtectionPosture, 0, limit)
+	ownWindow := make([]string, 0, len(query.FreshnessWindows))
 	for rows.Next() {
 		var postureJSON string
 		if err := rows.Scan(&postureJSON); err != nil {
@@ -1086,16 +1086,32 @@ func (s *Store) listStoredProtectionPosturesWithExclusions(
 		if err := json.Unmarshal([]byte(postureJSON), &posture); err != nil {
 			return nil, 0, err
 		}
-		if _, excluded := excludedIDs[posture.SubjectResourceID]; excluded {
+		// Stored postures use the default policy. Assess these again below.
+		if query.FreshnessWindows[posture.SubjectResourceID] > 0 {
+			ownWindow = append(ownWindow, posture.SubjectResourceID)
+			continue
+		}
+		if _, excluded := query.ExcludedResourceIDs[posture.SubjectResourceID]; excluded {
 			posture = posture.WithCoverageExcluded()
 		}
-		if state != "" && posture.State != state {
+		if query.State != "" && posture.State != query.State {
 			continue
 		}
 		matched = append(matched, posture)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, err
+	}
+	for start := 0; start < len(ownWindow); start += protectionRefreshChunkSize {
+		end := min(start+protectionRefreshChunkSize, len(ownWindow))
+		assessed, _, err := s.listRequestedProtectionPostures(ctx, ownWindow[start:end], query)
+		if err != nil {
+			return nil, 0, err
+		}
+		matched = append(matched, assessed...)
 	}
 
 	sort.SliceStable(matched, func(i, j int) bool {
@@ -1142,9 +1158,13 @@ func protectionStoreStateRank(state recovery.ProtectionState) int {
 func (s *Store) listRequestedProtectionPostures(
 	ctx context.Context,
 	requestedIDs []string,
-	excludedIDs map[string]struct{},
-	state recovery.ProtectionState,
+	query recovery.ProtectionPostureQuery,
 ) ([]recovery.ProtectionPosture, int, error) {
+	policyFor := func(subjectResourceID string) recovery.ProtectionPosturePolicy {
+		return recovery.DefaultProtectionPosturePolicy.WithSubjectFreshnessWindow(
+			query.FreshnessWindows[subjectResourceID],
+		)
+	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(requestedIDs)), ",")
 	args := make([]any, len(requestedIDs))
 	for i := range requestedIDs {
@@ -1200,7 +1220,7 @@ func (s *Store) listRequestedProtectionPostures(
 					subjectResourceID,
 					points,
 					observations,
-					recovery.DefaultProtectionPosturePolicy,
+					policyFor(subjectResourceID),
 					now,
 				))
 			}
@@ -1217,7 +1237,7 @@ func (s *Store) listRequestedProtectionPostures(
 			posture = recovery.DeriveProtectionPostureAt(
 				subjectResourceID,
 				nil,
-				recovery.DefaultProtectionPosturePolicy,
+				policyFor(subjectResourceID),
 				now,
 			)
 		} else if existing, ok := posturesByID[subjectResourceID]; ok {
@@ -1227,14 +1247,14 @@ func (s *Store) listRequestedProtectionPostures(
 				subjectResourceID,
 				nil,
 				observations,
-				recovery.DefaultProtectionPosturePolicy,
+				policyFor(subjectResourceID),
 				now,
 			))
 		}
-		if _, excluded := excludedIDs[subjectResourceID]; excluded {
+		if _, excluded := query.ExcludedResourceIDs[subjectResourceID]; excluded {
 			posture = posture.WithCoverageExcluded()
 		}
-		if state != "" && posture.State != state {
+		if query.State != "" && posture.State != query.State {
 			continue
 		}
 		out = append(out, posture)

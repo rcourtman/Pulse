@@ -39,7 +39,7 @@ func (a *Agent) buildReport(parent context.Context) (agentsdocker.Report, error)
 	stopWatchdog := startCollectCycleWatchdog(a.logger, dockerCollectCycleTimeout+dockerCollectWatchdogGrace)
 	defer stopWatchdog()
 
-	info, err := dockerCallWithRetry(ctx, dockerInfoCallTimeout, func(callCtx context.Context) (systemtypes.Info, error) {
+	info, err := dockerCollectCall(ctx, dockerInfoCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) (systemtypes.Info, error) {
 		return a.docker.Info(callCtx)
 	})
 	if err != nil {
@@ -311,7 +311,7 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 		options.Filters = filterArgs
 	}
 
-	list, err := dockerCallWithRetry(ctx, dockerContainerListCallTimeout, func(callCtx context.Context) ([]containertypes.Summary, error) {
+	list, err := dockerCollectCall(ctx, dockerContainerListCallTimeout, dockerCallRetryAttempts, func(callCtx context.Context) ([]containertypes.Summary, error) {
 		return a.docker.ContainerList(callCtx, options)
 	})
 	if err != nil {
@@ -386,7 +386,7 @@ func (a *Agent) collectImages(ctx context.Context, usageImages []image.Summary) 
 		}
 	}
 
-	list, err := dockerCallWithRetry(ctx, dockerInventoryCallTimeout, func(callCtx context.Context) ([]image.Summary, error) {
+	list, err := collectInventoryList(ctx, a.logger, "images", &a.imageList, func(callCtx context.Context) ([]image.Summary, error) {
 		// Keep image identity and tags on the live telemetry cadence without
 		// asking the daemon to recompute shared layer sizes every 30 seconds.
 		// The throttled /system/df snapshot above already owns that expensive
@@ -394,7 +394,7 @@ func (a *Agent) collectImages(ctx context.Context, usageImages []image.Summary) 
 		return a.docker.ImageList(callCtx, dockerImageListOptions{All: true})
 	})
 	if err != nil {
-		return nil, annotateDockerConnectionError(err)
+		return nil, err
 	}
 
 	a.registryChecker.noteListedImages(list)
@@ -435,11 +435,11 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 		usageByName[name] = *volume.UsageData
 	}
 
-	list, err := dockerCallWithRetry(ctx, dockerInventoryCallTimeout, func(callCtx context.Context) ([]volume.Volume, error) {
+	list, err := collectInventoryList(ctx, a.logger, "volumes", &a.volumeList, func(callCtx context.Context) ([]volume.Volume, error) {
 		return a.docker.VolumeList(callCtx, dockerVolumeListOptions{})
 	})
 	if err != nil {
-		return nil, annotateDockerConnectionError(err)
+		return nil, err
 	}
 
 	volumes := make([]agentsdocker.Volume, 0, len(list))
@@ -469,11 +469,11 @@ func (a *Agent) collectVolumes(ctx context.Context, usageVolumes []volume.Volume
 }
 
 func (a *Agent) collectNetworks(ctx context.Context) ([]agentsdocker.Network, error) {
-	list, err := dockerCallWithRetry(ctx, dockerInventoryCallTimeout, func(callCtx context.Context) ([]networktypes.Summary, error) {
+	list, err := collectInventoryList(ctx, a.logger, "networks", &a.networkList, func(callCtx context.Context) ([]networktypes.Summary, error) {
 		return a.docker.NetworkList(callCtx, dockerNetworkListOptions{})
 	})
 	if err != nil {
-		return nil, annotateDockerConnectionError(err)
+		return nil, err
 	}
 
 	networks := make([]agentsdocker.Network, 0, len(list))
@@ -607,7 +607,7 @@ func (a *Agent) refreshStorageUsage(ctx context.Context, cli dockerClient, pendi
 		wait := dockerStorageUsageRefreshInterval
 		annotatedErr := annotateDockerConnectionError(err)
 		if errors.Is(err, context.DeadlineExceeded) {
-			wait = dockerStorageUsageBackoff(cache.timeouts)
+			wait = dockerDoublingWait(dockerStorageUsageRefreshInterval, dockerStorageUsageMaxBackoff, cache.timeouts)
 			cache.timeouts++
 			annotatedErr = fmt.Errorf("storage scan will be tried again in %s: %w", wait, annotatedErr)
 		}
@@ -646,17 +646,6 @@ func (a *Agent) refreshStorageUsage(ctx context.Context, cli dockerClient, pendi
 	cache.timeouts = 0
 	cache.nextRefresh = time.Now().Add(dockerStorageUsageRefreshInterval)
 	return nil
-}
-
-// dockerStorageUsageBackoff doubles the refresh interval for each earlier scan
-// in a row that timed out. The first timeout keeps the normal interval, so one
-// slow moment costs nothing.
-func dockerStorageUsageBackoff(earlierTimeouts int) time.Duration {
-	wait := dockerStorageUsageRefreshInterval
-	for ; earlierTimeouts > 0 && wait < dockerStorageUsageMaxBackoff; earlierTimeouts-- {
-		wait *= 2
-	}
-	return min(wait, dockerStorageUsageMaxBackoff)
 }
 
 func cloneDockerStorageUsage(usage *agentsdocker.StorageUsage) *agentsdocker.StorageUsage {
@@ -1074,13 +1063,22 @@ func (a *Agent) inspectContainer(ctx context.Context, summary containertypes.Sum
 		a.inactiveInspectMu.Unlock()
 	}
 
-	inspect, _, err := a.docker.ContainerInspectWithRaw(ctx, summary.ID, requestSize)
+	askSize := requestSize && a.containerSizeDue(summary.ID)
+	inspect, _, err := a.docker.ContainerInspectWithRaw(ctx, summary.ID, askSize)
 	if err != nil {
 		return containertypes.InspectResponse{}, err
 	}
 
 	a.inactiveInspectMu.Lock()
 	defer a.inactiveInspectMu.Unlock()
+	if askSize {
+		size := a.containerSizes[summary.ID]
+		size.rw, size.rootFS = inspect.SizeRw, inspect.SizeRootFs
+		a.containerSizes[summary.ID] = size
+	} else if requestSize {
+		size := a.containerSizes[summary.ID]
+		inspect.SizeRw, inspect.SizeRootFs = size.rw, size.rootFS
+	}
 	// A refused start can change without changing the list row's exit
 	// status. Never reuse the error from an earlier start for a retry.
 	if !cacheable || inspect.State == nil || inspect.State.Running || inspect.State.Paused || inspect.State.Restarting ||
@@ -1098,6 +1096,25 @@ func (a *Agent) inspectContainer(ctx context.Context, summary containertypes.Sum
 		expiresAt:   time.Now().Add(dockerInactiveInspectRefreshInterval),
 	}
 	return inspect, nil
+}
+
+// containerSizeDue reports whether to ask for the container's size now. The
+// next turn is set before the call, so a size that takes too long costs one
+// reading of the container and not every one.
+func (a *Agent) containerSizeDue(id string) bool {
+	a.inactiveInspectMu.Lock()
+	defer a.inactiveInspectMu.Unlock()
+	now := time.Now()
+	size := a.containerSizes[id]
+	if now.Before(size.nextRefresh) {
+		return false
+	}
+	if a.containerSizes == nil {
+		a.containerSizes = make(map[string]containerSizeCacheEntry)
+	}
+	size.nextRefresh = now.Add(dockerContainerSizeRefreshInterval)
+	a.containerSizes[id] = size
+	return true
 }
 
 func isInactiveContainerState(state containertypes.ContainerState) bool {
@@ -1124,6 +1141,11 @@ func (a *Agent) pruneInactiveContainerInspectCache(active map[string]struct{}) {
 			delete(a.inactiveInspects, containerID)
 		}
 	}
+	for containerID := range a.containerSizes {
+		if _, ok := active[containerID]; !ok {
+			delete(a.containerSizes, containerID)
+		}
+	}
 }
 
 func (a *Agent) clearStorageUsage() {
@@ -1141,7 +1163,13 @@ func (a *Agent) clearDockerCollectionCaches() {
 
 	a.inactiveInspectMu.Lock()
 	a.inactiveInspects = nil
+	a.containerSizes = nil
 	a.inactiveInspectMu.Unlock()
+
+	a.imageList = inventoryListCache[image.Summary]{}
+	a.volumeList = inventoryListCache[volume.Volume]{}
+	a.networkList = inventoryListCache[networktypes.Summary]{}
+	a.registryChecker.expireLocalImages()
 }
 
 var (
