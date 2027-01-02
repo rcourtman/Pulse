@@ -27,9 +27,8 @@ const charted = (value: Resource): string[] =>
     group.series.map((series) => series.metric),
   );
 
-// Pulse records only what each platform sends. These lists match what the
-// real pollers store: internal/api/proxmox_service_history_test.go and
-// truenas_chart_history_test.go.
+// Offer only what a platform's API can send. Recording a Backup Server's disk and a
+// Mail Gateway's three readings from a live system is a separate server change.
 describe('charts are drawn only for readings Pulse records', () => {
   it.each(['pbs', 'pmg'] as const)('charts CPU, memory and disk for a %s server', (type) => {
     const server = resource({
