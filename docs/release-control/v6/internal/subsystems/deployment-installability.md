@@ -2109,6 +2109,11 @@ compatible with the current stable's source-contract assertions.
 Documentation-only changes retain the original explicit
 runtime-inapplicable results and required check names.
 
+Every job that compiles into or restores that cache sets the same
+`GOFLAGS`, which turns off Go's unsafe-pointer check (`checkptr`) for
+`modernc.org` packages only. Race detection stays on for all code, and
+`checkptr` stays on for every other package.
+
 The slice runner preserves declaration order, `-race`, uncached execution, the
 50-minute test deadline and the existing JSON recorder's exact selected-root
 and package checks. It chooses only one of `-run` and `-skip`, bounded to
