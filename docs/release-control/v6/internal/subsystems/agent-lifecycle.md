@@ -12004,6 +12004,11 @@ Persisted report attempts and email retries retain that boundary. Recovery of a
 report delivery never replays an infrastructure action or grants an agent new
 execution authority.
 
+Missed-run records, the startup delay and the alert, availability and peak
+figures in `internal/api/report_schedules.go` and the other reporting handlers
+only read stored monitoring data. They send agents nothing and change no
+registration, token or profile.
+
 The 23 October 2026 change to how the digest counts investigation runs, and to
 how `internal/api/patrol_digest_email.go` words their outcomes, is read-only
 counting and copy. The email still renders the digest and issues no agent

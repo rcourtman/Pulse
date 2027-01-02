@@ -8994,6 +8994,11 @@ service, whose construction opens that tenant's SQLite resource export store.
 Report content, backup and recovery enrichment, and tenant storage are
 otherwise unchanged.
 
+Reports now read peaks from the minimum and maximum already stored in metric
+rollups, and closed alerts from saved alert history. Nothing new is stored: a
+missed schedule uses the existing run status fields, and backup and recovery
+enrichment is unchanged.
+
 ### Audit-read activity is a bounded, content-free local history
 
 `audit_read_activity.json` follows the same shape as the existing external-agent

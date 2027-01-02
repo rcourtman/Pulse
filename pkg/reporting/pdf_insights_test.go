@@ -40,7 +40,7 @@ func TestGenerateObservations_MixedSignals(t *testing.T) {
 	assertObservationContains(t, obs, "CPU peaked")
 	assertObservationContains(t, obs, "Memory consistently high")
 	assertObservationContains(t, obs, "Disk at")
-	assertObservationContains(t, obs, "alerts were triggered")
+	assertObservationContains(t, obs, "1 alert was resolved during this period")
 	assertObservationContains(t, obs, "CRITICAL: Disk nvme0")
 	assertObservationContains(t, obs, "System uptime")
 }

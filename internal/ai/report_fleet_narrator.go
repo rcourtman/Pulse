@@ -117,6 +117,7 @@ type reportFleetResourceSummary struct {
 	UnhealthyDisks   int     `json:"unhealthy_disks,omitempty"`
 	StoragePoolsHigh int     `json:"storage_pools_high,omitempty"`
 	Findings         int     `json:"findings,omitempty"`
+	NoMetrics        bool    `json:"no_metrics,omitempty"`
 }
 
 type reportFleetResponse struct {
@@ -320,6 +321,7 @@ func buildReportFleetPayload(in reporting.FleetNarrativeInput) reportFleetPayloa
 			UnhealthyDisks:   r.UnhealthyDisks,
 			StoragePoolsHigh: r.StoragePoolsHigh,
 			Findings:         r.Findings,
+			NoMetrics:        r.NoMetrics,
 		})
 	}
 	return out

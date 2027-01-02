@@ -4105,6 +4105,11 @@ the existing normalization contract (zero is restored to the type default);
 this repair does not add a per-type Off setting. A nil effective filesystem
 threshold drops its pending run.
 
+`ClosedAlertsSince` in that file returns the saved history entries that had any
+activity since a given time and are no longer open, newest first. Reports use it
+because `GetRecentlyResolved` keeps only a few minutes. It only reads: it changes
+no alert, acknowledgement, history entry or notification.
+
 A node-side close is an ownership handover, not observed recovery: each released
 metric carries `moved_to_agent` and the identity/name of an agent actually
 covering that metric in the same link snapshot. If several agents cover it,
