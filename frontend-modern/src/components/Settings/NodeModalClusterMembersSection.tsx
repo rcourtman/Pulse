@@ -182,7 +182,7 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
             <div class="rounded-md border border-border">
               <For each={endpoints()}>
                 {(endpoint, index) => (
-                  <div class="grid gap-3 border-b border-border-subtle p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <div class="grid gap-3 border-b border-border p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <div class="min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5 text-sm text-base-content">
                         <span class="truncate">{endpoint.displayName || endpoint.nodeName}</span>

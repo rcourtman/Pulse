@@ -241,9 +241,17 @@ test.describe('Proxmox cluster node display names', () => {
     });
 
     await page.goto('/settings/infrastructure', { waitUntil: 'domcontentloaded' });
-    const memberToggle = page.getByRole('button', { name: 'Show 2 nodes for production' });
-    await expect(memberToggle).toBeVisible();
-    await memberToggle.click();
+    if ((page.viewportSize()?.width ?? 1280) < 820) {
+      // On a phone the only connected system is open from the start.
+      await expect(page.getByRole('button', { name: /^production/ })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    } else {
+      const memberToggle = page.getByRole('button', { name: 'Show 2 nodes for production' });
+      await expect(memberToggle).toBeVisible();
+      await memberToggle.click();
+    }
 
     await expect(page.getByText('Render East', { exact: true })).toBeVisible();
     await expect(page.getByText('Production Cluster (pve1)', { exact: true })).toHaveCount(0);

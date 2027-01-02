@@ -13143,3 +13143,30 @@ Collection scope on PVE connections (`Pulse#2439`). It remains available when VM
 what is lost. The guest drawer shows guest agent readings as **Turned off** and names
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
+
+### Connected systems on a phone (1 January 2027)
+
+Below its table width, `InfrastructureSourceManager.tsx` lists connected systems as ruled
+rows with three aligned columns: system, status and when last seen. The row is one button
+that opens the rest in place: how it connects, what it reads, its nodes, the link to its
+data and Manage. A sole system is open from the start.
+
+Systems with a fault come first in a "Needs attention" section, whatever their platform.
+Each names the fault in a few words, such as "Unauthorized" or "1 node stale", beside one
+next step: fix the sign-in, check the agent, check the connection, or view the nodes when
+only a node behind a working connection is at fault.
+
+Rows never print a full error sentence. On a phone the explanation heads the opened row; in
+the desktop table the fault badge is a button that opens it beneath the row. A row does not
+repeat in text what its badge or button already says.
+
+Read-only sessions see the fault, without the steps that change anything. Agent updates
+and Proxmox hosts without an agent are one counted line each. Platform groups follow.
+
+The posture line is one row. Agent Doctor and discovery controls sit behind its Tools
+button once a system is connected; discovered systems to review and discovery errors stay
+above the list. The filter shows from six systems.
+
+`border-subtle` equals the surface colour in the dark theme, so a line drawn with it on a
+card or row does not show. Settings lists, dividers and nested cards use `border`. No
+shared primitive changed. Proof: `InfrastructureSourceManager.test.tsx`.
