@@ -1,4 +1,5 @@
 import {
+  mapKubernetesAutoscalerStatus,
   mapKubernetesDaemonSetStatus,
   mapKubernetesDeploymentStatus,
   mapKubernetesJobStatus,
@@ -15,6 +16,7 @@ const KUBERNETES_STATUS: Partial<
   'k8s-statefulset': mapKubernetesDeploymentStatus,
   'k8s-daemonset': mapKubernetesDaemonSetStatus,
   'k8s-job': mapKubernetesJobStatus,
+  'k8s-horizontal-pod-autoscaler': mapKubernetesAutoscalerStatus,
 };
 
 /** True when the server marks a resource without a word on why. */

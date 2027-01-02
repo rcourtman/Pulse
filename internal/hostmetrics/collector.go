@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -30,6 +32,7 @@ var (
 	cpuTimes       = gocpu.TimesWithContext
 	loadAvg        = goload.AvgWithContext
 	virtualMemory  = gomem.VirtualMemoryWithContext
+	swapMemory     = gomem.SwapMemoryWithContext
 	diskPartitions = partitionsVisibleToAgent
 	diskUsage      = godisk.UsageWithContext
 	diskIOCounters = godisk.IOCountersWithContext
@@ -49,7 +52,7 @@ var (
 // Preserve either form of that override rather than replacing it with the
 // container process's namespace.
 func partitionsVisibleToAgent(ctx context.Context, all bool) ([]godisk.PartitionStat, error) {
-	return godisk.PartitionsWithContext(mountEnumerationContext(ctx), all)
+	return listPartitions(mountEnumerationContext(ctx), all)
 }
 
 func mountEnumerationContext(ctx context.Context) context.Context {
@@ -236,7 +239,9 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		log.Debug().Err(err).Msg("hostmetrics: failed to collect cpu usage")
 	}
 
-	if loadAvg, err := loadAvg(collectCtx); err == nil && loadAvg != nil {
+	// On Windows the first call starts the sampler behind every later one, and
+	// the sampler ends with the context it was given.
+	if loadAvg, err := loadAvg(context.WithoutCancel(ctx)); err == nil && loadAvg != nil {
 		snapshot.LoadAverage = []float64{loadAvg.Load1, loadAvg.Load5, loadAvg.Load15}
 	} else if err != nil {
 		log.Debug().Err(err).Msg("hostmetrics: failed to collect load average")
@@ -278,10 +283,7 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		usedPercent = memoryUsagePercent(usedBytes, memStats.Total)
 	}
 
-	swapUsed := int64(0)
-	if memStats.SwapTotal > memStats.SwapFree {
-		swapUsed = int64(memStats.SwapTotal - memStats.SwapFree)
-	}
+	swapTotal, swapUsed := swapUsage(collectCtx, runtime.GOOS, memStats)
 
 	snapshot.Memory = agentshost.MemoryMetric{
 		TotalBytes: int64(memStats.Total),
@@ -289,7 +291,7 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 		FreeBytes:  int64(freeBytes),
 		CacheBytes: int64(cacheBytes),
 		Usage:      usedPercent,
-		SwapTotal:  int64(memStats.SwapTotal),
+		SwapTotal:  swapTotal,
 		SwapUsed:   swapUsed,
 	}
 
@@ -301,6 +303,30 @@ func (c *Collector) CollectWithDiskFilters(ctx context.Context, diskExclude, dis
 	snapshot.ActivePeers = collectActivePeers()
 
 	return snapshot, nil
+}
+
+// swapUsage returns swap in bytes. gopsutil fills the swap fields of its memory
+// reading only on Linux, from meminfo; elsewhere swap is a separate call. Linux
+// must not make that call: inside a container it answers for the host.
+func swapUsage(ctx context.Context, goos string, memStats *gomem.VirtualMemoryStat) (total, used int64) {
+	swapTotal, swapFree := memStats.SwapTotal, memStats.SwapFree
+	if goos != "linux" {
+		swap, err := swapMemory(ctx)
+		if err != nil || swap == nil {
+			// FreeBSD answers with an error when no swap is set up.
+			log.Debug().Err(err).Msg("hostmetrics: no swap reading")
+			return 0, 0
+		}
+		swapTotal, swapFree = swap.Total, swap.Free
+	}
+	// On Windows the total is the commit limit minus memory, which can wrap.
+	if swapTotal > math.MaxInt64 {
+		return 0, 0
+	}
+	if swapTotal > swapFree {
+		used = int64(swapTotal - swapFree)
+	}
+	return int64(swapTotal), used
 }
 
 func memoryUsagePercent(usedBytes, totalBytes uint64) float64 {
@@ -360,7 +386,15 @@ func (t *cpuUsageTracker) collect(ctx context.Context) (float64, error) {
 // avoid double counting (it is zero on other platforms), and iowait counts
 // as idle.
 func cpuBusyTotal(t gocpu.TimesStat) (total, busy float64) {
+	return cpuBusyTotalOn(runtime.GOOS, t)
+}
+
+func cpuBusyTotalOn(goos string, t gocpu.TimesStat) (total, busy float64) {
 	total = t.Total() - t.Guest - t.GuestNice
+	if goos == "windows" {
+		// The kernel time of Windows, here System, includes interrupts.
+		total -= t.Irq
+	}
 	busy = total - t.Idle - t.Iowait
 	return total, busy
 }
@@ -385,6 +419,16 @@ func spotCPUUsage(ctx context.Context) (float64, error) {
 func skipsReadOnlyMount(part godisk.PartitionStat, protection mountProtection) bool {
 	return protection.deliberate() && part.Mountpoint != "/" &&
 		!strings.EqualFold(part.Fstype, "zfs") && !strings.EqualFold(part.Fstype, "fuse.zfs")
+}
+
+// apfsContainerDevice names the container an APFS volume or snapshot is in:
+// /dev/disk3s5 and /dev/disk3s1s1 both share the space of /dev/disk3.
+func apfsContainerDevice(device string) string {
+	if number, ok := strings.CutPrefix(device, "/dev/disk"); ok {
+		number, _, _ = strings.Cut(number, "s")
+		return "/dev/disk" + number
+	}
+	return device
 }
 
 func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []string) []agentshost.Disk {
@@ -495,7 +539,11 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 		// multiple independent mounts with equal capacity, and these entries are
 		// present only because the operator explicitly selected each one.
 		if !automaticallyFiltered {
-			deviceKey := fmt.Sprintf("%s:%d", part.Device, usage.Total)
+			device := part.Device
+			if !explicitlyIncluded && strings.EqualFold(part.Fstype, "apfs") {
+				device = apfsContainerDevice(device)
+			}
+			deviceKey := fmt.Sprintf("%s:%d", device, usage.Total)
 			if existingMount, exists := deviceTotals[deviceKey]; exists {
 				// Prefer shorter/shallower mountpoints (e.g., /volume1 over /volume1/docker).
 				// A writable mount goes before a read-only view of the same disk.
@@ -540,6 +588,10 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 	return disks
 }
 
+// lastNetIOCounters holds the last interface counters that could be read. macOS
+// and FreeBSD get them from a command, which fails when a report is late.
+var lastNetIOCounters atomic.Pointer[[]gonet.IOCountersStat]
+
 func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 	ifaces, err := netInterfaces(ctx)
 	if err != nil {
@@ -549,12 +601,24 @@ func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 
 	ioCounters, err := netIOCounters(ctx, true)
 	if err != nil {
-		log.Debug().Err(err).Msg("network: failed to get interface io counters")
+		// Zeros would make the whole count since boot look like new traffic
+		// when the next read succeeds.
+		log.Debug().Err(err).Msg("network: failed to get interface io counters, keeping the last ones")
 		ioCounters = nil
+		if last := lastNetIOCounters.Load(); last != nil {
+			ioCounters = *last
+		}
+	} else {
+		lastNetIOCounters.Store(&ioCounters)
 	}
 	ioMap := make(map[string]gonet.IOCountersStat, len(ioCounters))
 	for _, stat := range ioCounters {
 		ioMap[stat.Name] = stat
+	}
+
+	addressed := make(map[string]bool, len(ifaces))
+	for _, iface := range ifaces {
+		addressed[iface.Name] = len(iface.Addrs) > 0
 	}
 
 	interfaces := make([]agentshost.NetworkInterface, 0, len(ifaces))
@@ -584,6 +648,10 @@ func collectNetwork(ctx context.Context) []agentshost.NetworkInterface {
 			ifaceEntry.SpeedMbps = &speed
 		}
 		switch {
+		case len(addresses) > 0 && addressed[link.master]:
+			// A port can have an address too: Docker leaves an IPv6
+			// link-local one on every container's veth. Its traffic is
+			// counted on the bridge, as for a port without an address.
 		case len(addresses) > 0:
 			counter := ioMap[iface.Name]
 			ifaceEntry.RXBytes = counter.BytesRecv
@@ -619,6 +687,8 @@ type linkInfo struct {
 	speedMbps int64
 	// linkUp is nil when link state was not observed.
 	linkUp *bool
+	// master is the bridge, bond or other interface this one is a port of.
+	master string
 }
 
 // readPhysicalLinkInfo reads an interface's link facts from Linux sysfs;
@@ -635,10 +705,14 @@ func readPhysicalLinkInfoFrom(root, name string) linkInfo {
 		return linkInfo{}
 	}
 	dir := filepath.Join(root, name)
-	if _, err := os.Stat(filepath.Join(dir, "device")); err != nil {
-		return linkInfo{}
+	var info linkInfo
+	if master, err := os.Readlink(filepath.Join(dir, "master")); err == nil {
+		info.master = filepath.Base(master)
 	}
-	info := linkInfo{physical: true}
+	if _, err := os.Stat(filepath.Join(dir, "device")); err != nil {
+		return info
+	}
+	info.physical = true
 	// Only the two carrier values establish link state. A read error can
 	// also be a missing file, a permission issue or a driver limitation.
 	if raw, err := os.ReadFile(filepath.Join(dir, "carrier")); err == nil {
@@ -687,11 +761,15 @@ func isLoopback(flags []string) bool {
 // Only reports whole disks (nvme0n1, sda), not partitions (nvme0n1p1, sda1).
 // Respects user-defined disk exclusions to avoid reporting excluded devices.
 func collectDiskIO(ctx context.Context, diskExclude []string) []agentshost.DiskIO {
-	counters, err := diskIOCounters(ctx)
+	// Without this option gopsutil gives the Windows times in seconds.
+	//nolint:revive,staticcheck // gopsutil defines the key as a plain string
+	counters, err := diskIOCounters(context.WithValue(ctx, godisk.WillBeDeletedOptInWindowsIOTimeMs, true))
 	if err != nil {
 		log.Debug().Err(err).Msg("diskio: failed to read disk io counters")
 		return nil
 	}
+
+	counters = mergeNVMeMultipathCounters(counters)
 
 	devices := make([]agentshost.DiskIO, 0, len(counters))
 	for name, stats := range counters {
@@ -731,6 +809,36 @@ func collectDiskIO(ctx context.Context, diskExclude []string) []agentshost.DiskI
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Device < devices[j].Device })
 	log.Debug().Int("count", len(devices)).Msg("diskio: collected devices")
 	return devices
+}
+
+// mergeNVMeMultipathCounters leaves one entry per NVMe disk. Newer kernels count
+// multipath I/O on both the disk and its paths; older ones, 5.15 among them,
+// only on the paths, so there the disk takes over their sum.
+func mergeNVMeMultipathCounters(counters map[string]godisk.IOCountersStat) map[string]godisk.IOCountersStat {
+	paths := make(map[string]godisk.IOCountersStat)
+	merged := make(map[string]godisk.IOCountersStat, len(counters))
+	for name, stats := range counters {
+		disk, ok := fsfilters.NVMeMultipathDisk(name)
+		if !ok {
+			merged[name] = stats
+			continue
+		}
+		sum := paths[disk]
+		sum.ReadBytes += stats.ReadBytes
+		sum.WriteBytes += stats.WriteBytes
+		sum.ReadCount += stats.ReadCount
+		sum.WriteCount += stats.WriteCount
+		sum.ReadTime += stats.ReadTime
+		sum.WriteTime += stats.WriteTime
+		sum.IoTime += stats.IoTime
+		paths[disk] = sum
+	}
+	for disk, sum := range paths {
+		if own := merged[disk]; own.ReadCount == 0 && own.WriteCount == 0 {
+			merged[disk] = sum
+		}
+	}
+	return merged
 }
 
 // isPartition returns true if the device name looks like a partition

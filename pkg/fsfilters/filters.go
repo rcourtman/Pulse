@@ -82,6 +82,7 @@ var virtualFSTypes = map[string]bool{
 	"autofs":     true, // Systemd automount placeholders (issue #942)
 	"fdescfs":    true, // FreeBSD file descriptor filesystem
 	"devfs":      true, // FreeBSD device filesystem
+	"procfs":     true, // FreeBSD name for proc; jails mount it under their own root
 	"linprocfs":  true, // FreeBSD Linux proc compatibility layer
 	"linsysfs":   true, // FreeBSD Linux sys compatibility layer
 	"nullfs":     true, // FreeBSD loopback view of an existing directory tree
@@ -91,7 +92,7 @@ var virtualFSTypes = map[string]bool{
 // Do not treat generic "fuse" as remote: some FUSE filesystems such as
 // mergerfs are local user-space filesystems and should participate in host
 // disk usage and alerting just like ext4/xfs mounts.
-var networkFSPatterns = []string{"sshfs", "9p", "nfs", "cifs", "smb"}
+var networkFSPatterns = []string{"sshfs", "9p", "nfs", "cifs", "smb", "afpfs", "webdav"}
 
 // specialMountPrefixes are mountpoint prefixes that indicate system mounts.
 var specialMountPrefixes = []string{
@@ -378,6 +379,20 @@ func IsNonPhysicalDiskIODevice(name string) bool {
 		}
 	}
 	return false
+}
+
+var nvmeMultipathPathRE = regexp.MustCompile(`^(nvme\d+)c\d+(n\d+)$`)
+
+// NVMeMultipathDisk returns the disk that a native NVMe multipath path belongs
+// to: nvme0n1 for nvme0c0n1. The kernel lists such a path in /sys/block and
+// /proc/diskstats for every drive that supports multiple controllers, even
+// with only one, but it has no /dev node and is not a second disk.
+func NVMeMultipathDisk(name string) (string, bool) {
+	match := nvmeMultipathPathRE.FindStringSubmatch(name)
+	if match == nil {
+		return "", false
+	}
+	return match[1] + match[2], true
 }
 
 // emmcHardwarePartitionRe matches the boot, RPMB and general purpose areas of

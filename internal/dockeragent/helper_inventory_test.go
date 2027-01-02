@@ -407,7 +407,7 @@ func TestBuildHelperInventoryReportIsExplicitlySummaryOnly(t *testing.T) {
 		Runtimes: []agenthelper.ContainerRuntimeSnapshot{{
 			Runtime: "docker", Available: true,
 			Containers: []agenthelper.ContainerSummary{
-				{ID: "1234567890abcdef", Names: []string{"/app"}, Image: "repo/app:1", State: "running", Status: "Up", Created: 1_700_000_000},
+				{ID: "1234567890abcdef", Names: []string{"/aaa/linked", "/app"}, Image: "repo/app:1", State: "running", Status: "Up", Created: 1_700_000_000},
 				{ID: "backup", Names: []string{"app_pulse_backup_20260830_120000"}, State: "exited"},
 				{ID: "stopped", Names: []string{"stopped"}, State: "exited"},
 			},

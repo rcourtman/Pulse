@@ -18,6 +18,7 @@ import (
 	"github.com/moby/moby/api/types/jsonstream"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
+	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -79,7 +80,7 @@ func sanitizeSharedNamespaceConfig(config *containertypes.Config, hostConfig *co
 	if config == nil || hostConfig == nil {
 		return
 	}
-	if !hostConfig.NetworkMode.IsContainer() && !hostConfig.NetworkMode.IsHost() {
+	if !hostConfig.NetworkMode.IsContainer() && !usesHostNetwork(hostConfig) {
 		return
 	}
 	config.Hostname = ""
@@ -94,6 +95,13 @@ func sanitizeSharedNamespaceConfig(config *containertypes.Config, hostConfig *co
 		hostConfig.DNSSearch = nil
 		hostConfig.ExtraHosts = nil
 	}
+}
+
+// usesHostNetwork reports whether a container is on the host's network. The
+// library's own check says no whenever it is compiled for Windows, where an
+// agent can manage Linux containers too.
+func usesHostNetwork(hostConfig *containertypes.HostConfig) bool {
+	return hostConfig.NetworkMode == network.NetworkHost
 }
 
 type recreateNetworkAttachment struct {
@@ -141,7 +149,7 @@ func buildContainerRecreatePlanWithOldImage(inspect containertypes.InspectRespon
 		config:     &config,
 		hostConfig: &hostConfig,
 	}
-	if hostConfig.NetworkMode.IsContainer() || hostConfig.NetworkMode.IsHost() ||
+	if hostConfig.NetworkMode.IsContainer() || usesHostNetwork(&hostConfig) ||
 		inspect.NetworkSettings == nil || len(inspect.NetworkSettings.Networks) == 0 {
 		return plan, nil
 	}
@@ -190,14 +198,30 @@ func desiredEndpointSettings(endpoint *network.EndpointSettings) *network.Endpoi
 	if endpoint == nil {
 		return &network.EndpointSettings{}
 	}
+	mac := append(network.HardwareAddr(nil), endpoint.MacAddress...)
+	if macDerivedFromAddress(endpoint) {
+		mac = nil
+	}
 	return &network.EndpointSettings{
 		IPAMConfig: endpoint.IPAMConfig.Copy(),
 		Links:      append([]string(nil), endpoint.Links...),
 		Aliases:    append([]string(nil), endpoint.Aliases...),
 		DriverOpts: cloneStringMap(endpoint.DriverOpts),
 		GwPriority: endpoint.GwPriority,
-		MacAddress: append(network.HardwareAddr(nil), endpoint.MacAddress...),
+		MacAddress: mac,
 	}
+}
+
+// macDerivedFromAddress reports whether Docker made the MAC address from an IP
+// address that it also picked, as it did up to version 27. Asking for that MAC
+// fixes it, so once the container gets another IP address, the next one to get
+// this address has the same MAC on the same network.
+func macDerivedFromAddress(endpoint *network.EndpointSettings) bool {
+	if !endpoint.IPAddress.Is4() || endpoint.IPAMConfig != nil && endpoint.IPAMConfig.IPv4Address.IsValid() {
+		return false
+	}
+	ip := endpoint.IPAddress.As4()
+	return slices.Equal(endpoint.MacAddress, append(network.HardwareAddr{0x02, 0x42}, ip[:]...))
 }
 
 func daemonGeneratedHostname(hostname, containerID string) bool {
@@ -329,6 +353,38 @@ func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.Insp
 	if oldImage != nil && oldImage.Config != nil && slices.Equal(config.Cmd, oldImage.Config.Cmd) {
 		config.Cmd = nil
 	}
+}
+
+// daemonHostname returns the daemon's host name when a container on the host's
+// network needs it, and "" when it is not needed or not known.
+func (a *Agent) daemonHostname(ctx context.Context, inspect containertypes.InspectResponse) string {
+	if inspect.HostConfig == nil || !usesHostNetwork(inspect.HostConfig) {
+		return ""
+	}
+	info, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, a.docker.Info)
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Could not read the daemon's host name")
+		return ""
+	}
+	return strings.TrimSpace(info.Name)
+}
+
+// keepHostNetworkHostname gives a container on the host's network the hostname
+// it was created with. Inspect shows the host's name when none was set, so only
+// a different one is known to be the container's own.
+func keepHostNetworkHostname(config *containertypes.Config, inspect containertypes.InspectResponse, hostName string) {
+	if hostName == "" || inspect.Config.Hostname == "" || inspect.HostConfig.UTSMode.IsHost() {
+		return
+	}
+	full := inspect.Config.Hostname
+	if inspect.Config.Domainname != "" {
+		full += "." + inspect.Config.Domainname
+	}
+	if strings.EqualFold(inspect.Config.Hostname, hostName) || strings.EqualFold(full, hostName) {
+		return
+	}
+	config.Hostname = inspect.Config.Hostname
+	config.Domainname = inspect.Config.Domainname
 }
 
 func healthchecksEqual(a, b *containertypes.HealthConfig) bool {
@@ -514,7 +570,8 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	reportProgress(fmt.Sprintf("Pulling image %s...", imageName))
 	a.logger.Info().Str("image", imageName).Msg("Pulling latest image")
 
-	if err := a.pullUpdateImage(ctx, imageName, reportProgress); err != nil {
+	platform := a.emulatedPlatform(ctx, inspect, oldImage)
+	if err := a.pullPlatformImage(ctx, imageName, platform, reportProgress); err != nil {
 		result.Error = fmt.Sprintf("Failed to pull image %s: %v", imageName, annotateDockerConnectionError(err))
 		result.ReasonCode = agentexec.ActionRefusalImagePullFailed
 		a.logger.Error().Err(err).Str("image", imageName).Msg("Failed to pull latest image")
@@ -571,6 +628,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if a.runtime == RuntimePodman && len(current.Config.Entrypoint) == 0 {
 		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
 	}
+	keepHostNetworkHostname(recreatePlan.config, current, a.daemonHostname(ctx, current))
 
 	if !a.beginContainerUpdate(containerID) {
 		result.Error = "Another update of this container is still in progress"
@@ -597,8 +655,16 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	// So does a stop the daemon may still carry out.
 	stopMayFollow := false
 	defer func() {
-		if !stopMayFollow && (result.Success || !result.RollbackAttempted || result.RolledBack) {
+		if stopMayFollow {
+			return
+		}
+		if result.Success || !result.RollbackAttempted || result.RolledBack {
 			a.removeUpdateRecord(containerID)
+			return
+		}
+		record.RollbackIncomplete = true
+		if err := a.saveUpdateRecord(record); err != nil {
+			a.logger.Warn().Err(err).Msg("Could not add the incomplete rollback to the update record")
 		}
 	}()
 
@@ -662,7 +728,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 			recreatePlan.config,
 			recreatePlan.hostConfig,
 			recreatePlan.networkingConfig,
-			nil, // Platform
+			platform,
 			result.ContainerName,
 		)
 	})
@@ -671,6 +737,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to create new container")
 		// Rollback: rename backup back to original name
 		result.RollbackAttempted = true
+		if unanswered := a.unansweredReplacement(ctx, result.ContainerName, containerID, pulledImageID); unanswered != "" {
+			result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, unanswered, backupName, result.ContainerName, containerID, wasRunning)
+			return result
+		}
 		result.RolledBack = a.rollbackRenameAndRestart(ctx, backupName, result.ContainerName, containerID, wasRunning)
 		return result
 	}
@@ -841,6 +911,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 }
 
 const (
+	// siblingInspectTimeout bounds one look at another container before an
+	// update.
+	siblingInspectTimeout           = 3 * time.Second
 	dockerUpdateMinStopGraceSeconds = 30
 	// dockerUpdateMaxStopGraceSeconds keeps a very long or unlimited stop
 	// timeout from using up the time the rest of the update needs.
@@ -928,6 +1001,22 @@ func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalNam
 	result.RolledBack = restored
 }
 
+// unansweredReplacement returns the replacement a failed create left behind. The
+// daemon can have made it before its answer was lost, and it then holds the name
+// the original has to get back. As in recovery, it is known by its image and by
+// never having been started.
+func (a *Agent) unansweredReplacement(ctx context.Context, name, originalID, imageID string) string {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
+	holder, err := dockerCallWithRetry(rbCtx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, name)
+	})
+	if err != nil || holder.ID == originalID || holder.Image != imageID || holder.State == nil || holder.State.Status != containertypes.StateCreated {
+		return ""
+	}
+	return holder.ID
+}
+
 func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) error {
 	_, err := dockerCallWithRetry(ctx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (struct{}, error) {
 		return struct{}{}, a.docker.ContainerStart(callCtx, containerID, dockerContainerStartOptions{})
@@ -944,13 +1033,19 @@ func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) 
 // A pull is the long part of most updates, so progress, when given, hears how
 // many layers are done. Runtimes that do not report finished layers say nothing.
 func (a *Agent) pullUpdateImage(ctx context.Context, imageName string, progress func(string)) error {
+	return a.pullPlatformImage(ctx, imageName, nil, progress)
+}
+
+// pullPlatformImage is pullUpdateImage for a given platform, or for the one the
+// daemon picks when that is nil.
+func (a *Agent) pullPlatformImage(ctx context.Context, imageName string, platform *v1.Platform, progress func(string)) error {
 	pullCtx, cancel := context.WithTimeout(ctx, dockerImagePullTimeout)
 	defer cancel()
 	registryAuth := ""
 	if a.registryChecker != nil {
 		registryAuth = a.registryChecker.PullRegistryAuth(pullCtx, imageName)
 	}
-	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth})
+	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth, Platform: platform})
 	if err != nil {
 		return err
 	}
@@ -1004,6 +1099,48 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string, progress 
 			progress(fmt.Sprintf("Pulling image %s: %d of %d layers done", imageName, done, len(layers)))
 		}
 	}
+}
+
+// emulatedPlatform returns the platform of a container that runs under
+// emulation, which means it was asked for by name (--platform). Left to itself,
+// the daemon would pull the image for its own processor. It returns nil for a
+// container the processor can run, because the daemon may have picked that.
+func (a *Agent) emulatedPlatform(ctx context.Context, inspect containertypes.InspectResponse, oldImage *image.InspectResponse) *v1.Platform {
+	platform := &v1.Platform{}
+	if descriptor := inspect.ImageManifestDescriptor; descriptor != nil && descriptor.Platform != nil {
+		// The image itself can hold several platforms here.
+		platform.OS, platform.Architecture = descriptor.Platform.OS, descriptor.Platform.Architecture
+	} else if oldImage != nil {
+		platform.OS, platform.Architecture = oldImage.Os, oldImage.Architecture
+	}
+	if platform.OS == "" || platform.Architecture == "" {
+		return nil
+	}
+	info, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, a.docker.Info)
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Could not read the daemon's platform")
+		return nil
+	}
+	var native []string
+	switch machine := strings.ToLower(strings.TrimSpace(info.Architecture)); machine {
+	case "x86_64", "amd64":
+		native = []string{"amd64", "386"}
+	case "aarch64", "arm64":
+		native = []string{"arm64", "arm"}
+	case "armv7l", "armv6l", "armv8l", "armhf", "arm":
+		native = []string{"arm"}
+	case "i386", "i586", "i686", "386":
+		native = []string{"386"}
+	case "riscv64", "ppc64le", "s390x":
+		native = []string{machine}
+	default:
+		return nil
+	}
+	if slices.Contains(native, platform.Architecture) {
+		return nil
+	}
+	// The variant is left out: images often state one that their list does not.
+	return platform
 }
 
 func (a *Agent) inspectOldContainerImage(ctx context.Context, imageID string) *image.InspectResponse {
@@ -1286,7 +1423,8 @@ func (a *Agent) replacementReadyForBackupCleanup(ctx context.Context, newContain
 // stopping or recreating the container in place cannot be done safely:
 // AutoRemove containers vanish on stop before backup, anonymous volumes would
 // be replaced by empty volumes, and containers sharing this container's network
-// namespace (network_mode: container:<id|name>) would be orphaned.
+// namespace (network_mode: container:<id|name>), joined to its processes or IPC,
+// or linked to it (--link) would be orphaned.
 func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containertypes.InspectResponse) error {
 	name := strings.TrimPrefix(strings.TrimSpace(inspect.Name), "/")
 	if name == "" {
@@ -1317,7 +1455,43 @@ func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containerty
 			fmt.Errorf("cannot update %s in place because other containers share its network (%s). Recreating it would disconnect them", name, strings.Join(dependents, ", ")),
 		)
 	}
+	if dependents := a.sharedProcessDependents(ctx, inspect.ID, name); len(dependents) > 0 {
+		return agentexec.NewActionPreflightError(
+			agentexec.ActionRefusalTargetPreconditionFailed,
+			fmt.Errorf("cannot update %s in place because other containers share its processes or memory (%s). They could not start again after it is replaced", name, strings.Join(dependents, ", ")),
+		)
+	}
 	return nil
+}
+
+// sharedProcessDependents returns the containers that joined this one with
+// --pid or --ipc container:<id>. Docker binds them to its ID as it does with a
+// network, but only an inspect of each container shows it. A container that
+// cannot be read is passed over, so one that hangs does not block updates.
+func (a *Agent) sharedProcessDependents(ctx context.Context, targetID, targetName string) []string {
+	listCtx, cancel := context.WithTimeout(ctx, dockerContainerListCallTimeout)
+	defer cancel()
+	list, err := a.docker.ContainerList(listCtx, dockerContainerListOptions{All: true})
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Could not list containers that may share another one's processes")
+		return nil
+	}
+	dependents := make(agentsdocker.NetworkDependents)
+	for _, sibling := range list {
+		if sibling.ID == targetID || isBackupContainer(sibling.Names) {
+			continue
+		}
+		callCtx, cancel := context.WithTimeout(listCtx, siblingInspectTimeout)
+		inspect, err := a.docker.ContainerInspect(callCtx, sibling.ID)
+		cancel()
+		if err != nil || inspect.HostConfig == nil {
+			continue
+		}
+		name := listedContainerName(sibling.Names)
+		dependents.Add(sibling.ID, name, string(inspect.HostConfig.PidMode))
+		dependents.Add(sibling.ID, name, string(inspect.HostConfig.IpcMode))
+	}
+	return dependents.For(targetID, targetName)
 }
 
 func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []string {
@@ -1375,17 +1549,33 @@ func (a *Agent) sharedNetworkDependents(ctx context.Context, targetID, targetNam
 		return nil, err
 	}
 	dependents := make(agentsdocker.NetworkDependents)
+	var linked []string
 	for _, sibling := range list {
+		if sibling.ID == targetID {
+			linked = linkingContainers(sibling.Names)
+		}
 		if isBackupContainer(sibling.Names) {
 			continue
 		}
-		var name string
-		if len(sibling.Names) > 0 {
-			name = sibling.Names[0]
-		}
-		dependents.Add(sibling.ID, name, sibling.HostConfig.NetworkMode)
+		dependents.Add(sibling.ID, listedContainerName(sibling.Names), sibling.HostConfig.NetworkMode)
 	}
-	return dependents.For(targetID, targetName), nil
+	names := append(dependents.For(targetID, targetName), linked...)
+	sort.Strings(names)
+	return slices.Compact(names), nil
+}
+
+// linkingContainers returns the containers started with --link to the one
+// listed under names. Docker binds a link to the container, not to its name, so
+// they would follow the stopped original and not start again.
+func linkingContainers(names []string) []string {
+	var linking []string
+	for _, name := range names {
+		parent, _, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(name), "/"), "/")
+		if ok && parent != "" && !strings.Contains(parent, backupContainerMarker) {
+			linking = append(linking, parent)
+		}
+	}
+	return linking
 }
 
 func shortDigest(digest string) string {

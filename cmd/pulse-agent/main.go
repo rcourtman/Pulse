@@ -170,6 +170,10 @@ func currentCollectorExecutableSHA256() (string, error) {
 	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
+// commitRetryPolls is how many polls a failed commit waits before the next try.
+// Polling is quick to notice readiness, not to repeat work in the helper.
+const commitRetryPolls = 20
+
 func supervisePendingPrivilegedUpdate(
 	ctx context.Context,
 	update agentupdate.PrivilegedUpdate,
@@ -256,8 +260,9 @@ func supervisePendingPrivilegedUpdate(
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	reportOK := false
+	var nextCommit time.Time
 	for {
-		if reportOK && locallyReady() {
+		if reportOK && !time.Now().Before(nextCommit) && locallyReady() {
 			commitCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			result, err := update.Commit(commitCtx, activation)
 			cancel()
@@ -273,6 +278,7 @@ func supervisePendingPrivilegedUpdate(
 			if logger != nil && err != nil {
 				logger.Warn().Err(err).Str("activation_id", activation.ActivationID).Msg("Pending helper update commit failed; retrying until rollback deadline")
 			}
+			nextCommit = time.Now().Add(commitRetryPolls * pollInterval)
 		}
 
 		select {

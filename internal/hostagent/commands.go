@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus"
@@ -46,6 +47,10 @@ var reconnectDelay = 10 * time.Second
 const (
 	maxCommandOutputSize = 1024 * 1024
 	outputTruncatedMsg   = "\n... (output truncated)"
+
+	// Pulse closes the connection on a message over 1 MiB. This leaves room for
+	// the rest of the message around the output.
+	maxEncodedCommandOutput = 1024*1024 - 32*1024
 )
 
 // qm stops waiting for a guest command after this long and returns only its PID
@@ -1717,6 +1722,7 @@ func (c *CommandClient) handleExecuteCommand(ctx context.Context, conn *websocke
 
 	result := c.executeCommand(cmdCtx, payload)
 	result.Duration = time.Since(startTime).Milliseconds()
+	limitCommandResultOutput(&result, maxEncodedCommandOutput)
 
 	// Send result back
 	resultPayload, err := json.Marshal(result)
@@ -1745,6 +1751,44 @@ func (c *CommandClient) handleExecuteCommand(ctx context.Context, conn *websocke
 			Int64("duration_ms", result.Duration).
 			Msg("Command completed")
 	}
+}
+
+// limitCommandResultOutput cuts stdout and stderr so that together they take at
+// most limit bytes once JSON-encoded. The cap on the output itself is not
+// enough: there are two streams, and quotes, line breaks, markup and bytes that
+// are not text take two to six bytes each in JSON.
+func limitCommandResultOutput(result *commandResultPayload, limit int) {
+	// Errors are usually short, so stderr keeps a quarter and stdout the rest.
+	stderrSize, _ := jsonTextPrefix(result.Stderr, limit)
+	stdoutSize, stdoutEnd := jsonTextPrefix(result.Stdout, limit-min(stderrSize, limit/4))
+	_, stderrEnd := jsonTextPrefix(result.Stderr, limit-stdoutSize)
+	if stdoutEnd < len(result.Stdout) {
+		result.Stdout = result.Stdout[:stdoutEnd] + outputTruncatedMsg
+	}
+	if stderrEnd < len(result.Stderr) {
+		result.Stderr = result.Stderr[:stderrEnd] + outputTruncatedMsg
+	}
+}
+
+// jsonTextPrefix returns how much of text fits in limit bytes of JSON: the size
+// it takes there and where it ends in text. It never splits a character.
+func jsonTextPrefix(text string, limit int) (size, end int) {
+	for end < len(text) {
+		r, width := utf8.DecodeRuneInString(text[end:])
+		cost := width
+		switch {
+		case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t':
+			cost = 2
+		case r < ' ' || r == '<' || r == '>' || r == '&' || r == '\u2028' || r == '\u2029' || (r == utf8.RuneError && width == 1):
+			cost = 6
+		}
+		if size+cost > limit {
+			break
+		}
+		size += cost
+		end += width
+	}
+	return size, end
 }
 
 func (c *CommandClient) noteCancellableRequest(conn *websocket.Conn, requestID string) *cancellableRequestState {

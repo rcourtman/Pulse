@@ -424,6 +424,39 @@ func TestSwarmTaskCountsRespectServiceIdentity(t *testing.T) {
 	}
 }
 
+// Docker keeps the stopped containers of earlier tasks after an update, a
+// drain or a scale to zero. Counting them as wanted raised "2 of 4 running".
+func TestSwarmTaskHistoryIsNotMissingTasks(t *testing.T) {
+	t.Parallel()
+	task := func(id, state string) agentsdocker.Container {
+		return agentsdocker.Container{ID: id, State: state, Labels: map[string]string{
+			"com.docker.swarm.service.id": "web", "com.docker.swarm.service.name": "web", "com.docker.swarm.task.id": id,
+		}}
+	}
+	history := []agentsdocker.Container{task("old1", "exited"), task("old2", "dead")}
+	info := systemtypes.Info{Swarm: swarmtypes.Info{NodeID: "node", LocalNodeState: swarmtypes.LocalNodeStateActive}}
+	agent := &Agent{supportsSwarm: true, cfg: Config{IncludeServices: true, IncludeTasks: true}, docker: &fakeDockerClient{
+		serviceListFn: func(context.Context, dockerServiceListOptions) ([]swarmtypes.Service, error) {
+			return []swarmtypes.Service{{ID: "web", ServiceStatus: &swarmtypes.ServiceStatus{DesiredTasks: 2}}}, nil
+		},
+		taskListFn: func(context.Context, dockerTaskListOptions) ([]swarmtypes.Task, error) { return nil, nil },
+	}}
+
+	// Worker: two tasks replaced by an update, one running and one starting.
+	worker := append([]agentsdocker.Container{task("new1", "running"), task("new2", "created")}, history...)
+	services, tasks, _, _, _, _ := agent.collectSwarmData(t.Context(), info, worker)
+	if len(tasks) != 2 || len(services) != 1 || services[0].DesiredTasks != 2 || services[0].RunningTasks != 1 {
+		t.Fatalf("worker services = %+v, tasks = %+v, want one service with 1 of 2 running", services, tasks)
+	}
+
+	// Drained manager: no task is wanted on this node.
+	info.Swarm.ControlAvailable = true
+	services, tasks, _, _, _, _ = agent.collectSwarmData(t.Context(), info, history)
+	if len(services) != 0 || len(tasks) != 0 {
+		t.Fatalf("drained manager services = %+v, tasks = %+v, want none", services, tasks)
+	}
+}
+
 func TestIsTaskCompletedState(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

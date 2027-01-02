@@ -549,6 +549,10 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 		oldConn = existing
 	}
 	s.proxmoxProxyAgents[sessionKey] = ac
+	// Hold the first frame before a poll can find the session. The agent drops
+	// a connection on which anything arrives before its registration answer,
+	// and closing a dead predecessor below can take seconds.
+	ac.writeMu.Lock()
 	s.mu.Unlock()
 
 	if oldConn != nil {
@@ -556,18 +560,17 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 		_ = oldConn.conn.Close()
 	}
 
-	if okMsg, okErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{
+	okMsg, okErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{
 		Success: true,
 		Message: "Connected (read-only Proxmox API proxy)",
-	}); okErr == nil {
-		ac.writeMu.Lock()
-		sendErr := s.sendMessage(conn, okMsg)
-		ac.writeMu.Unlock()
-		if sendErr != nil {
-			ac.signalDone()
-			_ = conn.Close()
-			return
-		}
+	})
+	if okErr == nil {
+		okErr = s.sendMessage(conn, okMsg)
+	}
+	ac.writeMu.Unlock()
+	if okErr != nil {
+		s.endProxmoxProxySession(ac)
+		return
 	}
 
 	log.Info().
@@ -579,16 +582,22 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 	s.proxmoxProxyReadLoop(ac)
 }
 
+// endProxmoxProxySession closes a session and stops it being offered to polls,
+// unless a newer one has already taken its place.
+func (s *Server) endProxmoxProxySession(ac *agentConn) {
+	sessionKey := connectionSessionKey(ac)
+	s.mu.Lock()
+	if existing, exists := s.proxmoxProxyAgents[sessionKey]; exists && existing == ac {
+		delete(s.proxmoxProxyAgents, sessionKey)
+	}
+	s.mu.Unlock()
+	ac.signalDone()
+	_ = ac.conn.Close()
+}
+
 func (s *Server) proxmoxProxyReadLoop(ac *agentConn) {
 	defer func() {
-		sessionKey := connectionSessionKey(ac)
-		s.mu.Lock()
-		if existing, exists := s.proxmoxProxyAgents[sessionKey]; exists && existing == ac {
-			delete(s.proxmoxProxyAgents, sessionKey)
-		}
-		s.mu.Unlock()
-		ac.signalDone()
-		_ = ac.conn.Close()
+		s.endProxmoxProxySession(ac)
 		log.Info().Str("agent_id", ac.agent.AgentID).Msg("Proxmox read-only proxy agent disconnected")
 	}()
 
@@ -597,6 +606,10 @@ func (s *Server) proxmoxProxyReadLoop(ac *agentConn) {
 		case <-ac.done:
 			return
 		default:
+		}
+		// The agent pings this channel every 30 seconds.
+		if err := s.extendSessionReadDeadline(ac.conn); err != nil {
+			return
 		}
 		_, msgBytes, err := ac.conn.ReadMessage()
 		if err != nil {

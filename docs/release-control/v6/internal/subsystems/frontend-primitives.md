@@ -13144,6 +13144,14 @@ what is lost. The guest drawer shows guest agent readings as **Turned off** and 
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
 
+### Kubernetes tables write out a zero that matters (1 January 2027)
+
+The autoscaling and policy tables and the resource drawer show zero current replicas, zero allowed
+disruptions and a policy that blocks a direction, which the API leaves out. They use the existing
+status dots and detail rows. No shared primitive changed.
+Proof: `KubernetesAutoscalingTable.test.tsx`, `KubernetesPolicyTable.test.tsx`,
+`resourceDetailDrawerKubernetesModel.test.ts`.
+
 ### Connected systems on a phone (1 January 2027)
 
 Below its table width, `InfrastructureSourceManager.tsx` lists connected systems as ruled

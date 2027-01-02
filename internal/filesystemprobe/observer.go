@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -192,9 +193,12 @@ func cgroupMatches(raw string, req ContainerRequest) bool {
 		}
 		return false
 	}
-	scope := "docker-" + req.ContainerID + ".scope"
+	owned := []string{"docker-" + req.ContainerID + ".scope", req.ContainerID}
 	if req.Runtime == "podman" {
-		scope = "libpod-" + req.ContainerID + ".scope"
+		// The systemd manager makes a scope, the cgroupfs manager a plain
+		// group, and --cgroups=split, which Quadlet uses, a payload group
+		// inside the service's own.
+		owned = []string{"libpod-" + req.ContainerID + ".scope", "libpod-" + req.ContainerID, "libpod-payload-" + req.ContainerID}
 	}
 	for _, line := range strings.Split(raw, "\n") {
 		parts := strings.SplitN(line, ":", 3)
@@ -202,7 +206,7 @@ func cgroupMatches(raw string, req ContainerRequest) bool {
 			continue
 		}
 		for _, component := range strings.Split(parts[2], "/") {
-			if component == scope || req.Runtime == "docker" && component == req.ContainerID {
+			if slices.Contains(owned, component) {
 				return true
 			}
 		}

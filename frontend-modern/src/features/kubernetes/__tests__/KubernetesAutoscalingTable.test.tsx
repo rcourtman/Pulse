@@ -27,6 +27,27 @@ afterEach(() => {
 });
 
 describe('KubernetesAutoscalingTable', () => {
+  it('shows 0 current pods when the API leaves the count out', () => {
+    const { container } = render(() => (
+      <KubernetesAutoscalingTable
+        resources={[
+          makeResource({
+            id: 'down-hpa',
+            type: 'k8s-horizontal-pod-autoscaler',
+            status: 'offline',
+            kubernetes: { minReplicas: 2, maxReplicas: 10, desiredReplicas: 2 },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No autoscalers"
+        emptyDescription="No autoscalers"
+        showToolbar={false}
+      />
+    ));
+    const cells = [...container.querySelectorAll('tbody td')].map((cell) => cell.textContent);
+    expect(cells.slice(4, 6)).toEqual(['0', '2']);
+  });
+
   it('renders HorizontalPodAutoscaler fields from the autoscaling API shape', () => {
     render(() => (
       <KubernetesAutoscalingTable

@@ -957,6 +957,8 @@ export interface ResourceDockerMeta {
   failureLog?: DockerFailureLog;
   restartCount?: number;
   exitCode?: number;
+  /** A process in the container was killed for lack of memory since it last started. */
+  oomKilled?: boolean;
   cpuRawPercent?: number;
   cpuCapacityPercent?: number;
   cpuCapacityCores?: number;

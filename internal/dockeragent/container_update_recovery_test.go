@@ -48,6 +48,7 @@ func TestRecoverInterruptedUpdates(t *testing.T) {
 		crashLoop     bool
 		containers    []containertypes.InspectResponse
 		inspectErr    error
+		incomplete    bool
 		want          []string
 		wantRecord    bool
 	}{
@@ -127,6 +128,26 @@ func TestRecoverInterruptedUpdates(t *testing.T) {
 			containers: []containertypes.InspectResponse{container("old", backup, "running")},
 		},
 		{
+			name:          "rollback started the original but could not remove the replacement",
+			incomplete:    true,
+			replacementID: "new",
+			containers:    []containertypes.InspectResponse{container("old", backup, "running"), container("new", "app", "dead")},
+			want:          []string{"remove new", "rename old app", "policy old always", "start old"},
+		},
+		{
+			name:          "rollback started the original beside a replacement that runs",
+			incomplete:    true,
+			replacementID: "new",
+			containers:    []containertypes.InspectResponse{container("old", backup, "running"), container("new", "app", "running")},
+			want:          []string{"remove new", "rename old app", "policy old always", "start old"},
+		},
+		{
+			name:          "rollback started the original but another container has its name",
+			incomplete:    true,
+			replacementID: "new",
+			containers:    []containertypes.InspectResponse{container("old", backup, "running"), container("theirs", "app", "running")},
+		},
+		{
 			name:       "original was renamed by someone",
 			containers: []containertypes.InspectResponse{container("old", "app-keep", "exited")},
 		},
@@ -178,7 +199,7 @@ func TestRecoverInterruptedUpdates(t *testing.T) {
 			}}
 			if err := agent.saveUpdateRecord(updateRecord{
 				OriginalID: "old", Name: "app", WasRunning: !tc.wasStopped, StartedAt: started,
-				RestartPolicy: always, NewImageID: "sha256:new", ReplacementID: tc.replacementID,
+				RestartPolicy: always, NewImageID: "sha256:new", ReplacementID: tc.replacementID, RollbackIncomplete: tc.incomplete,
 			}); err != nil {
 				t.Fatal(err)
 			}

@@ -2,6 +2,7 @@ package kubernetesagent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -115,8 +117,11 @@ type Agent struct {
 	agentVersion string
 	// podsTruncated records that the latest pod list was cut off at the limit.
 	podsTruncated bool
-	interval      time.Duration
-	pulseURL      string
+	// lastLists holds the last list read of each kind that a report can go
+	// without.
+	lastLists map[string]any
+	interval  time.Duration
+	pulseURL  string
 
 	clusterID      string
 	clusterName    string
@@ -136,6 +141,8 @@ const (
 	defaultMaxPods                     = 200
 	defaultMaxDeployments              = 1000
 	requestTimeout                     = 20 * time.Second
+	kubeAPIRequestsPerSecond           = 50
+	kubeAPIRequestBurst                = 100
 	collectReportTimeout               = 45 * time.Second
 	listPageSize                 int64 = 250
 	maxKubeAPIRetries                  = 3
@@ -145,11 +152,18 @@ const (
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
 	maxEventPages                      = 20
+	recoveryPageSize                   = 200
+	maxRecoveryPages                   = 20
+	maxRecoveryItems                   = 200
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
 	maxRecoveryResponseBodyBytes int64 = 8 * 1024 * 1024  // 8 MB (recovery APIs can be large)
 )
+
+// nodeSummaryTimeout covers all tries for one node. A node that is powered off
+// answers none of them, and must not use up the time of the whole report.
+var nodeSummaryTimeout = 10 * time.Second
 
 var (
 	configMapsGVR = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
@@ -210,6 +224,14 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if restCfg.Timeout <= 0 {
 		restCfg.Timeout = requestTimeout
+	}
+	// client-go allows 5 requests a second unless told otherwise. A report makes
+	// several for each included namespace and would run out of time waiting.
+	if restCfg.QPS == 0 {
+		restCfg.QPS = kubeAPIRequestsPerSecond
+	}
+	if restCfg.Burst == 0 {
+		restCfg.Burst = kubeAPIRequestBurst
 	}
 
 	kubeClient, err := kubernetes.NewForConfig(restCfg)
@@ -355,6 +377,16 @@ func normalizeKubernetesTargets(cfg Config) ([]TargetConfig, error) {
 	return result, nil
 }
 
+// pulseProxy is the proxy for a request to Pulse. Plain HTTP is for a server on
+// the local network, so it goes there directly, like the host agent's reports:
+// a proxy for internet access need not reach it and would see the token.
+func pulseProxy(request *http.Request) (*url.URL, error) {
+	if strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return http.ProxyFromEnvironment(request)
+}
+
 func newKubernetesHTTPClient(target TargetConfig) (*http.Client, error) {
 	tlsConfig, err := agenttls.NewClientTLSConfig(target.CACertPath, target.InsecureSkipVerify, target.ServerFingerprint)
 	if err != nil {
@@ -362,7 +394,7 @@ func newKubernetesHTTPClient(target TargetConfig) (*http.Client, error) {
 	}
 	return &http.Client{
 		Timeout:   15 * time.Second,
-		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsConfig},
+		Transport: &http.Transport{Proxy: pulseProxy, TLSClientConfig: tlsConfig},
 		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
 			return fmt.Errorf("server returned redirect to %s - use the final Pulse URL explicitly", req.URL)
 		},
@@ -441,7 +473,7 @@ func (a *Agent) discoverClusterMetadata(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("discover cluster server version: %w", err)
 	}
-	if version != nil {
+	if version != nil && strings.TrimSpace(version.GitVersion) != "" {
 		a.clusterVersion = strings.TrimSpace(version.GitVersion)
 	}
 	return nil
@@ -510,9 +542,17 @@ func (a *Agent) runOnce(ctx context.Context) {
 		return
 	}
 
+	a.fitReport(&report)
+
 	for _, target := range a.targets {
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
 			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
+			if errors.Is(err, errReportTooLarge) {
+				a.logger.Error().Err(err).
+					Str("destination", target.config.Name).
+					Msg("Kubernetes report was refused as too large and is not buffered for this destination")
+				continue
+			}
 			target.buffer.Push(report)
 			a.logger.Warn().Err(err).
 				Str("destination", target.config.Name).
@@ -528,7 +568,7 @@ func (a *Agent) runOnce(ctx context.Context) {
 		a.flushTargetReports(ctx, target)
 	}
 	if len(a.targets) == 0 {
-		if err := a.sendReport(ctx, report); err != nil {
+		if err := a.sendReport(ctx, report); err != nil && !errors.Is(err, errReportTooLarge) {
 			a.reportBuffer.Push(report)
 		}
 	}
@@ -545,7 +585,10 @@ func (a *Agent) flushReports(ctx context.Context) {
 	if len(a.targets) == 0 {
 		for {
 			report, ok := a.reportBuffer.Peek()
-			if !ok || a.sendReport(ctx, report) != nil {
+			if !ok {
+				return
+			}
+			if err := a.sendReport(ctx, report); err != nil && !errors.Is(err, errReportTooLarge) {
 				return
 			}
 			a.reportBuffer.Pop()
@@ -564,6 +607,13 @@ func (a *Agent) flushTargetReports(ctx context.Context, target *reportTarget) {
 		}
 		if err := a.sendReportToTarget(ctx, report, target); err != nil {
 			agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), false)
+			if errors.Is(err, errReportTooLarge) {
+				a.logger.Error().Err(err).
+					Str("destination", target.config.Name).
+					Msg("Dropped a buffered Kubernetes report that this destination refuses as too large")
+				target.buffer.Pop()
+				continue
+			}
 			a.logger.Warn().
 				Err(err).
 				Str("destination", target.config.Name).
@@ -615,6 +665,11 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		return agentsk8s.Report{}, fmt.Errorf("collect nodes: %w", err)
 	}
 
+	// The control plane can be upgraded, or first answer, while the agent runs.
+	if err := a.discoverClusterMetadata(ctx); err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes version unavailable, keeping the last known one")
+	}
+
 	pods, err := a.collectPods(ctx)
 	if err != nil {
 		return agentsk8s.Report{}, fmt.Errorf("collect pods: %w", err)
@@ -625,103 +680,105 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		return agentsk8s.Report{}, fmt.Errorf("collect deployments: %w", err)
 	}
 
-	replicaSets, err := a.collectReplicaSets(ctx)
+	replicaSets, err := readOrKeepLast(ctx, a, "replicaSets", a.collectReplicaSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes replicasets unavailable, continuing without replicaset inventory")
 	}
-	namespaces, err := a.collectNamespaces(ctx)
+	namespaces, err := readOrKeepLast(ctx, a, "namespaces", a.collectNamespaces)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes namespaces unavailable, continuing without namespace inventory")
 	}
-	services, err := a.collectServices(ctx)
+	services, err := readOrKeepLast(ctx, a, "services", a.collectServices)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes services unavailable, continuing without service inventory")
 	}
-	statefulSets, err := a.collectStatefulSets(ctx)
+	statefulSets, err := readOrKeepLast(ctx, a, "statefulSets", a.collectStatefulSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes statefulsets unavailable, continuing without statefulset inventory")
 	}
-	daemonSets, err := a.collectDaemonSets(ctx)
+	daemonSets, err := readOrKeepLast(ctx, a, "daemonSets", a.collectDaemonSets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes daemonsets unavailable, continuing without daemonset inventory")
 	}
-	jobs, err := a.collectJobs(ctx)
+	jobs, err := readOrKeepLast(ctx, a, "jobs", a.collectJobs)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes jobs unavailable, continuing without job inventory")
 	}
-	cronJobs, err := a.collectCronJobs(ctx)
+	cronJobs, err := readOrKeepLast(ctx, a, "cronJobs", a.collectCronJobs)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes cronjobs unavailable, continuing without cronjob inventory")
 	}
-	horizontalPodAutoscalers, err := a.collectHorizontalPodAutoscalers(ctx)
+	horizontalPodAutoscalers, err := readOrKeepLast(ctx, a, "horizontalPodAutoscalers", a.collectHorizontalPodAutoscalers)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes horizontalpodautoscalers unavailable, continuing without autoscaling inventory")
 	}
-	ingresses, err := a.collectIngresses(ctx)
+	ingresses, err := readOrKeepLast(ctx, a, "ingresses", a.collectIngresses)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes ingresses unavailable, continuing without ingress inventory")
 	}
-	endpointSlices, err := a.collectEndpointSlices(ctx)
+	endpointSlices, err := readOrKeepLast(ctx, a, "endpointSlices", a.collectEndpointSlices)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes endpointslices unavailable, continuing without endpointslice inventory")
 	}
-	networkPolicies, err := a.collectNetworkPolicies(ctx)
+	networkPolicies, err := readOrKeepLast(ctx, a, "networkPolicies", a.collectNetworkPolicies)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes network policies unavailable, continuing without network policy inventory")
 	}
-	podDisruptionBudgets, err := a.collectPodDisruptionBudgets(ctx)
+	podDisruptionBudgets, err := readOrKeepLast(ctx, a, "podDisruptionBudgets", a.collectPodDisruptionBudgets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes poddisruptionbudgets unavailable, continuing without disruption budget inventory")
 	}
-	persistentVolumes, err := a.collectPersistentVolumes(ctx)
+	persistentVolumes, err := readOrKeepLast(ctx, a, "persistentVolumes", a.collectPersistentVolumes)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volumes unavailable, continuing without persistent volume inventory")
 	}
-	persistentVolumeClaims, err := a.collectPersistentVolumeClaims(ctx)
-	if err != nil {
-		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volume claims unavailable, continuing without persistent volume claim inventory")
-	}
-	storageClasses, err := a.collectStorageClasses(ctx)
+	storageClasses, err := readOrKeepLast(ctx, a, "storageClasses", a.collectStorageClasses)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes storage classes unavailable, continuing without storage class inventory")
 	}
-	configMaps, err := a.collectConfigMaps(ctx)
+	persistentVolumeClaims, err := readOrKeepLast(ctx, a, "persistentVolumeClaims", func(ctx context.Context) ([]agentsk8s.PersistentVolumeClaim, error) {
+		return a.collectPersistentVolumeClaims(ctx, storageClasses)
+	})
+	if err != nil {
+		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes persistent volume claims unavailable, continuing without persistent volume claim inventory")
+	}
+	configMaps, err := readOrKeepLast(ctx, a, "configMaps", a.collectConfigMaps)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes configmaps unavailable, continuing without configmap inventory")
 	}
-	secrets, err := a.collectSecrets(ctx)
+	secrets, err := readOrKeepLast(ctx, a, "secrets", a.collectSecrets)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes secrets unavailable, continuing without secret metadata inventory")
 	}
-	serviceAccounts, err := a.collectServiceAccounts(ctx)
+	serviceAccounts, err := readOrKeepLast(ctx, a, "serviceAccounts", a.collectServiceAccounts)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes serviceaccounts unavailable, continuing without serviceaccount inventory")
 	}
-	roles, err := a.collectRoles(ctx)
+	roles, err := readOrKeepLast(ctx, a, "roles", a.collectRoles)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes roles unavailable, continuing without role inventory")
 	}
-	clusterRoles, err := a.collectClusterRoles(ctx)
+	clusterRoles, err := readOrKeepLast(ctx, a, "clusterRoles", a.collectClusterRoles)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes clusterroles unavailable, continuing without clusterrole inventory")
 	}
-	roleBindings, err := a.collectRoleBindings(ctx)
+	roleBindings, err := readOrKeepLast(ctx, a, "roleBindings", a.collectRoleBindings)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes rolebindings unavailable, continuing without rolebinding inventory")
 	}
-	clusterRoleBindings, err := a.collectClusterRoleBindings(ctx)
+	clusterRoleBindings, err := readOrKeepLast(ctx, a, "clusterRoleBindings", a.collectClusterRoleBindings)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes clusterrolebindings unavailable, continuing without clusterrolebinding inventory")
 	}
-	resourceQuotas, err := a.collectResourceQuotas(ctx)
+	resourceQuotas, err := readOrKeepLast(ctx, a, "resourceQuotas", a.collectResourceQuotas)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes resourcequotas unavailable, continuing without quota inventory")
 	}
-	limitRanges, err := a.collectLimitRanges(ctx)
+	limitRanges, err := readOrKeepLast(ctx, a, "limitRanges", a.collectLimitRanges)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes limitranges unavailable, continuing without limit range inventory")
 	}
-	events, err := a.collectEvents(ctx)
+	events, err := readOrKeepLast(ctx, a, "events", a.collectEvents)
 	if err != nil {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes events unavailable, continuing without event inventory")
 	}
@@ -786,6 +843,29 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 	}, nil
 }
 
+// readOrKeepLast lists one kind of object. When the API server does not answer,
+// it returns the last list together with the error, because Pulse takes an
+// object that is missing from a report as deleted. An agent that may not read
+// the kind, or a cluster without it, has no list to keep.
+func readOrKeepLast[T any](ctx context.Context, a *Agent, kind string, collect func(context.Context) ([]T, error)) ([]T, error) {
+	items, err := collect(ctx)
+	if err == nil {
+		if a.lastLists == nil {
+			a.lastLists = make(map[string]any)
+		}
+		a.lastLists[kind] = items
+		return items, nil
+	}
+	if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) || apierrors.IsUnauthorized(err) {
+		delete(a.lastLists, kind)
+		return items, err
+	}
+	if last, ok := a.lastLists[kind].([]T); ok {
+		return last, err
+	}
+	return items, err
+}
+
 func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport, error) {
 	restClient := a.getDiscoveryRESTClient()
 	if restClient == nil {
@@ -806,11 +886,6 @@ func (a *Agent) collectRecovery(ctx context.Context) (*agentsk8s.RecoveryReport,
 }
 
 func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VolumeSnapshot, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vsError struct {
 		Message string `json:"message"`
 	}
@@ -836,21 +911,17 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 			Error                          *vsError   `json:"error"`
 		} `json:"status"`
 	}
-	type vsList struct {
-		Items []vsItem `json:"items"`
+	items, err := listRecoveryItems[vsItem](ctx, a, restClient, "list volumesnapshots", "/apis/snapshot.storage.k8s.io/v1/volumesnapshots")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vsList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse volumesnapshots: %w", err)
-	}
-
-	out := make([]agentsk8s.VolumeSnapshot, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VolumeSnapshot, 0, len(items))
+	for _, item := range items {
 		createdAt := item.Metadata.CreationTimestamp.UTC()
 		name := strings.TrimSpace(item.Metadata.Name)
 		namespace := strings.TrimSpace(item.Metadata.Namespace)
-		if name == "" || namespace == "" {
+		if name == "" || namespace == "" || !a.namespaceAllowed(namespace) {
 			continue
 		}
 
@@ -887,35 +958,19 @@ func (a *Agent) collectVolumeSnapshots(ctx context.Context, restClient rest.Inte
 		})
 	}
 
-	// Sort newest-first to keep payload stable.
+	// Sort newest-first to keep payload stable. CSI snapshots carry only a
+	// creation time.
 	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletionTime
-		b := out[j].CompletionTime
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
+		return recoveryItemNewer(out[i].CompletionTime, out[i].CreationTime, out[i].Name, out[j].CompletionTime, out[j].CreationTime, out[j].Name)
 	})
 
-	const maxItems = 200
-	if len(out) > maxItems {
-		out = out[:maxItems]
+	if len(out) > maxRecoveryItems {
+		out = out[:maxRecoveryItems]
 	}
 	return out, nil
 }
 
 func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interface) ([]agentsk8s.VeleroBackup, error) {
-	raw, ok, err := a.doOptionalRawPath(ctx, restClient, "list velero backups", "/apis/velero.io/v1/backups?limit=200")
-	if err != nil || !ok || len(raw) == 0 {
-		return nil, err
-	}
-
 	type vbItem struct {
 		Metadata struct {
 			UID       string    `json:"uid"`
@@ -933,17 +988,26 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			Expiration          *time.Time `json:"expiration"`
 		} `json:"status"`
 	}
-	type vbList struct {
-		Items []vbItem `json:"items"`
+	items, err := listRecoveryItems[vbItem](ctx, a, restClient, "list velero backups", "/apis/velero.io/v1/backups")
+	if err != nil {
+		return nil, err
 	}
 
-	var parsed vbList
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, fmt.Errorf("parse velero backups: %w", err)
+	// Newest first by creation, which every backup has: one that is still
+	// running or was rejected has no completion time.
+	sort.SliceStable(items, func(i, j int) bool {
+		left, right := items[i].Metadata, items[j].Metadata
+		if left.CreatedAt.Equal(right.CreatedAt) {
+			return left.Name > right.Name
+		}
+		return left.CreatedAt.After(right.CreatedAt)
+	})
+	if len(items) > maxRecoveryItems {
+		items = items[:maxRecoveryItems]
 	}
 
-	out := make([]agentsk8s.VeleroBackup, 0, len(parsed.Items))
-	for _, item := range parsed.Items {
+	out := make([]agentsk8s.VeleroBackup, 0, len(items))
+	for _, item := range items {
 		name := strings.TrimSpace(item.Metadata.Name)
 		if name == "" {
 			continue
@@ -965,35 +1029,76 @@ func (a *Agent) collectVeleroBackups(ctx context.Context, restClient rest.Interf
 			StorageLocation: strings.TrimSpace(item.Spec.StorageLocation),
 		})
 	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		a := out[i].CompletedAt
-		b := out[j].CompletedAt
-		if a == nil && b == nil {
-			return out[i].Name > out[j].Name
-		}
-		if a == nil {
-			return false
-		}
-		if b == nil {
-			return true
-		}
-		return a.After(*b)
-	})
-	const maxItems = 200
-	if len(out) > maxItems {
-		out = out[:maxItems]
-	}
 	return out, nil
 }
 
-func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path string) ([]byte, bool, error) {
+// recoveryItemNewer orders recovery items newest first. An item that hasn't
+// completed is placed by when it started.
+func recoveryItemNewer(aDone, aStart *time.Time, aName string, bDone, bStart *time.Time, bName string) bool {
+	a, b := cmp.Or(aDone, aStart), cmp.Or(bDone, bStart)
+	switch {
+	case a == nil && b == nil:
+		return aName > bName
+	case a == nil || b == nil:
+		return b == nil
+	case a.Equal(*b):
+		return aName > bName
+	}
+	return a.After(*b)
+}
+
+// listRecoveryItems reads a recovery list page by page. The API lists by
+// namespace and name, not by time, so the newest items can be on any page.
+// maxRecoveryPages bounds the work, and pages already read are kept when a
+// later one fails.
+func listRecoveryItems[T any](ctx context.Context, a *Agent, restClient rest.Interface, action, path string) ([]T, error) {
+	var items []T
+	next := ""
+	for page := 0; page < maxRecoveryPages; page++ {
+		raw, ok, err := a.doOptionalRawPath(ctx, restClient, action, path, next)
+		if err == nil && (!ok || len(raw) == 0) {
+			break
+		}
+		var list struct {
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+			Items []T `json:"items"`
+		}
+		if err == nil {
+			if err = json.Unmarshal(raw, &list); err != nil {
+				err = fmt.Errorf("%s: parse response: %w", action, err)
+			}
+		}
+		if err != nil {
+			a.logger.Debug().Err(err).Int("page", page).Msg("Stopped reading Kubernetes recovery items early")
+			if page > 0 {
+				break
+			}
+			return nil, err
+		}
+		items = append(items, list.Items...)
+		next = list.Metadata.Continue
+		if next == "" {
+			break
+		}
+	}
+	return items, nil
+}
+
+func (a *Agent) doOptionalRawPath(ctx context.Context, restClient rest.Interface, action, path, next string) ([]byte, bool, error) {
 	if restClient == nil {
 		return nil, false, nil
 	}
 
+	// A query must be set with Param. AbsPath escapes a "?" into the path, and
+	// the API server answers that with the 404 of an API that isn't installed.
+	request := restClient.Get().AbsPath(path).Param("limit", fmt.Sprint(recoveryPageSize))
+	if next != "" {
+		request = request.Param("continue", next)
+	}
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
-	payload, err := readKubernetesResponseBody(callCtx, restClient, path, maxRecoveryResponseBodyBytes)
+	payload, err := readKubernetesResponse(callCtx, request, path, maxRecoveryResponseBodyBytes)
 	cancel()
 	if err == nil {
 		return payload, true, nil
@@ -1086,6 +1191,7 @@ func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node,
 type podSummaryUsage struct {
 	NetworkRxBytes                int64
 	NetworkTxBytes                int64
+	NetworkSampledAt              *time.Time
 	EphemeralStorageUsedBytes     int64
 	EphemeralStorageCapacityBytes int64
 }
@@ -1146,7 +1252,9 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 
 	collectNode := func(nodeName string) {
 		path := "/api/v1/nodes/" + url.PathEscape(nodeName) + "/proxy/stats/summary"
-		raw, err := a.doRawPathWithRetry(ctx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
+		nodeCtx, cancel := context.WithTimeout(ctx, nodeSummaryTimeout)
+		defer cancel()
+		raw, err := a.doRawPathWithRetry(nodeCtx, restClient, fmt.Sprintf("fetch pod summary metrics from node %q", nodeName), path)
 		if err != nil {
 			lock.Lock()
 			failed++
@@ -1176,6 +1284,9 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 			}
 			if usage.NetworkTxBytes > existing.NetworkTxBytes {
 				existing.NetworkTxBytes = usage.NetworkTxBytes
+			}
+			if usage.NetworkSampledAt != nil && (existing.NetworkSampledAt == nil || usage.NetworkSampledAt.After(*existing.NetworkSampledAt)) {
+				existing.NetworkSampledAt = usage.NetworkSampledAt
 			}
 			if usage.EphemeralStorageUsedBytes > existing.EphemeralStorageUsedBytes {
 				existing.EphemeralStorageUsedBytes = usage.EphemeralStorageUsedBytes
@@ -1227,7 +1338,11 @@ dispatchLoop:
 }
 
 func readKubernetesResponseBody(ctx context.Context, restClient rest.Interface, path string, maxBytes int64) ([]byte, error) {
-	stream, err := restClient.Get().AbsPath(path).Stream(ctx)
+	return readKubernetesResponse(ctx, restClient.Get().AbsPath(path), path, maxBytes)
+}
+
+func readKubernetesResponse(ctx context.Context, request *rest.Request, path string, maxBytes int64) ([]byte, error) {
+	stream, err := request.Stream(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1365,8 +1480,9 @@ func parsePodSummaryMetricsPayload(raw []byte, podUIDs map[string]string) (map[s
 		Pods []struct {
 			PodRef  podUsageRef `json:"podRef"`
 			Network struct {
-				RxBytes *uint64 `json:"rxBytes"`
-				TxBytes *uint64 `json:"txBytes"`
+				Time    metav1.Time `json:"time"`
+				RxBytes *uint64     `json:"rxBytes"`
+				TxBytes *uint64     `json:"txBytes"`
 			} `json:"network"`
 			EphemeralStorage struct {
 				UsedBytes     *uint64 `json:"usedBytes"`
@@ -1410,6 +1526,7 @@ func parsePodSummaryMetricsPayload(raw []byte, podUIDs map[string]string) (map[s
 		result[key] = podSummaryUsage{
 			NetworkRxBytes:                int64FromUint64Ptr(pod.Network.RxBytes),
 			NetworkTxBytes:                int64FromUint64Ptr(pod.Network.TxBytes),
+			NetworkSampledAt:              timePtrFromMeta(pod.Network.Time),
 			EphemeralStorageUsedBytes:     usedBytes,
 			EphemeralStorageCapacityBytes: capacityBytes,
 		}
@@ -1429,6 +1546,9 @@ func mergePodSummaryUsage(podUsage map[string]agentsk8s.PodUsage, summary map[st
 		}
 		if usage.NetworkTxBytes > 0 {
 			merged.NetworkTxBytes = usage.NetworkTxBytes
+		}
+		if merged.NetworkRxBytes > 0 || merged.NetworkTxBytes > 0 {
+			merged.NetworkSampledAt = usage.NetworkSampledAt
 		}
 		if usage.EphemeralStorageUsedBytes > 0 {
 			merged.EphemeralStorageUsedBytes = usage.EphemeralStorageUsedBytes
@@ -1514,6 +1634,11 @@ func applyPodUsage(pods []agentsk8s.Pod, usage map[string]agentsk8s.PodUsage) {
 		}
 		if podUsage, ok := usage[key]; ok {
 			podUsageCopy := podUsage
+			if pods[i].HostNetwork {
+				// The kubelet reports the whole node's traffic for these.
+				podUsageCopy.NetworkRxBytes = 0
+				podUsageCopy.NetworkTxBytes = 0
+			}
 			pods[i].Usage = &podUsageCopy
 		}
 	}
@@ -1942,10 +2067,10 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					labelsCopy[k] = v
 				}
 
-				containers := make([]agentsk8s.PodContainer, 0, len(pod.Status.ContainerStatuses))
+				statuses := runningContainerStatuses(pod)
+				containers := make([]agentsk8s.PodContainer, 0, len(statuses))
 				restarts := 0
-				for _, cs := range pod.Status.ContainerStatuses {
-					restarts += int(cs.RestartCount)
+				for _, cs := range statuses {
 					state, reason, message := summarizeContainerState(cs)
 					containers = append(containers, agentsk8s.PodContainer{
 						Name:         cs.Name,
@@ -1959,6 +2084,9 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				}
 
 				reason, message := podReason(pod)
+				for _, cs := range pod.Status.ContainerStatuses {
+					restarts += int(cs.RestartCount)
+				}
 				// Init history belongs to this pod even after startup. Native
 				// sidecars also report their ongoing restarts in this list.
 				for _, cs := range pod.Status.InitContainerStatuses {
@@ -1989,6 +2117,8 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					OwnerKind:  ownerKind,
 					OwnerName:  ownerName,
 					Containers: containers,
+
+					HostNetwork: pod.Spec.HostNetwork,
 				}
 				switch {
 				case pod.Status.Phase == corev1.PodFailed:
@@ -2019,12 +2149,40 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 	return items, nil
 }
 
+// runningContainerStatuses returns the containers a started pod needs running:
+// the app containers and the native sidecars, which Kubernetes lists with the
+// init containers. Like kubectl, a pod counts as ready only when both are.
+// Sidecars of a pod that hasn't started or has ended are left to podReason.
+func runningContainerStatuses(pod corev1.Pod) []corev1.ContainerStatus {
+	statuses := slices.Clone(pod.Status.ContainerStatuses)
+	if pod.Status.Phase != corev1.PodRunning {
+		return statuses
+	}
+	for _, container := range pod.Spec.InitContainers {
+		if container.RestartPolicy == nil || *container.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+			continue
+		}
+		for _, cs := range pod.Status.InitContainerStatuses {
+			if cs.Name == container.Name {
+				statuses = append(statuses, cs)
+			}
+		}
+	}
+	return statuses
+}
+
 // podReason says why a pod is not running normally when its phase and its app
 // containers do not: it is stuck being deleted, no node can take it, or an init
 // container is stuck. The words are the ones kubectl shows.
 func podReason(pod corev1.Pod) (string, string) {
 	if deletionStuck(pod) {
 		return "Terminating", pod.Status.Message
+	}
+	if condition := unmetReadiness(pod); condition != nil && pod.Status.Reason == "" {
+		if condition.Reason == "" {
+			return "NotReady", condition.Message
+		}
+		return condition.Reason, condition.Message
 	}
 	if pod.Status.Phase != corev1.PodPending || pod.Status.Reason != "" {
 		return pod.Status.Reason, pod.Status.Message
@@ -2049,6 +2207,26 @@ func podReason(pod corev1.Pod) (string, string) {
 	return "", pod.Status.Message
 }
 
+// unmetReadiness returns the Ready condition of a running pod that gets no
+// traffic although all its containers are ready: a readiness gate is not met,
+// or its node stopped responding and the container states are the last known.
+func unmetReadiness(pod corev1.Pod) *corev1.PodCondition {
+	if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
+		return nil
+	}
+	for _, cs := range runningContainerStatuses(pod) {
+		if !cs.Ready {
+			return nil
+		}
+	}
+	for i := range pod.Status.Conditions {
+		if condition := &pod.Status.Conditions[i]; condition.Type == corev1.PodReady && condition.Status == corev1.ConditionFalse {
+			return condition
+		}
+	}
+	return nil
+}
+
 // deletionStuck reports a pod that outlived its deletion time, which already
 // includes the grace period. A pod still inside it is part of any rollout, and
 // the slack covers clock differences and pods that use all of their time.
@@ -2057,7 +2235,7 @@ func deletionStuck(pod corev1.Pod) bool {
 }
 
 func isProblemPod(pod corev1.Pod) bool {
-	if deletionStuck(pod) {
+	if deletionStuck(pod) || unmetReadiness(pod) != nil {
 		return true
 	}
 	switch pod.Status.Phase {
@@ -2077,7 +2255,7 @@ func isProblemPod(pod corev1.Pod) bool {
 		}
 	}
 
-	for _, cs := range pod.Status.ContainerStatuses {
+	for _, cs := range runningContainerStatuses(pod) {
 		if cs.State.Waiting != nil || cs.State.Terminated != nil {
 			return true
 		}
@@ -2147,6 +2325,7 @@ func (a *Agent) collectDeployments(ctx context.Context) ([]agentsk8s.Deployment,
 					labelsCopy[k] = v
 				}
 
+				reason, message := stuckRollout(dep)
 				items = insertDeploymentSortedBounded(items, agentsk8s.Deployment{
 					UID:                string(dep.UID),
 					Name:               dep.Name,
@@ -2157,6 +2336,8 @@ func (a *Agent) collectDeployments(ctx context.Context) ([]agentsk8s.Deployment,
 					ReadyReplicas:      dep.Status.ReadyReplicas,
 					AvailableReplicas:  dep.Status.AvailableReplicas,
 					ObservedGeneration: dep.Status.ObservedGeneration,
+					Reason:             reason,
+					Message:            message,
 					Labels:             labelsCopy,
 				}, maxDeployments)
 			}
@@ -2438,6 +2619,21 @@ func hpaMetricTypes(hpa autoscalingv2.HorizontalPodAutoscaler) []string {
 	return out
 }
 
+// hpaProblem returns why an autoscaler cannot scale its target, for example
+// because no metrics are available. Kubernetes also turns ScalingActive off for
+// a target that was scaled to 0 on purpose.
+func hpaProblem(hpa autoscalingv2.HorizontalPodAutoscaler) (string, string) {
+	for _, condition := range hpa.Status.Conditions {
+		if condition.Status != corev1.ConditionFalse || condition.Reason == "ScalingDisabled" {
+			continue
+		}
+		if condition.Type == autoscalingv2.ScalingActive || condition.Type == autoscalingv2.AbleToScale {
+			return conditionReason(condition.Reason, string(condition.Type)), strings.TrimSpace(condition.Message)
+		}
+	}
+	return "", ""
+}
+
 func statefulSetDesiredReplicas(statefulSet appsv1.StatefulSet) int32 {
 	if statefulSet.Spec.Replicas == nil {
 		return 0
@@ -2446,10 +2642,33 @@ func statefulSetDesiredReplicas(statefulSet appsv1.StatefulSet) int32 {
 }
 
 func jobDesiredCompletions(job batchv1.Job) int32 {
+	// Without a count, one successful pod completes the Job.
 	if job.Spec.Completions == nil {
-		return 0
+		return 1
 	}
 	return *job.Spec.Completions
+}
+
+// jobPhase is the state kubectl shows for a Job.
+func jobPhase(job batchv1.Job) string {
+	has := func(conditionType batchv1.JobConditionType) bool {
+		for _, condition := range job.Status.Conditions {
+			if condition.Type == conditionType && condition.Status == corev1.ConditionTrue {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has(batchv1.JobComplete):
+		return "Complete"
+	case has(batchv1.JobFailed):
+		return "Failed"
+	case has(batchv1.JobSuspended):
+		return "Suspended"
+	default:
+		return "Running"
+	}
 }
 
 func cronJobSuspended(cronJob batchv1.CronJob) bool {
@@ -2680,7 +2899,7 @@ func (a *Agent) collectServices(ctx context.Context) ([]agentsk8s.Service, error
 					Namespace:   service.Namespace,
 					Type:        string(service.Spec.Type),
 					ClusterIP:   service.Spec.ClusterIP,
-					ExternalIPs: append([]string(nil), service.Spec.ExternalIPs...),
+					ExternalIPs: serviceExternalAddresses(service),
 					Ports:       ports,
 					Selector:    copyKubernetesStringMap(service.Spec.Selector),
 					CreatedAt:   service.CreationTimestamp.Time,
@@ -2697,6 +2916,21 @@ func (a *Agent) collectServices(ctx context.Context) ([]agentsk8s.Service, error
 		}
 	}
 	return items, nil
+}
+
+// serviceExternalAddresses lists what kubectl shows as EXTERNAL-IP. A load
+// balancer's address is in the status, not in the externalIPs of the spec.
+func serviceExternalAddresses(service corev1.Service) []string {
+	var addresses []string
+	switch service.Spec.Type {
+	case corev1.ServiceTypeLoadBalancer:
+		for _, entry := range service.Status.LoadBalancer.Ingress {
+			addresses = append(addresses, entry.IP, entry.Hostname)
+		}
+	case corev1.ServiceTypeExternalName:
+		addresses = append(addresses, service.Spec.ExternalName)
+	}
+	return dedupeStrings(append(addresses, service.Spec.ExternalIPs...))
 }
 
 func (a *Agent) collectStatefulSets(ctx context.Context) ([]agentsk8s.StatefulSet, error) {
@@ -2820,6 +3054,7 @@ func (a *Agent) collectJobs(ctx context.Context) ([]agentsk8s.Job, error) {
 					UID:                string(job.UID),
 					Name:               job.Name,
 					Namespace:          job.Namespace,
+					Phase:              jobPhase(job),
 					DesiredCompletions: jobDesiredCompletions(job),
 					Succeeded:          job.Status.Succeeded,
 					Failed:             job.Status.Failed,
@@ -3025,6 +3260,31 @@ func (a *Agent) collectNetworkPolicies(ctx context.Context) ([]agentsk8s.Network
 	return items, nil
 }
 
+// volumePhase reports a volume or claim that is being deleted as Terminating, as
+// kubectl does. Its own phase stays Bound until the last pod using it is gone.
+func volumePhase(object metav1.ObjectMeta, phase string) string {
+	if object.DeletionTimestamp != nil {
+		return "Terminating"
+	}
+	return phase
+}
+
+// claimWaitsForPod reports whether a Pending claim waits by design: its storage
+// class creates the volume only once a pod uses the claim. The scheduler sets
+// the selected-node annotation when one does.
+func claimWaitsForPod(claim corev1.PersistentVolumeClaim, classes []agentsk8s.StorageClass) bool {
+	if claim.Status.Phase != corev1.ClaimPending || claim.Spec.VolumeName != "" || claim.Annotations["volume.kubernetes.io/selected-node"] != "" {
+		return false
+	}
+	name := storageClassNamePtr(claim.Spec.StorageClassName)
+	for _, class := range classes {
+		if class.Name == name {
+			return class.VolumeBindingMode == string(storagev1.VolumeBindingWaitForFirstConsumer)
+		}
+	}
+	return false
+}
+
 func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.PersistentVolume, error) {
 	items := make([]agentsk8s.PersistentVolume, 0)
 	opts := metav1.ListOptions{Limit: listPageSize}
@@ -3051,7 +3311,7 @@ func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.Persi
 			items = append(items, agentsk8s.PersistentVolume{
 				UID:            string(volume.UID),
 				Name:           volume.Name,
-				Phase:          string(volume.Status.Phase),
+				Phase:          volumePhase(volume.ObjectMeta, string(volume.Status.Phase)),
 				StorageClass:   volume.Spec.StorageClassName,
 				CapacityBytes:  volume.Spec.Capacity.Storage().Value(),
 				AccessModes:    accessModes(volume.Spec.AccessModes),
@@ -3073,7 +3333,7 @@ func (a *Agent) collectPersistentVolumes(ctx context.Context) ([]agentsk8s.Persi
 	return items, nil
 }
 
-func (a *Agent) collectPersistentVolumeClaims(ctx context.Context) ([]agentsk8s.PersistentVolumeClaim, error) {
+func (a *Agent) collectPersistentVolumeClaims(ctx context.Context, classes []agentsk8s.StorageClass) ([]agentsk8s.PersistentVolumeClaim, error) {
 	items := make([]agentsk8s.PersistentVolumeClaim, 0)
 	for _, namespace := range a.inventoryNamespaces() {
 		opts := metav1.ListOptions{Limit: listPageSize}
@@ -3099,11 +3359,16 @@ func (a *Agent) collectPersistentVolumeClaims(ctx context.Context) ([]agentsk8s.
 				if storageRequest, ok := claim.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
 					requested = storageRequest.Value()
 				}
+				reason := ""
+				if claimWaitsForPod(claim, classes) {
+					reason = string(storagev1.VolumeBindingWaitForFirstConsumer)
+				}
 				items = append(items, agentsk8s.PersistentVolumeClaim{
 					UID:            string(claim.UID),
 					Name:           claim.Name,
 					Namespace:      claim.Namespace,
-					Phase:          string(claim.Status.Phase),
+					Phase:          volumePhase(claim.ObjectMeta, string(claim.Status.Phase)),
+					Reason:         reason,
 					StorageClass:   storageClassNamePtr(claim.Spec.StorageClassName),
 					RequestedBytes: requested,
 					CapacityBytes:  claim.Status.Capacity.Storage().Value(),
@@ -3621,6 +3886,7 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 				if !a.namespaceAllowed(hpa.Namespace) {
 					continue
 				}
+				reason, message := hpaProblem(hpa)
 				items = append(items, agentsk8s.HorizontalPodAutoscaler{
 					UID:             string(hpa.UID),
 					Name:            hpa.Name,
@@ -3632,6 +3898,8 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 					CurrentReplicas: hpa.Status.CurrentReplicas,
 					DesiredReplicas: hpa.Status.DesiredReplicas,
 					MetricTypes:     hpaMetricTypes(hpa),
+					Reason:          reason,
+					Message:         message,
 					CreatedAt:       hpa.CreationTimestamp.Time,
 					Labels:          copyKubernetesStringMap(hpa.Labels),
 				})
@@ -3763,7 +4031,69 @@ func isProblemDeployment(dep appsv1.Deployment) bool {
 	if desired <= 0 {
 		return false
 	}
+	if reason, _ := stuckRollout(dep); reason != "" {
+		return true
+	}
 	return dep.Status.AvailableReplicas < desired || dep.Status.ReadyReplicas < desired || dep.Status.UpdatedReplicas < desired
+}
+
+// stuckRollout returns why a rollout stopped making progress. The replica counts
+// can all look right meanwhile, because the old pods stay up until the new ones
+// are ready. A paused Deployment reports an unknown status, not a false one.
+func stuckRollout(dep appsv1.Deployment) (string, string) {
+	if desiredReplicas(dep) <= 0 {
+		return "", ""
+	}
+	for _, condition := range dep.Status.Conditions {
+		if condition.Type == appsv1.DeploymentProgressing && condition.Status == corev1.ConditionFalse {
+			return conditionReason(condition.Reason, string(condition.Type)), strings.TrimSpace(condition.Message)
+		}
+	}
+	return "", ""
+}
+
+func conditionReason(reason, fallback string) string {
+	if reason = strings.TrimSpace(reason); reason != "" {
+		return reason
+	}
+	return fallback
+}
+
+// maxReportBytes is the decoded JSON size Pulse accepts for a Kubernetes report.
+const maxReportBytes = 10 * 1024 * 1024
+
+// errReportTooLarge marks a report that a destination refused for its size.
+// Sending the same report again gets the same answer, so it is never replayed.
+var errReportTooLarge = errors.New("report exceeds the size the destination accepts")
+
+// fitReport leaves labels out of a report that Pulse would refuse for its size.
+// They are about half of a large cluster's report, and without them the cluster
+// stays monitored. Pods and deployments keep theirs unless that is not enough.
+func (a *Agent) fitReport(report *agentsk8s.Report) {
+	for _, keep := range [][]string{{"Pods", "Deployments"}, nil} {
+		payload, err := json.Marshal(report)
+		if err != nil || len(payload) <= maxReportBytes {
+			return
+		}
+		a.logger.Warn().
+			Int("report_bytes", len(payload)).
+			Int("limit_bytes", maxReportBytes).
+			Strs("labels_kept_for", keep).
+			Msg("Kubernetes report is too large for Pulse, leaving out labels")
+		fields := reflect.ValueOf(report).Elem()
+		for i := range fields.NumField() {
+			items := fields.Field(i)
+			if items.Kind() != reflect.Slice || items.Type().Elem().Kind() != reflect.Struct ||
+				slices.Contains(keep, fields.Type().Field(i).Name) {
+				continue
+			}
+			for j := range items.Len() {
+				if labels := items.Index(j).FieldByName("Labels"); labels.IsValid() {
+					labels.SetZero()
+				}
+			}
+		}
+	}
 }
 
 func (a *Agent) sendReport(ctx context.Context, report agentsk8s.Report) (retErr error) {
@@ -3827,6 +4157,9 @@ func (a *Agent) sendReportToTarget(ctx context.Context, report agentsk8s.Report,
 			return fmt.Errorf("read error response body for status %s: %w", resp.Status, readErr)
 		}
 		msg := strings.TrimSpace(string(body))
+		if resp.StatusCode == http.StatusRequestEntityTooLarge {
+			return fmt.Errorf("%w: pulse responded with status %s for %s: %s", errReportTooLarge, resp.Status, reportURL, msg)
+		}
 		if msg != "" {
 			return fmt.Errorf("pulse responded with status %s for %s: %s", resp.Status, reportURL, msg)
 		}

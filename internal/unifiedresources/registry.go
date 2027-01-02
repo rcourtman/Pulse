@@ -3630,8 +3630,9 @@ func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourc
 	resource.Sources = singleDataSourceSlice(source)
 	sighting := resource.SourceStatus[source]
 	// Only continuity can describe an enrolled agent awaiting a report in the
-	// current monitor generation. Its old receipt is a deadline, not a sighting.
-	if !(onlyMissing && source == SourceAgent && sighting.Status == "pending") {
+	// current monitor generation, or one that went quiet before it. Its old
+	// receipt is a deadline, not a sighting.
+	if !(onlyMissing && source == SourceAgent && (sighting.Status == "pending" || sighting.Status == "stale")) {
 		sighting.Status = sourceSightingStatus(resource.LastSeen)
 	}
 	sighting.LastSeen = resource.LastSeen

@@ -136,7 +136,13 @@ func (u *Updater) beginUpdateTrial(execPath, backupPath, version, sha256 string)
 	dir := filepath.Dir(execPath)
 	trialPath := filepath.Join(dir, updateTrialFile)
 	var previous updateTrial
-	if err := readUpdateRecord(trialPath, &previous); err != nil && !errors.Is(err, os.ErrNotExist) {
+	var damaged *json.SyntaxError
+	if err := readUpdateRecord(trialPath, &previous); errors.As(err, &damaged) {
+		// Nothing repairs the record, so refusing would end all updates. This
+		// agent runs well enough to update: make it the version to go back to.
+		u.logger.Warn().Err(err).Str("path", trialPath).Msg("Replacing a damaged agent rollback record")
+		previous = updateTrial{}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("cannot read the agent rollback record: %w", err)
 	}
 	// Keep the last proven version if another update arrives during a trial.

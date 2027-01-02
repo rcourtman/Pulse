@@ -20,6 +20,11 @@ const (
 
 var errCephCommandOutputTooLarge = errors.New("ceph command output exceeded limit")
 
+// errCephUnanswered means that this host has a Ceph configuration but no
+// monitor answered: the ceph command waits for a quorum, for 5 minutes by
+// default, while a host without a cluster gets an error at once.
+var errCephUnanswered = errors.New("ceph did not answer in time")
+
 type limitedBuffer struct {
 	buf      bytes.Buffer
 	maxBytes int
@@ -180,6 +185,9 @@ func CollectCeph(ctx context.Context) (*CephClusterStatus, error) {
 
 	// Try to get ceph status - this will fail if not a ceph node
 	statusJSON, err := runCephCommand(ctx, "status", "--format", "json")
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, errCephUnanswered
+	}
 	if err != nil {
 		// Not an error - just means this isn't a Ceph node
 		return nil, nil
@@ -219,6 +227,10 @@ func runCephCommand(ctx context.Context, args ...string) ([]byte, error) {
 
 	stdout, stderr, err := commandRunner(cmdCtx, cephPath, args...)
 	if err != nil {
+		// A command stopped at its deadline only says that it was killed.
+		if ctxErr := cmdCtx.Err(); ctxErr != nil {
+			err = ctxErr
+		}
 		if errors.Is(err, errCephCommandOutputTooLarge) {
 			return nil, fmt.Errorf("ceph %s output exceeded %d bytes",
 				strings.Join(args, " "), maxCephCommandOutputSize)
@@ -228,6 +240,13 @@ func runCephCommand(ctx context.Context, args ...string) ([]byte, error) {
 	}
 
 	return stdout, nil
+}
+
+type cephOSDCounts struct {
+	Epoch   int `json:"epoch"`
+	NumOSDs int `json:"num_osds"`
+	NumUp   int `json:"num_up_osds"`
+	NumIn   int `json:"num_in_osds"`
 }
 
 // parseCephStatus parses the output of `ceph status --format json`.
@@ -271,10 +290,9 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 			} `json:"standbys"`
 		} `json:"mgrmap"`
 		OSDMap struct {
-			Epoch   int `json:"epoch"`
-			NumOSDs int `json:"num_osds"`
-			NumUp   int `json:"num_up_osds"`
-			NumIn   int `json:"num_in_osds"`
+			cephOSDCounts
+			// Nautilus and older put the counts one level deeper.
+			Nested *cephOSDCounts `json:"osdmap"`
 		} `json:"osdmap"`
 		PGMap struct {
 			NumPGs           int     `json:"num_pgs"`
@@ -293,6 +311,10 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("ceph.parseStatus: unmarshal ceph status JSON: %w", err)
+	}
+
+	if raw.OSDMap.Nested != nil {
+		raw.OSDMap.cephOSDCounts = *raw.OSDMap.Nested
 	}
 
 	numMons := max(raw.MonMap.NumMons, len(raw.MonMap.Mons), len(raw.QuorumNames), len(raw.Quorum))

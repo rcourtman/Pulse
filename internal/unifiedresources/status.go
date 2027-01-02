@@ -262,7 +262,9 @@ func statusFromKubernetesPod(pod models.KubernetesPod) ResourceStatus {
 	case "failed", "succeeded":
 		return StatusOffline
 	case "running":
-		if strings.EqualFold(strings.TrimSpace(pod.Reason), "terminating") {
+		// A healthy running pod has no reason. Terminating and
+		// ReadinessGatesNotReady are two that a troubled one has.
+		if strings.TrimSpace(pod.Reason) != "" {
 			return StatusWarning
 		}
 		if len(pod.Containers) == 0 {
@@ -295,6 +297,10 @@ func statusFromKubernetesDeployment(deployment models.KubernetesDeployment) Reso
 		return StatusUnknown
 	}
 	if available >= desired {
+		// The old pods still serve, but the new version never came up.
+		if deployment.Reason != "" {
+			return StatusWarning
+		}
 		return StatusOnline
 	}
 	if available == 0 {
@@ -328,6 +334,19 @@ func statusFromKubernetesJob(job models.KubernetesJob) ResourceStatus {
 	// decides before failures do. While pods are active the Job is working, and
 	// a failure means it is on a retry, not that it gave up.
 	if job.CompletionTime != nil {
+		return StatusOnline
+	}
+	switch strings.ToLower(job.Phase) {
+	case "failed":
+		return StatusOffline
+	case "suspended":
+		// Suspending a Job is a choice, like suspending a CronJob.
+		return StatusUnknown
+	case "running":
+		// No pod is active while Kubernetes waits between two attempts.
+		if job.Failed > 0 {
+			return StatusWarning
+		}
 		return StatusOnline
 	}
 	if job.Active > 0 {
@@ -376,6 +395,24 @@ func statusFromKubernetesPhase(phase string) ResourceStatus {
 	}
 }
 
+// statusFromKubernetesVolumePhase covers volumes and claims. Deleting one that
+// is in use leaves it working until its last pod is gone, so it is not down.
+func statusFromKubernetesVolumePhase(phase string) ResourceStatus {
+	if strings.EqualFold(strings.TrimSpace(phase), "terminating") {
+		return StatusWarning
+	}
+	return statusFromKubernetesPhase(phase)
+}
+
+func statusFromKubernetesPersistentVolumeClaim(claim models.KubernetesPersistentVolumeClaim) ResourceStatus {
+	// The storage class creates the volume once a pod uses the claim, so an
+	// unused claim is Pending by design.
+	if strings.EqualFold(claim.Phase, "pending") && claim.Reason == "WaitForFirstConsumer" {
+		return StatusUnknown
+	}
+	return statusFromKubernetesVolumePhase(claim.Phase)
+}
+
 func statusFromKubernetesEvent(event models.KubernetesEvent) ResourceStatus {
 	if strings.EqualFold(strings.TrimSpace(event.EventType), "warning") {
 		return StatusWarning
@@ -397,6 +434,9 @@ func statusFromKubernetesPodDisruptionBudget(budget models.KubernetesPodDisrupti
 }
 
 func statusFromKubernetesHorizontalPodAutoscaler(autoscaler models.KubernetesHorizontalPodAutoscaler) ResourceStatus {
+	if autoscaler.Reason != "" {
+		return StatusWarning
+	}
 	if autoscaler.MaxReplicas > 0 && autoscaler.DesiredReplicas > autoscaler.MaxReplicas {
 		return StatusWarning
 	}

@@ -22,7 +22,7 @@ import type { Resource } from '@/types/resource';
 import {
   filterKubernetesResources,
   kubernetesScopeLabel,
-  mapKubernetesInventoryStatus,
+  mapKubernetesAutoscalerStatus,
   type KubernetesResourceStatusFilter,
   isSingleKubernetesCluster,
 } from './kubernetesPageModel';
@@ -60,6 +60,14 @@ const bounds = (resource: Resource): string => {
   return `${min ?? '—'}-${max ?? '—'}`;
 };
 
+// The API leaves zero counts out, so an autoscaler that has its limits but no
+// count is at 0 pods, as its drawer says.
+const replicaCount = (
+  resource: Resource,
+  key: 'currentReplicas' | 'desiredReplicas',
+): number | undefined =>
+  resource.kubernetes?.[key] ?? (resource.kubernetes?.maxReplicas ? 0 : undefined);
+
 // Bounds ("1-10"), Metrics, and Labels are composite summaries with no single
 // scalar to order on, so they stay non-sortable.
 const KUBERNETES_AUTOSCALING_SORT_KEYS = [
@@ -86,9 +94,9 @@ const getKubernetesAutoscalingSortValue = (
       return target === '—' ? null : target;
     }
     case 'current':
-      return resource.kubernetes?.currentReplicas ?? null;
+      return replicaCount(resource, 'currentReplicas') ?? null;
     case 'desired':
-      return resource.kubernetes?.desiredReplicas ?? null;
+      return replicaCount(resource, 'desiredReplicas') ?? null;
     default:
       key satisfies never;
       return null;
@@ -207,7 +215,7 @@ export const KubernetesAutoscalingTable: Component<{
           <>
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
-                const indicator = () => mapKubernetesInventoryStatus(resource);
+                const indicator = () => mapKubernetesAutoscalerStatus(resource);
                 const name = () => autoscalerName(resource);
                 const target = () => targetRef(resource);
                 const metrics = () => metricSources(resource);
@@ -250,12 +258,16 @@ export const KubernetesAutoscalingTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                       >
-                        <PlatformTableNumberValue value={resource.kubernetes?.currentReplicas} />
+                        <PlatformTableNumberValue
+                          value={replicaCount(resource, 'currentReplicas')}
+                        />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                       >
-                        <PlatformTableNumberValue value={resource.kubernetes?.desiredReplicas} />
+                        <PlatformTableNumberValue
+                          value={replicaCount(resource, 'desiredReplicas')}
+                        />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content sm:table-cell`}

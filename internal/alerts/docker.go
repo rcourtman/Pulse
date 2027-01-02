@@ -1193,6 +1193,11 @@ func describeDockerContainerState(container models.DockerContainer) string {
 // days, so the exact value matters little; it has to sit between the two.
 const dockerFinishedJobMaxRun = time.Hour
 
+// dockerStartRecordedLate is how far a finish time may come before the start
+// time of the same run. Podman notes the start only once its start command has
+// returned, so a job that ends at once can finish, on paper, before it started.
+const dockerStartRecordedLate = 5 * time.Second
+
 // DockerContainerFinishedJob reports whether an exited container ended
 // its own work and is meant to stay down: it exited with code 0, was not
 // OOM killed, ran for less than dockerFinishedJobMaxRun, and has a restart
@@ -1233,7 +1238,7 @@ func DockerContainerFinishedJob(container models.DockerContainer) bool {
 		return false
 	}
 	ran := container.FinishedAt.Sub(*container.StartedAt)
-	return ran >= 0 && ran < dockerFinishedJobMaxRun
+	return ran > -dockerStartRecordedLate && ran < dockerFinishedJobMaxRun
 }
 
 // dockerCrashLoopMinUptime is how long a container that Docker restarted has to

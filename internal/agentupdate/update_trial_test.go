@@ -171,6 +171,28 @@ func TestUpdateTrialSurvivesPowerLossBeforeSecondRename(t *testing.T) {
 	requireMissing(t, filepath.Join(dir, updateTrialFile), execPath+".backup")
 }
 
+// A disk error can leave the record empty or full of zeros.
+func TestDamagedTrialRecordDoesNotStopUpdates(t *testing.T) {
+	for name, damaged := range map[string]string{"empty": "", "zeros": "\x00\x00\x00\x00"} {
+		t.Run(name, func(t *testing.T) {
+			dir, execPath, binary, _, u := installOnTrial(t, goOSLinux)
+			trialPath := filepath.Join(dir, updateTrialFile)
+			if err := os.WriteFile(trialPath, []byte(damaged), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)); err != nil {
+				t.Fatal(err)
+			}
+			var trial updateTrial
+			if err := readUpdateRecord(trialPath, &trial); err != nil || trial.Version != "6.0.1" {
+				t.Fatalf("trial = %+v, %v", trial, err)
+			}
+			// The agent that runs now is the one known to work.
+			requireFile(t, execPath+".backup", string(binary))
+		})
+	}
+}
+
 func TestUnixRollbackWithoutHardLinks(t *testing.T) {
 	original := linkFn
 	t.Cleanup(func() { linkFn = original })

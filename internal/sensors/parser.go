@@ -58,6 +58,8 @@ func Parse(jsonStr string) (*TemperatureData, error) {
 		}
 	}
 
+	var cpuChips []string
+
 	// Parse each sensor chip
 	for chipName, chipData := range sensorsData {
 		chipMap, ok := chipData.(map[string]interface{})
@@ -70,7 +72,7 @@ func Parse(jsonStr string) (*TemperatureData, error) {
 		// Handle CPU temperature sensors
 		if isCPUChip(chipLower) {
 			foundCPUChip = true
-			parseCPUTemps(chipMap, data)
+			cpuChips = append(cpuChips, chipName)
 		}
 
 		// Handle NVMe temperature sensors
@@ -98,6 +100,7 @@ func Parse(jsonStr string) (*TemperatureData, error) {
 		data.Native = append(data.Native, collectNativeSensors(chipName, chipMap)...)
 	}
 	data.Native = sortAndBoundNativeSensors(data.Native)
+	parseCPUChips(cpuChips, sensorsData, data)
 
 	// If we got CPU temps, calculate max from cores if package not available
 	if data.CPUPackage == 0 && len(data.Cores) > 0 {
@@ -160,13 +163,58 @@ func isCPUChip(chipLower string) bool {
 	return false
 }
 
+// cpuChipRank orders chips by how directly they measure the CPU: its own
+// sensor, then the socket input of a Super I/O chip, then a board-level zone.
+func cpuChipRank(chipName string) int {
+	chipLower := strings.ToLower(chipName)
+	for _, chip := range []string{
+		"coretemp", "k10temp", "zenpower", "k8temp",
+		"cpu_thermal", "rpitemp", "armada_thermal",
+	} {
+		if strings.Contains(chipLower, chip) {
+			return 0
+		}
+	}
+	if strings.Contains(chipLower, "acpitz") || strings.Contains(chipLower, "rp1_adc") {
+		return 2
+	}
+	return 1
+}
+
+// parseCPUChips reads the CPU temperature from the most direct chips that have
+// one. A Super I/O chip's CPU input is often unconnected and reads far off, so
+// it must not replace the CPU's own sensor. The order is fixed because map
+// order would make the reading jump between chips from one report to the next.
+func parseCPUChips(chips []string, sensorsData map[string]interface{}, data *TemperatureData) {
+	sort.Slice(chips, func(i, j int) bool {
+		if a, b := cpuChipRank(chips[i]), cpuChipRank(chips[j]); a != b {
+			return a < b
+		}
+		return chips[i] < chips[j]
+	})
+	for i, chip := range chips {
+		if i > 0 && cpuChipRank(chip) != cpuChipRank(chips[i-1]) && (data.CPUPackage > 0 || len(data.Cores) > 0) {
+			return
+		}
+		if chipMap, ok := sensorsData[chip].(map[string]interface{}); ok {
+			parseCPUTemps(chipMap, data)
+		}
+	}
+}
+
 func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 	foundPackageTemp := false
 	var chipletTemps []float64
 	var genericTemp float64 // For chips that only report temp1
 
-	for sensorName, sensorData := range chipMap {
-		sensorMap, ok := sensorData.(map[string]interface{})
+	sensorNames := make([]string, 0, len(chipMap))
+	for sensorName := range chipMap {
+		sensorNames = append(sensorNames, sensorName)
+	}
+	sort.Strings(sensorNames)
+
+	for _, sensorName := range sensorNames {
+		sensorMap, ok := chipMap[sensorName].(map[string]interface{})
 		if !ok {
 			continue
 		}
@@ -181,7 +229,8 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 			strings.Contains(sensorName, "Tdie") ||
 			strings.Contains(sensorNameLower, "tctl") {
 			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
-				data.CPUPackage = tempVal
+				// Each socket is a chip of its own: report the hottest.
+				data.CPUPackage = math.Max(data.CPUPackage, tempVal)
 				foundPackageTemp = true
 				if tempVal > data.CPUMax {
 					data.CPUMax = tempVal
@@ -212,7 +261,7 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 			strings.Contains(sensorNameLower, "cpu temperature") ||
 			(strings.Contains(sensorNameLower, "temp") && strings.Contains(sensorNameLower, "cpu")) {
 			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
-				if !foundPackageTemp {
+				if !foundPackageTemp && data.CPUPackage == 0 {
 					data.CPUPackage = tempVal
 					foundPackageTemp = true
 				}
@@ -225,7 +274,10 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 		// Look for individual core temperatures
 		if strings.Contains(sensorName, "Core ") {
 			if tempVal := ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
-				data.Cores[sensorName] = tempVal
+				// Sockets number their cores alike.
+				if known, exists := data.Cores[sensorName]; !exists || tempVal > known {
+					data.Cores[sensorName] = tempVal
+				}
 				if tempVal > data.CPUMax {
 					data.CPUMax = tempVal
 				}

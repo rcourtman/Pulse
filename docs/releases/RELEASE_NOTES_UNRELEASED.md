@@ -38,6 +38,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **A cluster node in Proxmox maintenance mode stops sending alerts.** Pulse shows it as **Maintenance** and pauses its alerts until Proxmox ends the maintenance. Its VMs and containers still alert.
 - **Disk activity may change for VMs that run a Pulse agent.** The reading now comes from the agent, so it includes passed-through disks that Proxmox does not count. If you turned on a Disk I/O alert for such a VM, it now uses this reading. Containers and VMs without an agent are unchanged.
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
+- **A Ceph cluster that stops answering shows a health warning.** The Pulse agent used to leave it out of its reports, so Pulse kept showing the last healthy state.
 
 #### Storage and disks
 
@@ -212,3 +213,6 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 ### Alerts that may start in v6.13.0
 
 - **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.
+- **A worn or failing SAS disk may raise an alert.** Pulse agents missed the wear of SAS SSDs with smartctl 7.4 and later, which Debian 13 and Proxmox VE 9 use. With smartctl older than 7.0, a SAS disk that predicted its own failure showed as unknown.
+- **Memory alerts may start for LXC containers on ZFS nodes.** This only affects containers that run their own Pulse agent. The agent took the node's ZFS cache off the container's memory use, so it could read 0%. It now shows the real figure.
+- **A problem with an md0 or md1 RAID array may raise an alert.** Pulse hid these two arrays on every Linux machine, because Synology and QNAP use the names for their system arrays. It now leaves them out only there.

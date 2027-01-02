@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -180,11 +181,23 @@ func (s *swappableDockerClient) Close() error {
 	return s.get().Close()
 }
 
+// isDockerAPIVersionRefused reports whether the daemon turned the request down
+// for its API version. The client negotiates that version once, so after an
+// engine upgrade or rollback only a new connection can agree on another one.
+func isDockerAPIVersionRefused(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := err.Error()
+	return strings.Contains(message, "client version") &&
+		(strings.Contains(message, "is too old") || strings.Contains(message, "is too new"))
+}
+
 // maybeReconnectRuntime is called under collectMu after a failed buildReport.
 // It returns true when a fresh runtime connection was established and the
 // collect should be retried immediately.
 func (a *Agent) maybeReconnectRuntime(err error) bool {
-	if !isDockerDaemonUnavailable(err) {
+	if !isDockerDaemonUnavailable(err) && !isDockerAPIVersionRefused(err) {
 		a.runtimeGoneStreak = 0
 		return false
 	}

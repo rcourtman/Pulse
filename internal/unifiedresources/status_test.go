@@ -386,6 +386,18 @@ func TestStatusFromKubernetesPod_Terminating(t *testing.T) {
 	}
 }
 
+func TestStatusFromKubernetesPod_RunningButNotReady(t *testing.T) {
+	t.Parallel()
+	got := statusFromKubernetesPod(models.KubernetesPod{
+		Phase:      "Running",
+		Reason:     "ReadinessGatesNotReady",
+		Containers: []models.KubernetesPodContainer{{Ready: true, State: "running"}},
+	})
+	if got != StatusWarning {
+		t.Errorf("pod that gets no traffic should be warning, got %q", got)
+	}
+}
+
 // --- statusFromKubernetesJob ---
 
 func TestStatusFromKubernetesJob(t *testing.T) {
@@ -459,5 +471,40 @@ func TestStatusFromKubernetesDeployment_ZeroDesired(t *testing.T) {
 	})
 	if got != StatusUnknown {
 		t.Errorf("zero/zero should be unknown, got %q", got)
+	}
+}
+
+func TestStatusFromKubernetesWorkloadConditions(t *testing.T) {
+	t.Parallel()
+	started := time.Now()
+	for name, tc := range map[string]struct{ got, want ResourceStatus }{
+		"stuck rollout with old pods serving": {
+			statusFromKubernetesDeployment(models.KubernetesDeployment{DesiredReplicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1, AvailableReplicas: 1, Reason: "ProgressDeadlineExceeded"}), StatusWarning},
+		"stuck rollout with nothing serving": {
+			statusFromKubernetesDeployment(models.KubernetesDeployment{DesiredReplicas: 1, Reason: "ProgressDeadlineExceeded"}), StatusOffline},
+		"autoscaler without metrics": {
+			statusFromKubernetesHorizontalPodAutoscaler(models.KubernetesHorizontalPodAutoscaler{MaxReplicas: 3, CurrentReplicas: 1, Reason: "FailedGetResourceMetric"}), StatusWarning},
+		"job between attempts": {
+			statusFromKubernetesJob(models.KubernetesJob{Phase: "Running", Failed: 1}), StatusWarning},
+		"job that gave up": {
+			statusFromKubernetesJob(models.KubernetesJob{Phase: "Failed", Failed: 1}), StatusOffline},
+		"suspended job with an earlier failure": {
+			statusFromKubernetesJob(models.KubernetesJob{Phase: "Suspended", Failed: 1}), StatusUnknown},
+		"completed job": {
+			statusFromKubernetesJob(models.KubernetesJob{Phase: "Complete", Failed: 1, CompletionTime: &started}), StatusOnline},
+		"failed job from an older agent": {
+			statusFromKubernetesJob(models.KubernetesJob{Failed: 1}), StatusOffline},
+		"claim no pod uses yet": {
+			statusFromKubernetesPersistentVolumeClaim(models.KubernetesPersistentVolumeClaim{Phase: "Pending", Reason: "WaitForFirstConsumer"}), StatusUnknown},
+		"claim that cannot bind": {
+			statusFromKubernetesPersistentVolumeClaim(models.KubernetesPersistentVolumeClaim{Phase: "Pending"}), StatusWarning},
+		"claim being deleted": {
+			statusFromKubernetesPersistentVolumeClaim(models.KubernetesPersistentVolumeClaim{Phase: "Terminating"}), StatusWarning},
+		"claim that lost its volume": {
+			statusFromKubernetesPersistentVolumeClaim(models.KubernetesPersistentVolumeClaim{Phase: "Lost"}), StatusOffline},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want %q", name, tc.got, tc.want)
+		}
 	}
 }

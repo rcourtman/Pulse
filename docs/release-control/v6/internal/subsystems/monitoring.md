@@ -6869,6 +6869,15 @@ service-history reads plus denial/recovery without fabricated samples.
     for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
     also covers what its phase and app containers do not say: Terminating,
     Unschedulable, and a stuck init container as `Init:<reason>`.
+    VolumeSnapshot and Velero lists are read page by page for the same reason,
+    and only the newest are sent. Snapshots follow the namespace filters.
+    A Service's external addresses are the ones kubectl shows, including the
+    load balancer address from its status.
+    A claim that waits for its first pod says so, and a volume or claim being
+    deleted has the phase Terminating.
+    A Deployment or autoscaler carries the condition that stopped it, and a Job
+    carries the state kubectl shows, since replica and pod counts can look right
+    or wrong without it.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
@@ -12701,3 +12710,41 @@ Proof: `TestClusterPollHonoursEachGuestSwitch`.
 Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
 the exact figure and fall back to whole cores for older agents.
 Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
+
+### Docker and Podman readings say what was read (1 January 2027)
+
+- Image checks compare the image itself. A registry's ETag that is not a digest, or an index
+  republished with the same image, is not an update, and an image that is already current spends no
+  pull from the host's allowance.
+- A volume count that Docker did not give is unknown, sent as -1, not zero.
+- Pod, Compose and auto-update details of a Podman container are kept from the report.
+- Containers that were only listed write no usage history.
+- Containers and ports keep one order, and a container keeps its own name beside its links.
+- A container's CPU is on the one-core scale with or without Docker's system counter. Windows
+  has none.
+- A list that could not be read repeats the last one until that is too old to trust.
+
+Proof: `registry_etag_test.go`, `registry_same_image_test.go`, `daemon_compat_test.go`,
+`podman_compat_test.go`, and `docker_report_states_test.go`.
+
+### Host network rates compare like with like (1 January 2027)
+
+`applyHostReportWithStatus` in `internal/monitoring/monitor_agents.go` keeps one rate series for each
+interface and adds the rates up. A container link that appears does not interrupt the host's rate,
+and an interface that gets its address back is counted from its last reading, not from boot.
+Proof: `TestHostRatesDoNotSpikeWhenCountersReturn`,
+`TestApplyHostReportNetworkRateIgnoresAReturningInterface`,
+`TestApplyHostReportNetworkRateSurvivesContainerLinks`.
+
+### An unread libvirt inventory is not charted again (1 January 2027)
+
+A report without a libvirt inventory keeps the last one, which goes stale by its own time, and
+writes no VM history. Proof: `TestApplyHostReportUnreadLibvirtWritesNoHistory`.
+
+### Host networking on Windows agents (1 January 2027)
+
+An update decides whether a container is on the host's network from its network
+mode alone. Docker's library says no whenever it is compiled for Windows, so an
+agent there kept a hostname the daemon refuses or that belongs to the host.
+
+Proof: `TestUpdateKeepsHostnameOnHostNetwork` on the Windows job.
