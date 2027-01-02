@@ -577,8 +577,9 @@ describe('InfrastructureWorkspace', () => {
     ];
     renderWorkspace();
 
-    const banner = await screen.findByText(/^TLS certificate not trusted\./);
-    expect(within(banner).getByRole('link')).toHaveAttribute(
+    fireEvent.click(await screen.findByRole('button', { name: /show details for/ }));
+    expect(screen.getByText(/^TLS certificate not trusted\./)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'How to fix certificate errors' })).toHaveAttribute(
       'href',
       '/docs/TROUBLESHOOTING#proxmox-or-pbs-certificate-validation-failed',
     );
