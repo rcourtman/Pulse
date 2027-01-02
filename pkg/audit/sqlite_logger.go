@@ -35,6 +35,7 @@ type SQLiteLogger struct {
 	db              *sql.DB
 	dbPath          string
 	signer          *Signer
+	webhookUpdateMu sync.Mutex   // serializes saving the webhook list and replacing webhookDelivery
 	webhookMu       sync.RWMutex // guards the webhookDelivery pointer
 	webhookDelivery *WebhookDelivery
 	retentionDays   int
@@ -897,6 +898,9 @@ func (l *SQLiteLogger) GetWebhookURLs() []string {
 
 // UpdateWebhookURLs updates the webhook configuration.
 func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
+	l.webhookUpdateMu.Lock()
+	defer l.webhookUpdateMu.Unlock()
+
 	// Save to config table
 	value, err := encodeWebhookURLs(urls)
 	if err != nil {
@@ -948,6 +952,9 @@ func (l *SQLiteLogger) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.stopChan)
 
+		// Held until the database is closed, so a late update cannot start new workers.
+		l.webhookUpdateMu.Lock()
+		defer l.webhookUpdateMu.Unlock()
 		l.webhookMu.RLock()
 		delivery := l.webhookDelivery
 		l.webhookMu.RUnlock()

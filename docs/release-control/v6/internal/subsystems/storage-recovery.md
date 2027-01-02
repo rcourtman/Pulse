@@ -1726,6 +1726,9 @@ retained health, provider explanation or policy is published, while independent
 restore evidence remains inspectable. Explicit null Go collections normalise to
 empty lists; missing collections do not. Extra fields remain compatible.
 
+A posture page past the end is empty however large its number is, including when coverage exclusions are
+filtered in memory. Proof: `TestStore_ListProtectionPosturesWithCoverageExclusions`.
+
 The registered `protectionPostureResponse.test.ts`, `useProtectionPostures.test.ts`
 and consuming `ProxmoxBackupsTable.test.tsx` cover shape, ambiguity, whole-read
 withdrawal and recovery. The client does not recompute server posture, infer a
@@ -5640,6 +5643,9 @@ alert TTL cleanup. It still writes `alerts.json` through the existing
 and snapshot alert settings under the same replace-what-was-sent rule as every
 other key. `internal/api/alerting/alerts_test.go` pins the handler.
 
+External watchdog saves in the same package also run one at a time. The stored
+file and its format are unchanged.
+
 ### Container diagnostics shares private bootstrap transport (1 October 2026)
 
 Recovery-adjacent diagnostics now reuse the canonical complete installer
@@ -6953,6 +6959,14 @@ When an upserted recovery point changes subject identity, posture refresh must
 include both the previously persisted subject key and the new subject key so
 obsolete materialized posture rows are removed rather than surviving an
 identity correction.
+
+A posture refresh reads provider observations and recovery points and stores the
+result one batch at a time under one lock, so overlapping polls never replace a
+posture with one built from older evidence. When retained points still name a
+guest under a retired subject key, the posture under its current key is the one
+kept, and the duplicate never fails the batch. Proof:
+`TestStoreProtectionPostureKeepsNewerConcurrentRefresh` and
+`TestStoreProtectionPosturePrefersCurrentKeyOverRetiredOne`.
 
 `GET /api/recovery/postures` is the bounded read boundary for one resource,
 resource-table batches, state-filtered attention lists, policy, evaluation
@@ -10689,6 +10703,9 @@ upgrading.
 Apprise enabled/configured status (failing closed to `unavailable` when
 configuration is held unreadable). No storage, backup, or recovery persistence
 or read/write path changes.
+
+The notification settings writes in that file read the request body before they
+take their lock. What they store, and in which order, is unchanged.
 
 ### Agent install command optional `agentUrl` override boundary (21 November 2026)
 

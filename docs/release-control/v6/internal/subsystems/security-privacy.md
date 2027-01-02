@@ -3040,6 +3040,12 @@ evaluation and stored roles are unchanged.
     operator already holds. Regression coverage:
     `TestStartupWatchdogLogsPhaseAndStack` in `pkg/server/service_health_test.go`.
 
+17. Keep every rotated log file until its age limit. When an earlier rotation
+    already has the same timestamp, `internal/logging/logging.go` numbers the new
+    file instead of renaming onto the old one. Regression coverage:
+    `TestRollingFileWriter_RotateKeepsEarlierFileWithSameTimestamp` in
+    `internal/logging/logging_test.go`.
+
 ## Current State
 
 ### Setup keys (27 December 2026)
@@ -3745,6 +3751,13 @@ as legacy and may verify against the three previously accepted encodings for
 read/export compatibility, but that result proves only the historical MAC and
 must not be represented as providing v2 boundary integrity. Startup and reads
 must not rewrite or re-sign those historical rows.
+Saving the audit webhook list and replacing its delivery workers is one
+serialized step, so events recorded meanwhile never meet a half-replaced
+delivery and the active list always matches the saved one. An event the async
+logger accepts while it is closing is either drained by its worker or written
+directly, never left in the closed queue. Proof:
+`TestSQLiteLoggerWebhookUpdatesDuringRecords` and
+`TestAsyncLoggerKeepsEventsRecordedDuringClose`.
 That shared token-management boundary now also includes
 `frontend-modern/src/utils/apiTokenPresentation.ts`, so API-token load,
 generate, and revoke errors stay on one governed customer-facing wording path

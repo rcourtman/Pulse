@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -436,6 +437,56 @@ func TestProvisionHostedSignupIdempotentDuplicateEmailCaseInsensitive(t *testing
 	}
 	if authManager.calls != 0 {
 		t.Fatalf("expected UpdateUserRoles to not be called for idempotent hosted signup, got %d", authManager.calls)
+	}
+}
+
+type concurrentAuthProvider struct{}
+
+func (concurrentAuthProvider) GetManager(string) (AuthManager, error) {
+	return concurrentAuthProvider{}, nil
+}
+
+func (concurrentAuthProvider) UpdateUserRoles(string, []string) error { return nil }
+
+// Each signup request builds its own provisioner over the shared storage.
+func TestProvisionHostedSignupConcurrentDuplicateEmailCreatesOneOrganization(t *testing.T) {
+	const requests = 8
+	for range 5 {
+		persistence := config.NewMultiTenantPersistence(t.TempDir())
+		start := make(chan struct{})
+		results := make([]*ProvisionResult, requests)
+		errs := make([]error, requests)
+		var wg sync.WaitGroup
+		for i := range requests {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				provisioner := NewProvisioner(persistence, concurrentAuthProvider{})
+				<-start
+				results[i], errs[i] = provisioner.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+					Email:   "owner@example.com",
+					OrgName: "My Org",
+				})
+			}()
+		}
+		close(start)
+		wg.Wait()
+
+		created := 0
+		for i, result := range results {
+			if errs[i] != nil {
+				t.Fatalf("ProvisionHostedSignup returned error: %v", errs[i])
+			}
+			if result.Status == ProvisionStatusCreated {
+				created++
+			}
+			if result.OrgID != results[0].OrgID {
+				t.Errorf("one email was given organizations %q and %q", results[0].OrgID, result.OrgID)
+			}
+		}
+		if created != 1 {
+			t.Fatalf("created %d organizations for one email, want 1", created)
+		}
 	}
 }
 

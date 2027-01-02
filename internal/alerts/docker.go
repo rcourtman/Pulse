@@ -995,10 +995,11 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	m.mu.RLock()
 	alert, _ := m.getActiveAlertNoLock(alertID)
+	// Copy before unlocking: an acknowledgement may already be changing it.
+	alertCopy := cloneAlertForOutput(alert)
 	m.mu.RUnlock()
-	if alert != nil {
+	if alertCopy != nil {
 		if callbacks := m.getAlertForAICallbacks(); len(callbacks) > 0 {
-			alertCopy := cloneAlertForOutput(alert)
 			m.dispatchCallback(true, func() {
 				defer func() {
 					if r := recover(); r != nil {

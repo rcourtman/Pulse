@@ -6413,6 +6413,9 @@ the authoritative analysis outcome.
     non-positive limit meta normalization in the same slice as any handler
     change.
 
+A page number past the end of a resource, recovery or attention list returns an empty page with the real totals,
+however large the number is. It never fails the request.
+
 ### Patrol attention transport
 
 `internal/api/attention_handlers.go` and
@@ -14402,6 +14405,10 @@ watchdog is unchanged. Instance-authority and self-hosted private imports still
 restore it (`TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy`,
 `TestTenantImportRefusesPrivateWatchdogWithoutPersisting`).
 
+Watchdog saves run one at a time, from reading the saved URL to storing the
+result. A save that sends the sentinel therefore keeps a URL that another save
+stored meanwhile (`TestUnchangedWatchdogSaveKeepsURLSavedMeanwhile`).
+
 ### Scheduler health is a monitoring read
 
 `GET /api/monitoring/scheduler/health` names each connection with its URL,
@@ -14462,6 +14469,10 @@ reported as success. Handler failure proofs live in
 `internal/api/alerting/notifications_test.go`, and
 `TestContract_NotificationDestinationWritesPublishOnlyAfterPersistence` pins
 the API publication ordering.
+
+Each of these writes reads its whole body before taking the lock that
+serializes them, so an unfinished request does not delay the others. Status
+codes and payloads are unchanged.
 
 ### Notification failure-class and telemetry schema v15 projection
 

@@ -36,6 +36,10 @@ type CommandRunner interface {
 
 type defaultCommandRunner struct{}
 
+// temperatureCommandWaitDelay is how long a finished or cancelled command's
+// output may stay open.
+const temperatureCommandWaitDelay = 2 * time.Second
+
 type limitedTemperatureBuffer struct {
 	buf      bytes.Buffer
 	maxBytes int
@@ -66,8 +70,15 @@ func (r *defaultCommandRunner) Run(ctx context.Context, name string, args ...str
 	stderr := limitedTemperatureBuffer{maxBytes: maxTemperatureCommandOutputSize}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	// ssh's jump host and proxy helpers inherit its output and can outlive it.
+	// Without this limit Run waits for them too, past the context's deadline.
+	cmd.WaitDelay = temperatureCommandWaitDelay
 
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// The command itself succeeded; only a helper still held its output.
+		err = nil
+	}
 	if stdout.exceeded || stderr.exceeded {
 		return nil, errTemperatureCommandOutputTooLarge
 	}

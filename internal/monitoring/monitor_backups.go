@@ -22,6 +22,7 @@ import (
 	proxmoxrecoverymapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/proxmox"
 	recoverystore "github.com/rcourtman/pulse-go-rewrite/internal/recovery/store"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
@@ -622,7 +623,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 					Instance:     instanceName,
 					Type:         backupType,
 					VMID:         content.VMID,
-					Time:         time.Unix(content.CTime, 0),
+					Time:         time.Unix(utils.EncodableUnixSeconds(content.CTime), 0),
 					CTime:        content.CTime,
 					Size:         int64(size),
 					Format:       content.Format,
@@ -1536,7 +1537,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			Instance:    instanceName,
 			Type:        target.guestType,
 			VMID:        target.vmid,
-			Time:        time.Unix(snap.SnapTime, 0),
+			Time:        time.Unix(utils.EncodableUnixSeconds(snap.SnapTime), 0),
 			Description: snap.Description,
 			Parent:      snap.Parent,
 			// Being a VM does not mean this snapshot saved its memory.
@@ -2208,7 +2209,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 				cached := existingGroups[key]
 				retainedGroups[key] = struct{}{}
 
-				lastBackupTime := time.Unix(group.LastBackup, 0)
+				lastBackupTime := time.Unix(utils.EncodableUnixSeconds(group.LastBackup), 0)
 				hasCachedData := len(cached.snapshots) > 0
 				cacheRead := m.pbsBackupCacheReadFor(instanceName, key)
 				cacheCountMatches := cacheRead.snapshotCount == group.BackupCount &&
@@ -2823,7 +2824,7 @@ func convertPBSSnapshots(instanceName, datastore, namespace string, snapshots []
 
 	backups := make([]models.PBSBackup, 0, len(snapshots))
 	for _, snapshot := range snapshots {
-		backupTime := time.Unix(snapshot.BackupTime, 0)
+		backupTime := time.Unix(utils.EncodableUnixSeconds(snapshot.BackupTime), 0)
 		backupID := fmt.Sprintf("pbs-%s-%s-%s-%s-%s-%d",
 			instanceName, datastore, namespace,
 			snapshot.BackupType, snapshot.BackupID,
@@ -2993,6 +2994,8 @@ func (m *Monitor) pollBackupTasksWithNodes(ctx context.Context, instanceName str
 
 		taskID := fmt.Sprintf("%s-%s", instanceName, task.UPID)
 
+		startTime := utils.EncodableUnixSeconds(task.StartTime)
+		endTime := utils.EncodableUnixSeconds(task.EndTime)
 		backupTask := models.BackupTask{
 			ID:         taskID,
 			Node:       task.Node,
@@ -3000,13 +3003,13 @@ func (m *Monitor) pollBackupTasksWithNodes(ctx context.Context, instanceName str
 			Type:       task.Type,
 			VMID:       vmid,
 			Status:     task.Status,
-			StartTime:  time.Unix(task.StartTime, 0),
+			StartTime:  time.Unix(startTime, 0),
 			ObservedAt: time.Now().UTC(),
 		}
 
 		if task.EndTime > 0 {
-			backupTask.EndTime = time.Unix(task.EndTime, 0)
-			backupTask.GuestTimingRecorded = vmid > 0 && task.StartTime > 0 && task.EndTime > task.StartTime
+			backupTask.EndTime = time.Unix(endTime, 0)
+			backupTask.GuestTimingRecorded = vmid > 0 && startTime > 0 && endTime > startTime
 		}
 
 		backupTasks = append(backupTasks, backupTask)

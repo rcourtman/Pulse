@@ -287,6 +287,8 @@ func TestParseReplicationTime(t *testing.T) {
 		wantNil  bool
 		wantUnix int64
 	}{
+		{name: "milliseconds", input: json.Number("1700000000000"), wantNil: true},
+		{name: "milliseconds as text", input: "1700000000000", wantNil: true},
 		// nil
 		{"nil", nil, true, 0},
 

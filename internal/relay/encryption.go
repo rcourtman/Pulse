@@ -57,6 +57,7 @@ type channelCipher struct {
 type ChannelEncryption struct {
 	sendCipher *channelCipher // outbound direction
 	recvCipher *channelCipher // inbound direction
+	queueMu    sync.Mutex     // held from encrypting a frame until it is queued
 }
 
 // GenerateEphemeralKeyPair creates an X25519 keypair for key exchange.

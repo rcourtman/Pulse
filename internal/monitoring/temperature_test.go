@@ -369,6 +369,29 @@ func TestTemperatureCollectorNonTemperatureInputIsNotTypedTemperature(t *testing
 	}
 }
 
+// ssh starts a helper for a jump host, and the helper inherits ssh's output. It
+// can outlive ssh, for example while it waits for an unreachable jump host.
+func TestDefaultCommandRunnerDoesNotWaitForLeftoverHelper(t *testing.T) {
+	runner := &defaultCommandRunner{}
+
+	t.Run("command killed at its deadline", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		started := time.Now()
+		_, err := runner.Run(ctx, "sh", "-c", "sleep 15 & sleep 15")
+		require.Error(t, err)
+		require.Less(t, time.Since(started), 10*time.Second)
+	})
+
+	t.Run("command finished", func(t *testing.T) {
+		started := time.Now()
+		output, err := runner.Run(t.Context(), "sh", "-c", "echo 42; sleep 15 &")
+		require.NoError(t, err)
+		require.Equal(t, "42\n", string(output))
+		require.Less(t, time.Since(started), 10*time.Second)
+	})
+}
+
 type sshTargetRecorder struct{ targets []string }
 
 func (r *sshTargetRecorder) Run(_ context.Context, _ string, args ...string) ([]byte, error) {

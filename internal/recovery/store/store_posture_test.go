@@ -3,8 +3,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1321,6 +1325,12 @@ func TestStore_ListProtectionPosturesWithCoverageExclusions(t *testing.T) {
 	if err != nil || total != 3 || len(batch) != 3 {
 		t.Fatalf("batch query = (%+v, %d, %v), want 3", batch, total, err)
 	}
+	past, total, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		ExcludedResourceIDs: excluded, Page: math.MaxInt/100 + 2, Limit: 100,
+	})
+	if err != nil || total != 1 || len(past) != 0 {
+		t.Fatalf("page past the end = (%+v, %d, %v), want no rows of 1", past, total, err)
+	}
 	byID := make(map[string]recovery.ProtectionPosture, len(batch))
 	for _, p := range batch {
 		byID[p.SubjectResourceID] = p
@@ -1353,5 +1363,139 @@ func TestStore_ListProtectionPosturesWithCoverageExclusions(t *testing.T) {
 	})
 	if err != nil || exclTotal != 1 || len(exclRows) != 1 || exclRows[0].SubjectResourceID != "resource:backed-excluded" {
 		t.Fatalf("excluded filtered query = (%+v, %d, %v), want [resource:backed-excluded]", exclRows, exclTotal, err)
+	}
+}
+
+// Backups of one guest can sit under a retired subject key next to its current
+// one: startup re-keys only a bounded number of old rows. Both groups name the
+// same guest, and that must not stop the postures of every guest in the batch.
+func TestStoreProtectionPosturePrefersCurrentKeyOverRetiredOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	canonical := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeSystemContainer, "estate-a", 101)
+	legacy := unifiedresources.SourceSpecificID(unifiedresources.ResourceTypeSystemContainer, unifiedresources.SourceProxmox, "estate-a:old-node:101")
+	currentKey := "res:" + canonical
+
+	// The retired key can sort on either side of the current one.
+	for name, retiredKey := range map[string]string{"retired first": "res:!" + legacy, "retired last": "res:~" + legacy} {
+		t.Run(name, func(t *testing.T) {
+			store, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+
+			now := time.Now().UTC().Truncate(time.Second)
+			old, fresh := now.Add(-17*24*time.Hour), now.Add(-time.Hour)
+			ref := &recovery.ExternalRef{Type: "proxmox-lxc", ID: "estate-a:old-node:101", Namespace: "estate-a"}
+			point := func(id, subject string, ref *recovery.ExternalRef, at *time.Time) recovery.RecoveryPoint {
+				return recovery.RecoveryPoint{
+					ID: id, Provider: recovery.ProviderProxmoxPVE, ProviderScope: "estate-a", Kind: recovery.KindBackup,
+					Mode: recovery.ModeLocal, Outcome: recovery.OutcomeSuccess, CompletedAt: at, SubjectResourceID: subject, SubjectRef: ref,
+				}
+			}
+			if err := store.UpsertPoints(ctx, []recovery.RecoveryPoint{point("pve-backup:old", legacy, ref, &old)}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.db.Exec(`UPDATE recovery_points SET subject_key = ?`, retiredKey); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.db.Exec(`UPDATE protection_postures SET subject_key = ?`, retiredKey); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := store.UpsertPoints(ctx, []recovery.RecoveryPoint{point("pve-backup:fresh", canonical, ref, &fresh)}); err != nil {
+				t.Fatalf("new backup beside a retired key: %v", err)
+			}
+			if err := store.RefreshProtectionPostures(ctx, []string{retiredKey, currentKey}); err != nil {
+				t.Fatalf("refresh both keys: %v", err)
+			}
+			if err := store.RefreshProtectionPostures(ctx, []string{retiredKey}); err != nil {
+				t.Fatalf("refresh retired key: %v", err)
+			}
+
+			postures, total, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{})
+			if err != nil || total != 1 || len(postures) != 1 {
+				t.Fatalf("postures total=%d len=%d err=%v, want one", total, len(postures), err)
+			}
+			if at := postures[0].LastSuccessfulPointAt; at == nil || !at.Equal(fresh) {
+				t.Fatalf("last successful backup = %v, want %v", at, fresh)
+			}
+		})
+	}
+}
+
+// postureWriteHook is a context that runs hook once, when a posture refresh
+// starts writing its first batch.
+type postureWriteHook struct {
+	context.Context
+	once sync.Once
+	hook func()
+}
+
+func (c *postureWriteHook) Done() <-chan struct{} {
+	pcs := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for more := true; more; {
+		var frame runtime.Frame
+		frame, more = frames.Next()
+		if strings.HasSuffix(frame.Function, ".writePreparedProtectionPostures") {
+			c.once.Do(c.hook)
+			break
+		}
+	}
+	return c.Context.Done()
+}
+
+// A refresh of many guests runs in batches. Another connection's answer that
+// arrives between two of them must not be undone by the batches that follow.
+func TestStoreProtectionPostureKeepsNewerConcurrentRefresh(t *testing.T) {
+	t.Parallel()
+	store, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	fresh := now.Add(-time.Hour)
+	if err := store.UpsertPoints(ctx, []recovery.RecoveryPoint{{
+		ID: "pbs-backup:web1", Provider: recovery.ProviderProxmoxPBS, ProviderScope: "pbs-main", Kind: recovery.KindBackup,
+		Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, CompletedAt: &fresh, SubjectResourceID: "zz-web1",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	observation, err := recovery.NewProtectionProviderObservation(recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-main", recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete, operationaltrust.EvidencePermissionsSufficient, false, now, now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Guests of the earlier batches; the one with a backup is refreshed last.
+	keys := make([]string, 0, 10*protectionRefreshChunkSize+1)
+	for i := 0; i < 10*protectionRefreshChunkSize; i++ {
+		keys = append(keys, fmt.Sprintf("res:guest-%05d", i))
+	}
+	keys = append(keys, "res:zz-web1")
+
+	observed := make(chan error, 1)
+	large := &postureWriteHook{Context: ctx, hook: func() {
+		go func() {
+			observed <- store.UpsertProtectionProviderObservations(ctx, []recovery.ProtectionProviderObservation{observation})
+		}()
+	}}
+	if err := store.RefreshProtectionPostures(large, keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-observed; err != nil {
+		t.Fatal(err)
+	}
+
+	postures, _, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{})
+	if err != nil || len(postures) != 1 {
+		t.Fatalf("postures = %+v err=%v, want one", postures, err)
+	}
+	if postures[0].State != recovery.ProtectionStateProtected {
+		t.Fatalf("stored state = %q, want %q from the newer observation", postures[0].State, recovery.ProtectionStateProtected)
 	}
 }

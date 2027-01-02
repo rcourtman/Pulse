@@ -539,6 +539,10 @@ without rewriting the recovery files or changing their retirement state. JSON
 recovery and event-log authority remain unchanged. Array-capacity evidence is not
 whole-process RSS or attribution of a reported installation's memory growth.
 
+Clearing the history waits for a save in progress before it removes the
+files, so that save cannot put the cleared rows back
+(`history_clear_save_test.go`).
+
 
 ### Webhook list changes share the editor's acknowledged writer
 
@@ -5298,6 +5302,10 @@ Clearing an alert through the canonical alerts runtime must remove both legacy
 public-id tracking and canonical-state acknowledgement records so old aliases
 cannot keep an alert acknowledged after the canonical alert has been removed.
 
+The analysis callback for an offline Docker host gets a copy made under the
+manager lock, because the alert is already listed and can be acknowledged at
+that moment (`docker_offline_callback_test.go`).
+
 ### Operational Trust writable lifecycle
 
 `internal/alerts/active_lifecycle.go` is the single writable owner for
@@ -7352,6 +7360,17 @@ Proof: `useNotificationDeliveryHealth.test.tsx`.
 - Closed remaining observation-gap and Docker cleanup leaks: `CheckDiskHealth` (`internal/alerts/disk_health.go`) interrupts in-flight wearout recovery confirmations when `!storagehealth.WearoutReported`; `SyncUnifiedResourceIncidents` (`internal/alerts/unified_incidents.go`) resets `unifiedIncidentRecoveries` when a resource is omitted from a sync; and `reconcileMutedDockerContainersNoLock`, `cleanupDockerContainerAlertsWithTracking`, and `clearDockerHostContainerAlerts` clear matching `intentPending` entries.
 - Removed duplicate `ThresholdConfig`/pointer-cloning helpers in `internal/alerts/config_runtime.go` in favor of `alertconfig.ThresholdConfig.Clone()`, `BackupAlertConfig.Clone()`, and generic `clonePtr`/`copyPtr`, and consolidated `applyGlobalOfflineSettingsLocked` into a single pass over `m.activeAlerts` (net `-25` production Go lines).
 - Verified by `TestInterruptAllRuns`, `TestGlobalDisableBetweenPollsInterruptsPendingActivationAndRecoveryRuns`, `TestDiskHealthWearoutGapInterruptsRecoveryConfirmations`, `TestUnifiedProviderIncidentMissingResourceRestartsRecoveryRun`, `TestDockerMuteAndRemovalClearIntentPending`, and the full `internal/alerts/...` `-race` suite.
+
+Metric evaluation checks the global setting again once it holds the manager
+lock, as lifecycle and stateful evaluation do. A reading that was being
+evaluated when alerts were turned off therefore opens no alert
+(`disable_during_evaluation_test.go`).
+
+The hourly tracking cleanup also drops what the reducer remembers about closed
+incidents (`reducer.State.PruneClosed`): acknowledgements after 24 hours, and
+resolved occurrences once they are older than the 30-day history, so the same
+occurrence can still reopen its history row
+(`reducer_record_retention_test.go`).
 
 ### The Alerts page holds Actions (23 December 2026)
 

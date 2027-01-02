@@ -964,13 +964,9 @@ func (c *Client) handleData(connCtx context.Context, frame Frame, sendCh chan<- 
 		defer cancel()
 
 		err := c.proxy.HandleStreamRequest(ctx, payload, apiToken, func(respPayload []byte) {
-			encrypted, err := enc.Encrypt(respPayload)
-			if err != nil {
+			if err := c.queueEncryptedData(channelID, enc, respPayload, sendCh); err != nil {
 				c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("failed to encrypt DATA response")
-				return
 			}
-			respFrame := NewFrame(FrameData, channelID, encrypted)
-			queueFrame(sendCh, respFrame, c.logger)
 		})
 		if err != nil && connCtx.Err() == nil {
 			c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("stream proxy error")
@@ -981,34 +977,24 @@ func (c *Client) handleData(connCtx context.Context, frame Frame, sendCh chan<- 
 func (c *Client) handleOverloadedData(channelID uint32, payload []byte, enc *ChannelEncryption, sendCh chan<- []byte) {
 	requestID := extractProxyRequestID(payload)
 	respPayload := c.proxy.errorResponse(requestID, http.StatusServiceUnavailable, relayOverloadedReason)
-	if enc != nil {
-		encrypted, err := enc.Encrypt(respPayload)
-		if err != nil {
-			c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("Failed to encrypt overload response")
-			return
-		}
-		respPayload = encrypted
-	}
 
 	c.logger.Warn().
 		Uint32("channel", channelID).
 		Str("request_id", requestID).
 		Int("max_in_flight", maxConcurrentDataHandlers).
 		Msg("DATA handler limit reached, rejecting request")
-	queueFrame(sendCh, NewFrame(FrameData, channelID, respPayload), c.logger)
+	if enc == nil {
+		queueFrame(sendCh, NewFrame(FrameData, channelID, respPayload), c.logger)
+		return
+	}
+	if err := c.queueEncryptedData(channelID, enc, respPayload, sendCh); err != nil {
+		c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("Failed to encrypt overload response")
+	}
 }
 
 func (c *Client) handleRateLimitedData(channelID uint32, payload []byte, enc *ChannelEncryption, sendCh chan<- []byte) {
 	requestID := extractProxyRequestID(payload)
 	respPayload := c.proxy.errorResponse(requestID, http.StatusTooManyRequests, relayRateLimitedReason)
-	if enc != nil {
-		encrypted, err := enc.Encrypt(respPayload)
-		if err != nil {
-			c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("Failed to encrypt rate-limit response")
-			return
-		}
-		respPayload = encrypted
-	}
 
 	c.logger.Warn().
 		Uint32("channel", channelID).
@@ -1016,7 +1002,13 @@ func (c *Client) handleRateLimitedData(channelID uint32, payload []byte, enc *Ch
 		Int("limit", relayMaxRequestsPerChannelWindow).
 		Dur("window", relayChannelRateLimitWindow).
 		Msg("Relay DATA request rate limit reached for channel")
-	queueFrame(sendCh, NewFrame(FrameData, channelID, respPayload), c.logger)
+	if enc == nil {
+		queueFrame(sendCh, NewFrame(FrameData, channelID, respPayload), c.logger)
+		return
+	}
+	if err := c.queueEncryptedData(channelID, enc, respPayload, sendCh); err != nil {
+		c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("Failed to encrypt rate-limit response")
+	}
 }
 
 func extractProxyRequestID(payload []byte) string {
@@ -1147,13 +1139,11 @@ func (c *Client) handleChannelAuth(channelID uint32, state *channelState, enc *C
 		c.closeAndRemoveChannel(channelID, "channel authentication failed", sendCh)
 		return
 	}
-	encryptedAck, err := enc.Encrypt(ackPayload)
-	if err != nil {
+	if err := c.queueEncryptedData(channelID, enc, ackPayload, sendCh); err != nil {
 		c.logger.Warn().Err(err).Uint32("channel", channelID).Msg("failed to encrypt channel_auth_ack")
 		c.closeAndRemoveChannel(channelID, "channel authentication failed", sendCh)
 		return
 	}
-	queueFrame(sendCh, NewFrame(FrameData, channelID, encryptedAck), c.logger)
 
 	// Notify the relay server that encrypted channel authentication succeeded
 	// so it can safely register the paired device's push notification token.
@@ -1208,6 +1198,21 @@ func (c *Client) handleChannelClose(frame Frame) {
 	c.mu.Unlock()
 
 	c.logger.Info().Uint32("channel", payload.ChannelID).Str("reason", payload.Reason).Msg("channel closed")
+}
+
+// queueEncryptedData encrypts a DATA payload and queues it. The app refuses a
+// nonce older than one it has already read, so concurrent responses on a
+// channel must be queued in the order in which they were encrypted.
+func (c *Client) queueEncryptedData(channelID uint32, enc *ChannelEncryption, payload []byte, sendCh chan<- []byte) error {
+	enc.queueMu.Lock()
+	defer enc.queueMu.Unlock()
+
+	encrypted, err := enc.Encrypt(payload)
+	if err != nil {
+		return err
+	}
+	queueFrame(sendCh, NewFrame(FrameData, channelID, encrypted), c.logger)
+	return nil
 }
 
 // queueFrame encodes and sends a frame to the send channel (non-blocking).

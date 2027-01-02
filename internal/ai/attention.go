@@ -421,6 +421,10 @@ func PaginateAttentionDetails(
 	if limit < 1 || limit > MaxAttentionPageSize {
 		return nil, fmt.Errorf("attention limit must be between 1 and %d", MaxAttentionPageSize)
 	}
+	// Compare before multiplying so a caller-supplied page cannot overflow.
+	if page-1 > len(details)/limit {
+		return []AttentionItemDetail{}, nil
+	}
 	start := (page - 1) * limit
 	if start >= len(details) {
 		return []AttentionItemDetail{}, nil

@@ -555,7 +555,7 @@ func (w *rollingFileWriter) rotateLocked() error {
 	}
 
 	if _, err := statFn(w.path); err == nil {
-		rotated := fmt.Sprintf("%s.%s", w.path, nowFn().Format("20060102-150405"))
+		rotated := unusedRotatedPath(fmt.Sprintf("%s.%s", w.path, nowFn().Format("20060102-150405")))
 		if err := renameFn(w.path, rotated); err != nil {
 			w.warn.printf("log rotation: rename %s -> %s failed: %v", w.path, rotated, err)
 		} else if w.compress {
@@ -570,6 +570,25 @@ func (w *rollingFileWriter) rotateLocked() error {
 		return fmt.Errorf("reopen log file %s after rotation: %w", w.path, err)
 	}
 	return nil
+}
+
+// unusedRotatedPath numbers path when an earlier rotation already has that
+// timestamp, since renaming onto the earlier file would discard its lines. The
+// compressed name counts too: it replaces the plain one in the background.
+func unusedRotatedPath(path string) string {
+	taken := func(candidate string) bool {
+		for _, name := range []string{candidate, candidate + ".gz"} {
+			if _, err := lstatFn(name); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	candidate := path
+	for n := 1; taken(candidate); n++ {
+		candidate = fmt.Sprintf("%s-%d", path, n)
+	}
+	return candidate
 }
 
 func (w *rollingFileWriter) closeLocked() error {

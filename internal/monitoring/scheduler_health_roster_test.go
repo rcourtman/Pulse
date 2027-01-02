@@ -62,3 +62,45 @@ func TestSchedulerHealthReadsAvailabilityRosterOnce(t *testing.T) {
 	catalog.err = errors.New("fixture: catalog read unavailable")
 	check("unreadable")
 }
+
+// Backup polls record and withdraw permission warnings while the connection
+// list is open. Reading the warnings without the monitor's lock stops the
+// whole server with "concurrent map read and map write". Run with -race.
+func TestSchedulerHealthIsSafeWithBackupPermissionWarnings(t *testing.T) {
+	key := schedulerKey(InstanceTypePVE, "a")
+	m := &Monitor{
+		pollStatusMap:            map[string]*pollStatus{key: {}},
+		backupPermissionWarnings: map[string]string{"a": "no access"},
+	}
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for first := true; ; first = false {
+			m.mu.Lock()
+			m.backupPermissionWarnings["b"] = "no access"
+			m.mu.Unlock()
+			if first {
+				close(started)
+			}
+			m.mu.Lock()
+			delete(m.backupPermissionWarnings, "b")
+			m.mu.Unlock()
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for range 2000 {
+		health := m.SchedulerHealth()
+		require.Len(t, health.Instances, 1)
+		require.Equal(t, []string{"no access"}, health.Instances[0].Warnings)
+	}
+	close(stop)
+	<-done
+}

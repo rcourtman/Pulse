@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -50,6 +51,11 @@ type Store struct {
 	unsettledMu       sync.RWMutex
 	unsettledSubjects map[string]map[string]struct{}
 	unsettledWriteMu  sync.Mutex
+
+	// postureRefreshMu is held from reading a batch's evidence to storing its
+	// postures, so a refresh never replaces a posture built from newer evidence.
+	// It is the innermost store lock apart from unsettledMu.
+	postureRefreshMu sync.Mutex
 }
 
 type historicalSubjectIdentity struct {
@@ -1262,7 +1268,8 @@ func normalizePage(page int) int {
 	if page <= 0 {
 		return 1
 	}
-	return page
+	// Keep the row offset of a huge caller-supplied page from overflowing.
+	return min(page, math.MaxInt/recovery.MaxListPageLimit)
 }
 
 func (s *Store) existingSubjectKeysByPointID(

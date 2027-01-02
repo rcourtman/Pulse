@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
 
@@ -635,6 +636,15 @@ func floatFromAny(value interface{}) (float64, bool) {
 }
 
 func parseReplicationTime(value interface{}) (*time.Time, int64) {
+	at, unix := decodeReplicationTime(value)
+	// Encoding a time past year 9999 fails the whole list of jobs.
+	if utils.EncodableUnixSeconds(unix) == 0 {
+		return nil, 0
+	}
+	return at, unix
+}
+
+func decodeReplicationTime(value interface{}) (*time.Time, int64) {
 	switch v := value.(type) {
 	case nil:
 		return nil, 0

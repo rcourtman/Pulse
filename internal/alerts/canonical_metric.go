@@ -224,7 +224,8 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		preservationLog.emit()
 		historyLog.emit()
 	}()
-	if m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
+	// Alerts may have been turned off since the caller checked.
+	if !m.config.Enabled || m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
 		return false
 	}
 

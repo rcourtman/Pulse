@@ -51,6 +51,48 @@ func TestStartupBackupCleanupSynchronizesWithNodePublication(t *testing.T) {
 	<-published
 }
 
+// Removing a backup server shrinks the connection list in place while backup
+// polls are being recorded. Reading it at that moment could index past its new
+// end and stop the server. Run with -race.
+func TestBackupIngestIsSafeWithPBSConnectionRemoval(t *testing.T) {
+	m, manager := recoveryIngestTestMonitor(t)
+	m.config = &config.Config{}
+	store, err := manager.StoreForOrg("default")
+	if err != nil {
+		t.Fatalf("StoreForOrg() error = %v", err)
+	}
+	defer store.Close()
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for first := true; ; first = false {
+			m.EditConfig(func() {
+				m.config.PBSInstances = []config.PBSInstance{{Name: "removed"}, {Name: "kept"}}
+			})
+			if first {
+				close(started)
+			}
+			m.EditConfig(func() {
+				m.config.PBSInstances = append(m.config.PBSInstances[:0], m.config.PBSInstances[1:]...)
+			})
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for range 300 {
+		m.retireUnsettledBackupScopes(t.Context(), store, "default")
+	}
+	close(stop)
+	<-done
+}
+
 func recoveryIngestTestPoint(id string, instance string, at time.Time) recovery.RecoveryPoint {
 	return recovery.RecoveryPoint{
 		ID:          id,

@@ -591,9 +591,8 @@ func (m *Monitor) storePVEClusterMembership(instanceName, polledHost, clusterNam
 		return false
 	}
 
-	m.mu.Lock()
-	updated := setMembership(m.config.PVEInstances)
-	m.mu.Unlock()
+	updated := false
+	m.EditConfig(func() { updated = setMembership(m.config.PVEInstances) })
 	if !updated {
 		return false
 	}
@@ -869,15 +868,15 @@ func (m *Monitor) updateClusterEndpointStatus(instanceName string, instanceCfg *
 
 	// Update the config with the new online status
 	// This is needed so the UI can reflect the current status
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	instanceCfg.ClusterEndpoints = endpoints
-	for idx := range m.config.PVEInstances {
-		if m.config.PVEInstances[idx].Name == instanceName {
-			m.config.PVEInstances[idx].ClusterEndpoints = endpoints
-			break
+	m.EditConfig(func() {
+		instanceCfg.ClusterEndpoints = endpoints
+		for idx := range m.config.PVEInstances {
+			if m.config.PVEInstances[idx].Name == instanceName {
+				m.config.PVEInstances[idx].ClusterEndpoints = endpoints
+				break
+			}
 		}
-	}
+	})
 }
 
 func defaultDetectMonitorPVECluster(ctx context.Context, clientConfig proxmox.ClientConfig, existingEndpoints []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {

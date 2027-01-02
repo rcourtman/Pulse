@@ -3435,6 +3435,9 @@ That duplicate-owner-email rule is fail-closed and server-owned. Repeated
 hosted signup attempts for an email that already owns a tenant must resolve to
 the existing org identity instead of minting a second tenant and relying on
 later auth or billing surfaces to untangle the collision.
+The lookup and the creation happen under one process-wide lock, so two requests
+sent together for one email cannot both create an organization. Proof:
+`internal/hosted/provisioner_test.go`.
 That same public signup boundary must also stay privacy-safe at the browser
 edge: syntactically valid signup requests return one uniform `202 Accepted`
 Pulse Account message whether the backend provisioned/sent email or suppressed
@@ -4686,6 +4689,10 @@ Registered account-handler, route and Stripe provisioner tests cover ordering,
 failure retention, ownership succession, two-way restoration, legacy records,
 the registered wiring and the boundary to other accounts.
 
+Role changes and removals within one account run one at a time in the control
+plane, so two owners changed at the same moment cannot both pass the check that
+an owner remains. Proof: `internal/cloudcp/account/handlers_test.go`.
+
 ### Side-effect-free license lookup for telemetry snapshots (1 December 2026)
 
 `internal/api/licensing_handlers.go` exposes `LicenseHandlers.LoadedService(ctx)`,
@@ -4762,6 +4769,9 @@ recorded for it, and a tenant runtime that received it would not start. The cont
 plane itself still starts. Requests then count against the proxy's own address until
 the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
 `internal/cloudcp/ratelimit_test.go`.
+
+The control plane's rate limiters forget an address once its attempts have left
+the window, so visitors who never return do not stay in memory.
 
 ### Summary page (23 December 2026)
 

@@ -1935,6 +1935,10 @@ failure paths are pinned in
 `internal/api/alerting/notifications_test.go`; the API ordering proof lives in
 `internal/api/contract_test.go`.
 
+These handlers change settings one at a time, but read the request body before
+they wait for that turn. A client that stalls while sending its body holds up
+only its own save (`settings_save_concurrency_test.go`).
+
 ### Escalation delivery can select exact logical destinations
 
 Escalation dispatch accepts optional logical destination IDs in addition to the
@@ -2172,6 +2176,10 @@ No claim is made that arbitrary custom path/query secrets are recognised.
 Delivery-log errors use `RedactWebhookDiagnosticSecrets` so URLs embedded in
 otherwise useful error text receive the same masking without discarding the
 surrounding status context. Malformed embedded URLs still fail closed.
+
+URLs are found in the error text itself, so a mail server reply that is not plain ASCII neither hides an address
+from redaction nor fails the delivery log. Proof:
+`TestRedactWebhookDiagnosticFindsURLAfterTextThatIsNotASCII`.
 
 ### Slack webhook diagnostic path confidentiality
 

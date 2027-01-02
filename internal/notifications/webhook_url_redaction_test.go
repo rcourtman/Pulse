@@ -310,3 +310,19 @@ func TestUnusableRenderedWebhookURLIsNotRepeated(t *testing.T) {
 		t.Fatalf("unsafe template error: %v", err)
 	}
 }
+
+func TestRedactWebhookDiagnosticFindsURLAfterTextThatIsNotASCII(t *testing.T) {
+	const url = "https://mail.example/help?token=secret"
+	for name, before := range map[string]string{
+		"reply in a local encoding": "SMTP auth failed: 535 " + strings.Repeat("\xb5\xc7\xc2\xbc", 20) + " ",
+		"letter that grows":         strings.Repeat("Ⱥ", 60) + " ",
+		"letter that shrinks":       strings.Repeat("İ", 20) + " ",
+	} {
+		for _, redact := range []func(string) string{RedactWebhookDiagnosticSecrets, RedactWebhookDiagnosticForReader} {
+			got := redact(before + url)
+			if !strings.HasPrefix(got, before+"https://") || strings.Contains(got, "secret") {
+				t.Errorf("%s: redacted = %q, want the text kept and the URL masked", name, got)
+			}
+		}
+	}
+}

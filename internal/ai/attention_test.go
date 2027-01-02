@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -237,6 +238,11 @@ func TestAttentionFiltersAndPaginationCoverLifecycleStates(t *testing.T) {
 	}
 	if len(page) != 2 {
 		t.Fatalf("page length = %d, want 2", len(page))
+	}
+	for _, past := range []int{4, math.MaxInt/2 + 2, math.MaxInt} {
+		if page, err := PaginateAttentionDetails(projected.Details, past, 2); err != nil || len(page) != 0 {
+			t.Fatalf("page %d = %d items, %v, want none", past, len(page), err)
+		}
 	}
 }
 

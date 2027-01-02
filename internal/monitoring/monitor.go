@@ -11,6 +11,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"math/rand"
 	"net/http"
@@ -1376,6 +1377,7 @@ type Monitor struct {
 	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
 	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
 	availabilityPushStates         map[string]availabilityPushState
+	availabilityPushMu             sync.Mutex // Held from a push check's state change until its status is published. Taken before mu.
 	availabilityPushSaveMu         sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
 	pollProviders                  map[InstanceType]PollProvider
 	pollMetrics                    *PollMetrics
@@ -3389,6 +3391,7 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 			breakerRefs[k] = v
 		}
 	}
+	backupWarnings := maps.Clone(m.backupPermissionWarnings)
 	m.mu.RUnlock()
 	for key, breaker := range breakerRefs {
 		instanceType := InstanceType("unknown")
@@ -3546,7 +3549,7 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 			// Collect any warnings for this instance
 			var warnings []string
 			if instType == "pve" {
-				if warning, ok := m.backupPermissionWarnings[instName]; ok {
+				if warning, ok := backupWarnings[instName]; ok {
 					warnings = append(warnings, warning)
 				}
 			}

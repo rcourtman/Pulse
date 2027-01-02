@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1110,6 +1111,17 @@ func TestHandleListProtectionPosturesSerializesFalseVerificationExpected(t *test
 		val, present := provider["verificationExpected"]
 		if !present || val != tc.want {
 			t.Fatalf("%s wire verificationExpected = %v (present=%v), want %v", tc.key, val, present, tc.want)
+		}
+	}
+}
+
+func TestRecoveryPagesPastTheLastPageAreEmpty(t *testing.T) {
+	for _, page := range []int{2, math.MaxInt/100 + 2, math.MaxInt} {
+		if got := paginateProtectionPostures(make([]recovery.ProtectionPosture, 3), page, 100); len(got) != 0 {
+			t.Errorf("posture page %d has %d rows, want none", page, len(got))
+		}
+		if got := paginateRecoveryRollups(make([]recovery.ProtectionRollup, 3), page, 100); len(got) != 0 {
+			t.Errorf("rollup page %d has %d rows, want none", page, len(got))
 		}
 	}
 }

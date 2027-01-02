@@ -153,3 +153,86 @@ func TestEditConfigIsSafeWithPollReaders(t *testing.T) {
 	require.True(t, config.Mu.TryLock(), "config.Mu is still held after an edit")
 	config.Mu.Unlock()
 }
+
+// Requests read the connections under config.Mu alone while polls record what
+// they found out about them. Run with -race.
+func TestPollConfigWritesAreSafeWithRequestReaders(t *testing.T) {
+	m := &Monitor{config: &config.Config{PVEInstances: []config.PVEInstance{
+		{Name: "lab", Host: "https://pve1:8006", IsCluster: true, ClusterName: "lab", ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "pve1"}}},
+		{Name: "single", Host: "https://pve9:8006"},
+	}}}
+	nodes := []models.Node{{Name: "pve1", Status: "online"}}
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for first := true; ; first = false {
+			config.Mu.RLock()
+			for i := range m.config.PVEInstances {
+				_ = m.config.PVEInstances[i].DeepCopy()
+			}
+			config.Mu.RUnlock()
+			if first {
+				close(started)
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for _, names := range [][]string{{"pve1"}, {"pve1", "pve2"}, {"pve1"}} {
+		var endpoints []config.ClusterEndpoint
+		for _, name := range names {
+			endpoints = append(endpoints, config.ClusterEndpoint{NodeName: name})
+		}
+		for range 50 {
+			require.True(t, m.storePVEClusterMembership("lab", "https://pve1:8006", "lab", endpoints))
+			m.updateClusterEndpointStatus("lab", m.getInstanceConfig("lab"), nil, nodes)
+		}
+	}
+	close(stop)
+	<-done
+
+	require.True(t, m.getInstanceConfig("lab").ClusterEndpoints[0].Online)
+}
+
+// Saving the discovery settings replaces them under config.Mu while polls
+// check cluster addresses against them. Run with -race.
+func TestDiscoverySettingsSaveIsSafeWithPolls(t *testing.T) {
+	m := &Monitor{config: &config.Config{}}
+	cluster := config.PVEInstance{
+		Host: "https://192.0.2.1:8006", IsCluster: true,
+		ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "pve2", IP: "192.0.2.2"}},
+	}
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for blocked := false; ; blocked = !blocked {
+			discovery := config.DiscoveryConfig{}
+			if blocked {
+				discovery.SubnetBlocklist = []string{"198.51.100.0/24", "192.0.2.2/32"}
+			}
+			config.Mu.Lock()
+			m.config.Discovery = discovery
+			config.Mu.Unlock()
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	for range 300 {
+		endpoints, _, _ := m.buildClusterClientEndpoints(cluster)
+		require.Equal(t, cluster.Host, endpoints[0])
+	}
+	close(stop)
+	<-done
+}

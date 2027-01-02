@@ -55,21 +55,23 @@ func (m *Monitor) normalizePVEConfigState() bool {
 	}
 
 	// Work on copies: polls read the endpoint lists without holding the lock.
-	m.mu.Lock()
-	before := slices.Clone(m.config.PVEInstances)
-	working := make([]config.PVEInstance, len(before))
-	for i := range before {
-		working[i] = before[i].DeepCopy()
-	}
-	instances, consolidated := config.ConsolidatePVEInstances(working)
-	identityChanged := config.EnsurePVEClusterNodeIdentities(instances)
-	if consolidated {
-		m.config.PVEInstances = instances
-	} else if identityChanged {
-		// API handlers hold pointers into this list while they edit it.
-		copy(m.config.PVEInstances, instances)
-	}
-	m.mu.Unlock()
+	var before, instances []config.PVEInstance
+	var consolidated, identityChanged bool
+	m.EditConfig(func() {
+		before = slices.Clone(m.config.PVEInstances)
+		working := make([]config.PVEInstance, len(before))
+		for i := range before {
+			working[i] = before[i].DeepCopy()
+		}
+		instances, consolidated = config.ConsolidatePVEInstances(working)
+		identityChanged = config.EnsurePVEClusterNodeIdentities(instances)
+		if consolidated {
+			m.config.PVEInstances = instances
+		} else if identityChanged {
+			// API handlers hold pointers into this list while they edit it.
+			copy(m.config.PVEInstances, instances)
+		}
+	})
 
 	for _, old := range before {
 		name := strings.TrimSpace(old.Name)

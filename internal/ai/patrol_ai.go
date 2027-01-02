@@ -91,6 +91,14 @@ var patrolContextWindowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)context length[^0-9]*(\d+)`),
 }
 
+// thinkingBlocks match in the reply itself, in any letter case. Offsets from a
+// lowercased copy do not fit it, because some letters change length.
+var thinkingBlocks = []*regexp.Regexp{
+	regexp.MustCompile(`(?is)<think>.*?(?:</think>|\z)`),
+	regexp.MustCompile(`(?is)<thought>.*?(?:</thought>|\z)`),
+	regexp.MustCompile(`(?is)<\|reasoning\|>.*?(?:<\|/reasoning\|>|\z)`),
+}
+
 // CleanThinkingTokens removes model-specific thinking markers from AI responses.
 // Different AI models use different markers for their internal reasoning:
 // - DeepSeek: <｜end▁of▁thinking｜> or similar unicode variants
@@ -127,35 +135,10 @@ func CleanThinkingTokens(content string) string {
 		}
 	}
 
-	// Phase 1: Remove entire block-level tags (opening + content + closing).
-	// Case-insensitive matching via lowercased copy.
-	type blockTag struct {
-		open  string
-		close string
-	}
-	blockTags := []blockTag{
-		{"<think>", "</think>"},
-		{"<thought>", "</thought>"},
-		{"<|reasoning|>", "<|/reasoning|>"},
-	}
-	for _, bt := range blockTags {
-		lower := strings.ToLower(content)
-		for {
-			openIdx := strings.Index(lower, bt.open)
-			if openIdx < 0 {
-				break
-			}
-			closeIdx := strings.Index(lower[openIdx+len(bt.open):], bt.close)
-			if closeIdx < 0 {
-				// Unclosed block — remove from open tag to end
-				content = content[:openIdx]
-				lower = strings.ToLower(content)
-			} else {
-				end := openIdx + len(bt.open) + closeIdx + len(bt.close)
-				content = content[:openIdx] + content[end:]
-				lower = strings.ToLower(content)
-			}
-		}
+	// Phase 1: Remove entire block-level tags (opening + content + closing),
+	// or from the opening tag to the end when the block is never closed.
+	for _, block := range thinkingBlocks {
+		content = block.ReplaceAllLiteralString(content, "")
 	}
 
 	// Phase 2: Remove line-level end markers (DeepSeek and remaining close tags).

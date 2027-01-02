@@ -153,6 +153,20 @@ func TestCleanThinkingTokens_UnclosedBlock(t *testing.T) {
 	}
 }
 
+func TestCleanThinkingTokens_LettersThatChangeLengthInLowerCase(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"shrinks": "İstanbul düğümü sağlıklı.",
+		"grows":   "ȺȾȺȾȺȾȺȾ node is healthy.",
+	} {
+		for _, block := range []string{"<think>private</think>", "<think>private, and never closed"} {
+			if got := CleanThinkingTokens(text + block); got != text {
+				t.Errorf("%s: CleanThinkingTokens(%q) = %q, want %q", name, text+block, got, text)
+			}
+		}
+	}
+}
+
 // --- Reasoning pattern tests ---
 
 func TestCleanThinkingTokens_ReasoningPatterns(t *testing.T) {
