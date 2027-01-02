@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 )
@@ -96,7 +97,7 @@ func TestChartSLOWorkflowPreservesInconclusiveAndFailure(t *testing.T) {
 				"python3": "#!/bin/sh\nexit \"$CHART_PROOF_STATUS\"\n",
 				"gh":      "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CAPTURE_ARGS\"\n",
 			} {
-				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, name), []byte(script), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -595,7 +596,7 @@ done
 
 	releaseDir := t.TempDir()
 	helperAsset := "pulse-agent-helper-linux-amd64"
-	if err := os.WriteFile(filepath.Join(releaseDir, helperAsset), []byte("helper"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(releaseDir, helperAsset), []byte("helper"), 0o755); err != nil {
 		t.Fatalf("write helper checksum fixture: %v", err)
 	}
 	checksumCmd := exec.Command("bash", "-c", `source "$1"; pulse_release_collect_checksum_files "$2"`, "pulse-agent-helper-checksum-test", repoFile("scripts", "release_asset_common.sh"), releaseDir)
@@ -815,7 +816,7 @@ func TestEveryAgentTargetIsPublishedAsABareSignedAsset(t *testing.T) {
 	releaseDir := t.TempDir()
 	assets := strings.Fields(string(output))
 	for _, asset := range assets {
-		if err := os.WriteFile(filepath.Join(releaseDir, asset), []byte("agent"), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(releaseDir, asset), []byte("agent"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		assertFileContainsAll(t, repoFile("scripts", "build-release.sh"), `cp "$BUILD_DIR/`+asset+`" "$RELEASE_DIR/"`)
@@ -868,7 +869,7 @@ func TestReleaseContainerContextAddsAgentsFromUniversalArchive(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+		if err := execfile.Write(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -2909,10 +2910,10 @@ func TestDemoSshSetupHelperHandlesIpLiteralTargets(t *testing.T) {
 		t.Fatalf("create fake bin: %v", err)
 	}
 	getentMarker := filepath.Join(tmpDir, "getent-called")
-	if err := os.WriteFile(filepath.Join(fakeBin, "getent"), []byte("#!/bin/sh\n: > \"$GETENT_MARKER\"\nexit 1\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(fakeBin, "getent"), []byte("#!/bin/sh\n: > \"$GETENT_MARKER\"\nexit 1\n"), 0o755); err != nil {
 		t.Fatalf("write fake getent: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(fakeBin, "ssh-keyscan"), []byte("#!/bin/sh\nprintf '100.109.163.95 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemo\\n'\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(fakeBin, "ssh-keyscan"), []byte("#!/bin/sh\nprintf '100.109.163.95 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemo\\n'\n"), 0o755); err != nil {
 		t.Fatalf("write fake ssh-keyscan: %v", err)
 	}
 
@@ -2981,10 +2982,10 @@ if [ "$1" = "ping" ]; then
 fi
 exit 1
 `
-	if err := os.WriteFile(filepath.Join(fakeBin, "tailscale"), []byte(tailscaleScript), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(fakeBin, "tailscale"), []byte(tailscaleScript), 0o755); err != nil {
 		t.Fatalf("write fake tailscale: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(fakeBin, "nc"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(fakeBin, "nc"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("write fake nc: %v", err)
 	}
 
@@ -3520,7 +3521,7 @@ func TestBuildReleasePackagesPulseMcpForAllPlatforms(t *testing.T) {
 		"pulse-mcp-freebsd-amd64",
 		"install-mcp.sh",
 	} {
-		if err := os.WriteFile(filepath.Join(releaseDir, asset), []byte(asset), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(releaseDir, asset), []byte(asset), 0o755); err != nil {
 			t.Fatalf("write MCP checksum fixture: %v", err)
 		}
 	}
@@ -5877,7 +5878,7 @@ func TestFrontendChangeClassificationPreservesStrictAudit(t *testing.T) {
 				t.Fatal(err)
 			}
 			git := "#!/bin/sh\ncase \"$1\" in\ncat-file) test \"$BASE_MISSING\" != true ;;\ndiff) case \" $* \" in *\" -z \"*) tr '\\n' '\\000' < \"$CHANGED_FIXTURE\" ;; *) cat \"$CHANGED_FIXTURE\" ;; esac; exit \"$DIFF_STATUS\" ;;\n*) exit 97 ;;\nesac\n"
-			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "git"), []byte(git), 0700); err != nil {
 				t.Fatal(err)
 			}
 			event := tc.event
@@ -5971,7 +5972,7 @@ func TestFrontendChangeClassificationPreservesStrictAudit(t *testing.T) {
 			// and warn only for an unchanged graph. No npm service is queried.
 			finding := `{"metadata":{"vulnerabilities":{"info":0,"low":0,"moderate":0,"high":0,"critical":1,"total":1}},"vulnerabilities":{"seroval":{"name":"seroval","severity":"critical"}}}`
 			npm := filepath.Join(bin, "npm")
-			if err := os.WriteFile(npm, []byte("#!/bin/sh\nprintf '%s\\n' '"+finding+"'\nexit 1\n"), 0700); err != nil {
+			if err := execfile.Write(npm, []byte("#!/bin/sh\nprintf '%s\\n' '"+finding+"'\nexit 1\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			audit := exec.CommandContext(ctx, "bash", repoFile("scripts", "npm-audit-retry.sh"), "all")
@@ -6011,7 +6012,7 @@ func TestNpmAuditNativeScopeArgumentsPreserveFindings(t *testing.T) {
 					argvPath := filepath.Join(directory, "argv")
 					npmPath := filepath.Join(directory, "npm")
 					stub := "#!/bin/sh\nprintf '%s\\0' \"$@\" >> \"$AUDIT_ARGV\"\nprintf '%s\\n' '" + finding + "'\nexit 1\n"
-					if err := os.WriteFile(npmPath, []byte(stub), 0700); err != nil {
+					if err := execfile.Write(npmPath, []byte(stub), 0700); err != nil {
 						t.Fatal(err)
 					}
 					args := append([]string{repoFile("scripts", "npm-audit-retry.sh"), scope}, extra...)
@@ -6439,14 +6440,14 @@ fi
 [ "$FAULT" != import ] || exit 23
 printf '%s\n' "$2" > "$IMPORT_CODE"
 `
-			if err := os.WriteFile(filepath.Join(tools, "brew"), []byte(brew), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(tools, "brew"), []byte(brew), 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(tools, "python3"), []byte("#!/bin/sh\nexit 92\n"), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(tools, "python3"), []byte("#!/bin/sh\nexit 92\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			if fault != "missing-runtime" {
-				if err := os.WriteFile(filepath.Join(runtime, "bin", "python3.13"), []byte(python), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(runtime, "bin", "python3.13"), []byte(python), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -274,10 +274,9 @@ func TestUpdateStreamChainShutdownInterruptsBlockedPreamble(t *testing.T) {
 }
 
 // The reader's API token is withdrawn while a write is blocked. The guard's
-// production 15-second recheck must end the read without waiting for the
-// stalled peer.
+// periodic recheck must end the read without waiting for the stalled peer.
 func TestUpdateStreamChainWithdrawalInterruptsBlockedWrite(t *testing.T) {
-	t.Parallel()
+	recheckIdleStreamsQuickly(t)
 	s := newShutdownStreamServer(t)
 	s.dialStream(true)
 	probe, done := s.stream(0)

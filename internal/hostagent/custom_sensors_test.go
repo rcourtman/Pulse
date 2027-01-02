@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -28,7 +29,7 @@ func writeCustomSensorFixture(t *testing.T, configBody string) (string, string) 
 	if runtime.GOOS == "windows" {
 		commandPath += ".exe"
 	}
-	if err := os.WriteFile(commandPath, []byte("#!/bin/sh\nprintf '1\\n'\n"), 0o700); err != nil {
+	if err := execfile.Write(commandPath, []byte("#!/bin/sh\nprintf '1\\n'\n"), 0o700); err != nil {
 		t.Fatalf("write command fixture: %v", err)
 	}
 	configPath := filepath.Join(directory, "custom-sensors.yaml")
@@ -428,7 +429,7 @@ func TestExecuteCustomSensorCommandDoesNotExposeStderr(t *testing.T) {
 		t.Skip("shell fixture is POSIX-only")
 	}
 	commandPath := filepath.Join(t.TempDir(), "failing-sensor")
-	if err := os.WriteFile(commandPath, []byte("#!/bin/sh\nprintf 'database-password' >&2\nexit 1\n"), 0o700); err != nil {
+	if err := execfile.Write(commandPath, []byte("#!/bin/sh\nprintf 'database-password' >&2\nexit 1\n"), 0o700); err != nil {
 		t.Fatalf("write command: %v", err)
 	}
 

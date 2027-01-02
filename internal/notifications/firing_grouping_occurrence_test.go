@@ -226,7 +226,7 @@ func TestPendingFiringGroupHTTPAcrossRestart(t *testing.T) {
 		m.webhookClient = server.Client()
 		require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
 		m.SetCooldown(0)
-		m.SetGroupingConfig(true, 1, false, false)
+		m.SetGroupingConfig(true, 3600, false, false)
 		for _, hook := range hooks {
 			m.AddWebhook(hook)
 		}
@@ -255,7 +255,12 @@ func TestPendingFiringGroupHTTPAcrossRestart(t *testing.T) {
 	current.Message = "current critical"
 	current.LatestTransition.ID = "current-critical-transition"
 	m.SendAlert(current)
-	// Actual timer expiry, not a call to the private flush method.
+	// Actual timer expiry, not a call to the private flush method. Only now that
+	// every alert has joined, so a busy machine cannot split the group.
+	m.mu.Lock()
+	require.NotNil(t, m.groupTimer)
+	m.groupTimer.Reset(0)
+	m.mu.Unlock()
 	wait(func() bool { return len(quietReplayRows(t, m.GetQueue())) == 2 })
 	for _, row := range quietReplayRows(t, m.GetQueue()) {
 		require.Len(t, row.Alerts, 2, "callback count leaked into persisted payload")

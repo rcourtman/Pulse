@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestDockerEntrypointSkipsImmutableOwnershipPaths(t *testing.T) {
@@ -64,7 +66,7 @@ for arg in "$@"; do
 done
 exit 0
 `
-	if err := os.WriteFile(chownStub, []byte(chownScript), 0o755); err != nil {
+	if err := execfile.Write(chownStub, []byte(chownScript), 0o755); err != nil {
 		t.Fatalf("write chown stub: %v", err)
 	}
 
@@ -131,7 +133,7 @@ set -eu
 printf '%s\n' "$*" >> "$CHOWN_LOG"
 exit 0
 `
-	if err := os.WriteFile(chownStub, []byte(chownScript), 0o755); err != nil {
+	if err := execfile.Write(chownStub, []byte(chownScript), 0o755); err != nil {
 		t.Fatalf("write chown stub: %v", err)
 	}
 	systemChown, err := exec.LookPath("chown")

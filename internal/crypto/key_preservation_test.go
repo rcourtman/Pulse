@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -194,23 +195,30 @@ func TestUnreadableLegacyKeyCannotStartNewAuthority(t *testing.T) {
 func TestMissingKeyIsNotReplacedWhileEncryptedStateExists(t *testing.T) {
 	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-key"))
 	for name, wantRefusal := range map[string]bool{
-		"truenas.enc":                 true,
-		"vmware.enc":                  true,
-		"availability_targets.enc":    true,
-		"availability_push_state.enc": true,
-		"apprise.enc":                 true,
-		"deadman.enc":                 true,
-		"ai.enc":                      true,
-		"nodes.enc.backup":            true,
-		"license.enc":                 false, // sealed with the licence's own key
-		"activation.enc":              false,
-		"ai_patrol_apps.enc":          true,
-		"relay.enc":                   true,
-		"pulse-config.enc":            false, // a settings export waiting to be imported
+		"truenas.enc":                  true,
+		"vmware.enc":                   true,
+		"availability_targets.enc":     true,
+		"availability_push_state.enc":  true,
+		"apprise.enc":                  true,
+		"deadman.enc":                  true,
+		"ai.enc":                       true,
+		"nodes.enc.backup":             true,
+		"license.enc":                  false, // sealed with the licence's own key
+		"activation.enc":               false,
+		"ai_patrol_apps.enc":           true,
+		"relay.enc":                    true,
+		"pulse-config.enc":             false, // a settings export waiting to be imported
+		"api_tokens.json":              true,
+		"api_tokens.json.backup":       true,
+		`api_tokens.json=[{"id":"a"}]`: false, // written before tokens were encrypted
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, name), []byte("ciphertext"), 0600); err != nil {
+			name, content, plain := strings.Cut(name, "=")
+			if !plain {
+				content = "ciphertext"
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
 			_, err := NewCryptoManagerAt(dir)

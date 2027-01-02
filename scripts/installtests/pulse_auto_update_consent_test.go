@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Keep these Bash-only checks runnable as a standalone file as well as part of
@@ -60,7 +62,7 @@ if test -n "${PULSE_TEST_TIMER_PID:-}"; then
 fi
 exit "$PULSE_TEST_TIMER_EXIT"
 `
-	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(manager), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(bin, "systemctl"), []byte(manager), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"),
@@ -116,7 +118,7 @@ func TestAutoUpdateRequiresVerifiedCommunityEdition(t *testing.T) {
 				}
 			}
 			if tc.legacy != "" {
-				if err := os.WriteFile(filepath.Join(dir, "pulse"), []byte("#!/bin/bash\n"+tc.legacy+"\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(dir, "pulse"), []byte("#!/bin/bash\n"+tc.legacy+"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -147,7 +149,7 @@ func TestAutoUpdateEditionProbeHasHardDeadline(t *testing.T) {
 	}
 	// A version line is not success until the probe exits successfully. Even
 	// a TERM-resistant executable must stop at the timeout's KILL backstop.
-	if err := os.WriteFile(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\ntrap '' TERM\necho 'Pulse Pro v6.5.0'\nexec sleep 60\n"), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\ntrap '' TERM\necho 'Pulse Pro v6.5.0'\nexec sleep 60\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	script := extractAutoUpdateAdmissionFunction(t, "installed_binary_is_pulse_pro") + `
@@ -191,7 +193,7 @@ func TestAutoUpdateEditionGateStopsMainBeforeDownloads(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.body != "" {
-				if err := os.WriteFile(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\n"+tc.body+"\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\n"+tc.body+"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -656,7 +658,7 @@ func TestAutoUpdateVersionNeedsSuccessfulExecutable(t *testing.T) {
 				}
 			}
 			if tc.legacy != "" {
-				if err := os.WriteFile(filepath.Join(dir, "pulse"), []byte("#!/bin/bash\n"+tc.legacy+"\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(dir, "pulse"), []byte("#!/bin/bash\n"+tc.legacy+"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -683,7 +685,7 @@ func TestAutoUpdateVersionProbeHasHardDeadline(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "bin"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\ntrap '' TERM\necho 'Pulse v6.5.0'\nexec sleep 60\n"), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(dir, "bin", "pulse"), []byte("#!/bin/bash\ntrap '' TERM\necho 'Pulse v6.5.0'\nexec sleep 60\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte("v6.5.0\n"), 0600); err != nil {

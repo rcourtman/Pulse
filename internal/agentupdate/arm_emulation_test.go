@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // The optional worker proof runs this test binary compiled with GOARM=6 under
@@ -52,7 +54,7 @@ func TestARMv6ExecutableUpdateUnderEmulation(t *testing.T) {
 			defer server.Close()
 			dir := t.TempDir()
 			installed := filepath.Join(dir, "pulse-agent")
-			if err := os.WriteFile(installed, old, 0700); err != nil {
+			if err := execfile.Write(installed, old, 0700); err != nil {
 				t.Fatal(err)
 			}
 			oldExec, oldCommand, oldRestart, oldExit := osExecutableFn, execCommandContextFn, restartProcessFn, exitFn

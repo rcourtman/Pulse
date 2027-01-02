@@ -819,6 +819,71 @@ func TestOrgHandlersOwnershipTransferRequiresFreshSession(t *testing.T) {
 	}
 }
 
+// An organization administrator runs the organization for its owner and must
+// not be able to take it over, and an API token may not change who is in it.
+func TestOrgHandlersOwnerCannotBeReplacedByOthers(t *testing.T) {
+	t.Setenv("PULSE_DEV", "true")
+	defer SetMultiTenantEnabled(false)
+	SetMultiTenantEnabled(true)
+
+	InitSessionStore(t.TempDir())
+	persistence := config.NewMultiTenantPersistence(t.TempDir())
+	if err := persistence.SaveOrganization(&models.Organization{
+		ID: "acme", DisplayName: "Acme", OwnerUserID: "alice",
+		Members: []models.OrganizationMember{
+			{UserID: "alice", Role: models.OrgRoleOwner}, {UserID: "bob", Role: models.OrgRoleAdmin}, {UserID: "carol", Role: models.OrgRoleEditor},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewOrgHandlers(persistence, nil)
+
+	for _, tc := range []struct {
+		name, user, body, remove string
+		token                    bool
+		status                   int
+		code                     string
+	}{
+		{name: "administrator takes ownership", user: "bob", body: `{"userId":"bob","role":"owner"}`, status: http.StatusForbidden, code: "owner_required"},
+		{name: "administrator gives ownership away", user: "bob", body: `{"userId":"carol","role":"owner"}`, status: http.StatusForbidden, code: "owner_required"},
+		{name: "administrator demotes the owner", user: "bob", body: `{"userId":"alice","role":"viewer"}`, status: http.StatusBadRequest, code: "owner_role_immutable"},
+		{name: "administrator removes the owner", user: "bob", remove: "alice", status: http.StatusBadRequest, code: "owner_role_immutable"},
+		{name: "editor promotes itself", user: "carol", body: `{"userId":"carol","role":"admin"}`, status: http.StatusForbidden, code: "access_denied"},
+		{name: "editor removes an administrator", user: "carol", remove: "bob", status: http.StatusForbidden, code: "access_denied"},
+		{name: "token adds a member", user: "alice", token: true, body: `{"userId":"mallory","role":"admin"}`, status: http.StatusForbidden, code: "session_required"},
+		{name: "token removes a member", user: "alice", token: true, remove: "bob", status: http.StatusForbidden, code: "session_required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := generateSessionToken()
+			GetSessionStore().CreateSession(session, time.Hour, "browser", "127.0.0.1", tc.user)
+			method, path, handle := http.MethodPost, "/api/orgs/acme/members", h.HandleInviteMember
+			if tc.remove != "" {
+				method, path, handle = http.MethodDelete, path+"/"+tc.remove, h.HandleRemoveMember
+			}
+			req := withUser(httptest.NewRequest(method, path, strings.NewReader(tc.body)), tc.user)
+			req.AddCookie(&http.Cookie{Name: cookieNameSession, Value: session})
+			req.SetPathValue("id", "acme")
+			req.SetPathValue("userId", tc.remove)
+			if tc.token {
+				req = req.WithContext(internalauth.WithAPIToken(req.Context(), &config.APITokenRecord{ID: "full-access", OrgID: "acme", Scopes: []string{config.ScopeWildcard}}))
+			}
+			rec := httptest.NewRecorder()
+			handle(rec, req)
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.code) {
+				t.Errorf("answered %d %s, want %d %s", rec.Code, rec.Body.String(), tc.status, tc.code)
+			}
+			org, err := persistence.LoadOrganization("acme")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if org.OwnerUserID != "alice" || len(org.Members) != 3 || len(org.PendingInvitations) != 0 ||
+				org.GetMemberRole("bob") != models.OrgRoleAdmin || org.GetMemberRole("carol") != models.OrgRoleEditor {
+				t.Errorf("the refused request changed the organization: %+v", org)
+			}
+		})
+	}
+}
+
 func TestOrgHandlersRemoveMember(t *testing.T) {
 	t.Setenv("PULSE_DEV", "true")
 	defer SetMultiTenantEnabled(false)

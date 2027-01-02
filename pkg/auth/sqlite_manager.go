@@ -321,20 +321,27 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 		},
 	}
 
-	for _, r := range builtInRoles {
-		// Check if role already exists
-		var count int
-		err := m.db.QueryRow("SELECT COUNT(*) FROM rbac_roles WHERE id = ?", r.id).Scan(&count)
-		if err != nil {
-			return err
-		}
+	// A role found here is taken as complete and built-in roles cannot be
+	// edited, so a role saved without its permissions would stay that way:
+	// administrators would be locked out. Save all of them or none.
+	tx, err := m.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 
-		if count > 0 {
+	existing, err := builtInRoleIDs(tx)
+	if err != nil {
+		return err
+	}
+
+	for _, r := range builtInRoles {
+		if existing[r.id] {
 			continue // Role already exists
 		}
 
 		// Insert role
-		_, err = m.db.Exec(`
+		_, err = tx.Exec(`
 			INSERT INTO rbac_roles (id, name, description, is_built_in, priority, created_at, updated_at)
 			VALUES (?, ?, ?, 1, 0, ?, ?)
 		`, r.id, r.name, r.description, now, now)
@@ -344,7 +351,7 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 
 		// Insert permissions
 		for _, perm := range r.permissions {
-			_, err = m.db.Exec(`
+			_, err = tx.Exec(`
 				INSERT INTO rbac_permissions (role_id, action, resource, effect)
 				VALUES (?, ?, ?, 'allow')
 			`, r.id, perm.Action, perm.Resource)
@@ -354,7 +361,27 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 		}
 	}
 
-	return nil
+	return tx.Commit()
+}
+
+// builtInRoleIDs returns which built-in roles are already saved.
+func builtInRoleIDs(tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.Query("SELECT id FROM rbac_roles WHERE id IN (?, ?, ?, ?)",
+		RoleAdmin, RoleOperator, RoleViewer, RoleAuditor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make(map[string]bool, 4)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
 }
 
 // Close closes the database connection.
