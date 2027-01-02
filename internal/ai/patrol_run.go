@@ -177,7 +177,7 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 	}
 
 	p.mu.RLock()
-	interval := p.config.GetInterval()
+	interval, manualOnly := p.config.GetInterval(), p.config.ManualOnly
 	configCh := p.configChanged
 	p.mu.RUnlock()
 
@@ -191,7 +191,11 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 	for {
 		select {
 		case <-timer.C:
-			if trigger == TriggerReasonStartup {
+			if p.GetConfig().ManualOnly && !IsDemoMode() {
+				// No check is due until a schedule is chosen, which resets the
+				// timer below.
+				next = time.Now().Add(interval)
+			} else if trigger == TriggerReasonStartup {
 				p.runPatrolWithTrigger(ctx, trigger, nil)
 				// Keep the first-install cadence anchored after its startup check.
 				next = time.Now().Add(interval)
@@ -215,11 +219,11 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 			// An operator interval change deliberately resets the timer. Persist
 			// that exact reset too, even if no new full run has completed yet.
 			p.mu.RLock()
-			newInterval := p.config.GetInterval()
+			newInterval, newManualOnly := p.config.GetInterval(), p.config.ManualOnly
 			p.mu.RUnlock()
 
-			if newInterval != interval {
-				interval = newInterval
+			if newInterval != interval || newManualOnly != manualOnly {
+				interval, manualOnly = newInterval, newManualOnly
 				if trigger != TriggerReasonStartup {
 					next = time.Now().Add(interval)
 					p.setNextPatrolSchedule(next, interval)
@@ -305,7 +309,7 @@ func nextPatrolDeadline(due, now time.Time, interval time.Duration) time.Time {
 func (p *PatrolService) setNextPatrolSchedule(next time.Time, interval time.Duration) {
 	p.mu.Lock()
 	p.nextScheduledAt = next
-	enabled, store := p.config.Enabled, p.runHistoryStore
+	enabled, store := p.config.Enabled && !p.config.ManualOnly, p.runHistoryStore
 	p.mu.Unlock()
 	// Disabled timer ticks are not checks. In particular, first-time provider
 	// setup must not leave a durable cursor that suppresses the startup check.
@@ -2230,6 +2234,9 @@ func (p *PatrolService) GetStatus() PatrolStatus {
 
 	interval := p.config.GetInterval()
 	intervalMs := int64(interval / time.Millisecond)
+	if p.config.ManualOnly {
+		intervalMs = 0
+	}
 
 	// "Running" means an analysis is currently in progress, not just the service loop
 	analysisInProgress := p.runInProgress
@@ -2281,7 +2288,7 @@ func (p *PatrolService) GetStatus() PatrolStatus {
 	}
 
 	// Use the tracked next scheduled time (accounts for ticker resets on interval changes)
-	if p.config.Enabled && interval > 0 && !p.nextScheduledAt.IsZero() {
+	if p.config.Enabled && !p.config.ManualOnly && interval > 0 && !p.nextScheduledAt.IsZero() {
 		next := p.nextScheduledAt
 		status.NextPatrolAt = &next
 	}

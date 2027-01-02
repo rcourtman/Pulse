@@ -1,5 +1,11 @@
 import { Component, For, createMemo, createUniqueId, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
+import {
+  PATROL_SCHEDULE_MANUAL_ONLY,
+  PATROL_SCHEDULE_OFF,
+  formatPatrolSchedule,
+  savedPatrolSchedule,
+} from './patrolSchedule';
 import { AISettingsDialogs } from '@/components/Settings/AISettingsDialogs';
 import {
   AIModelOverrideField,
@@ -65,14 +71,15 @@ const AI_SETTINGS_PAGE_META: Record<
   },
 };
 
-const formatPatrolInterval = (minutes: number): string => {
-  if (minutes <= 0) return 'Manual only';
-  if (minutes === 1440) return 'Daily';
-  if (minutes % 60 !== 0) return `Every ${minutes} minutes`;
-  return minutes === 60 ? 'Every hour' : `Every ${minutes / 60} hours`;
-};
-
-const PATROL_INTERVAL_CHOICES = [0, 60, 180, 360, 720, 1440];
+const PATROL_INTERVAL_CHOICES = [
+  PATROL_SCHEDULE_OFF,
+  PATROL_SCHEDULE_MANUAL_ONLY,
+  60,
+  180,
+  360,
+  720,
+  1440,
+];
 
 const ProviderSettingsContent: Component<{ state: ReturnType<typeof useAISettingsState> }> = (
   props,
@@ -127,10 +134,13 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
   const intervalChoices = createMemo(() => {
     const extra = [
       props.state.form.patrolIntervalMinutes,
-      props.state.settings()?.patrol_interval_minutes ?? 360,
+      savedPatrolSchedule(props.state.settings()),
     ];
     return [...new Set([...PATROL_INTERVAL_CHOICES, ...extra])].sort((a, b) => a - b);
   });
+
+  const startsNothingByItself = () =>
+    props.state.form.patrolIntervalMinutes <= PATROL_SCHEDULE_MANUAL_ONLY;
 
   return (
     <div class="space-y-6 p-4 sm:p-6">
@@ -182,7 +192,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                   value={minutes}
                   selected={minutes === props.state.form.patrolIntervalMinutes}
                 >
-                  {formatPatrolInterval(minutes)}
+                  {formatPatrolSchedule(minutes)}
                   {hint() ? ` (${hint()})` : ''}
                 </option>
               );
@@ -193,9 +203,14 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
         <div class="rounded-md border border-border bg-surface-alt p-3">
           <p class="text-xs font-medium text-base-content">Current setting</p>
           <p class="mt-1 text-sm text-muted">
-            {formatPatrolInterval(props.state.form.patrolIntervalMinutes)}
+            {formatPatrolSchedule(props.state.form.patrolIntervalMinutes)}
           </p>
-          <Show when={getPatrolCostPresentation(props.state.patrolCostPreview())}>
+          <Show
+            when={
+              props.state.form.patrolIntervalMinutes !== PATROL_SCHEDULE_OFF &&
+              getPatrolCostPresentation(props.state.patrolCostPreview())
+            }
+          >
             {(cost) => (
               <p class="mt-1 text-xs text-muted" data-testid="patrol-schedule-cost">
                 {cost().headline}
@@ -213,7 +228,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           <Show when={props.state.patrolIntervalAutoAdjust()}>
             {(adjust) => (
               <p class="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                Changed from {formatPatrolInterval(adjust().from).toLowerCase()} to keep the
+                Changed from {formatPatrolSchedule(adjust().from).toLowerCase()} to keep the
                 per-token bill down. Pick another option above to override it.
               </p>
             )}
@@ -223,6 +238,13 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
 
       <div class="space-y-3">
         <h4 class="text-sm font-semibold text-base-content">Also look when</h4>
+        <Show when={startsNothingByItself()}>
+          <p class="text-xs text-muted" data-testid="patrol-triggers-paused">
+            {props.state.form.patrolIntervalMinutes === PATROL_SCHEDULE_OFF
+              ? 'AI checks are off, so Patrol does not look at alerts or unusual readings.'
+              : 'With Manual only, Patrol looks when you select Run AI check. It does not look at alerts or unusual readings by itself.'}
+          </p>
+        </Show>
 
         <div class="grid gap-3 lg:grid-cols-2">
           <div class="rounded-md border border-border bg-surface-alt p-3">
@@ -232,16 +254,16 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                 <p class="mt-1 text-xs text-muted">Patrol looks at what the alert is about.</p>
               </div>
               <Toggle
-                checked={props.state.form.patrolAlertTriggers}
+                checked={props.state.form.patrolAlertTriggers && !startsNothingByItself()}
                 onChange={(event) =>
                   props.state.setForm('patrolAlertTriggers', event.currentTarget.checked)
                 }
-                disabled={props.state.saving()}
+                disabled={props.state.saving() || startsNothingByItself()}
                 ariaLabel="Look when an alert starts or clears"
               />
             </div>
 
-            <Show when={props.state.form.patrolAlertTriggers}>
+            <Show when={props.state.form.patrolAlertTriggers && !startsNothingByItself()}>
               <FormSelect
                 id="ai-patrol-alert-min-severity"
                 label="Look right away for"
@@ -271,11 +293,11 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
                 <p class="mt-1 text-xs text-muted">Pulse learns what is normal for each reading.</p>
               </div>
               <Toggle
-                checked={props.state.form.patrolAnomalyTriggers}
+                checked={props.state.form.patrolAnomalyTriggers && !startsNothingByItself()}
                 onChange={(event) =>
                   props.state.setForm('patrolAnomalyTriggers', event.currentTarget.checked)
                 }
-                disabled={props.state.saving()}
+                disabled={props.state.saving() || startsNothingByItself()}
                 ariaLabel="Look when something behaves unlike before"
               />
             </div>

@@ -3127,6 +3127,10 @@ func (c *ConfigPersistence) SaveAIConfig(settings AIConfig) error {
 	}
 
 	settings.NormalizePatrolEventTriggerSettings()
+	settings.PatrolManualOnlyActive = settings.PatrolEnabled && settings.PatrolManualOnly
+	if settings.PatrolManualOnlyActive {
+		settings.PatrolEnabled = false
+	}
 	settings.NormalizeQuickstartModelAliases()
 	ollamaKeepAlive, err := NormalizeOllamaKeepAlive(settings.OllamaKeepAlive)
 	if err != nil {
@@ -3210,8 +3214,15 @@ func (c *ConfigPersistence) loadAIConfig(readOnly bool) (*AIConfig, error) {
 	settings.DataDir = c.configDir
 
 	// Migration: Ensure patrol settings have sensible defaults for existing configs
-	// PatrolIntervalMinutes=0 means it was never set - use default
-	if settings.PatrolIntervalMinutes <= 0 {
+	// PatrolIntervalMinutes=0 means it was never set - use default - unless
+	// manual only was chosen
+	if settings.PatrolManualOnlyActive {
+		settings.PatrolEnabled = true
+		settings.PatrolManualOnlyActive = false
+	}
+	if settings.PatrolManualOnly {
+		settings.PatrolIntervalMinutes = 0
+	} else if settings.PatrolIntervalMinutes <= 0 {
 		if !settings.PatrolEnabled {
 			settings.PatrolIntervalMinutes = 0
 		} else {

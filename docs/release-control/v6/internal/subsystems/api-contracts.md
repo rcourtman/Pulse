@@ -1195,6 +1195,15 @@ boundary; full configapi PTY/tool/privacy/caller tests exercise the commands.
 Browser acceptance must use the actual producer fields through their existing
 setup/agent consumers, not a frontend-file guard skip or fabricated commands.
 
+### `patrol_interval_minutes` 0 means manual only
+
+On the AI settings update, `patrol_interval_minutes: 0` turns Patrol on in
+manual only: `POST /api/ai/patrol/run` works and nothing starts by itself. Any
+interval turns Patrol on unless the same request sends `patrol_enabled: false`,
+which always turns it off. `patrol_enabled: true` restores the last choice,
+manual only included. Responses report manual only as `patrol_enabled: true`
+with interval 0, and off as `patrol_enabled: false`.
+
 ### Patrol setup panel reuses existing AI endpoints
 
 The Patrol page setup panel adds no endpoint or payload field. It calls

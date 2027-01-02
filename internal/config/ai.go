@@ -73,8 +73,17 @@ type AIConfig struct {
 	OAuthExpiresAt    time.Time  `json:"oauth_expires_at,omitempty"`    // legacy token expiration time
 
 	// Patrol settings for background AI monitoring
-	PatrolEnabled          bool   `json:"patrol_enabled"`                     // Enable background AI health patrol
-	PatrolIntervalMinutes  int    `json:"patrol_interval_minutes"`            // How often to run quick patrols (default: 360 = 6 hours)
+	PatrolEnabled         bool `json:"patrol_enabled"`          // Enable background AI health patrol
+	PatrolIntervalMinutes int  `json:"patrol_interval_minutes"` // How often to run quick patrols (default: 360 = 6 hours); 0 while manual only
+	// PatrolManualOnly keeps Patrol on with no schedule and no triggers: it runs
+	// only when a person starts it. It outlives turning Patrol off, so turning
+	// Patrol back on does not start a schedule nobody chose.
+	PatrolManualOnly bool `json:"patrol_manual_only,omitempty"`
+	// PatrolManualOnlyActive exists only on disk. Versions that don't know
+	// manual only would read "on, interval 0" as the 6-hour default and start
+	// paid runs after a rollback, so the file says patrol_enabled=false and this
+	// marks it as on. See SaveAIConfig and LoadAIConfig.
+	PatrolManualOnlyActive bool   `json:"patrol_manual_only_active,omitempty"`
 	PatrolAnalyzeNodes     bool   `json:"patrol_analyze_nodes"`               // Include Proxmox nodes in patrol
 	PatrolAnalyzeGuests    bool   `json:"patrol_analyze_guests"`              // Include VMs/containers in patrol
 	PatrolAnalyzeDocker    bool   `json:"patrol_analyze_docker"`              // Include Docker hosts in patrol
@@ -342,7 +351,7 @@ func (c *AIConfig) GetPatrolAlertTriggerMinSeverity() string {
 // alert-trigger policy. It enforces the master enable, the minimum-severity
 // floor, and the optional alert-type allowlist.
 func (c *AIConfig) AlertTriggersInvestigation(alertType, level string) bool {
-	if c == nil || !c.PatrolAlertTriggersEnabled {
+	if c == nil || !c.PatrolAlertTriggersEnabled || c.IsPatrolManualOnly() {
 		return false
 	}
 	if !alertLevelMeetsMinimum(level, c.PatrolAlertTriggerMinSeverity) {
@@ -896,6 +905,20 @@ func (c *AIConfig) GetPatrolInterval() time.Duration {
 	return 6 * time.Hour // default to 6 hours
 }
 
+// IsPatrolManualOnly returns true if Patrol is on but may only run when a
+// person starts it.
+func (c *AIConfig) IsPatrolManualOnly() bool {
+	return c != nil && c.IsPatrolEnabled() && c.PatrolManualOnly
+}
+
+// SetPatrolInterval applies a chosen schedule and turns Patrol on. Zero minutes
+// means manual only.
+func (c *AIConfig) SetPatrolInterval(minutes int) {
+	c.PatrolIntervalMinutes = max(minutes, 0)
+	c.PatrolManualOnly = minutes <= 0
+	c.PatrolEnabled = true
+}
+
 // IsPatrolEnabled returns true if patrol should run
 // Note: Patrol uses local heuristics and doesn't require an AI API key,
 // but still requires AI to be enabled as a master switch
@@ -1000,7 +1023,7 @@ func (c *AIConfig) IsPatrolEventTriggersEnabled() bool {
 
 // IsPatrolAlertTriggersEnabled returns true if alert-triggered scoped patrols are enabled.
 func (c *AIConfig) IsPatrolAlertTriggersEnabled() bool {
-	if !c.Enabled {
+	if !c.Enabled || c.IsPatrolManualOnly() {
 		return false
 	}
 	return c.GetPatrolEventTriggerSettings().AlertTriggersEnabled
@@ -1008,7 +1031,7 @@ func (c *AIConfig) IsPatrolAlertTriggersEnabled() bool {
 
 // IsPatrolAnomalyTriggersEnabled returns true if anomaly-triggered scoped patrols are enabled.
 func (c *AIConfig) IsPatrolAnomalyTriggersEnabled() bool {
-	if !c.Enabled {
+	if !c.Enabled || c.IsPatrolManualOnly() {
 		return false
 	}
 	return c.GetPatrolEventTriggerSettings().AnomalyTriggersEnabled

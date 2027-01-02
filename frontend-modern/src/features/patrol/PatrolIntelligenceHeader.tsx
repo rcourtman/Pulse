@@ -337,6 +337,12 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
                     <span aria-hidden="true">·</span>
                     <span>{recency().resourcesCheckedLabel}</span>
                   </Show>
+                  <Show
+                    when={state.patrolEnabledLocal() && state.patrolStatus()?.interval_ms === 0}
+                  >
+                    <span aria-hidden="true">·</span>
+                    <span>Runs only when you start it</span>
+                  </Show>
                   <Show when={state.patrolStatus()?.next_patrol_at}>
                     <span aria-hidden="true">·</span>
                     <CountdownTimer

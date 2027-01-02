@@ -2428,7 +2428,7 @@ type AISettingsResponse struct {
 	AuthMethod     string `json:"auth_method"`     // "api_key" or legacy "oauth"
 	OAuthConnected bool   `json:"oauth_connected"` // true if legacy OAuth tokens are stored
 	// Patrol settings for token efficiency
-	PatrolIntervalMinutes        int  `json:"patrol_interval_minutes"`         // Patrol interval in minutes (0 = disabled)
+	PatrolIntervalMinutes        int  `json:"patrol_interval_minutes"`         // Patrol interval in minutes (0 = manual only, or off when patrol_enabled is false)
 	PatrolEnabled                bool `json:"patrol_enabled"`                  // true if patrol is enabled
 	PatrolAutoFix                bool `json:"patrol_auto_fix"`                 // true if patrol can auto-fix issues
 	AlertTriggeredAnalysis       bool `json:"alert_triggered_analysis"`        // true if AI analyzes when alerts fire
@@ -2600,7 +2600,7 @@ type AISettingsUpdateRequest struct {
 	CustomContext         *string `json:"custom_context,omitempty"`          // user-provided infrastructure context
 	AuthMethod            *string `json:"auth_method,omitempty"`             // "api_key" or "oauth"
 	// Patrol settings for token efficiency
-	PatrolIntervalMinutes        *int  `json:"patrol_interval_minutes,omitempty"`         // Custom interval in minutes (0 = disabled, minimum 10)
+	PatrolIntervalMinutes        *int  `json:"patrol_interval_minutes,omitempty"`         // Custom interval in minutes (0 = manual only, minimum 10)
 	PatrolEnabled                *bool `json:"patrol_enabled,omitempty"`                  // true if patrol is enabled
 	PatrolAutoFix                *bool `json:"patrol_auto_fix,omitempty"`                 // true if patrol can auto-fix issues
 	AlertTriggeredAnalysis       *bool `json:"alert_triggered_analysis,omitempty"`        // true if AI analyzes when alerts fire
@@ -3080,7 +3080,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 			return
 		}
 		if minutes > 0 && minutes < 10 {
-			http.Error(w, "patrol_interval_minutes must be at least 10 minutes (or 0 to disable)", http.StatusBadRequest)
+			http.Error(w, "patrol_interval_minutes must be at least 10 minutes (or 0 for manual only)", http.StatusBadRequest)
 			return
 		}
 		if minutes > 10080 { // 7 days max
@@ -3088,19 +3088,16 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 			return
 		}
 
-		settings.PatrolIntervalMinutes = minutes
-		if minutes > 0 {
-			settings.PatrolEnabled = true // Enable patrol when setting custom interval
-		} else {
-			settings.PatrolEnabled = false // Disable patrol when setting interval to 0
-		}
+		// Choosing a schedule, manual only included, turns Patrol on unless the
+		// same request says otherwise.
+		settings.SetPatrolInterval(minutes)
 	}
 
-	if req.PatrolEnabled != nil && req.PatrolIntervalMinutes == nil {
+	if req.PatrolEnabled != nil {
 		settings.PatrolEnabled = *req.PatrolEnabled
 		if *req.PatrolEnabled {
 			// Ensure we have a sane default interval when turning on
-			if settings.PatrolIntervalMinutes <= 0 {
+			if settings.PatrolIntervalMinutes <= 0 && !settings.PatrolManualOnly {
 				settings.PatrolIntervalMinutes = 360
 			}
 		}
@@ -5171,7 +5168,7 @@ type PatrolStatusResponse struct {
 	FindingsCount       int                   `json:"findings_count"`
 	ErrorCount          int                   `json:"error_count"`
 	Healthy             bool                  `json:"healthy"`
-	IntervalMs          int64                 `json:"interval_ms"` // Patrol interval in milliseconds
+	IntervalMs          int64                 `json:"interval_ms"` // Patrol interval in milliseconds; 0 when manual only
 	FixedCount          int                   `json:"fixed_count"` // Number of issues remediated by Patrol
 	BlockedReason       string                `json:"blocked_reason,omitempty"`
 	BlockedCause        string                `json:"blocked_cause,omitempty"`

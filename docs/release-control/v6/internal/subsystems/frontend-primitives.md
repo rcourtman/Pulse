@@ -20,6 +20,13 @@
 
 ## Purpose
 
+### The Patrol schedule keeps Off and Manual only apart (1 January 2027)
+
+`AISettings.tsx` and `useAISettingsState.ts` read and name the saved schedule
+through `patrolSchedule.ts`. Off saves `patrol_enabled: false` and leaves the
+interval alone; every other choice saves the interval. Under both, the alert and
+anomaly toggles are disabled and read off, without changing what is saved.
+
 ### Update evidence names a failed package refresh (26 December 2026)
 
 `refresh_failed` is an unavailable update check with its own wording. It never

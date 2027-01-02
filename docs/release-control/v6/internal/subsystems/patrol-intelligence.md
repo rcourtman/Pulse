@@ -1601,6 +1601,10 @@ Commercial, runtime, and documentation copy that describes this same decision
 must also use those visible labels and the umbrella name `Patrol mode`, not
 the retired `Only watch`, `Fix safe issues`, `Full control`, or generic
 `Patrol control level` vocabulary.
+The schedule select lists `Off` and `Manual only` as separate choices. Under
+either one the alert and anomaly toggles read off and are disabled, with one line
+saying why, and their saved values are not changed. The Patrol header says
+`Runs only when you start it` in place of the next-check countdown.
 Provider model, run schedule, trigger tuning, readiness checks, and the saved
 readiness result belong on Settings > Pulse Intelligence > Patrol; a save whose
 response reports Patrol not ready or degraded raises a warning toast instead of
