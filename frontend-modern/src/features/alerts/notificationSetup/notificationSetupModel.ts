@@ -7,7 +7,9 @@ import {
 } from '@/stores/sessionSettingsCapabilities';
 import {
   getAlertWebhookDefaultUrl,
+  getAlertWebhookServiceLabel,
   getAlertWebhookUrlIssue,
+  getAlertWebhookUrlNotice,
 } from '@/utils/alertWebhookPresentation';
 
 const SETUP_PARAM = 'setup';
@@ -53,7 +55,8 @@ const pastedLink = (values: Record<string, string>) => values.url.trim();
 const serverAddress = (value: string) => value.trim().replace(/\/+$/, '');
 const normalizeTelegramToken = (value: string) => value.trim().replace(/^bot(?=\d+:)/i, '');
 const normalizeNtfyTopic = (value: string) => value.trim().replace(/^\/+|\/+$/g, '');
-const normalizeGotifyServer = (value: string) => serverAddress(value).replace(/\/message$/i, '');
+const normalizeGotifyServer = (value: string) =>
+  serverAddress(value).replace(/(?:\/message)+$/i, '');
 
 /** Services that need only a link or a couple of values. The rest are on the Notifications tab. */
 export const SETUP_SERVICES: readonly SetupService[] = [
@@ -182,7 +185,14 @@ export function webhookSetupIssue(
   if (service.id === 'gotify' && /[?#]/.test(values.server)) {
     return 'Enter only the Gotify server address, without ?token= or a query string.';
   }
-  return getAlertWebhookUrlIssue(service.url(values), service.id)?.message ?? null;
+  const url = service.url(values);
+  const urlIssue = getAlertWebhookUrlIssue(url, service.id);
+  if (urlIssue) return urlIssue.message;
+  const notice = getAlertWebhookUrlNotice(url, service.id);
+  if (notice?.suggestedService && notice.suggestedService !== service.id) {
+    return `This looks like a ${getAlertWebhookServiceLabel(notice.suggestedService)} webhook URL, not ${service.name}. Go back and choose the right service, or paste a ${service.name} URL.`;
+  }
+  return null;
 }
 
 /** The webhook these answers describe, built like the one the Notifications tab saves. */
