@@ -651,6 +651,11 @@ func (cw *ConfigWatcher) ReloadAPITokensForTest() {
 	cw.reloadAPITokens()
 }
 
+// SetPollIntervalForTest shortens the fallback poll. Call it before Start.
+func (cw *ConfigWatcher) SetPollIntervalForTest(interval time.Duration) {
+	cw.pollInterval = interval
+}
+
 type apiTokenReloadAttempt struct {
 	done          bool
 	published     bool

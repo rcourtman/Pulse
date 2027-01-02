@@ -964,6 +964,7 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 	if m.metricsStore != nil {
 		queryIDs := make([]string, 0, len(needFallback))
 		querySeen := make(map[string]struct{}, len(needFallback))
+		windowStart := time.Now().Add(-duration)
 		type siblingOf struct{ siblingID, primaryID string }
 		var siblingReads []siblingOf
 		for _, id := range needFallback {
@@ -999,9 +1000,13 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 				}
 				storeResults[id] = metricMap
 			}
+			siblingHistories := make(map[string][]map[string][]MetricPoint)
 			for i, read := range siblingReads {
-				if len(siblingHistory[i]) > 0 {
-					storeResults[read.primaryID] = spliceGuestMetricHistory(storeResults[read.primaryID], siblingHistory[i])
+				siblingHistories[read.primaryID] = append(siblingHistories[read.primaryID], siblingHistory[i])
+			}
+			for id, histories := range siblingHistories {
+				if joined := joinGuestNodeHistories(windowStart, storeResults[id], histories); len(joined) > 0 {
+					storeResults[id] = joined
 				}
 			}
 		}
@@ -1378,15 +1383,16 @@ func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID
 	}
 
 	if siblingKeys := m.proxmoxGuestMetricSiblingKeys(resourceType, resourceID); len(siblingKeys) > 0 {
+		windowStart := time.Now().Add(-duration)
 		// One read covers every other cluster node, however many there are.
 		for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
 			batch := m.queryStoreBatchMetricMapWithGapFill(candidate, siblingKeys, duration, metricTypes)
+			siblings := make([]map[string][]MetricPoint, 0, len(siblingKeys))
 			for _, siblingKey := range siblingKeys {
-				if sibling := batch[siblingKey]; len(sibling) > 0 {
-					best = spliceGuestMetricHistory(best, sibling)
-					found = true
-				}
+				siblings = append(siblings, batch[siblingKey])
+				found = found || len(batch[siblingKey]) > 0
 			}
+			best = joinGuestNodeHistories(windowStart, best, siblings)
 		}
 	}
 
@@ -2098,6 +2104,32 @@ func (x *proxmoxGuestSiblingIndex) keys(resourceType, resourceID string) []strin
 	}
 	sort.Strings(siblings)
 	return siblings
+}
+
+// joinGuestNodeHistories splices one guest's stored series from the other nodes
+// it ran on into those of its current node. A node with nothing inside the chart
+// window was read from before it, which is only a fallback for a guest with no
+// data in the window at all.
+func joinGuestNodeHistories(windowStart time.Time, own map[string][]MetricPoint, siblings []map[string][]MetricPoint) map[string][]MetricPoint {
+	windowStart = windowStart.Truncate(time.Second) // stored timestamps are whole seconds
+	histories := append([]map[string][]MetricPoint{own}, siblings...)
+	inWindow := make([]map[string][]MetricPoint, 0, len(histories))
+	for _, history := range histories {
+		for _, points := range history {
+			if len(points) > 0 && !points[len(points)-1].Timestamp.Before(windowStart) {
+				inWindow = append(inWindow, history)
+				break
+			}
+		}
+	}
+	if len(inWindow) > 0 {
+		histories = inWindow
+	}
+	joined := histories[0]
+	for _, history := range histories[1:] {
+		joined = spliceGuestMetricHistory(joined, history)
+	}
+	return joined
 }
 
 // spliceGuestMetricHistory merges chronological points from a guest's prior

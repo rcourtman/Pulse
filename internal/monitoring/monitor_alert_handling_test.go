@@ -1973,8 +1973,11 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 	const (
 		peer    = "fixture-peer"
 		newNode = "fixture-new-node"
-		cadence = 10 * time.Second
+		cadence = 200 * time.Millisecond
+		// hangGuard only bounds a wait whose event never comes.
+		hangGuard = 15 * time.Second
 	)
+	t.Cleanup(SetPVEPollingFloorForTest(cadence))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	origin := time.Now()
@@ -2042,7 +2045,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 		m.mu.RLock()
 		defer m.mu.RUnlock()
 		return !m.lastDeliveryHealthCheck.IsZero()
-	}, cadence+5*time.Second, 10*time.Millisecond, "periodic delivery check must reach projection")
+	}, hangGuard, 10*time.Millisecond, "periodic delivery check must reach projection")
 	// Model a new connection becoming ready after health evaluation started.
 	// There is no pre-existing queued poll for this key.
 	m.mu.Lock()
@@ -2067,7 +2070,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 			}
 		}
 		c.Errorf("new node %q missing from the live snapshot", newNode)
-	}, cadence+2*time.Second, 10*time.Millisecond, "new connection must publish while delivery health is blocked")
+	}, hangGuard, 10*time.Millisecond, "new connection must publish while delivery health is blocked")
 
 	ageWhilePolling := scrapeDeliveryHealthCheckAge(t, reg)
 	require.Positive(t, ageWhilePolling, "the unfinished health check is visible while the new node publishes")

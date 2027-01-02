@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { buildShowsFeature } from "./feature-release";
-import { ensureAuthenticated } from "./helpers";
+import { ensureAuthenticated, finishLoadingBeforeLeaving } from "./helpers";
 
 const FEATURE = "availabilityPushChecks";
 
@@ -32,6 +32,7 @@ test.describe("Availability push checks", () => {
     await expect(dialog.locator('option[value="push-job"]')).toHaveCount(count);
     await expect(dialog.locator('option[value="push"]')).toHaveCount(count);
 
+    await finishLoadingBeforeLeaving(page);
     await page.goto("/docs/PUSH_CHECKS", { waitUntil: "domcontentloaded" });
     await expect(
       count

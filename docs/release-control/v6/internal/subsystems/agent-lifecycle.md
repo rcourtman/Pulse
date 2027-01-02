@@ -13542,6 +13542,12 @@ proxy failures at Info/Warn with destination context. Proofs:
 `internal/hostagent/proxmox_proxy_test.go`,
 `internal/hostagent/proxmox_setup_test.go`.
 
+A Proxmox registration that Pulse did not accept because it was unreachable stays
+pending per destination while the agent runs. The five-minute health check
+finishes it and sends the token already created, so an outage neither needs an
+agent restart nor rotates the token on every check. Proof:
+`internal/hostagent/proxmox_pending_registration_test.go`.
+
 ### Time for an update preflight (23 December 2026)
 
 `handleActionPreflight` gives a host update `agentexec.HostUpdatePreflightTimeout`,

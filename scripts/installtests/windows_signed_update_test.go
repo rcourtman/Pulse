@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	packet "github.com/rcourtman/pulse-go-rewrite/scripts/installtests/windowsupdatepacket"
 )
@@ -330,7 +331,7 @@ for ($i=0; $i -lt 30; $i++) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(binary, bodies["initial"], 0700); err != nil {
+	if err := execfile.Write(binary, bodies["initial"], 0700); err != nil {
 		t.Fatal(err)
 	}
 	serviceCommand = fmt.Sprintf(`"%s" --url "%s" --token-file "%s" --cacert "%s" --insecure=false --state-dir "%s" --agent-id %s --hostname %s --interval 1s --health-addr 127.0.0.1:0 --enable-host --enable-docker=false --enable-kubernetes=false --enable-proxmox=false --enable-commands=false --command-authority monitoring-only --log-file "%s"`,

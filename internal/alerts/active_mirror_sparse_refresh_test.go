@@ -19,7 +19,8 @@ import (
 // deterministically without racing an in-flight async checkpoint.
 func waitForActiveAlertsSaveIdle(t *testing.T, m *Manager) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// Only a hang should end this wait. A busy disk can hold one save for seconds.
+	deadline := time.Now().Add(time.Minute)
 	for {
 		m.stopMu.RLock()
 		idle := !m.activeSaveRunning && !m.activeSavePending

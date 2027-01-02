@@ -110,7 +110,9 @@ func (s *Store) ListPointsSeries(ctx context.Context, opts recovery.ListPointsOp
 	if endDay.Before(startDay) {
 		startDay, endDay = endDay, startDay
 	}
-	// Normalize to day boundaries in UTC (client grouping offset is handled in SQLite).
+	// Rows are grouped by the caller's local day, so the window covers local days too.
+	offset := time.Duration(tzOffsetMinutes) * time.Minute
+	startDay, endDay = startDay.Add(offset), endDay.Add(offset)
 	startDay = time.Date(startDay.Year(), startDay.Month(), startDay.Day(), 0, 0, 0, 0, time.UTC)
 	endDay = time.Date(endDay.Year(), endDay.Month(), endDay.Day(), 0, 0, 0, 0, time.UTC)
 	// The window comes from the caller and decides how many buckets are built.

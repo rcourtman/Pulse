@@ -3,9 +3,13 @@ package agentupdate
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/shirou/gopsutil/v4/disk"
 )
+
+// stagingCheckInterval is how often a full staging volume is checked for room.
+const stagingCheckInterval = 30 * time.Second
 
 var stagingUsage = disk.UsageWithContext
 

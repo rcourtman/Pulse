@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -181,7 +182,7 @@ if [ "${1:-}" = --version ]; then
 fi
 exec %s "$@"
 `, quote(realTool), quote(python), exitCode, quote(realTool))
-	if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+	if err := execfile.Write(path, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -233,7 +234,7 @@ case "$*" in
   *) exit 64 ;;
 esac
 `
-			if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(brew), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "brew"), []byte(brew), 0700); err != nil {
 				t.Fatal(err)
 			}
 			tools := []string{"bash", "stat", "chmod", "chown", "cp", "mv", "ln", "readlink", "sha256sum", "tar", "awk", "flock", "sed"}
@@ -256,7 +257,7 @@ esac
 					if name == "bash" {
 						fake = "#!/bin/sh\nexit 1\n"
 					}
-					if err := os.WriteFile(path, []byte(fake), 0700); err != nil {
+					if err := execfile.Write(path, []byte(fake), 0700); err != nil {
 						t.Fatal(err)
 					}
 				} else {
@@ -281,7 +282,7 @@ esac
 			// archive extraction, canonicalization or atomic replacement. Real
 			// GNU tools must win even when the native names are unsuitable.
 			for _, name := range []string{"cp", "mv", "readlink", "sha256sum", "tar", "awk", "flock", "sed"} {
-				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nprintf 'native BSD utility reached\\n' >&2\nexit 64\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, name), []byte("#!/bin/sh\nprintf 'native BSD utility reached\\n' >&2\nexit 64\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -426,11 +427,11 @@ for file in boot-nul boot-control; do
 done
 exit "${SUITE_EXIT:-0}"
 `
-			if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(probe), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "python3"), []byte(probe), 0700); err != nil {
 				t.Fatal(err)
 			}
 			// Supply uses native ln, while installer phases must use the verified GNU ln.
-			if err := os.WriteFile(filepath.Join(bin, "ln"), []byte("#!/bin/sh\nprintf 'native BSD utility reached\\n' >&2\nexit 64\n"), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "ln"), []byte("#!/bin/sh\nprintf 'native BSD utility reached\\n' >&2\nexit 64\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			for phase, step := range map[string]nativeGuidanceStep{"preflight": preflight, "remaining": installer} {

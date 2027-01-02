@@ -28,6 +28,10 @@ const (
 
 	// maxRefreshBackoff is the maximum backoff after consecutive failed refreshes.
 	maxRefreshBackoff = 30 * time.Minute
+
+	// maxOverdueRefreshDelay bounds the wait before renewing a grant that was
+	// already due for refresh when the loop started.
+	maxOverdueRefreshDelay = 5 * time.Second
 )
 
 // grantRefreshLoop holds the state for the background grant refresh goroutine.
@@ -153,10 +157,9 @@ func (s *Service) SetRefreshHints(hints RefreshHints) {
 // runGrantRefreshLoop is the main refresh goroutine.
 func (s *Service) runGrantRefreshLoop(ctx context.Context) {
 	consecutiveFailures := 0
+	interval := s.firstRefreshDelay(time.Now())
 
-	for {
-		interval := s.nextRefreshInterval(consecutiveFailures)
-
+	for ; ; interval = s.nextRefreshInterval(consecutiveFailures) {
 		select {
 		case <-ctx.Done():
 			return
@@ -441,6 +444,36 @@ func (s *Service) cancelActivationLoopsLocked() {
 		}
 		statusLoop.mu.Unlock()
 	}
+}
+
+// firstRefreshDelay returns how long a starting loop waits before its first
+// refresh. The interval counts from the last successful refresh, not from
+// process start, so an installation that never runs for a whole interval at a
+// time still renews its grant.
+func (s *Service) firstRefreshDelay(now time.Time) time.Duration {
+	interval := s.nextRefreshInterval(0)
+
+	s.mu.RLock()
+	var lastRefreshedAt int64
+	if s.activationState != nil {
+		lastRefreshedAt = s.activationState.LastRefreshedAt
+	}
+	s.mu.RUnlock()
+
+	if lastRefreshedAt <= 0 {
+		return interval
+	}
+	elapsed := now.Sub(time.Unix(lastRefreshedAt, 0))
+	if elapsed < 0 {
+		// The clock moved back since the last refresh.
+		return interval
+	}
+	if elapsed < interval {
+		return interval - elapsed
+	}
+	// Overdue. Spread the request a little so that many installations coming
+	// back together do not all call at once.
+	return min(interval, time.Duration(rand.Float64()*float64(maxOverdueRefreshDelay)))
 }
 
 // nextRefreshInterval calculates the next refresh delay with jitter and backoff.

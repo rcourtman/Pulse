@@ -20,7 +20,7 @@ choose one of two connection models:
   API queries over `/api/agent/proxmox-proxy/ws`. This does not require
   `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN. See
   [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy)
-  for token scope, local TLS pinning, and split-port routing limits.
+  for token scope, local TLS pinning, and split-port routing.
 
 For Proxmox, install the agent only where you need telemetry that the Proxmox
 API cannot provide, such as host SMART and temperature data, local

@@ -33,6 +33,7 @@ import {
 } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
 import { showToast } from '@/utils/toast';
+import { isUnansweredByPulse, retryDroppedRead } from '@/utils/retryDroppedRead';
 import { updateStore } from '@/stores/updates';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { actionInboxStore } from '@/stores/actionInbox';
@@ -390,6 +391,11 @@ export const useAppRuntimeState = () => {
     aiAvailabilityStore.setEnabled(securityData?.sessionCapabilities?.assistantEnabled === true);
   };
 
+  // The two reads the whole app waits on. One lost connection must not put the
+  // connection error in front of a signed-in reader; an answer is never retried.
+  const readBootstrap = (read: () => Promise<Response>) =>
+    retryDroppedRead(read, isUnansweredByPulse);
+
   // Probes the session against the same auth and scope checks as `/api/state`
   // without pulling an estate-sized payload through them. The shell used to
   // read the full state here purely to find out whether it was authenticated
@@ -398,13 +404,19 @@ export const useAppRuntimeState = () => {
   // shows comes from the socket. `/api/state` itself is untouched: it is the
   // recovery path for a snapshot too large for a websocket frame.
   const loadAuthenticatedBootstrapState = async (): Promise<boolean> => {
-    const summaryResponse = await apiFetch('/api/state/summary', {
-      recoverDefaultOrg: true,
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        Accept: 'application/json',
-      },
-    });
+    const summaryResponse = await readBootstrap(() =>
+      apiFetch('/api/state/summary', {
+        recoverDefaultOrg: true,
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          Accept: 'application/json',
+        },
+      }),
+    );
+
+    // Only the status matters here, but a body left unread keeps its request,
+    // and with it a connection, open for as long as the page lives.
+    void summaryResponse.text().catch(() => undefined);
 
     if (summaryResponse.status === 401) {
       setNeedsAuth(true);
@@ -803,7 +815,7 @@ export const useAppRuntimeState = () => {
     const justLoggedOut = localStorage.getItem('just_logged_out');
 
     try {
-      const securityResponse = await apiFetch('/api/security/status');
+      const securityResponse = await readBootstrap(() => apiFetch('/api/security/status'));
 
       if (securityResponse.status === 401) {
         logger.warn(

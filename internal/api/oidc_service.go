@@ -202,10 +202,9 @@ const oidcHTTPClientTimeout = 15 * time.Second
 
 // The userinfo endpoint is optional to a sign-in, so its answer is bounded more
 // tightly than the requests a sign-in cannot complete without.
-const (
-	oidcUserInfoTimeout  = 5 * time.Second
-	oidcUserInfoMaxBytes = 1 << 20
-)
+const oidcUserInfoMaxBytes = 1 << 20
+
+var oidcUserInfoTimeout = 5 * time.Second
 
 // NewOIDCService fetches provider metadata and prepares helper structures.
 func NewOIDCService(ctx context.Context, cfg *config.OIDCConfig) (*OIDCService, error) {

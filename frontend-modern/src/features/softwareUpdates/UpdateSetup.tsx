@@ -1,6 +1,7 @@
-import { Show, Suspense, createSignal, lazy } from 'solid-js';
+import { Show, Suspense, createSignal } from 'solid-js';
 import BookOpen from 'lucide-solid/icons/book-open';
 import { Button } from '@/components/shared/Button';
+import { lazy } from '@/utils/lazyView';
 import type { UpdateKind } from './model';
 
 const UpdateSetupDialog = lazy(() => import('./UpdateSetupDialog'));

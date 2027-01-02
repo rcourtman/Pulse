@@ -358,6 +358,13 @@ func TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType(t *testing.T) {
 // recoveryMailServer accepts mail on localhost and reports each message.
 func recoveryMailServer(t *testing.T, received func(string)) (string, int) {
 	t.Helper()
+	return refusingMailServer(t, func(string) bool { return false }, func(_ []string, message string) { received(message) })
+}
+
+// refusingMailServer tells the sender that the mailboxes picked by refuse do
+// not exist.
+func refusingMailServer(t *testing.T, refuse func(command string) bool, received func(accepted []string, message string)) (string, int) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
@@ -371,19 +378,30 @@ func recoveryMailServer(t *testing.T, received func(string)) (string, int) {
 				defer conn.Close()
 				text := textproto.NewConn(conn)
 				_ = text.PrintfLine("220 test")
+				var accepted []string
 				for {
 					line, err := text.ReadLine()
 					if err != nil {
 						return
 					}
 					switch strings.ToUpper(strings.SplitN(line, " ", 2)[0]) {
+					case "MAIL":
+						accepted = nil
+						_ = text.PrintfLine("250 ok")
+					case "RCPT":
+						if refuse(line) {
+							_ = text.PrintfLine("550 5.1.1 no such user")
+							continue
+						}
+						accepted = append(accepted, strings.Trim(strings.SplitN(line, ":", 2)[1], "<> "))
+						_ = text.PrintfLine("250 ok")
 					case "DATA":
 						_ = text.PrintfLine("354 go on")
 						message, err := text.ReadDotBytes()
 						if err != nil {
 							return
 						}
-						received(string(message))
+						received(accepted, string(message))
 						_ = text.PrintfLine("250 ok")
 					case "QUIT":
 						_ = text.PrintfLine("221 bye")

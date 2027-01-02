@@ -1322,4 +1322,48 @@ describe('EmailProviderSelect', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(testButton).not.toBeDisabled();
   });
+
+  it('catches pasted email/path in SMTP server, URL in username, and missing Postmark API key', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ server: 'alerts@gmail.com', from: 'alerts@example.com' }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const serverInput = screen.getByLabelText('SMTP server');
+    const usernameInput = screen.getByLabelText('Username');
+    const passwordInput = screen.getByLabelText('Password / API key');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+
+    expect(serverInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter the SMTP server hostname (for example, smtp.example.com), not an email address.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(serverInput, { target: { value: 'smtp.example.com:587/relay' } });
+    const fixButton = screen.getByRole('button', { name: 'Use smtp.example.com (port 587)' });
+    fireEvent.click(fixButton);
+    expect(serverInput).toHaveValue('smtp.example.com');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
+
+    setConfig((current) => ({ ...current, provider: 'Postmark', username: '', password: '' }));
+    expect(usernameInput).toHaveAttribute('placeholder', 'API token (optional)');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter your provider API key to authenticate with this mail provider.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(usernameInput, { target: { value: 'https://postmarkapp.com' } });
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Enter your SMTP username or login, not a URL.')).toBeInTheDocument();
+
+    fireEvent.input(usernameInput, { target: { value: '' } });
+    fireEvent.input(passwordInput, { target: { value: 'pm-server-token' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
+  });
 });

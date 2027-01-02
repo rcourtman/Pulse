@@ -629,7 +629,7 @@ test.describe("Infrastructure onboarding", () => {
       ),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "install Pulse Agent instead", exact: true })
+      .getByRole("button", { name: "Install Pulse Agent instead", exact: true })
       .click();
     await expect(page).toHaveURL(/\/settings\/infrastructure\?add=linux-host$/, {
       timeout: 15_000,

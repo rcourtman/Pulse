@@ -3,10 +3,12 @@ import {
   Show,
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   onMount,
   type Accessor,
   type Component,
+  type JSX,
 } from 'solid-js';
 import {
   AlertTriangle,
@@ -44,6 +46,8 @@ import {
   type InfrastructureSystemMemberRow,
   type InfrastructureSystemRow,
 } from './connectionsTableModel';
+import type { Connection } from '@/api/connections';
+import { AGENT_WAITING_FOR_FIRST_REPORT_LABEL } from '@/utils/agentResources';
 import type { DiscoveredServer, DiscoveryScanStatus } from './infrastructureSettingsModel';
 import {
   getInfrastructureEmptyStateDetail,
@@ -115,6 +119,23 @@ const memberSystemTitle = (member: InfrastructureSystemMemberRow): string => {
 // layout whenever the measured container can't fit that, otherwise the
 // table renders but overflows horizontally inside the settings panel.
 const CARD_LAYOUT_MAX_WIDTH_PX = 819;
+
+// Narrow list: one short ruled row per system with aligned columns (system,
+// status, last seen). The whole row opens the rest, as on the Docker and Agent
+// Doctor pages, so a long list scans like a table. The lines use `border`, not
+// `border-subtle`, which matches the surface colour in the dark theme and would
+// leave the rows undivided.
+const LIST_INSET_CLASS = 'px-2.5 sm:px-4';
+const LIST_COLUMNS_CLASS =
+  'grid grid-cols-[1rem_minmax(0,1fr)_6rem_3.5rem] items-center gap-x-2 sm:grid-cols-[1rem_minmax(0,1fr)_10rem_6rem]';
+const LIST_ATTENTION_COLUMNS_CLASS = 'grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2';
+const LIST_LINE_CLASS = `${LIST_INSET_CLASS} flex min-h-11 items-center justify-between gap-2 border-b border-border py-1.5 text-xs`;
+const LIST_ACTION_CLASS = 'min-h-11 shrink-0 lg:min-h-0';
+const LIST_LINK_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-surface px-3 text-xs font-medium text-base-content hover:bg-surface-hover lg:min-h-8';
+// A short list needs no filter, and the space goes to the systems.
+const FILTER_MIN_SYSTEMS = 6;
+const LIST_GROUP_HEADER_CLASS = `${LIST_INSET_CLASS} flex items-center justify-between gap-2 border-b border-border bg-[var(--color-grouped-table-row-bg)]`;
 
 const sortRows = (rows: readonly InfrastructureSystemRow[]): InfrastructureSystemRow[] =>
   [...rows].sort((left, right) => left.name.localeCompare(right.name));
@@ -274,7 +295,7 @@ interface ConfiguredSourceGroup {
 // A partial read is a warning on a reachable source; any other error is an
 // outage and keeps the critical treatment.
 const rowErrorBannerClass = (row: InfrastructureSystemRow): string =>
-  row.lastErrorTone === 'warning'
+  (row.lastErrorTone ?? (row.problem?.tone === 'critical' ? 'critical' : 'warning')) === 'warning'
     ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/25 dark:bg-amber-950/25 dark:text-amber-200'
     : 'rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/25 dark:bg-rose-950/25 dark:text-rose-200';
 
@@ -368,7 +389,7 @@ const missingAgentCoverageLabel = (row: InfrastructureSystemRow): string => {
 const installAgentActionLabel = (row: InfrastructureSystemRow): string => {
   const count = missingAgentMembers(row).length;
   return row.isCluster
-    ? `Install node agents on ${formatCount(count, 'uncovered node')} in ${row.name}`
+    ? `Install agents on ${formatCount(count, 'uncovered node')} in ${row.name}`
     : `Install agent on ${row.name}`;
 };
 
@@ -394,6 +415,94 @@ export const agentConnectionIDsForInfrastructureRow = (
         .map((connection) => connection!.id),
     ),
   ).sort((left, right) => left.localeCompare(right));
+};
+
+// Labels of a connection that works, that the user paused, or that has not
+// reported for the first time yet. Every other status is a fault.
+const SETTLED_STATUS_LABELS: ReadonlySet<string> = new Set([
+  'Active',
+  'Paused',
+  'Pending',
+  AGENT_WAITING_FOR_FIRST_REPORT_LABEL,
+]);
+
+const memberNeedsAttention = (member: InfrastructureSystemMemberRow): boolean =>
+  Boolean(member.problem) || !SETTLED_STATUS_LABELS.has(member.statusLabel);
+
+const rowNeedsAttention = (row: InfrastructureSystemRow): boolean =>
+  row.enabled &&
+  (Boolean(row.problem || row.lastErrorMessage) ||
+    !SETTLED_STATUS_LABELS.has(row.statusLabel) ||
+    row.members.some(memberNeedsAttention));
+
+const PROBLEM_BADGE_CLASS = {
+  critical: 'bg-rose-100 text-rose-800 dark:bg-rose-900/25 dark:text-rose-200',
+  warning: 'bg-amber-100 text-amber-800 dark:bg-amber-900/25 dark:text-amber-200',
+} as const;
+
+// The fault in a few words. The row shows only this; `rowProblemSentences`
+// holds the explanation, which the person opens.
+const rowProblemBadge = (row: InfrastructureSystemRow): { label: string; className: string } => {
+  const affected = row.members.filter(memberNeedsAttention);
+  if (!row.lastErrorMessage && !row.problem && affected.length > 0) {
+    const states = new Set(affected.map((member) => member.problem?.label ?? member.statusLabel));
+    const members = formatCount(affected.length, row.ownerType === 'vmware' ? 'host' : 'node');
+    const [state] = states;
+    const shared = states.size === 1 && !affected.some((member) => member.problem);
+    return {
+      label: shared
+        ? `${members} ${state.toLowerCase()}`
+        : `${members} ${affected.length === 1 ? 'needs' : 'need'} attention`,
+      className: PROBLEM_BADGE_CLASS.warning,
+    };
+  }
+  if (SETTLED_STATUS_LABELS.has(row.statusLabel)) {
+    if (row.problem) {
+      return {
+        label: row.problem.label,
+        className: PROBLEM_BADGE_CLASS[row.problem.tone === 'critical' ? 'critical' : 'warning'],
+      };
+    }
+    if (row.lastErrorMessage) {
+      return row.lastErrorTone === 'warning'
+        ? { label: 'Partial data', className: PROBLEM_BADGE_CLASS.warning }
+        : { label: 'Connection problem', className: PROBLEM_BADGE_CLASS.critical };
+    }
+  }
+  return { label: row.statusLabel, className: row.statusClassName };
+};
+
+const hasProblemText = (row: InfrastructureSystemRow): boolean =>
+  Boolean(row.problem || row.lastErrorMessage);
+
+// The full explanation. Empty when only nodes are at fault, because the opened
+// row lists each node with its own status.
+const rowProblemSentences = (row: InfrastructureSystemRow): string[] => {
+  const sentences: string[] = [];
+  if (row.lastErrorMessage) sentences.push(row.lastErrorMessage);
+  if (row.problem) {
+    sentences.push([row.problem.label, row.problem.detail].filter(Boolean).join(': '));
+  }
+  if (sentences.length > 0 || row.members.some(memberNeedsAttention)) return sentences;
+  if (row.statusLabel === 'Stale') {
+    return [row.isAgent ? 'The agent stopped reporting.' : 'Readings stopped arriving.'];
+  }
+  return [row.connection.stateReason || 'Pulse is not getting current readings.'];
+};
+
+// Agents behind a row's fault. Empty when the fault is in the API connection.
+const faultyAgentIDs = (row: InfrastructureSystemRow): string[] => {
+  if (row.isAgent) return [row.connection.id];
+  if (row.lastErrorMessage) return [];
+  return [...row.attachedConnections, ...row.members.map((member) => member.agentConnection)]
+    .filter(
+      (connection): connection is Connection =>
+        connection?.type === 'agent' &&
+        connection.state !== 'active' &&
+        connection.state !== 'paused',
+    )
+    .map((connection) => connection.id)
+    .filter((id, index, ids) => ids.indexOf(id) === index);
 };
 
 const agentHostProfileRouteStep = (
@@ -627,13 +736,6 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       Boolean(props.onAddSourceStep || props.onAddSource) &&
       infrastructureRows().some((row) => rowNeedsAgentCoverage(row)),
   );
-  // "Install node agents" beside Manage needs more room than "Install agent".
-  const actionColumnWidth = createMemo(() => {
-    if (!actionColumnShowsInstall()) return 'w-28';
-    return infrastructureRows().some((row) => row.isCluster && rowNeedsAgentCoverage(row))
-      ? 'w-64'
-      : 'w-48';
-  });
   const now = useRelativeTimeNow();
   const lastDiscoveryResultText = createMemo(() =>
     formatRelativeTimestamp(props.discoveryScanStatus().lastResultAt, now()),
@@ -744,6 +846,15 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
   const membersExpanded = (row: InfrastructureSystemRow): boolean =>
     expandedSystemIds().has(row.id);
 
+  // Table rows whose problem explanation is open.
+  const [openProblemIds, setOpenProblemIds] = createSignal<ReadonlySet<string>>(new Set());
+  const toggleProblem = (id: string) =>
+    setOpenProblemIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   const toggleMembers = (row: InfrastructureSystemRow) => {
     setExpandedSystemIds((current) => {
       const next = new Set(current);
@@ -801,8 +912,13 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
   });
 
   const discoveryMonitorBand = () => (
-    <section aria-label="Discover Proxmox systems" class="border-b border-border px-4 py-3">
-      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <section
+      aria-label="Discover Proxmox systems"
+      class={`${LIST_INSET_CLASS} border-b border-border py-3`}
+    >
+      <div
+        class={`flex gap-3 lg:flex-row lg:items-center lg:justify-between ${discoveryCompact() ? 'flex-row items-center justify-between' : 'flex-col'}`}
+      >
         <div class="min-w-0 flex-1">
           <Show when={!discoveryCompact() && !props.readOnly}>
             <div class="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
@@ -824,7 +940,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                     ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
                     : props.discoveryEnabled
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                      : 'bg-surface-alt text-muted'
+                      : 'border border-border bg-surface-alt text-muted'
               }`}
             >
               {discoveryMonitorTitle()}
@@ -887,13 +1003,162 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                 title={`Configure which networks Pulse scans for ${discoveryScanTargetLabel}.`}
               >
                 <SlidersHorizontal class="h-4 w-4" aria-hidden="true" />
-                {props.discoveryEnabled ? 'Settings' : 'Configure discovery'}
+                <Show when={!props.discoveryEnabled} fallback="Settings">
+                  <span>
+                    Configure
+                    <span class={discoveryCompact() ? 'sr-only sm:not-sr-only' : ''}>
+                      {' discovery'}
+                    </span>
+                  </span>
+                </Show>
               </Button>
             </Show>
           </div>
         </Show>
       </div>
     </section>
+  );
+
+  const postureActions = () => (
+    <>
+      <Show when={agentConnectionIds().length > 0 && props.onOpenAgentDoctor}>
+        <Button
+          type="button"
+          variant={fleetAttentionSystemCount() > 0 ? 'primary' : 'secondary'}
+          size="mdCompact"
+          onClick={() => props.onOpenAgentDoctor?.()}
+          class={`min-h-11 lg:min-h-9 ${useCardLayout() ? 'flex-1 sm:flex-none' : ''}`}
+        >
+          Open Agent Doctor
+        </Button>
+      </Show>
+      <Show when={!useCardLayout() && setupConfidenceAction()}>
+        {(action) => (
+          <Button
+            type="button"
+            variant="secondary"
+            size="mdCompact"
+            onClick={() => action().onClick()}
+            class="min-h-11 gap-2 lg:min-h-9"
+          >
+            <Cpu class="h-4 w-4" />
+            {action().label}
+          </Button>
+        )}
+      </Show>
+    </>
+  );
+  const hasPostureActions = () =>
+    !props.readOnly && agentConnectionIds().length > 0 && Boolean(props.onOpenAgentDoctor);
+
+  // On narrow widths the list should start on the first screen, so the counts
+  // share one line with a button that opens the occasional tools (Agent Doctor
+  // and discovery). With no systems yet there
+  // is no list to reach, and the tools stay in view.
+  const [toolsOpen, setToolsOpen] = createSignal(false);
+  const toolsCollapsible = () => useCardLayout() && hasAnyConfigured();
+  const showTools = () => !toolsCollapsible() || toolsOpen();
+  const TOOLS_ID = 'infrastructure-tools';
+
+  const attentionSystemCount = createMemo(
+    () => infrastructureRows().filter(rowNeedsAttention).length,
+  );
+  const setupSummaryLine = () => (
+    <section
+      aria-label="Connection posture"
+      class={`${LIST_INSET_CLASS} flex min-h-11 items-center justify-between gap-2 border-b border-border bg-surface py-1.5`}
+    >
+      <h3 class="sr-only">Connection posture</h3>
+      <p class="min-w-0 text-sm">
+        <span class="font-semibold text-base-content">
+          {formatCount(connectedSystemCount(), 'system')}
+          {connectedSystemCount() === 0 ? ' connected' : ''}
+        </span>
+        <Show when={connectedSystemCount() > 0}>
+          <span class="text-muted">
+            {attentionSystemCount() > 0
+              ? ` · ${attentionSystemCount()} ${attentionSystemCount() === 1 ? 'needs' : 'need'} attention`
+              : liveFleetSystemCount() === connectedSystemCount()
+                ? ' · all active'
+                : ` · ${liveFleetSystemCount()} active`}
+          </span>
+        </Show>
+      </p>
+      <Show when={toolsCollapsible() && (!props.readOnly || props.discoveryEnabled)}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="mdCompact"
+          class="min-h-11 shrink-0 gap-1.5 lg:min-h-9"
+          aria-expanded={toolsOpen()}
+          aria-controls={toolsOpen() ? TOOLS_ID : undefined}
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          <SlidersHorizontal class="h-4 w-4" aria-hidden="true" />
+          Tools
+        </Button>
+      </Show>
+    </section>
+  );
+
+  // Discovery sits in the closed tools, so what it needs shows above the list.
+  const discoveryNotice = (text: () => string, action: JSX.Element) => (
+    <div
+      class={`${LIST_INSET_CLASS} flex items-center justify-between gap-2 border-b border-border bg-amber-50 py-1.5 text-xs font-medium text-amber-800 dark:bg-amber-950/25 dark:text-amber-200`}
+    >
+      <span class="flex min-w-0 items-center gap-2">
+        <AlertTriangle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{text()}</span>
+      </span>
+      {action}
+    </div>
+  );
+  const discoveryNotices = () => (
+    <Show when={toolsCollapsible()}>
+      <Show when={!toolsOpen() && discoveredCandidateCount() > 0}>
+        {discoveryNotice(
+          () => `${formatCount(discoveredCandidateCount(), 'discovered system')} to review`,
+          <Show when={!props.readOnly && props.onReviewDiscoveredSource}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              class="min-h-11 shrink-0 lg:min-h-0"
+              onClick={() => props.onReviewDiscoveredSource?.(props.discoveredNodes()[0])}
+            >
+              Review
+            </Button>
+          </Show>,
+        )}
+      </Show>
+      <Show when={!toolsOpen() && discoveryErrorSummary(props.discoveryScanStatus().errors)}>
+        {discoveryNotice(
+          () => 'Discovery had a problem',
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="min-h-11 shrink-0 lg:min-h-0"
+            onClick={() => setToolsOpen(true)}
+          >
+            Show details
+          </Button>,
+        )}
+      </Show>
+    </Show>
+  );
+
+  const toolsBand = () => (
+    <Show when={showTools()}>
+      <div id={TOOLS_ID}>
+        <Show when={useCardLayout() && hasPostureActions()}>
+          <div class={`${LIST_INSET_CLASS} flex flex-wrap gap-2 border-b border-border py-2.5`}>
+            {postureActions()}
+          </div>
+        </Show>
+        {discoveryMonitorBand()}
+      </div>
+    </Show>
   );
 
   const setupSummaryBand = () => (
@@ -942,33 +1207,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
           </Show>
         </div>
         <Show when={!props.readOnly}>
-          <div class="flex flex-wrap gap-2 self-start sm:self-center">
-            <Show when={agentConnectionIds().length > 0 && props.onOpenAgentDoctor}>
-              <Button
-                type="button"
-                variant={fleetAttentionSystemCount() > 0 ? 'primary' : 'secondary'}
-                size="mdCompact"
-                onClick={() => props.onOpenAgentDoctor?.()}
-                class="min-h-11 lg:min-h-9"
-              >
-                Open Agent Doctor
-              </Button>
-            </Show>
-            <Show when={setupConfidenceAction()}>
-              {(action) => (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="mdCompact"
-                  onClick={() => action().onClick()}
-                  class="min-h-11 gap-2 lg:min-h-9"
-                >
-                  <Cpu class="h-4 w-4" />
-                  {action().label}
-                </Button>
-              )}
-            </Show>
-          </div>
+          <div class="flex flex-wrap gap-2 self-start sm:self-center">{postureActions()}</div>
         </Show>
       </div>
     </section>
@@ -1049,14 +1288,26 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
     </div>
   );
 
+  const showFilter = () =>
+    useCardLayout()
+      ? hasSearchQuery() ||
+        connectedSystemCount() + discoveredCandidateCount() >= FILTER_MIN_SYSTEMS
+      : hasAnyConfigured() || hasAnyDiscovered();
+
   const searchFilterBand = () => (
-    <Show when={hasAnyConfigured() || hasAnyDiscovered()}>
-      <div class="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <Show when={showFilter()}>
+      <div
+        class={`${LIST_INSET_CLASS} flex flex-col gap-2 border-b border-border bg-surface sm:flex-row sm:items-center sm:justify-between ${toolsCollapsible() ? 'py-2' : 'py-3'}`}
+      >
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
           title="Filter connected systems by name, address, platform, or status"
-          placeholder="Filter by name, address, platform, or status..."
+          placeholder={
+            useCardLayout()
+              ? 'Filter systems...'
+              : 'Filter by name, address, platform, or status...'
+          }
           class="sm:max-w-md"
           typeToSearch={false}
           clearOnFocusedEscape
@@ -1077,6 +1328,567 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
         </Show>
       </div>
     </Show>
+  );
+
+  // Rows are keyed by id: each poll builds new row objects, and recreating the
+  // row would drop keyboard focus from the button that opens it.
+  const latest = <T,>(find: () => T | undefined, initial: T): Accessor<T> => {
+    let current = initial;
+    return createMemo(() => (current = find() ?? current));
+  };
+  const attentionRows = createMemo(() =>
+    sortRows(filteredInfrastructureRows().filter(rowNeedsAttention)),
+  );
+  const settledRowsFor = (type: InfrastructureOnboardingConnectionType) =>
+    (groupedConfiguredRows().get(type) ?? []).filter((row) => !rowNeedsAttention(row));
+
+  // The only system opens by itself: there is nothing to scan past.
+  const listRowOpen = (row: InfrastructureSystemRow): boolean =>
+    membersExpanded(row) !== (connectedSystemCount() === 1);
+
+  const attentionFix = (
+    row: InfrastructureSystemRow,
+  ): { label: string; href?: string; onClick?: () => void } | undefined => {
+    // The connection works and only a node or host behind it is in trouble, so
+    // editing the connection would not help. Its page shows what is wrong.
+    const membersOnly =
+      !row.lastErrorMessage &&
+      !row.problem &&
+      row.connection.state === 'active' &&
+      faultyAgentIDs(row).length === 0 &&
+      row.members.some(memberNeedsAttention);
+    const path = infrastructureRowMonitoringPath(row);
+    if (membersOnly && path) {
+      return { label: row.ownerType === 'vmware' ? 'View hosts' : 'View nodes', href: path };
+    }
+    if (props.readOnly) return undefined;
+    const agentIDs = faultyAgentIDs(row);
+    const openAgentDoctor = props.onOpenAgentDoctor;
+    if (agentIDs.length > 0 && openAgentDoctor) {
+      return {
+        label: agentIDs.length === 1 ? 'Check agent' : 'Check agents',
+        onClick: () => openAgentDoctor(agentIDs),
+      };
+    }
+    if (!rowInteractive(row)) return undefined;
+    return {
+      label: row.statusLabel === 'Unauthorized' ? 'Fix sign-in' : 'Check connection',
+      onClick: () => props.onOpenConnection?.(row),
+    };
+  };
+
+  const rowPlatformLabel = (row: InfrastructureSystemRow): string =>
+    agentHostProfileGroupLabel(row) ??
+    getInfrastructureOnboardingProductPresentation(
+      row.ownerType as InfrastructureOnboardingConnectionType,
+    ).label;
+
+  const listRowDetails = (row: Accessor<InfrastructureSystemRow>, id: string) => (
+    <div id={id} class={`${LIST_INSET_CLASS} border-t border-border bg-page py-2.5`}>
+      <Show when={rowNeedsAttention(row()) && rowProblemSentences(row()).length > 0}>
+        <div class={`mb-2.5 space-y-1 ${rowErrorBannerClass(row())}`}>
+          <For each={rowProblemSentences(row())}>{(sentence) => <p>{sentence}</p>}</For>
+        </div>
+      </Show>
+      <dl class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+        <Show when={rowNeedsAttention(row())}>
+          <dt class="text-muted">Platform</dt>
+          <dd>{rowPlatformLabel(row())}</dd>
+          <Show when={rowProblemBadge(row()).label !== row().statusLabel}>
+            <dt class="text-muted">Connection</dt>
+            <dd title={row().statusTitle}>{row().statusLabel}</dd>
+          </Show>
+        </Show>
+        <dt class="text-muted">Connected by</dt>
+        <dd
+          title={agentMethodTitleFor(row()) ?? infrastructureSourcePresentation(row().source).title}
+        >
+          {infrastructureSourcePresentation(row().source).label}
+        </dd>
+        <Show when={row().isCluster ? row().subtitle : row().identitySubtitle}>
+          {(detail) => (
+            <>
+              <dt class="text-muted">System</dt>
+              <dd>{detail()}</dd>
+            </>
+          )}
+        </Show>
+        <Show when={rowCoverageText(row())}>
+          {(text) => (
+            <>
+              <dt class="text-muted">Reads</dt>
+              <dd>{text()}</dd>
+            </>
+          )}
+        </Show>
+        <Show when={rowNeedsAgentCoverage(row())}>
+          <dt class="text-muted">Agent</dt>
+          <dd class="text-amber-700 dark:text-amber-300">{missingAgentCoverageLabel(row())}</dd>
+        </Show>
+      </dl>
+      <Show when={rowProxyRoutePresentation(row())}>
+        {(route) => (
+          <div class="mt-1 flex flex-wrap items-center gap-1" title={route().title}>
+            <Show when={route().badgeLabel}>
+              <span class={route().badgeClassName}>{route().badgeLabel}</span>
+            </Show>
+            <span class={route().detailClassName}>{route().detail}</span>
+          </div>
+        )}
+      </Show>
+      <Show when={row().members.length > 0}>
+        <div class="mt-3">
+          <div class="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+            {row().ownerType === 'vmware' ? 'Hosts' : 'Cluster nodes'}
+          </div>
+          <div class="mt-1 divide-y divide-border border-y border-border">
+            <For each={row().members}>
+              {(member, memberIndex) => {
+                const memberPresentation = memberMethodPresentation(member);
+                const memberSourceTitle = memberPresentation
+                  ? (memberMethodTitleFor(row(), memberIndex()) ?? memberPresentation.title)
+                  : MEMBER_SHARED_API_TITLE;
+                return (
+                  <div class="py-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-x-1.5">
+                          <span
+                            class="wrap-anywhere text-[13px] font-medium text-base-content"
+                            title={member.name}
+                          >
+                            {member.name}
+                          </span>
+                          <Show when={memberPresentation}>
+                            {(presentation) => (
+                              <span
+                                class={`${presentation().badgeClassName} shrink-0`}
+                                title={memberSourceTitle}
+                              >
+                                {presentation().label}
+                              </span>
+                            )}
+                          </Show>
+                        </div>
+                        <Show when={member.host}>
+                          <div
+                            class="truncate text-[11px] leading-4 text-muted"
+                            title={member.host}
+                          >
+                            {member.host}
+                          </div>
+                        </Show>
+                        <Show when={member.coverageLabels.length > 0}>
+                          <div class="text-[11px] leading-4 text-muted">
+                            {member.coverageLabels.join(', ')}
+                          </div>
+                        </Show>
+                      </div>
+                      <div class="flex shrink-0 flex-col items-end gap-1.5">
+                        <div class="flex items-center gap-1.5">
+                          <span
+                            class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${member.statusClassName}`}
+                            title={member.statusTitle}
+                          >
+                            {member.statusLabel}
+                          </span>
+                          <span class="text-[11px] text-muted">{member.lastActivityText}</span>
+                        </div>
+                        <Show
+                          when={
+                            !props.readOnly &&
+                            row().ownerType === 'pve' &&
+                            !memberHasAgentCoverage(member) &&
+                            Boolean(props.onAddSourceStep || props.onAddSource)
+                          }
+                        >
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            class="min-h-11 gap-1.5 lg:min-h-0"
+                            onClick={() => handleInstallAgent(row(), member)}
+                            aria-label={`Install agent on ${member.name}`}
+                            title={
+                              canInstallFromCluster(row())
+                                ? `Install Pulse Agent on ${member.name} from a node that already runs it.`
+                                : `Generate an installer command to run on ${member.name}.`
+                            }
+                          >
+                            <Cpu class="h-3.5 w-3.5" />
+                            Install agent
+                          </Button>
+                        </Show>
+                      </div>
+                    </div>
+                    <Show when={member.problem}>
+                      {(problem) => (
+                        <div
+                          class={`mt-1 text-[11px] italic ${
+                            problem().tone === 'critical'
+                              ? 'text-rose-700 dark:text-rose-300'
+                              : 'text-amber-700 dark:text-amber-300'
+                          }`}
+                          title={problem().detail}
+                        >
+                          {problem().label}
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </div>
+      </Show>
+      <div class="mt-3 flex flex-wrap gap-2 empty:hidden">
+        <Show when={infrastructureRowMonitoringPath(row())}>
+          {(path) => (
+            <a
+              href={path()}
+              class={`${LIST_LINK_BUTTON_CLASS} flex-1 sm:flex-none`}
+              aria-label={`View data for ${row().name}`}
+            >
+              View data
+            </a>
+          )}
+        </Show>
+        <Show when={!props.readOnly && rowInteractive(row())}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="min-h-11 flex-1 sm:flex-none lg:min-h-8"
+            onClick={() => props.onOpenConnection?.(row())}
+            aria-label={`Manage ${row().name}`}
+          >
+            Manage
+          </Button>
+        </Show>
+        <Show when={!props.readOnly && row().agentUpdateCount > 0 && props.onOpenAgentDoctor}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="min-h-11 flex-1 sm:flex-none lg:min-h-8"
+            onClick={() =>
+              props.onOpenAgentDoctor?.(agentConnectionIDsForInfrastructureRow(row(), true))
+            }
+            aria-label={`${row().agentUpdateCount === 1 ? 'Agent update' : `${row().agentUpdateCount} agent updates`}: open Agent Doctor for ${row().name}`}
+          >
+            {row().agentUpdateCount === 1
+              ? 'Agent update'
+              : `${row().agentUpdateCount} agent updates`}
+          </Button>
+        </Show>
+      </div>
+    </div>
+  );
+
+  const listRow = (initial: InfrastructureSystemRow, attention: boolean) => {
+    const row = latest(
+      () => infrastructureRows().find((candidate) => candidate.id === initial.id),
+      initial,
+    );
+    const detailsId = createUniqueId();
+    const memberCount = () =>
+      row().members.length > 0
+        ? formatCount(row().members.length, row().ownerType === 'vmware' ? 'host' : 'node')
+        : undefined;
+    const badge = () =>
+      attention
+        ? rowProblemBadge(row())
+        : { label: row().statusLabel, className: row().statusClassName };
+    const statusBadge = () => (
+      <span
+        class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge().className}`}
+        title={row().statusTitle}
+      >
+        {badge().label}
+      </span>
+    );
+    return (
+      <article class="border-b border-border bg-surface">
+        <div
+          class={
+            attention
+              ? 'flex items-center pr-2.5 transition-colors hover:bg-surface-hover sm:pr-4'
+              : 'contents'
+          }
+        >
+          <button
+            type="button"
+            class={`${LIST_INSET_CLASS} ${attention ? LIST_ATTENTION_COLUMNS_CLASS : `${LIST_COLUMNS_CLASS} transition-colors hover:bg-surface-hover`} min-h-11 w-full min-w-0 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500`}
+            aria-expanded={listRowOpen(row())}
+            aria-controls={listRowOpen(row()) ? detailsId : undefined}
+            onClick={() => toggleMembers(row())}
+            data-infrastructure-manage-id={row().id}
+          >
+            <ChevronRight
+              class={`h-4 w-4 text-muted transition-transform ${listRowOpen(row()) ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
+            <span class="min-w-0">
+              <span class="block wrap-anywhere text-[13px] font-medium leading-4 text-base-content">
+                {row().name}
+              </span>
+              <Show
+                when={attention}
+                fallback={
+                  <Show when={memberCount()}>
+                    <span class="block text-[11px] leading-4 text-muted">{memberCount()}</span>
+                  </Show>
+                }
+              >
+                <span class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] leading-4 text-muted">
+                  {statusBadge()}
+                  <span>{row().lastActivityText}</span>
+                </span>
+              </Show>
+            </span>
+            <Show when={!attention}>
+              <span>{statusBadge()}</span>
+              <span class="text-right text-[11px] leading-4 text-muted">
+                {row().lastActivityText}
+              </span>
+            </Show>
+          </button>
+          <Show when={attention}>
+            <Show when={attentionFix(row())}>
+              {(fix) => (
+                <Show
+                  when={fix().href}
+                  fallback={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      class={LIST_ACTION_CLASS}
+                      onClick={() => fix().onClick?.()}
+                      aria-label={`${fix().label} for ${row().name}`}
+                    >
+                      {fix().label}
+                    </Button>
+                  }
+                >
+                  {(href) => (
+                    <a
+                      href={href()}
+                      class={`${LIST_LINK_BUTTON_CLASS} shrink-0`}
+                      aria-label={`${fix().label} for ${row().name}`}
+                    >
+                      {fix().label}
+                    </a>
+                  )}
+                </Show>
+              )}
+            </Show>
+          </Show>
+        </div>
+        <Show when={listRowOpen(row())}>{listRowDetails(row, detailsId)}</Show>
+      </article>
+    );
+  };
+
+  const listRows = (rows: () => InfrastructureSystemRow[], attention: boolean) => (
+    <For each={rows().map((row) => row.id)}>
+      {(id) => {
+        const initial = rows().find((row) => row.id === id);
+        return initial ? listRow(initial, attention) : null;
+      }}
+    </For>
+  );
+
+  // One line per kind of agent work, however many systems it covers.
+  const agentPrompts = () => (
+    <Show when={!inventoryReadUncertain() && !hasSearchQuery()}>
+      <Show when={agentUpdateTotal() > 0}>
+        <div class={LIST_LINE_CLASS} data-infrastructure-agent-updates>
+          <span>{formatCount(agentUpdateTotal(), 'agent update')} available</span>
+          <Show when={!props.readOnly && props.onOpenAgentDoctor}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              class={LIST_ACTION_CLASS}
+              onClick={() =>
+                props.onOpenAgentDoctor?.(
+                  Array.from(
+                    new Set(
+                      infrastructureRows().flatMap((row) =>
+                        agentConnectionIDsForInfrastructureRow(row, true),
+                      ),
+                    ),
+                  ),
+                )
+              }
+            >
+              {agentUpdateTotal() === 1 ? 'Update agent' : 'Update agents'}
+            </Button>
+          </Show>
+        </div>
+      </Show>
+      <Show when={uncoveredAgentTargetCount() > 0}>
+        <div class={LIST_LINE_CLASS}>
+          <span>{formatCount(uncoveredAgentTargetCount(), 'Proxmox host')} without an agent</span>
+          <Show when={!props.readOnly && setupConfidenceAction()}>
+            {(action) => (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                class={LIST_ACTION_CLASS}
+                onClick={() => action().onClick()}
+              >
+                {action().label}
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Show>
+    </Show>
+  );
+
+  const systemList = () => (
+    <>
+      <Show when={attentionRows().length > 0}>
+        <section aria-label="Needs attention">
+          <header
+            class={`${LIST_INSET_CLASS} flex min-h-9 items-center border-b border-border bg-amber-50 dark:bg-amber-950/25`}
+          >
+            <h3 class="flex items-center gap-1.5 text-[13px] font-semibold text-amber-800 dark:text-amber-200">
+              <AlertTriangle class="h-3.5 w-3.5" aria-hidden="true" />
+              Needs attention
+              <span class="text-[11px] font-medium">{attentionRows().length}</span>
+            </h3>
+          </header>
+          {listRows(attentionRows, true)}
+        </section>
+      </Show>
+      {agentPrompts()}
+      <Show when={filteredInfrastructureRows().length > attentionRows().length}>
+        <div
+          aria-hidden="true"
+          class={`${LIST_INSET_CLASS} ${LIST_COLUMNS_CLASS} border-b border-border py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted`}
+        >
+          <span class="col-start-2">System</span>
+          <span>Status</span>
+          <span class="text-right">Seen</span>
+        </div>
+      </Show>
+      <For each={sortedProducts()}>
+        {(product) => {
+          const discoveredRows = () => groupedDiscoveredRows().get(product.type) ?? [];
+          const groups = createMemo(() => {
+            const rows = settledRowsFor(product.type);
+            if (rows.length === 0 && discoveredRows().length === 0) return [];
+            return visibleSourceGroupsForProduct(
+              product,
+              configuredSourceGroupsForProduct(product, rows),
+              discoveredRows().length > 0,
+            );
+          });
+          return (
+            <For each={groups().map((group) => group.id)}>
+              {(groupId) => {
+                const group = latest(
+                  () => groups().find((candidate) => candidate.id === groupId),
+                  fallbackConfiguredGroupForProduct(product),
+                );
+                return (
+                  <section aria-label={group().label}>
+                    <header class={LIST_GROUP_HEADER_CLASS}>
+                      <h3 class="py-1.5 text-[13px] font-semibold text-base-content">
+                        {group().label}
+                        <Show when={group().rows.length > 0}>
+                          <span class="ml-1.5 text-[11px] font-medium text-muted">
+                            {group().rows.length}
+                          </span>
+                        </Show>
+                      </h3>
+                      <Show
+                        when={
+                          !props.readOnly && Boolean(props.onAddSource || props.onAddSourceStep)
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleGroupAddSource(group())}
+                          class={`${addSectionButtonClass} whitespace-nowrap`}
+                          aria-label={`Add ${group().label}`}
+                          title={group().actionLabel}
+                        >
+                          <Plus class="h-3.5 w-3.5" />
+                          Add
+                        </button>
+                      </Show>
+                    </header>
+                    {listRows(() => group().rows, false)}
+                    <Show when={group().id === product.type && discoveredRows().length > 0}>
+                      <For each={discoveredRows()}>
+                        {(server) => (
+                          <article
+                            class={`${LIST_INSET_CLASS} border-b border-border bg-blue-50/50 py-2 dark:bg-blue-950/20`}
+                          >
+                            <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2">
+                              <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span
+                                    class="wrap-break-word text-[13px] font-medium text-base-content"
+                                    title={`${discoveredServerName(server)}${server.version ? ` · ${server.version}` : ''}`}
+                                  >
+                                    {discoveredServerName(server)}
+                                  </span>
+                                  <span
+                                    class="inline-flex shrink-0 items-center rounded-full border border-dashed border-border bg-surface-alt px-2 py-0.5 text-[11px] font-medium text-muted whitespace-nowrap"
+                                    title="Discovery candidate — review to attach a source"
+                                  >
+                                    Candidate
+                                  </span>
+                                </div>
+                                <div
+                                  class="mt-0.5 truncate text-[11px] leading-4 text-muted"
+                                  title={discoveredServerEndpoint(server)}
+                                >
+                                  {discoveredServerEndpoint(server)}
+                                </div>
+                                <div class="text-[11px] leading-4 text-muted">
+                                  {discoveredCoverageText(server)}
+                                </div>
+                              </div>
+                              <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <span class="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+                                  Discovered
+                                </span>
+                                <span class="text-[11px] text-muted">
+                                  {lastDiscoveryResultText() ?? 'Waiting for scan'}
+                                </span>
+                              </div>
+                              <Show when={!props.readOnly && props.onReviewDiscoveredSource}>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  class="min-h-11 min-w-18 lg:min-h-0"
+                                  onClick={() => props.onReviewDiscoveredSource?.(server)}
+                                >
+                                  Review
+                                </Button>
+                              </Show>
+                            </div>
+                          </article>
+                        )}
+                      </For>
+                    </Show>
+                  </section>
+                );
+              }}
+            </For>
+          );
+        }}
+      </For>
+    </>
   );
 
   return (
@@ -1100,26 +1912,29 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
         }
       >
         {inventoryReadNotice()}
-        <Show when={!inventoryReadUncertain()}>{setupSummaryBand()}</Show>
-        <Show when={!inventoryReadUncertain()}>{discoveryMonitorBand()}</Show>
+        <Show when={!inventoryReadUncertain()}>
+          {useCardLayout() ? setupSummaryLine() : setupSummaryBand()}
+        </Show>
+        <Show when={!inventoryReadUncertain()}>{toolsBand()}</Show>
+        <Show when={!inventoryReadUncertain()}>{discoveryNotices()}</Show>
         <Show when={!inventoryReadUncertain()}>{searchFilterBand()}</Show>
 
         <Show when={!useCardLayout() && (hasAnyConfigured() || !inventoryReadUncertain())}>
           <Table class="w-full min-w-[820px] table-fixed text-sm">
             <TableHeader class="">
               <TableRow>
-                <TableHead class="w-[29%] py-1.5 pl-3 pr-3 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="w-[32%] py-1.5 pl-3 pr-3 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   System
                 </TableHead>
-                <TableHead class="w-[26%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="w-[24%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Coverage
                 </TableHead>
-                <TableHead class="w-[30%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="w-[28%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Health
                 </TableHead>
                 <Show when={actionColumnVisible()}>
                   <TableHead
-                    class={`${actionColumnWidth()} px-3 py-1.5 text-right text-[11px] font-medium text-muted whitespace-nowrap`}
+                    class={`${actionColumnShowsInstall() ? 'w-60' : 'w-28'} px-3 py-1.5 text-right text-[11px] font-medium text-muted whitespace-nowrap`}
                   >
                     Actions
                   </TableHead>
@@ -1297,7 +2112,15 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                             </div>
                                           )}
                                         </Show>
-                                        <Show when={rowNeedsAgentCoverage(row)}>
+                                        {/* A lone host's Install agent button already says this. */}
+                                        <Show
+                                          when={
+                                            rowNeedsAgentCoverage(row) &&
+                                            (row.isCluster ||
+                                              !actionColumnShowsInstall() ||
+                                              !rowInteractive(row))
+                                          }
+                                        >
                                           <div class="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                                             {missingAgentCoverageLabel(row)}
                                           </div>
@@ -1306,12 +2129,40 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
 
                                       <TableCell class="px-3 py-1 align-middle">
                                         <div class="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
-                                          <span
-                                            class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${row.statusClassName}`}
-                                            title={row.statusTitle}
+                                          <Show
+                                            when={
+                                              !hasProblemText(row) ||
+                                              SETTLED_STATUS_LABELS.has(row.statusLabel)
+                                            }
                                           >
-                                            {row.statusLabel}
-                                          </span>
+                                            <span
+                                              class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${row.statusClassName}`}
+                                              title={row.statusTitle}
+                                            >
+                                              {row.statusLabel}
+                                            </span>
+                                          </Show>
+                                          <Show when={hasProblemText(row)}>
+                                            <button
+                                              type="button"
+                                              class={`inline-flex min-h-6 items-center gap-0.5 rounded-full py-0.5 pl-2 pr-1 text-[11px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 ${rowProblemBadge(row).className}`}
+                                              title={rowProblemSentences(row).join(' ')}
+                                              aria-expanded={openProblemIds().has(row.id)}
+                                              aria-controls={
+                                                openProblemIds().has(row.id)
+                                                  ? `infrastructure-problem-${row.id}`
+                                                  : undefined
+                                              }
+                                              aria-label={`${rowProblemBadge(row).label}: ${openProblemIds().has(row.id) ? 'hide' : 'show'} details for ${row.name}`}
+                                              onClick={() => toggleProblem(row.id)}
+                                            >
+                                              {rowProblemBadge(row).label}
+                                              <ChevronDown
+                                                class={`h-3 w-3 transition-transform ${openProblemIds().has(row.id) ? 'rotate-180' : ''}`}
+                                                aria-hidden="true"
+                                              />
+                                            </button>
+                                          </Show>
                                           <Show when={row.agentUpdateCount > 0}>
                                             <Show
                                               when={!props.readOnly && props.onOpenAgentDoctor}
@@ -1389,7 +2240,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                                 >
                                                   <Cpu class="h-3.5 w-3.5" />
                                                   {row.isCluster
-                                                    ? 'Install node agents'
+                                                    ? 'Install agents'
                                                     : 'Install agent'}
                                                 </Button>
                                               </Show>
@@ -1410,34 +2261,22 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                       </Show>
                                     </TableRow>
 
-                                    <Show when={row.problem || row.lastErrorMessage}>
+                                    <Show
+                                      when={hasProblemText(row) && openProblemIds().has(row.id)}
+                                    >
                                       <TableRow class="border-b border-border-subtle">
                                         <TableCell
                                           colspan={actionColumnVisible() ? 4 : 3}
                                           class="whitespace-normal bg-surface px-3 pb-1.5 pt-0"
                                         >
-                                          <Show when={row.problem}>
-                                            {(problem) => (
-                                              <div
-                                                class={`text-[11px] italic ${
-                                                  problem().tone === 'critical'
-                                                    ? 'text-rose-700 dark:text-rose-300'
-                                                    : 'text-amber-700 dark:text-amber-300'
-                                                }`}
-                                                title={problem().detail}
-                                              >
-                                                {problem().label}
-                                              </div>
-                                            )}
-                                          </Show>
-                                          <Show when={row.lastErrorMessage}>
-                                            <div
-                                              role="alert"
-                                              class={`mt-1 ${rowErrorBannerClass(row)}`}
-                                            >
-                                              {row.lastErrorMessage}
-                                            </div>
-                                          </Show>
+                                          <div
+                                            id={`infrastructure-problem-${row.id}`}
+                                            class={`mt-1 space-y-1 whitespace-normal ${rowErrorBannerClass(row)}`}
+                                          >
+                                            <For each={rowProblemSentences(row)}>
+                                              {(sentence) => <p>{sentence}</p>}
+                                            </For>
+                                          </div>
                                         </TableCell>
                                       </TableRow>
                                     </Show>
@@ -1712,437 +2551,11 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
         </Show>
 
         <Show when={useCardLayout() && (hasAnyConfigured() || !inventoryReadUncertain())}>
-          <div class="space-y-3 p-3">
-            <For each={sortedProducts()}>
-              {(product) => {
-                const configuredRows = () => groupedConfiguredRows().get(product.type) ?? [];
-                const configuredGroups = () =>
-                  configuredSourceGroupsForProduct(product, configuredRows());
-                const discoveredRows = () => groupedDiscoveredRows().get(product.type) ?? [];
-                const visibleConfiguredGroups = () =>
-                  visibleSourceGroupsForProduct(
-                    product,
-                    configuredGroups(),
-                    discoveredRows().length > 0,
-                  );
-
-                return (
-                  <For each={visibleConfiguredGroups()}>
-                    {(group) => (
-                      <section class="space-y-2">
-                        <header class="flex items-center justify-between gap-2">
-                          <h3 class="text-[14px] font-semibold text-base-content">{group.label}</h3>
-                          <Show
-                            when={
-                              !props.readOnly && Boolean(props.onAddSource || props.onAddSourceStep)
-                            }
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleGroupAddSource(group)}
-                              class={`${addSectionButtonClass} whitespace-nowrap`}
-                              aria-label={`Add ${group.label}`}
-                              title={group.actionLabel}
-                            >
-                              <Plus class="h-3.5 w-3.5" />
-                              Add
-                            </button>
-                          </Show>
-                        </header>
-
-                        <For each={group.rows}>
-                          {(row) => {
-                            const presentation = infrastructureSourcePresentation(row.source);
-                            const sourceTitle = agentMethodTitleFor(row) ?? presentation.title;
-                            return (
-                              <article class="rounded-md border border-border-subtle bg-surface p-3 shadow-xs">
-                                <header class="flex items-start justify-between gap-2">
-                                  <div class="min-w-0 flex-1">
-                                    <Show
-                                      when={infrastructureRowMonitoringPath(row)}
-                                      fallback={
-                                        <div
-                                          class="wrap-break-word text-[13px] font-medium text-base-content"
-                                          title={row.name}
-                                        >
-                                          {row.name}
-                                        </div>
-                                      }
-                                    >
-                                      {(path) => (
-                                        <a
-                                          href={path()}
-                                          class={`${MONITORING_LINK_CLASS} block wrap-break-word text-[13px] font-medium`}
-                                          title={row.name}
-                                        >
-                                          {row.name}
-                                        </a>
-                                      )}
-                                    </Show>
-                                    <Show when={row.isCluster && row.subtitle}>
-                                      <div class="mt-0.5 text-[11px] text-muted">
-                                        {row.subtitle}
-                                      </div>
-                                    </Show>
-                                    <Show when={!row.isCluster && row.identitySubtitle}>
-                                      <div class="mt-0.5 text-[11px] text-muted">
-                                        {row.identitySubtitle}
-                                      </div>
-                                    </Show>
-                                    <Show when={row.members.length > 0}>
-                                      <button
-                                        type="button"
-                                        class="mt-1 inline-flex min-h-11 items-center gap-0.5 rounded-sm px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-surface-alt hover:text-base-content lg:min-h-0"
-                                        aria-expanded={membersExpanded(row)}
-                                        aria-label={`${membersExpanded(row) ? 'Hide' : 'Show'} ${formatCount(row.members.length, row.ownerType === 'vmware' ? 'host' : 'node')} for ${row.name}`}
-                                        onClick={() => toggleMembers(row)}
-                                      >
-                                        <Show
-                                          when={membersExpanded(row)}
-                                          fallback={<ChevronRight class="h-3.5 w-3.5" />}
-                                        >
-                                          <ChevronDown class="h-3.5 w-3.5" />
-                                        </Show>
-                                        {formatCount(
-                                          row.members.length,
-                                          row.ownerType === 'vmware' ? 'host' : 'node',
-                                        )}
-                                      </button>
-                                    </Show>
-                                  </div>
-                                  <span
-                                    class={`${presentation.badgeClassName} shrink-0`}
-                                    title={sourceTitle}
-                                  >
-                                    {presentation.label}
-                                  </span>
-                                </header>
-
-                                <Show when={rowCoverageText(row)}>
-                                  {(text) => (
-                                    <div class="mt-1 text-[12px] leading-4 text-muted">
-                                      {text()}
-                                    </div>
-                                  )}
-                                </Show>
-                                <Show when={rowProxyRoutePresentation(row)}>
-                                  {(route) => (
-                                    <div
-                                      class="mt-1 flex flex-wrap items-center gap-1"
-                                      title={route().title}
-                                    >
-                                      <Show when={route().badgeLabel}>
-                                        <span class={route().badgeClassName}>
-                                          {route().badgeLabel}
-                                        </span>
-                                      </Show>
-                                      <span class={route().detailClassName}>{route().detail}</span>
-                                    </div>
-                                  )}
-                                </Show>
-                                <Show when={rowNeedsAgentCoverage(row)}>
-                                  <div class="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                                    {missingAgentCoverageLabel(row)}
-                                  </div>
-                                </Show>
-
-                                <footer class="mt-2 border-t border-border-subtle pt-2">
-                                  <div class="flex items-center justify-between gap-2">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                      <span
-                                        class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${row.statusClassName}`}
-                                        title={row.statusTitle}
-                                      >
-                                        {row.statusLabel}
-                                      </span>
-                                      <Show when={row.agentUpdateCount > 0}>
-                                        <Show
-                                          when={!props.readOnly && props.onOpenAgentDoctor}
-                                          fallback={
-                                            <span class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200">
-                                              {row.agentUpdateCount === 1
-                                                ? 'Agent update'
-                                                : `${row.agentUpdateCount} agent updates`}
-                                            </span>
-                                          }
-                                        >
-                                          <button
-                                            type="button"
-                                            class="inline-flex min-h-11 items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-200 lg:min-h-0 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-800"
-                                            onClick={() =>
-                                              props.onOpenAgentDoctor?.(
-                                                agentConnectionIDsForInfrastructureRow(row, true),
-                                              )
-                                            }
-                                            aria-label={`${row.agentUpdateCount === 1 ? 'Agent update' : `${row.agentUpdateCount} agent updates`}: open Agent Doctor for ${row.name}`}
-                                          >
-                                            {row.agentUpdateCount === 1
-                                              ? 'Agent update'
-                                              : `${row.agentUpdateCount} agent updates`}
-                                          </button>
-                                        </Show>
-                                      </Show>
-                                      <span
-                                        class="text-[12px]"
-                                        title={
-                                          row.isCluster
-                                            ? 'Oldest activity across cluster API and member agents'
-                                            : undefined
-                                        }
-                                      >
-                                        {row.lastActivityText}
-                                      </span>
-                                    </div>
-                                    <Show when={!props.readOnly && rowInteractive(row)}>
-                                      <div class="flex flex-wrap justify-end gap-1.5">
-                                        <Show
-                                          when={
-                                            rowNeedsAgentCoverage(row) &&
-                                            Boolean(props.onAddSourceStep || props.onAddSource)
-                                          }
-                                        >
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="xs"
-                                            class="min-h-11 gap-1.5 lg:min-h-0"
-                                            onClick={() => handleInstallAgent(row)}
-                                            aria-label={installAgentActionLabel(row)}
-                                            title={
-                                              row.isCluster
-                                                ? canInstallFromCluster(row)
-                                                  ? 'Install Pulse Agent on the uncovered nodes from a node that already runs it.'
-                                                  : 'Generate an installer command to run once on each uncovered Proxmox node.'
-                                                : 'Install Pulse Agent on this system to add node-local telemetry (temperatures, SMART, host identity).'
-                                            }
-                                          >
-                                            <Cpu class="h-3.5 w-3.5" />
-                                            {row.isCluster
-                                              ? 'Install node agents'
-                                              : 'Install agent'}
-                                          </Button>
-                                        </Show>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="xs"
-                                          class="min-h-11 min-w-18 shrink-0 lg:min-h-0"
-                                          onClick={() => props.onOpenConnection?.(row)}
-                                          data-infrastructure-manage-id={row.id}
-                                          aria-label={`Manage ${row.name}`}
-                                        >
-                                          Manage
-                                        </Button>
-                                      </div>
-                                    </Show>
-                                  </div>
-                                  <Show when={row.problem}>
-                                    {(problem) => (
-                                      <div
-                                        class={`mt-1 text-[11px] italic ${
-                                          problem().tone === 'critical'
-                                            ? 'text-rose-700 dark:text-rose-300'
-                                            : 'text-amber-700 dark:text-amber-300'
-                                        }`}
-                                        title={problem().detail}
-                                      >
-                                        {problem().label}
-                                      </div>
-                                    )}
-                                  </Show>
-                                </footer>
-
-                                <Show when={row.lastErrorMessage}>
-                                  <div role="alert" class={`mt-2 ${rowErrorBannerClass(row)}`}>
-                                    {row.lastErrorMessage}
-                                  </div>
-                                </Show>
-
-                                <Show when={row.members.length > 0 && membersExpanded(row)}>
-                                  <div class="mt-3 border-t border-border-subtle pt-2">
-                                    <div class="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
-                                      Cluster nodes
-                                    </div>
-                                    <div class="mt-2 space-y-2">
-                                      <For each={row.members}>
-                                        {(member, memberIndex) => {
-                                          const memberPresentation =
-                                            memberMethodPresentation(member);
-                                          const memberSourceTitle = memberPresentation
-                                            ? (memberMethodTitleFor(row, memberIndex()) ??
-                                              memberPresentation.title)
-                                            : MEMBER_SHARED_API_TITLE;
-                                          return (
-                                            <div class="rounded-md border border-border-subtle px-2.5 py-2">
-                                              <div class="flex items-start justify-between gap-2">
-                                                <div class="min-w-0 flex-1">
-                                                  <div
-                                                    class="wrap-break-word text-[13px] font-medium text-base-content"
-                                                    title={member.name}
-                                                  >
-                                                    {member.name}
-                                                  </div>
-                                                  <div class="mt-0.5 text-[11px] text-muted">
-                                                    {member.subtitle}
-                                                  </div>
-                                                </div>
-                                                <Show when={memberPresentation}>
-                                                  {(presentation) => (
-                                                    <span
-                                                      class={`${presentation().badgeClassName} shrink-0`}
-                                                      title={memberSourceTitle}
-                                                    >
-                                                      {presentation().label}
-                                                    </span>
-                                                  )}
-                                                </Show>
-                                              </div>
-
-                                              <Show when={member.host}>
-                                                <div
-                                                  class="mt-1 truncate text-[12px] text-muted"
-                                                  title={member.host}
-                                                >
-                                                  {member.host}
-                                                </div>
-                                              </Show>
-
-                                              <Show when={member.coverageLabels.length > 0}>
-                                                <div class="mt-1 text-[12px] leading-4 text-muted">
-                                                  {member.coverageLabels.join(', ')}
-                                                </div>
-                                              </Show>
-
-                                              <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                                                <span
-                                                  class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${member.statusClassName}`}
-                                                  title={member.statusTitle}
-                                                >
-                                                  {member.statusLabel}
-                                                </span>
-                                                <span class="text-[12px]">
-                                                  {member.lastActivityText}
-                                                </span>
-                                              </div>
-                                              <Show
-                                                when={
-                                                  !props.readOnly &&
-                                                  row.ownerType === 'pve' &&
-                                                  !memberHasAgentCoverage(member) &&
-                                                  Boolean(
-                                                    props.onAddSourceStep || props.onAddSource,
-                                                  )
-                                                }
-                                              >
-                                                <Button
-                                                  type="button"
-                                                  variant="outline"
-                                                  size="xs"
-                                                  class="mt-2 min-h-11 gap-1.5 lg:min-h-0"
-                                                  onClick={() => handleInstallAgent(row, member)}
-                                                  aria-label={`Install agent on ${member.name}`}
-                                                  title={
-                                                    canInstallFromCluster(row)
-                                                      ? `Install Pulse Agent on ${member.name} from a node that already runs it.`
-                                                      : `Generate an installer command to run on ${member.name}.`
-                                                  }
-                                                >
-                                                  <Cpu class="h-3.5 w-3.5" />
-                                                  Install agent
-                                                </Button>
-                                              </Show>
-                                              <Show when={member.problem}>
-                                                {(problem) => (
-                                                  <div
-                                                    class={`mt-1 text-[11px] italic ${
-                                                      problem().tone === 'critical'
-                                                        ? 'text-rose-700 dark:text-rose-300'
-                                                        : 'text-amber-700 dark:text-amber-300'
-                                                    }`}
-                                                    title={problem().detail}
-                                                  >
-                                                    {problem().label}
-                                                  </div>
-                                                )}
-                                              </Show>
-                                            </div>
-                                          );
-                                        }}
-                                      </For>
-                                    </div>
-                                  </div>
-                                </Show>
-                              </article>
-                            );
-                          }}
-                        </For>
-
-                        <Show when={group.id === product.type && discoveredRows().length > 0}>
-                          <For each={discoveredRows()}>
-                            {(server) => (
-                              <article class="rounded-md border border-blue-200 bg-blue-50/50 p-3 shadow-xs dark:border-blue-900/25 dark:bg-blue-950/20">
-                                <header class="flex items-start justify-between gap-2">
-                                  <div
-                                    class="min-w-0 flex-1 wrap-break-word text-[13px] font-medium text-base-content"
-                                    title={`${discoveredServerName(server)}${server.version ? ` · ${server.version}` : ''}`}
-                                  >
-                                    {discoveredServerName(server)}
-                                  </div>
-                                  <span
-                                    class="inline-flex shrink-0 items-center rounded-full border border-dashed border-border bg-surface-alt px-2 py-0.5 text-[11px] font-medium text-muted whitespace-nowrap"
-                                    title="Discovery candidate — review to attach a source"
-                                  >
-                                    Candidate
-                                  </span>
-                                </header>
-
-                                <div
-                                  class="mt-1 truncate text-[12px] text-muted"
-                                  title={discoveredServerEndpoint(server)}
-                                >
-                                  {discoveredServerEndpoint(server)}
-                                </div>
-
-                                <div class="mt-1 text-[12px] leading-4 text-muted">
-                                  {discoveredCoverageText(server)}
-                                </div>
-
-                                <footer class="mt-2 flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
-                                  <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
-                                      Discovered
-                                    </span>
-                                    <span class="text-[12px]">
-                                      {lastDiscoveryResultText() ?? 'Waiting for scan'}
-                                    </span>
-                                  </div>
-                                  <Show when={!props.readOnly && props.onReviewDiscoveredSource}>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="xs"
-                                      class="min-h-11 min-w-18 shrink-0 lg:min-h-0"
-                                      onClick={() => props.onReviewDiscoveredSource?.(server)}
-                                    >
-                                      Review
-                                    </Button>
-                                  </Show>
-                                </footer>
-                              </article>
-                            )}
-                          </For>
-                        </Show>
-                      </section>
-                    )}
-                  </For>
-                );
-              }}
-            </For>
+          <div>
+            {systemList()}
 
             <Show when={!hasAnyConfigured() && !hasAnyDiscovered()}>
-              <div class="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted">
-                {emptyStateContent()}
-              </div>
+              <div class="px-3 py-6 text-center text-sm text-muted">{emptyStateContent()}</div>
             </Show>
 
             <Show
@@ -2152,7 +2565,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                 sortedProducts().length === 0
               }
             >
-              <div class="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted">
+              <div class="px-3 py-6 text-center text-sm text-muted">
                 {filterEmptyStateContent()}
               </div>
             </Show>
