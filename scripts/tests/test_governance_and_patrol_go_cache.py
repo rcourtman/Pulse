@@ -113,7 +113,7 @@ class GovernanceAndPatrolGoCacheTest(unittest.TestCase):
             "Run governance audits and unit tests",
         ):
             step = next(s for s in gov_steps if s.get("name") == name)
-            self.assertIn("go test -trimpath", step["run"], name)
+            self.assertEqual(step.get("env", {}).get("GOFLAGS"), "-trimpath", name)
 
 
 if __name__ == "__main__":

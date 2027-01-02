@@ -213,7 +213,9 @@ jobs:
             --base "${range%%...*}" --commit "${range##*...}"
 
       - name: Run canonical mutation registry audits
-        run: go test -trimpath ./internal/mutationregistry ./internal/ai/tools -run 'Test(EveryRegisteredMutationHasDisposition|InfrastructureAPIRoutesResolveToRegistry|TransportCommandCatalogsResolveToRegistry|PatrolJobRegistrationResolvesToRegistry|RuntimeCandidateAuditNegativeFixtures|ActionRouteMethodAuthorityIsExactAndLookalikesFailClosed|NonAdmittingTransportMessagesCannotCarryDispatchAuthority|UnknownTransportLookalikeFailsClosed|RegisteredModelMutationSchemasResolveToClosedRegistry|RetiredMutationAliasesCannotShadowExtensions)' -count=1
+        env:
+          GOFLAGS: '-trimpath'
+        run: go test ./internal/mutationregistry ./internal/ai/tools -run 'Test(EveryRegisteredMutationHasDisposition|InfrastructureAPIRoutesResolveToRegistry|TransportCommandCatalogsResolveToRegistry|PatrolJobRegistrationResolvesToRegistry|RuntimeCandidateAuditNegativeFixtures|ActionRouteMethodAuthorityIsExactAndLookalikesFailClosed|NonAdmittingTransportMessagesCannotCarryDispatchAuthority|UnknownTransportLookalikeFailsClosed|RegisteredModelMutationSchemasResolveToClosedRegistry|RetiredMutationAliasesCannotShadowExtensions)' -count=1
 
       # Run the remaining independent read-only governance audits and unit tests
       # concurrently across the 4-vCPU runner (longest-first to avoid tail skew).
@@ -223,6 +225,8 @@ jobs:
       # stay scoped to pulse; the push-only private workflow audits all repos.
       - name: Run governance audits and unit tests
         shell: bash
+        env:
+          GOFLAGS: '-trimpath'
         run: |
           python3 scripts/release_control/run_parallel_checks.py --jobs 4 <<'EOF'
           Run subsystem lookup unit tests :: python3 scripts/release_control/subsystem_lookup_test.py
@@ -232,7 +236,7 @@ jobs:
           Run browser verification guard unit tests :: python3 scripts/release_control/browser_verification_guard_test.py
           Run rootful installer source-binding tests :: python3 scripts/release_control/secure_runtime_rootful_attestation_v1_test.py
           Run release container identity verifier unit tests :: python3 scripts/release_control/verify_release_container_images_test.py
-          Run repo governance guardrail unit tests :: go test -trimpath ./internal/repoctl -count=1
+          Run repo governance guardrail unit tests :: go test ./internal/repoctl -count=1
           Run canonical completion guard unit tests :: python3 scripts/release_control/canonical_completion_guard_test.py
           Run control plane audit unit tests :: python3 scripts/release_control/control_plane_audit_test.py
           Parse workflow PowerShell run blocks with pwsh :: python3 scripts/release_control/workflow_powershell_parse.py
