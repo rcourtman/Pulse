@@ -2,6 +2,7 @@ package chat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -121,89 +122,66 @@ func convertToProviderMessages(messages []Message) []providers.Message {
 // either retries the call or proceeds without that data.
 const orphanToolCallRepairMessage = "Pulse did not capture a response for this tool call — the previous run was interrupted before this tool completed. Treat the result as missing; either retry the same tool call now or proceed without this data."
 
-// repairOrphanToolCalls scans provider messages for assistant messages
-// whose tool_calls do not have matching tool result messages downstream
-// and inserts synthetic error tool results to satisfy the provider's
-// structural-validity check.
-//
-// Background: providers like DeepSeek and OpenAI require that an
-// assistant message with N tool_calls be followed by N tool messages
-// each carrying a matching tool_call_id. When a multi-turn agentic run
-// ends mid-execution — network drop, ctx timeout, browser crash, an
-// uncaught panic, anything — the persisted session can contain
-// "assistant: [tool_calls A, B, C]" followed by only "tool: A" and "tool:
-// B." The next request that includes this history is rejected with
-//
-//	An assistant message with 'tool_calls' must be followed by tool
-//	messages responding to each 'tool_call_id'.
-//
-// Patrol used to flap on this for 33 days because patrol-main sessions
-// were reused and any prior interruption poisoned every subsequent run.
-// The Patrol fix made those runs stateless (no session history loaded),
-// but Assistant chat sessions are inherently multi-turn and must keep
-// their history. This pass is the safety net for every other surface:
-// any conversation that crosses convertToProviderMessages is repaired
-// to a structurally-valid shape before it reaches the provider.
-//
-// The repair preserves continuity (assistant message stays) and tells
-// the model the missing call was interrupted (is_error=true with an
-// explanation), so the model can retry the same call or proceed.
+// repairOrphanToolCalls ensures every assistant message with tool_calls is
+// immediately followed by a single matching tool result per non-empty
+// tool_call_id, and drops orphaned or duplicate tool results that have no
+// immediately preceding matching call. Interrupted multi-turn sessions can
+// otherwise leave partial or stray tool messages that strict providers reject
+// with HTTP 400.
 func repairOrphanToolCalls(messages []providers.Message) []providers.Message {
-	fulfilled := make(map[string]bool)
-	for _, m := range messages {
-		if m.ToolResult != nil && m.ToolResult.ToolUseID != "" {
+	repaired := make([]providers.Message, 0, len(messages))
+	for i := 0; i < len(messages); {
+		m := messages[i]
+		if len(m.ToolCalls) == 0 {
+			if m.ToolResult != nil {
+				i++
+				continue
+			}
+			repaired = append(repaired, m)
+			i++
+			continue
+		}
+
+		repaired = append(repaired, m)
+		expected := make(map[string]bool, len(m.ToolCalls))
+		for _, tc := range m.ToolCalls {
+			if tc.ID != "" {
+				expected[tc.ID] = true
+			}
+		}
+		fulfilled := make(map[string]bool, len(expected))
+		if m.ToolResult != nil && expected[m.ToolResult.ToolUseID] {
 			fulfilled[m.ToolResult.ToolUseID] = true
 		}
-	}
 
-	// Walk in order. After each assistant message with tool_calls,
-	// inject synthetic results for any tool_call_ids that don't already
-	// have a fulfilled result somewhere in the slice.
-	repaired := make([]providers.Message, 0, len(messages))
-	repaired = append(repaired, messages...)
-	for i := 0; i < len(repaired); i++ {
-		m := repaired[i]
-		if len(m.ToolCalls) == 0 {
-			continue
+		i++
+		for i < len(messages) && len(messages[i].ToolCalls) == 0 && messages[i].ToolResult != nil {
+			id := messages[i].ToolResult.ToolUseID
+			if expected[id] && !fulfilled[id] {
+				fulfilled[id] = true
+				repaired = append(repaired, messages[i])
+			}
+			i++
 		}
-		// Collect ids missing a result. Order preserved to match the
-		// assistant message's tool_calls order, which some providers
-		// rely on.
-		var missing []string
+
 		for _, tc := range m.ToolCalls {
-			if tc.ID == "" {
+			if tc.ID == "" || fulfilled[tc.ID] {
 				continue
 			}
-			if fulfilled[tc.ID] {
-				continue
-			}
-			missing = append(missing, tc.ID)
 			fulfilled[tc.ID] = true
-		}
-		if len(missing) == 0 {
-			continue
-		}
-		// Insert synthetic results immediately after the assistant
-		// message, in order. This keeps the structural invariant the
-		// provider validates: every tool_call_id has a downstream tool
-		// message.
-		inject := make([]providers.Message, 0, len(missing))
-		for _, id := range missing {
-			toolResult := agentcapabilities.NewProviderToolErrorResult(id, orphanToolCallRepairMessage)
-			inject = append(inject, providers.Message{
+			toolResult := agentcapabilities.NewProviderToolErrorResult(tc.ID, orphanToolCallRepairMessage)
+			repaired = append(repaired, providers.Message{
 				Role:       "user",
 				ToolResult: &toolResult,
 			})
 		}
-		// Splice the synthetic messages in at position i+1.
-		tail := append([]providers.Message{}, repaired[i+1:]...)
-		repaired = append(repaired[:i+1], inject...)
-		repaired = append(repaired, tail...)
-		// Advance i past the injected messages so the next iteration
-		// resumes at the originally-following message.
-		i += len(inject)
 	}
 	return repaired
+}
+
+func isCompactedToolResult(content string) bool {
+	return strings.HasPrefix(content, "[Tool result compacted:") ||
+		strings.HasPrefix(content, "[Compacted:")
 }
 
 // compactOldToolResults replaces full tool result content with short summaries
@@ -249,25 +227,15 @@ func compactOldToolResults(messages []providers.Message, currentTurnStartIndex, 
 		return
 	}
 
-	// Build a map of tool call ID -> (name, input) from assistant messages,
-	// so we can label compacted results with the tool name and key params.
-	toolCallInfo := make(map[string]struct {
-		Name  string
-		Input map[string]interface{}
-	})
+	toolCallInfo := make(map[string]providers.ToolCall)
 	for i := 0; i < compactBefore; i++ {
-		msg := messages[i]
-		if msg.Role == "assistant" {
-			for _, tc := range msg.ToolCalls {
-				toolCallInfo[tc.ID] = struct {
-					Name  string
-					Input map[string]interface{}
-				}{Name: tc.Name, Input: tc.Input}
+		if messages[i].Role == "assistant" {
+			for _, tc := range messages[i].ToolCalls {
+				toolCallInfo[tc.ID] = tc
 			}
 		}
 	}
 
-	// Compact tool results before the boundary
 	compacted := 0
 	savedChars := 0
 	for i := 0; i < compactBefore; i++ {
@@ -276,11 +244,10 @@ func compactOldToolResults(messages []providers.Message, currentTurnStartIndex, 
 			continue
 		}
 		content := msg.ToolResult.Content
-		if len(content) < minChars {
+		if len(content) < minChars || isCompactedToolResult(content) {
 			continue
 		}
 
-		// Build summary
 		toolName := "unknown_tool"
 		var toolInput map[string]interface{}
 		if info, ok := toolCallInfo[msg.ToolResult.ToolUseID]; ok {
@@ -289,6 +256,9 @@ func compactOldToolResults(messages []providers.Message, currentTurnStartIndex, 
 		}
 
 		summary := buildCompactSummary(toolName, toolInput, content, ka, msg.ToolResult.ToolUseID)
+		if len(summary) >= len(content) {
+			continue
+		}
 		savedChars += len(content) - len(summary)
 		msg.ToolResult.Content = summary
 		compacted++
@@ -361,14 +331,17 @@ func formatKeyParams(input map[string]interface{}) string {
 	}
 
 	// If nothing from priority keys, take the first 2 non-empty string values
+	// in sorted key order so compacted summaries stay deterministic.
 	if len(parts) == 0 {
+		keys := make([]string, 0, len(input))
 		for key, val := range input {
 			if str, ok := val.(string); ok && str != "" {
-				parts = append(parts, fmt.Sprintf("%s=%s", key, str))
-				if len(parts) >= 2 {
-					break
-				}
+				keys = append(keys, key)
 			}
+		}
+		slices.Sort(keys)
+		for _, key := range keys[:min(2, len(keys))] {
+			parts = append(parts, fmt.Sprintf("%s=%s", key, input[key].(string)))
 		}
 	}
 
