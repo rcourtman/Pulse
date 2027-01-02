@@ -319,18 +319,32 @@ func TestPushoverBuiltInDeliverySatisfiesProviderRules(t *testing.T) {
 		if body["retry"] != json.Number("120") || body["expire"] != json.Number("1800") {
 			t.Fatalf("custom retry=%v expire=%v, want 120/1800", body["retry"], body["expire"])
 		}
+	})
 
-		// Named, whitespace-only, and out-of-range priority custom fields must still render valid Pushover JSON.
+	t.Run("named, invalid, or out-of-range priority and spaced/invalid devices stay valid Pushover JSON", func(t *testing.T) {
+		freshManager := newPushoverTestManager(t, server.Client())
+		alert := &alerts.Alert{
+			ID:           "emergency-disk",
+			Type:         "disk",
+			Level:        alerts.AlertLevelCritical,
+			ResourceName: "storage-01",
+			Node:         "pve-1",
+			Message:      "Root disk 99% full",
+			Value:        99,
+			Threshold:    90,
+			StartTime:    time.Now().Add(-time.Minute),
+		}
+
 		hookNamed := copyWebhookConfig(baseHook)
 		hookNamed.CustomFields["priority"] = " Emergency "
 		hookNamed.CustomFields["device"] = " iphone-ops, ipad-ops , "
 		hookNamed.CustomFields["sound"] = "   "
 		hookNamed.CustomFields["token"] = " synthetic-app-token "
 		hookNamed.CustomFields["user"] = " synthetic-user-key\n"
-		if err := manager.sendGroupedWebhook(hookNamed, []*alerts.Alert{alert}); err != nil {
+		if err := freshManager.sendGroupedWebhook(hookNamed, []*alerts.Alert{alert}); err != nil {
 			t.Fatalf("named priority + spaced device list rejected: %v", err)
 		}
-		body = receiver.lastBody(t)
+		body := receiver.lastBody(t)
 		if body["priority"] != json.Number("2") || body["retry"] != json.Number("60") || body["expire"] != json.Number("3600") {
 			t.Fatalf("named emergency priority=%v retry=%v expire=%v, want 2/60/3600", body["priority"], body["retry"], body["expire"])
 		}
@@ -348,7 +362,7 @@ func TestPushoverBuiltInDeliverySatisfiesProviderRules(t *testing.T) {
 			hookBad := copyWebhookConfig(baseHook)
 			hookBad.CustomFields["priority"] = rawPriority
 			hookBad.CustomFields["device"] = "My iPhone (Work)"
-			if err := manager.sendGroupedWebhook(hookBad, []*alerts.Alert{alert}); err != nil {
+			if err := freshManager.sendGroupedWebhook(hookBad, []*alerts.Alert{alert}); err != nil {
 				t.Fatalf("Pushover rejected priority=%q with invalid device: %v", rawPriority, err)
 			}
 			body = receiver.lastBody(t)
