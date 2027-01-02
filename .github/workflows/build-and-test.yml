@@ -886,6 +886,12 @@ jobs:
     if: needs.changes.outputs.go_compile == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # modernc.org/sqlite is C translated to Go. Checking each of its unsafe
+      # pointers took about half the CPU of the database-heavy race tests. Race
+      # detection stays on everywhere. Every job that shares the race build
+      # cache must use the same flags, or it compiles everything again.
+      GOFLAGS: '-gcflags=modernc.org/...=-d=checkptr=0'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -959,6 +965,12 @@ jobs:
         # every other whole package across these two unchanged required checks.
         shard: [rest-0, rest-1]
 
+    env:
+      # modernc.org/sqlite is C translated to Go. Checking each of its unsafe
+      # pointers took about half the CPU of the database-heavy race tests. Race
+      # detection stays on everywhere. Every job that shares the race build
+      # cache must use the same flags, or it compiles everything again.
+      GOFLAGS: '-gcflags=modernc.org/...=-d=checkptr=0'
     steps:
       - name: Require compiled backend tests
         env:
@@ -1109,6 +1121,11 @@ jobs:
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
     env:
+      # modernc.org/sqlite is C translated to Go. Checking each of its unsafe
+      # pointers took about half the CPU of the database-heavy race tests. Race
+      # detection stays on everywhere. Every job that shares the race build
+      # cache must use the same flags, or it compiles everything again.
+      GOFLAGS: '-gcflags=modernc.org/...=-d=checkptr=0'
       API_SHARD_COUNT: 5
 
     steps:

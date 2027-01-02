@@ -595,6 +595,10 @@ jobs:
       # tests run as the ordinary runner user; no helper service is installed.
       - name: Test native Linux helper boundaries
         if: runner.os == 'Linux'
+        # The flags the race build cache was made with in Build and Test. Others
+        # would compile the SQLite library again.
+        env:
+          GOFLAGS: '-gcflags=modernc.org/...=-d=checkptr=0'
         run: >-
           go test -race -count=1 -timeout 5m
           ./cmd/pulse-agent-helper
