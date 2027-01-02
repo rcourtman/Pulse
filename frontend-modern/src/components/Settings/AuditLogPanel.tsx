@@ -400,7 +400,7 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
       </Show>
 
       <p aria-live="polite" class="sr-only">
-        {!loading() && isPersistent() ? pageRangeText() : ''}
+        {!loading() && isPersistent() ? pageRangeText().replace('Showing', 'Audit events') : ''}
       </p>
 
       <Show when={!loading() && isPersistent() && loadedEventCount() > 0}>
