@@ -77,6 +77,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 
 	if !n.enabled || n.configurationError != nil {
 		log.Debug().Msg("notifications disabled or configuration unavailable, skipping")
+		n.noteRefusedFiringLocked(alert)
 		configurationUnavailable := n.configurationError != nil
 		n.mu.Unlock()
 		if configurationUnavailable {
@@ -103,6 +104,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 		exists, revision = n.firingInCooldown(alert, options)
 		n.mu.Lock()
 		if !n.enabled {
+			n.noteRefusedFiringLocked(alert)
 			n.mu.Unlock()
 			n.rehearsalGate(alert, "firing", "suppressed", "notifications_disabled", "Notification delivery was paused before admission.")
 			return
@@ -140,6 +142,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	n.destinationMu.Lock()
 	n.mu.Lock()
 	if !n.enabled {
+		n.noteRefusedFiringLocked(alert)
 		n.mu.Unlock()
 		n.destinationMu.Unlock()
 		n.rehearsalGate(alert, "firing", "suppressed", "notifications_disabled", "Notification delivery was paused before admission.")
@@ -199,6 +202,20 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 type pendingFiringOccurrence struct {
 	id    string
 	start time.Time
+}
+
+// noteRefusedFiringLocked remembers an alert that reached the manager just after
+// delivery was turned off. Its alert already counts as sent, so turning delivery
+// on would pass over it unless WaitingFirings names it. Caller must hold n.mu.
+func (n *NotificationManager) noteRefusedFiringLocked(alert *alerts.Alert) {
+	key, ok := pendingFiringKey(alert)
+	if !ok || n.enabled {
+		return
+	}
+	if n.refusedFirings == nil {
+		n.refusedFirings = make(map[pendingFiringOccurrence]struct{})
+	}
+	n.refusedFirings[key] = struct{}{}
 }
 
 func pendingFiringKey(alert *alerts.Alert) (pendingFiringOccurrence, bool) {
