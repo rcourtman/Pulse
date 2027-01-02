@@ -1,21 +1,26 @@
 export const REDACTED_DEAD_MAN_PING_URL = '***REDACTED***';
 export const MAX_DEAD_MAN_PING_URL_LENGTH = 2048;
 
-const DEAD_MAN_ENDPOINT_SUFFIXES = ['/start', '/fail', '/log'] as const;
+const ENDPOINT_SUFFIX_RE = /\/(start|fail|log)$/i;
 const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 const HOST_PORT_PREFIX_RE = /^(?:[a-zA-Z\d.-]+|\[[0-9a-fA-F:]+\]):\d+(?:[/?#]|$)/;
 const HTTP_SCHEME_PREFIX_RE = /^https?:\/\//i;
-const WHITESPACE_RE = /\s/;
-const IPV4_LOOPBACK_RE = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
-const IPV4_LINK_LOCAL_UNICAST_RE = /^169\.254\.\d{1,3}\.\d{1,3}$/;
-const IPV4_LINK_LOCAL_MULTICAST_RE = /^224\.0\.0\.\d{1,3}$/;
-const IPV6_LINK_LOCAL_UNICAST_RE = /^fe[89ab][0-9a-f]:/i;
-const IPV6_LINK_LOCAL_MULTICAST_RE = /^ff[0-9a-f]2:/i;
-const IPV6_MAPPED_LOOPBACK_RE =
-  /^::ffff:(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|7f[0-9a-f]{2}:[0-9a-f]{1,4})$/i;
-const IPV6_MAPPED_UNSPECIFIED_RE = /^::ffff:(?:0\.0\.0\.0|0:0)$/i;
-const IPV6_MAPPED_LINK_LOCAL_RE =
-  /^::ffff:(?:169\.254\.\d{1,3}\.\d{1,3}|a9fe:[0-9a-f]{1,4}|224\.0\.0\.\d{1,3}|e000:[0-9a-f]{1,2})$/i;
+const DUPLICATE_HTTP_SCHEME_RE = /^https?:\/\/(https?:\/\/.+)$/i;
+const WRAPPED_URL_RE = /^(?:(["'`])(.+)\1|<([^<>]+)>)$/;
+const EMBEDDED_HTTP_URL_RE = /https?:\/\/[^\s"'`<>]+/gi;
+const PLACEHOLDER_TOKEN_RE = /<[a-z0-9_.-]+>|\{[a-z0-9_.-]+\}/i;
+const PLACEHOLDER_SEGMENT_RE =
+  /(?:^|\/)(?:your[-_](?:uuid|check[-_]?id|ping[-_]?key|token|slug)(?:[-_]here)?|replace[-_]?me)(?:\/|$)/i;
+const UUID_RE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const HEALTHCHECKS_DASHBOARD_RE = new RegExp(`^/checks/(${UUID_RE})(?:/(?:details|log))?$`, 'i');
+const UUID_EXIT_CODE_RE = new RegExp(`/${UUID_RE}/(0|[1-9]\\d{0,2})$`, 'i');
+const CLOUD_METADATA_HOST_RE =
+  /^(?:metadata\.google\.internal|metadata\.goog|169\.254\.(?:169|170)\.\d{1,3}|100\.100\.100\.200|192\.0\.0\.192|168\.63\.129\.16|fd00:ec2:(?::|0:0:)[0-9a-f:]*|fd20:ce::254|::ffff:(?:169\.254\.(?:169|170)\.\d{1,3}|a9fe:a[9a][0-9a-f]{2}|100\.100\.100\.200|6464:64c8|192\.0\.0\.192|c000:c0|168\.63\.129\.16|a83f:8110))$/i;
+const SAME_HOST_RE =
+  /^(?:(?:.+\.)?localhost|0\.0\.0\.0|::|::1|127(?:\.\d{1,3}){3}|169\.254(?:\.\d{1,3}){2}|224\.0\.0\.\d{1,3}|fe[89ab][0-9a-f]:[0-9a-f:]*|ff[0-9a-f]2:[0-9a-f:]*|::ffff:(?:127(?:\.\d{1,3}){3}|7f[0-9a-f]{2}:[0-9a-f]{1,4}|0\.0\.0\.0|0:0|169\.254(?:\.\d{1,3}){2}|a9fe:[0-9a-f]{1,4}|224\.0\.0\.\d{1,3}|e000:[0-9a-f]{1,2}))$/i;
+const PLACEHOLDER_MSG =
+  'Replace the placeholder in the watchdog ping URL with your actual check URL.';
+const DASHBOARD_MSG = 'Use the Healthchecks ping URL (hc-ping.com), not the web dashboard URL.';
 
 interface DeadManPingUrlIssue {
   message: string;
@@ -23,188 +28,176 @@ interface DeadManPingUrlIssue {
   suggestedUrl?: string;
 }
 
-function hasControlOrWhitespace(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x20 || code === 0x7f || WHITESPACE_RE.test(value[i])) {
-      return true;
-    }
-  }
-  return false;
-}
+const makeIssue = (m: string, actionLabel?: string, suggestedUrl?: string): DeadManPingUrlIssue =>
+  suggestedUrl && actionLabel ? { message: m, actionLabel, suggestedUrl } : { message: m };
 
-function hasAuthorityUserinfo(rawUrl: string): boolean {
-  const schemeEnd = rawUrl.indexOf('://');
-  if (schemeEnd === -1) return false;
-  const afterScheme = rawUrl.slice(schemeEnd + 3);
-  const authorityEnd = afterScheme.search(/[/?#]/);
-  const authority = authorityEnd === -1 ? afterScheme : afterScheme.slice(0, authorityEnd);
-  return authority.includes('@');
-}
+const hasControlOrWhitespace = (value: string) =>
+  [...value].some((ch) => ch.charCodeAt(0) <= 0x20 || ch.charCodeAt(0) === 0x7f || /\s/.test(ch));
 
-function isSameHostWatchdogTarget(rawHostname: string): boolean {
-  const bareHost = rawHostname
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\.+$/, '');
-  if (!bareHost) return false;
-  if (bareHost === 'localhost' || bareHost.endsWith('.localhost')) return true;
-  if (
-    bareHost === '0.0.0.0' ||
-    bareHost === '::' ||
-    bareHost === '::1' ||
-    IPV4_LOOPBACK_RE.test(bareHost) ||
-    IPV4_LINK_LOCAL_UNICAST_RE.test(bareHost) ||
-    IPV4_LINK_LOCAL_MULTICAST_RE.test(bareHost) ||
-    IPV6_LINK_LOCAL_UNICAST_RE.test(bareHost) ||
-    IPV6_LINK_LOCAL_MULTICAST_RE.test(bareHost) ||
-    IPV6_MAPPED_LOOPBACK_RE.test(bareHost) ||
-    IPV6_MAPPED_UNSPECIFIED_RE.test(bareHost) ||
-    IPV6_MAPPED_LINK_LOCAL_RE.test(bareHost)
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function decodePathname(pathname: string): string {
+const decodePart = (value: string) => {
   try {
-    return decodeURIComponent(pathname);
+    return decodeURIComponent(value);
   } catch {
-    return pathname;
+    return value;
   }
+};
+
+function stripEndpointSuffix(rawUrl: string, suffixSegment: string): string | undefined {
+  const q = rawUrl.indexOf('?');
+  const [base, query] = q === -1 ? [rawUrl, ''] : [rawUrl.slice(0, q), rawUrl.slice(q)];
+  const pattern = new RegExp(`(?:/|%2f)${suffixSegment}(?:/|%2f)*$`, 'i');
+  if (!pattern.test(base)) return undefined;
+  const stripped = `${base.replace(pattern, '')}${query}`;
+  return stripped && stripped !== rawUrl ? stripped : undefined;
 }
 
-function stripEndpointSuffixFromUrl(
-  rawUrl: string,
-  suffix: (typeof DEAD_MAN_ENDPOINT_SUFFIXES)[number],
-): string | undefined {
-  const queryStart = rawUrl.indexOf('?');
-  const basePart = queryStart === -1 ? rawUrl : rawUrl.slice(0, queryStart);
-  const queryPart = queryStart === -1 ? '' : rawUrl.slice(queryStart);
-  const suffixWord = suffix.slice(1);
-  const suffixPattern = new RegExp(`(?:/|%2f)${suffixWord}(?:/|%2f)*$`, 'i');
-  if (!suffixPattern.test(basePart)) {
-    return undefined;
+function resolveSuggestedUrl(candidate: string): string | undefined {
+  let current = candidate.trim();
+  for (let step = 0; step < 3; step += 1) {
+    const issue = validateDeadManPingUrl(current, false);
+    if (!issue) return current;
+    if (!issue.suggestedUrl || issue.suggestedUrl === current) return undefined;
+    current = issue.suggestedUrl;
   }
-  const stripped = `${basePart.replace(suffixPattern, '')}${queryPart}`;
-  if (!stripped || stripped === rawUrl) {
-    return undefined;
-  }
-  return stripped;
+  return validateDeadManPingUrl(current, false) ? undefined : current;
 }
 
-export function getDeadManPingUrlIssue(rawValue: string): DeadManPingUrlIssue | null {
+function validateDeadManPingUrl(
+  rawValue: string,
+  allowNested: boolean,
+): DeadManPingUrlIssue | null {
   const trimmed = rawValue.trim();
-  if (!trimmed || trimmed === REDACTED_DEAD_MAN_PING_URL) {
-    return null;
-  }
-
+  if (!trimmed || trimmed === REDACTED_DEAD_MAN_PING_URL) return null;
   if (trimmed.length > MAX_DEAD_MAN_PING_URL_LENGTH) {
-    return {
-      message: `Watchdog ping URL cannot exceed ${MAX_DEAD_MAN_PING_URL_LENGTH} characters.`,
-    };
+    return makeIssue(`Watchdog ping URL cannot exceed ${MAX_DEAD_MAN_PING_URL_LENGTH} characters.`);
   }
 
   if (hasControlOrWhitespace(trimmed)) {
-    return {
-      message: 'Watchdog ping URL must not contain spaces or line breaks.',
-    };
+    if (allowNested && !HTTP_SCHEME_PREFIX_RE.test(trimmed)) {
+      const matches = trimmed.match(EMBEDDED_HTTP_URL_RE);
+      const suggested =
+        matches?.length === 1
+          ? resolveSuggestedUrl(matches[0].replace(/[),.;:]+$/, ''))
+          : undefined;
+      if (suggested) {
+        return makeIssue('Paste only the ping URL, not the full command.', 'Use URL', suggested);
+      }
+    }
+    return makeIssue('Watchdog ping URL must not contain spaces or line breaks.');
+  }
+
+  const wrapped = WRAPPED_URL_RE.exec(trimmed);
+  const unwrapped = wrapped?.[2] ?? wrapped?.[3];
+  const dupScheme = DUPLICATE_HTTP_SCHEME_RE.exec(trimmed)?.[1];
+  const repairedInput = unwrapped && HTTP_SCHEME_PREFIX_RE.test(unwrapped) ? unwrapped : dupScheme;
+  if (repairedInput) {
+    return makeIssue(
+      dupScheme
+        ? 'Watchdog ping URL starts with a duplicate scheme.'
+        : 'Remove surrounding quotes or brackets from the watchdog ping URL.',
+      'Use URL',
+      allowNested ? resolveSuggestedUrl(repairedInput) : undefined,
+    );
   }
 
   if (!HTTP_SCHEME_PREFIX_RE.test(trimmed)) {
-    const looksLikeHostWithoutScheme =
+    const looksLikeHost =
       (!SCHEME_PREFIX_RE.test(trimmed) || HOST_PORT_PREFIX_RE.test(trimmed)) &&
       !trimmed.startsWith('//');
-    if (looksLikeHostWithoutScheme) {
-      const candidateUrl = `https://${trimmed}`;
-      try {
-        const candidate = new URL(candidateUrl);
-        const host = candidate.hostname.toLowerCase();
-        if (
-          host &&
-          !candidate.username &&
-          !candidate.password &&
-          !hasAuthorityUserinfo(candidateUrl) &&
-          !isSameHostWatchdogTarget(host) &&
-          (host.includes('.') || host.startsWith('[') || Boolean(candidate.port))
-        ) {
-          return {
-            message: 'Watchdog ping URL must start with http:// or https://.',
-            actionLabel: 'Add https://',
-            suggestedUrl: candidateUrl,
-          };
-        }
-      } catch {
-        // Fall through to generic scheme message.
-      }
-      return {
-        message: 'Watchdog ping URL must start with http:// or https://.',
-      };
-    }
-    return {
-      message: 'Watchdog ping URL must use http:// or https://.',
-    };
+    if (!looksLikeHost) return makeIssue('Watchdog ping URL must use http:// or https://.');
+    const candidateUrl = `https://${trimmed}`;
+    const canSuggest =
+      allowNested &&
+      !validateDeadManPingUrl(candidateUrl, false) &&
+      (/[.\[]/.test(new URL(candidateUrl).hostname) || HOST_PORT_PREFIX_RE.test(trimmed));
+    return makeIssue(
+      'Watchdog ping URL must start with http:// or https://.',
+      'Add https://',
+      canSuggest ? candidateUrl : undefined,
+    );
   }
+
+  if (PLACEHOLDER_TOKEN_RE.test(trimmed)) return makeIssue(PLACEHOLDER_MSG);
 
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    return {
-      message: 'Enter a valid http:// or https:// watchdog ping URL.',
-    };
+    return makeIssue('Enter a valid http:// or https:// watchdog ping URL.');
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return {
-      message: 'Watchdog ping URL must use http:// or https://.',
-    };
+  if (!parsed.hostname) return makeIssue('Watchdog ping URL must include a host.');
+  if (
+    parsed.username ||
+    parsed.password ||
+    /^[^/?#]*@/.test(trimmed.slice(trimmed.indexOf('://') + 3))
+  ) {
+    return makeIssue(
+      'Remove credentials (user:pass@) from the watchdog ping URL. Pulse rejects URLs with embedded credentials.',
+    );
   }
-
-  if (!parsed.hostname) {
-    return {
-      message: 'Watchdog ping URL must include a host.',
-    };
-  }
-
-  if (parsed.username || parsed.password || hasAuthorityUserinfo(trimmed)) {
-    return {
-      message:
-        'Remove credentials (user:pass@) from the watchdog ping URL. Pulse rejects URLs with embedded credentials.',
-    };
-  }
-
   if (parsed.hash.length > 1) {
     const hashIndex = trimmed.indexOf('#');
-    return {
-      message: 'Watchdog ping URL must not include a #fragment.',
-      actionLabel: 'Remove fragment',
-      suggestedUrl: hashIndex > 0 ? trimmed.slice(0, hashIndex) : undefined,
-    };
+    return makeIssue(
+      'Watchdog ping URL must not include a #fragment.',
+      'Remove fragment',
+      hashIndex > 0 ? trimmed.slice(0, hashIndex) : undefined,
+    );
   }
 
-  if (isSameHostWatchdogTarget(parsed.hostname)) {
-    return {
-      message:
-        'External watchdog must use a different host from Pulse. Localhost, loopback, and link-local addresses cannot detect host failure.',
-    };
+  const bareHost = parsed.hostname.toLowerCase().replace(/^\[|\]$|\.+$/g, '');
+  if (CLOUD_METADATA_HOST_RE.test(bareHost)) {
+    return makeIssue('Watchdog ping URL must not target a cloud metadata service.');
+  }
+  if (SAME_HOST_RE.test(bareHost)) {
+    return makeIssue(
+      'External watchdog must use a different host from Pulse. Localhost, loopback, and link-local addresses cannot detect host failure.',
+    );
   }
 
-  const decodedPath = decodePathname(parsed.pathname).toLowerCase().replace(/\/+$/, '');
-  for (const suffix of DEAD_MAN_ENDPOINT_SUFFIXES) {
-    if (decodedPath.endsWith(suffix)) {
-      const suggestedUrl = stripEndpointSuffixFromUrl(trimmed, suffix);
-      return {
-        message: `Use the base success ping URL without ${suffix}. Pulse appends /fail automatically when monitoring stalls.`,
-        ...(suggestedUrl ? { actionLabel: 'Use base URL', suggestedUrl } : {}),
-      };
+  const decodedPath = decodePart(parsed.pathname).replace(/\/+$/, '');
+  const lowerPath = decodedPath.toLowerCase();
+  if (
+    PLACEHOLDER_TOKEN_RE.test(decodedPath) ||
+    PLACEHOLDER_SEGMENT_RE.test(lowerPath) ||
+    PLACEHOLDER_TOKEN_RE.test(decodePart(parsed.search))
+  ) {
+    return makeIssue(PLACEHOLDER_MSG);
+  }
+
+  const host = bareHost.replace(/^www\./, '');
+  if (host === 'hc-ping.com' && !lowerPath) {
+    return makeIssue('Include the check ID or slug in the hc-ping.com ping URL.');
+  }
+  const dashboardMatch = HEALTHCHECKS_DASHBOARD_RE.exec(decodedPath);
+  if (host === 'healthchecks.io') {
+    if (dashboardMatch) {
+      return makeIssue(DASHBOARD_MSG, 'Use ping URL', `https://hc-ping.com/${dashboardMatch[1]}`);
     }
+    if (!lowerPath || lowerPath.startsWith('/checks') || lowerPath.startsWith('/projects')) {
+      return makeIssue(DASHBOARD_MSG);
+    }
+  } else if (dashboardMatch && lowerPath.endsWith('/details')) {
+    return makeIssue('Use the check ping URL, not the Healthchecks details page URL.');
+  }
+
+  const exitCode = UUID_EXIT_CODE_RE.exec(decodedPath)?.[1];
+  const badSuffix =
+    ENDPOINT_SUFFIX_RE.exec(lowerPath)?.[1] ??
+    (exitCode !== undefined && Number(exitCode) <= 255 ? exitCode : undefined);
+  if (badSuffix) {
+    return makeIssue(
+      `Use the base success ping URL without /${badSuffix}. Pulse appends /fail automatically when monitoring stalls.`,
+      'Use base URL',
+      stripEndpointSuffix(trimmed, badSuffix),
+    );
   }
 
   return null;
 }
 
-export function getDeadManPingUrlValidationError(rawValue: string): string | null {
-  return getDeadManPingUrlIssue(rawValue)?.message ?? null;
-}
+export const getDeadManPingUrlIssue = (rawValue: string): DeadManPingUrlIssue | null =>
+  validateDeadManPingUrl(rawValue, true);
+
+export const getDeadManPingUrlValidationError = (rawValue: string): string | null =>
+  getDeadManPingUrlIssue(rawValue)?.message ?? null;

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "238f9723c134d99646b69578a537eb010de55786",
+  "verified_at": "2027-01-02T00:16:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/summaryInteractionA11y.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/summaryInteractionA11y.ts": "eca08d8b80a9b96b0522f80772396ff094f37af123ff67aa71ff5f879a07293c",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "0b2bad91445283a749f4dd6c7c7ffa0ec7692b8011701a287e5f3fd2188f18a8"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source in the Go server with simulated data, Chromium, mouse input.",
+    "Backup coverage at 1440 and 390 wide, with the protection results held back until a row was open: the row stayed open and did not move when they arrived.",
+    "Guest, container and storage rows with their hover preview showing."
+  ],
+  "interactions": [
+    "Opened a coverage row while its protection checks were loading, then let the results arrive.",
+    "Clicked one guest row and one container row four times at each width: open, closed, open, closed.",
+    "Clicked one storage row four times at 1440 and 390 wide, with the same result."
+  ]
+}

@@ -4298,3 +4298,81 @@ describe('ProxmoxBackupsTable empty-state filter recovery', () => {
     ).toHaveTextContent('Snapshots off');
   });
 });
+
+describe('ProxmoxBackupsTable opened row while protection checks arrive', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps an opened row in a long list in place until the list is sorted again', async () => {
+    // A phone draws 36 rows at a time, so a row re-sorted to the end is not drawn.
+    vi.stubGlobal('innerWidth', 390);
+    mockBackupAPIs();
+    const guests = Array.from({ length: 60 }, (_, index) =>
+      identityGuest(`guest-${index}`, 'east', 'pve-1', { vmid: 100 + index }),
+    );
+    const postures = deferred<ProtectionPosturesResponse>();
+    apiFetchJSONMock.mockReturnValue(postures.promise);
+    window.history.replaceState({}, '', '/proxmox/backups/coverage');
+    const { container } = renderInRouter(() => (
+      <ProxmoxBackupsTable emptyIcon={<span />} workloads={guests} />
+    ));
+    const toggle = await screen.findByRole('button', { name: /^Expand details for guest-0\b/ });
+    const firstRow = () => container.querySelector('[data-proxmox-backup-row="coverage"]');
+    fireEvent.click(toggle);
+    // The health summary above the list grows when the results land.
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    vi.spyOn(toggle.closest('tr')!, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, screen.queryAllByText(/^Unprotected/).length ? 700 : 500, 300, 40),
+    );
+
+    postures.resolve({
+      data: guests.map((guest) => ({
+        ...protectionPosture(guest.id),
+        state: guest.id === 'guest-0' ? ('protected' as const) : ('unprotected' as const),
+      })),
+      policy: protectionPolicy,
+    });
+    await screen.findAllByText(/^Unprotected/);
+    expect(firstRow()).toContainElement(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(scrollBy).toHaveBeenCalledWith({ top: 200, behavior: 'instant' });
+    scrollBy.mockClear();
+
+    const sort = screen.getByRole('button', { name: /^(Sort by )?(Status|Protection)/ });
+    fireEvent.click(sort);
+    expect(firstRow()).toHaveTextContent('guest-0');
+    fireEvent.click(sort);
+    expect(firstRow()).toHaveTextContent('guest-1');
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('sorts by the newest results again once the opened row is closed', async () => {
+    mockBackupAPIs();
+    const guests = ['guest-0', 'guest-1'].map((id, index) =>
+      identityGuest(id, 'east', 'pve-1', { vmid: 100 + index }),
+    );
+    const postures = deferred<ProtectionPosturesResponse>();
+    apiFetchJSONMock.mockReturnValue(postures.promise);
+    window.history.replaceState({}, '', '/proxmox/backups/coverage');
+    const [workloads, setWorkloads] = createSignal(guests);
+    const { container } = renderInRouter(() => (
+      <ProxmoxBackupsTable emptyIcon={<span />} workloads={workloads()} />
+    ));
+    const firstRow = () => container.querySelector('[data-proxmox-backup-row="coverage"]');
+    const toggle = await screen.findByRole('button', { name: /^Expand details for guest-0\b/ });
+    fireEvent.click(toggle);
+    postures.resolve({
+      data: [
+        protectionPosture('guest-0'),
+        { ...protectionPosture('guest-1'), state: 'unprotected' },
+      ],
+      policy: protectionPolicy,
+    });
+    await screen.findAllByText(/^Unprotected/);
+    expect(firstRow()).toHaveTextContent('guest-0');
+
+    fireEvent.click(toggle);
+    setWorkloads([...guests]);
+    await waitFor(() => expect(firstRow()).toHaveTextContent('guest-1'));
+  });
+});

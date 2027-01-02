@@ -936,7 +936,12 @@ func ssoSessionLogoutURL(session *SessionData, enabled []config.SSOProvider) str
 		if provider.Type == config.SSOProviderTypeOIDC && provider.OIDC != nil &&
 			strings.TrimSpace(provider.OIDC.IssuerURL) == issuer &&
 			strings.TrimSpace(provider.OIDC.ClientID) == strings.TrimSpace(session.OIDCClientID) {
-			return provider.OIDC.LogoutURL
+			// The browser opens this address at sign-out. Saved, imported and
+			// environment values are checked here too, not only when settings change.
+			if validateURL(provider.OIDC.LogoutURL, []string{"https", "http"}) {
+				return provider.OIDC.LogoutURL
+			}
+			return ""
 		}
 	}
 	return ""

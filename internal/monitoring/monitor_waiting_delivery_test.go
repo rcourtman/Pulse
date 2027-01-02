@@ -3,6 +3,7 @@ package monitoring
 import (
 	"database/sql"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,5 +180,30 @@ func TestRecoveryAfterDestinationWasOffWhileTheAlertWaited(t *testing.T) {
 	rig.expect("alert warning backups")
 	rig.storage("backups", 50)
 	rig.expect("resolved warning backups")
+	rig.expectQuiet()
+}
+
+// The alert manager counts an alert as sent when it hands it over. Delivery can
+// be turned off before the notification side takes it.
+func TestAlertHandedOverWhileDeliveryTurnsOffIsSentWhenItIsBackOn(t *testing.T) {
+	t.Parallel()
+	rig := newRecoveryRig(t)
+	reached, handOver := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	rig.monitor.alertToldCallback = func(*alerts.Alert) bool {
+		once.Do(func() { close(reached) })
+		<-handOver
+		return false
+	}
+	rig.storage("stays", 88)
+	<-reached
+	rig.deliver(false)
+	close(handOver)
+	rig.monitor.notificationProducers.wg.Wait()
+	rig.deliver(true)
+	rig.expect("alert warning stays")
+	// One pause later the warning was sent, so it is not repeated.
+	rig.deliver(false)
+	rig.deliver(true)
 	rig.expectQuiet()
 }

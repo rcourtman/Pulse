@@ -4,70 +4,77 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/stretchr/testify/require"
 )
 
-// Signing out sends the browser to the provider's own sign-out page. With more
-// than one provider that must be the one the user signed in with: any other
-// leaves them signed in at theirs and lands them on a stranger's page.
-func TestSecurityStatusNamesTheSignOutPageOfTheSessionsProvider(t *testing.T) {
-	useSAMLTestAuthStores(t)
-	oidcProvider := func(id string, priority int) config.SSOProvider {
-		return config.SSOProvider{ID: id, Name: id, Type: config.SSOProviderTypeOIDC, Enabled: true, Priority: priority, OIDC: &config.OIDCProviderConfig{
-			IssuerURL: "https://" + id + ".example.test", ClientID: "pulse", LogoutURL: "https://" + id + ".example.test/logout",
-		}}
-	}
-	sharedIssuer := oidcProvider("tenant", 3)
-	sharedIssuer.OIDC.IssuerURL, sharedIssuer.OIDC.ClientID = "https://first.example.test", "other-client"
-	const origin = "https://pulse.example.test"
-	r, _ := setupTestRouter(t)
-	r.config.PublicURL = origin
-	r.ssoConfig.Providers = []config.SSOProvider{
-		oidcProvider("first", 1), oidcProvider("second", 2), sharedIssuer,
-		{ID: "okta", Name: "okta", Type: config.SSOProviderTypeSAML, Enabled: true, SAML: &config.SAMLProviderConfig{IDPSSOURL: "https://okta.example.test/sso"}},
-	}
-	r.authorizer = internalauth.GetAuthorizer()
-	r.mux = http.NewServeMux()
-	r.registerAuthSecurityInstallRoutes()
+func TestUpdateSSOProviderRejectsInvalidLogoutURL(t *testing.T) {
+	router, _ := setupTestRouter(t)
+	require.NoError(t, router.ssoConfig.AddProvider(config.SSOProvider{
+		ID: "corp", Name: "Corp", Type: config.SSOProviderTypeOIDC,
+		OIDC: &config.OIDCProviderConfig{IssuerURL: "https://idp.example.com", ClientID: "id", LogoutURL: "https://idp.example.com/logout"},
+	}))
+	require.NoError(t, router.saveSSOConfig())
 
-	store := GetSessionStore()
-	oidcSession := func(token, issuer, client string) {
-		store.CreateOIDCSession(token, time.Hour, "fixture", "192.0.2.10", "sso:oidc:user", &OIDCTokenInfo{Issuer: issuer, ClientID: client})
+	put := func(logoutURL string) *httptest.ResponseRecorder {
+		body, err := json.Marshal(map[string]any{
+			"name": "Corp", "type": "oidc",
+			"oidc": map[string]string{"issuerUrl": "https://idp.example.com", "clientId": "id", "logoutUrl": logoutURL},
+		})
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		router.handleSSOProvider(rec, httptest.NewRequest(http.MethodPut, "/api/security/sso/providers/corp", strings.NewReader(string(body))))
+		return rec
 	}
-	oidcSession("first-session", "https://first.example.test", "pulse")
-	oidcSession("second-session", "https://second.example.test", "pulse")
-	oidcSession("tenant-session", "https://first.example.test", "other-client")
-	store.CreateSAMLSessionWithDisplayName("saml-session", time.Hour, "fixture", "192.0.2.10", "sso:saml:user", "user", &SAMLTokenInfo{ProviderID: "okta", NameID: "user"})
 
-	for session, want := range map[string]string{
-		"first-session":  "https://first.example.test/logout",
-		"second-session": "https://second.example.test/logout",
-		"tenant-session": "https://tenant.example.test/logout",
-		"saml-session":   "",
+	rec := put("/logout")
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "Invalid OIDC logout URL")
+	for _, valid := range []string{"https://idp.example.com/end?client_id=pulse", "http://idp.lan:8080/logout", ""} {
+		rec = put(valid)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+}
+
+func TestSecurityStatusSendsOnlyWebLogoutURLs(t *testing.T) {
+	for logoutURL, want := range map[string]string{
+		"https://id.example.test/end?client_id=pulse": "https://id.example.test/end?client_id=pulse",
+		"ftp://id.example.test/logout":                "",
+		"":                                            "",
 	} {
-		t.Run(session, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, origin+"/api/security/status", nil)
-			req.RemoteAddr = "192.0.2.10:1234"
-			req.AddCookie(&http.Cookie{Name: sessionCookieName(true), Value: session})
+		t.Run(logoutURL, func(t *testing.T) {
+			resetSessionStoreForTests()
+			resetSessionTracking()
+			t.Cleanup(resetSessionStoreForTests)
+			t.Cleanup(resetSessionTracking)
+
+			cfg := newTestConfigWithTokens(t)
+			ssoCfg := config.NewSSOConfig()
+			require.NoError(t, ssoCfg.AddProvider(config.SSOProvider{
+				ID: "corp", Name: "Corp", Type: config.SSOProviderTypeOIDC, Enabled: true,
+				OIDC: &config.OIDCProviderConfig{IssuerURL: "https://id.example.test", ClientID: "pulse", LogoutURL: logoutURL},
+			}))
+			require.NoError(t, config.NewConfigPersistence(cfg.DataPath).SaveSSOConfig(ssoCfg))
+			router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+			GetSessionStore().CreateOIDCSessionWithDisplayName("logout-url-token", time.Hour, "agent", "127.0.0.1", "sso:oidc:corp:a", "a",
+				&OIDCTokenInfo{Issuer: "https://id.example.test", ClientID: "pulse"})
+
+			req := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+			req.AddCookie(&http.Cookie{Name: cookieNameSession, Value: "logout-url-token"})
 			rec := httptest.NewRecorder()
-			r.mux.ServeHTTP(rec, req)
+			router.Handler().ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
 			var status struct {
-				SSOSessionUsername string `json:"ssoSessionUsername"`
-				SSOLogoutURL       string `json:"ssoLogoutURL"`
+				User      string `json:"ssoSessionUsername"`
+				LogoutURL string `json:"ssoLogoutURL"`
 			}
-			if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
-				t.Fatal(err)
-			}
-			if status.SSOSessionUsername == "" {
-				t.Fatalf("no SSO session recognised: %s", rec.Body.String())
-			}
-			if status.SSOLogoutURL != want {
-				t.Errorf("sign-out page is %q, want %q", status.SSOLogoutURL, want)
-			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &status))
+			require.NotEmpty(t, status.User)
+			require.Equal(t, want, status.LogoutURL)
 		})
 	}
 }

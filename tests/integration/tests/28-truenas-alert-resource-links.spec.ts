@@ -236,8 +236,18 @@ test.describe("TrueNAS alert resource links", () => {
       : page
           .getByRole("heading", { name: "Resource incidents", exact: true })
           .locator("xpath=..");
-    await expect(investigation.getByText("TrueNAS Main").first()).toBeVisible();
-    await expect(investigation.getByText("· 1 incident", { exact: true })).toBeVisible();
+    if (isMobile) {
+      // The sheet names the resource in its header, so the list below it gives
+      // only the count.
+      await expect(
+        page.getByRole("dialog", { name: "Resource incidents for TrueNAS Main" }),
+      ).toBeVisible();
+      await expect(investigation.getByText("1 incident", { exact: true })).toBeVisible();
+      await expect(investigation.getByText("TrueNAS Main is offline")).toBeVisible();
+    } else {
+      await expect(investigation.getByText("TrueNAS Main").first()).toBeVisible();
+      await expect(investigation.getByText("· 1 incident", { exact: true })).toBeVisible();
+    }
 
     await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
   });

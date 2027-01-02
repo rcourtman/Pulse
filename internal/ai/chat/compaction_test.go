@@ -437,3 +437,79 @@ func TestTruncateToolResultForModel_ReducedLimit(t *testing.T) {
 	assert.Contains(t, result, "[TRUNCATED:")
 	assert.Contains(t, result, "4000 characters cut")
 }
+
+func TestCompactOldToolResults_IdempotentAcrossRepeatedPasses(t *testing.T) {
+	t.Parallel()
+	ka := NewKnowledgeAccumulator()
+	ka.AddFactForTool("tc2", FactCategoryStorage, "storage:pve1:local-lvm", "thin pool 88% used, 40GB free, 12 snapshots pending cleanup")
+
+	msgs := []providers.Message{
+		{Role: "user", Content: "check cluster"},
+		makeAssistantMessageWithToolCalls("step 1",
+			providers.ToolCall{ID: "tc1", Name: "pulse_query", Input: map[string]interface{}{"type": "topology"}},
+			providers.ToolCall{ID: "tc2", Name: "pulse_storage", Input: map[string]interface{}{"type": "pools"}},
+		),
+		makeToolResultMessage("tc1", bigContent(5000), false),
+		makeToolResultMessage("tc2", bigContent(3000), false),
+		makeAssistantMessageWithToolCalls("step 2",
+			providers.ToolCall{ID: "tc3", Name: "pulse_read", Input: map[string]interface{}{"action": "logs"}},
+		),
+		makeToolResultMessage("tc3", bigContent(4000), false),
+		makeAssistantMessageWithToolCalls("step 3",
+			providers.ToolCall{ID: "tc4", Name: "pulse_metrics", Input: map[string]interface{}{"type": "performance"}},
+		),
+		makeToolResultMessage("tc4", bigContent(2000), false),
+	}
+
+	// Emergency compaction calls keepTurns=1 then keepTurns=0 with minChars=100.
+	compactOldToolResults(msgs, 6, 1, 100, ka)
+	firstGeneric := msgs[2].ToolResult.Content
+	firstSmart := msgs[3].ToolResult.Content
+	require.Contains(t, firstGeneric, "5000 chars")
+	require.Contains(t, firstSmart, "[Compacted:")
+	require.GreaterOrEqual(t, len(firstGeneric), 100)
+	require.GreaterOrEqual(t, len(firstSmart), 100)
+
+	// Second pass with keepTurns=0 (and even nil KA) must not re-compact or alter prior summaries.
+	compactOldToolResults(msgs, 6, 0, 100, nil)
+	assert.Equal(t, firstGeneric, msgs[2].ToolResult.Content, "already-compacted generic summary must not be re-compacted")
+	assert.Equal(t, firstSmart, msgs[3].ToolResult.Content, "already-compacted KA summary must not be re-compacted")
+	assert.Contains(t, msgs[5].ToolResult.Content, "4000 chars")
+}
+
+func TestCompactOldToolResults_DoesNotInflateShortResults(t *testing.T) {
+	t.Parallel()
+	shortJSON := `{"node":"pve1","vmid":101,"status":"running","cpu":98.4,"memory":91.2,"disk":96.8,"uptime_seconds":86400}`
+	require.Greater(t, len(shortJSON), 100)
+
+	msgs := []providers.Message{
+		{Role: "user", Content: "check vm 101"},
+		makeAssistantMessageWithToolCalls("checking",
+			providers.ToolCall{ID: "tc1", Name: "pulse_query", Input: map[string]interface{}{"type": "topology"}},
+		),
+		makeToolResultMessage("tc1", shortJSON, false),
+		makeAssistantMessageWithToolCalls("next",
+			providers.ToolCall{ID: "tc2", Name: "pulse_metrics", Input: map[string]interface{}{}},
+		),
+		makeToolResultMessage("tc2", bigContent(1000), false),
+	}
+
+	compactOldToolResults(msgs, 3, 0, 100, nil)
+	assert.Equal(t, shortJSON, msgs[2].ToolResult.Content, "compaction must not replace concise tool data with a longer placeholder")
+}
+
+func TestFormatKeyParams_DeterministicFallbackOrder(t *testing.T) {
+	t.Parallel()
+	input := map[string]interface{}{
+		"zebra":  "z",
+		"alpha":  "a",
+		"middle": "m",
+		"beta":   "b",
+		"gamma":  "g",
+		"empty":  "",
+		"count":  42,
+	}
+	for range 50 {
+		assert.Equal(t, "alpha=a, beta=b", formatKeyParams(input))
+	}
+}

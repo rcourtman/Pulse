@@ -223,29 +223,31 @@ type NotificationManager struct {
 	groupingEnabled         bool
 	pendingAlerts           []*alerts.Alert
 	pendingAlertIndex       map[pendingFiringOccurrence]int
-	groupTimer              *time.Timer
-	groupDeadline           time.Time // First admission fixes this window; shutdown must not restart or shorten it
-	pendingResolved         []*alerts.Alert
-	resolvedGroupTimer      *time.Timer
-	groupByNode             bool
-	publicURL               string // Full URL to access Pulse
-	groupByGuest            bool
-	webhookHistory          []WebhookDelivery            // Keep last 100 webhook deliveries for debugging
-	webhookRateLimits       map[string]*webhookRateLimit // Track rate limits per webhook URL
-	webhookRateMu           sync.Mutex                   // Separate mutex for webhook rate limiting
-	webhookRateCleanup      time.Time                    // Last cleanup time for webhook rate limit entries
-	appriseExec             appriseExecFunc
-	queue                   *NotificationQueue // Persistent notification queue
-	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
-	tenantID                string                                          // Tenant identity stamped into webhook payloads (env default)
-	tenantName              string                                          // Tenant display name stamped into webhook payloads (env default)
-	tenantResolver          func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)
-	webhookClient           *http.Client                                    // Shared HTTP client for webhooks
-	stopCleanup             chan struct{}                                   // Signal to stop cleanup goroutine
-	cleanupDone             chan struct{}                                   // Signals cleanup goroutine exit during shutdown
-	allowedPrivateNets      []*net.IPNet                                    // Parsed CIDR ranges allowed for private webhook targets
-	allowedPrivateMu        sync.RWMutex                                    // Protects allowedPrivateNets
-	resolveWebhookIPs       func(context.Context, string) ([]net.IP, error) // Test seam; nil uses the context-aware default resolver
+	// Alerts refused because delivery was turned off while they were handed over.
+	refusedFirings      map[pendingFiringOccurrence]struct{}
+	groupTimer          *time.Timer
+	groupDeadline       time.Time // First admission fixes this window; shutdown must not restart or shorten it
+	pendingResolved     []*alerts.Alert
+	resolvedGroupTimer  *time.Timer
+	groupByNode         bool
+	publicURL           string // Full URL to access Pulse
+	groupByGuest        bool
+	webhookHistory      []WebhookDelivery            // Keep last 100 webhook deliveries for debugging
+	webhookRateLimits   map[string]*webhookRateLimit // Track rate limits per webhook URL
+	webhookRateMu       sync.Mutex                   // Separate mutex for webhook rate limiting
+	webhookRateCleanup  time.Time                    // Last cleanup time for webhook rate limit entries
+	appriseExec         appriseExecFunc
+	queue               *NotificationQueue // Persistent notification queue
+	occurrenceLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
+	tenantID            string                                          // Tenant identity stamped into webhook payloads (env default)
+	tenantName          string                                          // Tenant display name stamped into webhook payloads (env default)
+	tenantResolver      func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)
+	webhookClient       *http.Client                                    // Shared HTTP client for webhooks
+	stopCleanup         chan struct{}                                   // Signal to stop cleanup goroutine
+	cleanupDone         chan struct{}                                   // Signals cleanup goroutine exit during shutdown
+	allowedPrivateNets  []*net.IPNet                                    // Parsed CIDR ranges allowed for private webhook targets
+	allowedPrivateMu    sync.RWMutex                                    // Protects allowedPrivateNets
+	resolveWebhookIPs   func(context.Context, string) ([]net.IP, error) // Test seam; nil uses the context-aware default resolver
 }
 
 type webhookHTTPResult struct {
@@ -960,17 +962,24 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 // the same with a current reading and replace it (see enqueueFiring).
 const resumedFiringDelay = time.Minute
 
-// WaitingFirings tells which alerts have an unsent message in the queue.
+// WaitingFirings tells which alerts have an unsent message in the queue, or came
+// too late to enter it when delivery was turned off. It names the latter once.
 func (n *NotificationManager) WaitingFirings() func(alertID string, start time.Time) bool {
-	n.mu.RLock()
+	n.mu.Lock()
 	queue := n.queue
-	n.mu.RUnlock()
+	refused := n.refusedFirings
+	n.refusedFirings = nil
+	n.mu.Unlock()
 	waiting, err := queue.untriedFirings()
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to read the alerts that wait to be sent")
 	}
 	return func(alertID string, start time.Time) bool {
-		_, found := waiting[pendingFiringOccurrence{alertID, start.UTC().Round(0)}]
+		occurrence := pendingFiringOccurrence{alertID, start.UTC().Round(0)}
+		if _, found := waiting[occurrence]; found {
+			return true
+		}
+		_, found := refused[occurrence]
 		return found
 	}
 }
