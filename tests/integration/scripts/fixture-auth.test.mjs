@@ -42,6 +42,7 @@ const cookie = (name, value) => ({
   name, value, domain: '127.0.0.1', path: '/', expires: -1,
   httpOnly: name === 'pulse_session', secure: false, sameSite: 'Lax',
 });
+const browserNamed = name => ({ browserType: () => ({ name: () => name }) });
 const response = status => ({ status: () => status, ok: () => status === 200 });
 
 function fixture(t, options = {}) {
@@ -85,7 +86,9 @@ function fixture(t, options = {}) {
     let resolveWaitStarted;
     const waitStarted = new Promise(resolve => { resolveWaitStarted = resolve; });
     const navigations = [];
+    const loadWaits = [];
     const context = {
+      browser: () => browserNamed(options.browserName || 'chromium'),
       cookies: async () => cookies,
       addCookies: async values => { cookies = [...cookies, ...values]; },
     };
@@ -104,6 +107,11 @@ function fixture(t, options = {}) {
       },
       url: () => url,
       navigations,
+      loadWaits,
+      waitForLoadState: async (state, settings) => {
+        loadWaits.push({ state, url, timeout: settings.timeout });
+        if (options.neverQuiet) throw new Error('page never went quiet');
+      },
       waitStarted,
       rememberLoginHint: () => { hasLoginHint = true; },
       completeBootstrap: () => {
@@ -224,6 +232,26 @@ test('cookie-only reuse enters the protected workspace without manufacturing a l
   assert.deepEqual(f.counts(), { loginCalls: 0, probeCalls: 1, disposed: 1, primaryRevoked: false });
 });
 
+for (const neverQuiet of [false, true]) {
+  test(`WebKit sign-in waits for the workspace to ${neverQuiet ? 'give up loading' : 'finish loading'} before the test moves on`, async t => {
+    const f = fixture(t, { browserName: 'webkit', neverQuiet });
+    f.save([cookie('pulse_session', 'saved-live')]);
+    const page = f.createPage();
+    await f.ensureAuthenticated(page);
+    assert.deepEqual(page.loadWaits, [
+      { state: 'networkidle', url: 'http://127.0.0.1:7655/proxmox/overview', timeout: 15_000 },
+    ]);
+  });
+}
+
+test('other browsers do not wait for a quiet network after sign-in', async t => {
+  const f = fixture(t, { browserName: 'chromium' });
+  f.save([cookie('pulse_session', 'saved-live')]);
+  const page = f.createPage();
+  await f.ensureAuthenticated(page);
+  assert.deepEqual(page.loadWaits, []);
+});
+
 test('a protected URL and mounted loading root cannot complete delayed cookie bootstrap', async t => {
   const f = fixture(t, { delayedBootstrap: true });
   f.save([cookie('pulse_session', 'saved-live')]);
@@ -338,6 +366,7 @@ function primaryBootstrapFixture({ rejected = false, passwordLogin = false } = {
   let ready = false;
   let submitted = false;
   const page = {
+    context: () => ({ browser: () => browserNamed('chromium') }),
     goto: async target => { currentURL = new URL(target, 'http://127.0.0.1:7655').href; },
     url: () => currentURL,
     waitForURL: async () => {
