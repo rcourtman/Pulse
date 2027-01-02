@@ -398,12 +398,17 @@ export function resolveAlertResourceGlobalDefaultCell(
   };
 }
 
-/** Enter closes the row's fields, so the keyboard goes back to its edit button. */
-export function focusAlertResourceEditButton(resourceId: string) {
+/**
+ * Closing a row's fields or reverting it removes the control in use, so the
+ * keyboard goes back to its edit button. A row without one offers `row`.
+ */
+export function focusAlertResourceEditButton(resourceId: string, row?: Element | null) {
   queueMicrotask(() => {
-    [...document.querySelectorAll<HTMLElement>('button[data-edit-resource]')]
-      .find((button) => button.dataset.editResource === resourceId)
-      ?.focus();
+    const target =
+      [...document.querySelectorAll<HTMLElement>('button[data-edit-resource]')].find(
+        (button) => button.dataset.editResource === resourceId,
+      ) ?? row?.querySelector<HTMLElement>('button:not(:disabled)');
+    target?.focus({ preventScroll: true });
   });
 }
 

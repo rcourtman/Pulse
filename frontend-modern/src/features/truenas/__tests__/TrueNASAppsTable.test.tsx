@@ -288,16 +288,20 @@ describe('TrueNASAppsTable', () => {
     expect(immichRow.querySelector('[data-truenas-app-state="warning"]')).toHaveTextContent(
       'Collection error · 15m',
     );
-    expect(immichRow.querySelector('[data-cpu-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(immichRow.querySelector('[data-cpu-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
     expect(immichRow.querySelector('[data-cpu-reading="last-known"]')).toHaveTextContent(
       ', last known',
     );
-    expect(immichRow.querySelector('[data-memory-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(immichRow.querySelector('[data-memory-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
     expect(immichRow.querySelector('[data-containers-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(immichRow.querySelector('[data-updates-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     const nextcloudRow = container.querySelector(

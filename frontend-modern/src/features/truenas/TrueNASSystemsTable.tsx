@@ -308,8 +308,8 @@ export const TrueNASSystemsTable: Component<{
                 system.agent?.stale !== true &&
                 !getResourceStaleness(system);
               const hostMetricsStale = () => Boolean(staleNotice()) && !hasLiveAgentHostMetrics();
-              const truenasMetricStaleClass = () => (staleNotice() ? 'opacity-50' : '');
-              const hostMetricStaleClass = () => (hostMetricsStale() ? 'opacity-50' : '');
+              const truenasMetricStaleClass = () => (staleNotice() ? 'last-known-reading' : '');
+              const hostMetricStaleClass = () => (hostMetricsStale() ? 'last-known-reading' : '');
               const isExpanded = () => drawer.isExpanded(system);
               const systemAlerts = createMemo(() =>
                 getAlertsForResource([system.id], activeAlerts, alertsEnabled(), {

@@ -288,6 +288,8 @@ describe('WorkloadWebLinksAction', () => {
     expect(reopened.getByLabelText(/artifact-cache-01/)).toHaveValue('https://cache.example');
     fireEvent.click(reopened.getByRole('button', { name: 'Discard' }));
     expect(reopened.getByLabelText(/artifact-cache-01/)).toHaveValue('');
+    // Discard is gone, so focus stays in the dialog on a link field.
+    expect(reopened.getAllByRole('textbox')[0]).toHaveFocus();
     expect(updateMetadataMock).not.toHaveBeenCalled();
   });
 });

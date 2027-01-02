@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "5474ec25cba3a3a38c2331e7f00c8cc6720b8cb6",
+  "verified_at": "2027-01-01T23:29:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/utils/clipboard.ts",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Login.tsx": "64fced96e2e33ea0e923a7bba0e0a0d26ccbacaabebbed349a8fe7f9e15ace86",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "16b964ad4395f14a5ac22edd09a2abc84dcfc2c48cb06778de2cfa7fbde51443",
+    "frontend-modern/src/utils/clipboard.ts": "105a73fb7ecd1f56a8ab4be865927c61e6bb4996d6152d5cdb534db22d50dfde",
+    "frontend-modern/src/utils/updatesPresentation.ts": "e5b04a37ab291ab04e66ac8d370d945cc5dc747103d8939a63204c41ab4232b0"
+  },
+  "routes": [
+    "/",
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 512
+    }
+  ],
+  "states": [
+    "Chromium, a local production build of this change joined with main, with simulated data.",
+    "Sign-in at 1440 px light and dark, 390 px dark and 320 px light: one main landmark named Pulse access, and no axe-core fault.",
+    "Software updates settings at 1440 and 390 px light and dark and 320 px dark: no sideways scrolling and no page errors. At the two narrow sizes axe-core reports that the automatic updates switch is named only by a title, which is a false alarm because the browser computes its name from the label."
+  ],
+  "interactions": [
+    "Signed in with a wrong password by keyboard: the error was announced.",
+    "Pressed Check Now by keyboard with the release list out of reach: the reason was announced and focus stayed on the button.",
+    "The copy fallback that returns focus to the pressed button is covered by unit tests only, because this browser allows direct copying."
+  ]
+}

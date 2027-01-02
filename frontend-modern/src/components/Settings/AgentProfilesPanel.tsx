@@ -26,6 +26,7 @@ import Lightbulb from 'lucide-solid/icons/lightbulb';
 import { PulseDataGrid } from '@/components/shared/PulseDataGrid';
 import { useAgentProfilesPanelState } from './useAgentProfilesPanelState';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { focusIfLost, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 export const AgentProfilesPanel: Component = () => {
   const now = useRelativeTimeNow();
@@ -68,6 +69,9 @@ export const AgentProfilesPanel: Component = () => {
     formatRelativeTime,
     upgradeLabel,
   } = useAgentProfilesPanelState();
+  let newProfileButton: HTMLButtonElement | undefined;
+  let profileNameInput: HTMLInputElement | undefined;
+  restoreFocusAfterBusy(saving);
 
   // License gate - using Show components for proper SolidJS reactivity
   // (early returns don't re-render when signals change in SolidJS)
@@ -76,7 +80,7 @@ export const AgentProfilesPanel: Component = () => {
       when={!checkingLicense()}
       fallback={
         <Card padding="lg">
-          <div class="flex items-center justify-center py-8">
+          <div role="status" class="flex items-center justify-center py-8">
             <LoadingSpinner size="xl" tone="info" />
             <span class="ml-3 text-muted">Checking license...</span>
           </div>
@@ -123,6 +127,7 @@ export const AgentProfilesPanel: Component = () => {
             action={
               <div class="flex items-center gap-2">
                 <Button
+                  ref={newProfileButton}
                   type="button"
                   variant="primary"
                   size="mdCompact"
@@ -204,14 +209,20 @@ export const AgentProfilesPanel: Component = () => {
                           type="button"
                           onClick={() => handleEdit(profile)}
                           class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1.5 hover:text-blue-600 hover:bg-blue-50 sm:min-h-0 sm:min-w-0 dark:hover:text-blue-400 dark:hover:bg-blue-900/25"
+                          aria-label={`Edit ${profile.name}`}
                           title="Edit profile"
                         >
                           <Pencil class="w-4 h-4" />
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(profile)}
+                          onClick={async () => {
+                            await handleDelete(profile);
+                            // The row and its button are gone.
+                            focusIfLost(() => newProfileButton);
+                          }}
                           class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1.5 hover:text-red-600 hover:bg-red-50 sm:min-h-0 sm:min-w-0 dark:hover:text-red-400 dark:hover:bg-red-900/25"
+                          aria-label={`Delete ${profile.name}`}
                           title="Delete profile"
                         >
                           <Trash2 class="w-4 h-4" />
@@ -341,9 +352,9 @@ export const AgentProfilesPanel: Component = () => {
             >
               <div class="w-full">
                 <div class="flex items-center justify-between px-6 py-4 border-b border-border">
-                  <h3 class="text-lg font-semibold text-base-content">
+                  <h2 class="text-lg font-semibold text-base-content">
                     {editingProfile() ? 'Edit Profile' : 'New Profile'}
-                  </h3>
+                  </h2>
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
@@ -371,7 +382,9 @@ export const AgentProfilesPanel: Component = () => {
                       Profile Name
                     </label>
                     <input
+                      ref={profileNameInput}
                       id="agent-profile-name"
+                      required
                       type="text"
                       value={formName()}
                       onInput={(e) => setFormName(e.currentTarget.value)}
@@ -384,7 +397,7 @@ export const AgentProfilesPanel: Component = () => {
                   <FormTextarea
                     label={
                       <>
-                        Description <span class="text-slate-400 font-normal">(optional)</span>
+                        Description <span class="text-muted font-normal">(optional)</span>
                       </>
                     }
                     labelClass="block text-sm font-medium text-base-content"
@@ -410,6 +423,7 @@ export const AgentProfilesPanel: Component = () => {
                             <Show when={setting.type === 'boolean'}>
                               <button
                                 type="button"
+                                aria-describedby={`agent-setting-${setting.key}-help`}
                                 aria-label={`${setting.label}: ${String(formSettings()[setting.key] ?? 'default')}`}
                                 aria-pressed={
                                   formSettings()[setting.key] === undefined
@@ -448,6 +462,7 @@ export const AgentProfilesPanel: Component = () => {
                             <Show when={setting.type === 'select'}>
                               <FormSelect
                                 label={`${setting.label} value`}
+                                aria-describedby={`agent-setting-${setting.key}-help`}
                                 labelClass="sr-only"
                                 fieldBaseClass="contents"
                                 value={(formSettings()[setting.key] as string) || ''}
@@ -466,6 +481,7 @@ export const AgentProfilesPanel: Component = () => {
                               <input
                                 type="text"
                                 aria-label={setting.label}
+                                aria-describedby={`agent-setting-${setting.key}-help`}
                                 value={(formSettings()[setting.key] as string) || ''}
                                 onInput={(e) =>
                                   updateSetting(setting.key, e.currentTarget.value || undefined)
@@ -478,6 +494,7 @@ export const AgentProfilesPanel: Component = () => {
                               <input
                                 type="text"
                                 aria-label={setting.label}
+                                aria-describedby={`agent-setting-${setting.key}-help`}
                                 value={(formSettings()[setting.key] as string) || ''}
                                 onInput={(e) =>
                                   updateSetting(setting.key, e.currentTarget.value || undefined)
@@ -487,7 +504,9 @@ export const AgentProfilesPanel: Component = () => {
                               />
                             </Show>
                           </div>
-                          <p class="text-xs text-muted">{setting.description}</p>
+                          <p id={`agent-setting-${setting.key}-help`} class="text-xs text-muted">
+                            {setting.description}
+                          </p>
                         </div>
                       )}
                     </For>
@@ -495,7 +514,7 @@ export const AgentProfilesPanel: Component = () => {
                     {/* Unknown Keys Section */}
                     <Show when={unknownKeys().length > 0}>
                       <div class="pt-3 mt-3 border-t border-border">
-                        <p class="text-xs text-amber-600 dark:text-amber-400 mb-2">
+                        <p class="text-xs text-amber-700 dark:text-amber-400 mb-2">
                           Additional settings (not in standard list):
                         </p>
                         <For each={unknownKeys()}>
@@ -523,8 +542,12 @@ export const AgentProfilesPanel: Component = () => {
                                   />
                                   <button
                                     type="button"
-                                    onClick={() => updateSetting(key, undefined)}
-                                    class="inline-flex min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-sm text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/25"
+                                    onClick={() => {
+                                      updateSetting(key, undefined);
+                                      focusIfLost(() => profileNameInput);
+                                    }}
+                                    class="inline-flex min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-sm text-muted hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/25"
+                                    aria-label={`Remove ${key}`}
                                     title="Remove this setting"
                                   >
                                     <svg

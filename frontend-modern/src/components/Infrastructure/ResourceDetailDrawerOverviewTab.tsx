@@ -628,9 +628,9 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
               blocks, still behind this one Details entrance. */}
           <Show when={hasPlatformDetails()}>
             <section data-testid="resource-platform-details" class="space-y-2">
-              <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
+              <h3 class="text-[11px] font-medium uppercase tracking-wide text-muted">
                 Platform details
-              </h4>
+              </h3>
               <div
                 data-testid="resource-support-sections"
                 class="flex flex-wrap gap-3 *:flex-1 *:basis-[calc(50%-0.375rem)] *:min-w-[260px] *:max-w-full *:overflow-hidden"

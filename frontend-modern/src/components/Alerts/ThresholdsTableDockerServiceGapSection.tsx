@@ -5,6 +5,7 @@ import Toggle from '@/components/shared/Toggle';
 import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
 import type { ThresholdPairIssue } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 type ServiceGapFieldKey = 'serviceWarnGapPercent' | 'serviceCriticalGapPercent';
 
@@ -128,7 +129,11 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
 
   return (
     <div ref={state.registerSection?.('dockerServiceGap')} class="scroll-mt-24">
-      <Card padding="md" tone="card" class={`mb-6 ${hostsDisabled() ? 'opacity-75' : ''}`.trim()}>
+      <Card
+        padding="md"
+        tone="card"
+        class={`mb-6 ${hostsDisabled() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''}`.trim()}
+      >
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-sm font-semibold text-base-content">{p.title}</h3>

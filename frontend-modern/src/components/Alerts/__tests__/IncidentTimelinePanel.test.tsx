@@ -442,4 +442,31 @@ describe('IncidentTimelinePanel', () => {
     setSaving(true);
     expect(screen.getByRole('button', { name: 'Saving...' })).toHaveAttribute('aria-busy', 'true');
   });
+
+  it('returns to the note field once a note is saved', async () => {
+    const [draft, setDraft] = createSignal('checked the host');
+    const [saving, setSaving] = createSignal(false);
+    render(() => (
+      <IncidentTimelinePanel
+        loading={() => false}
+        error={() => false}
+        timeline={() => makeTimeline()}
+        filters={() => new Set(['command'])}
+        setFilters={vi.fn()}
+        filterVariant="compact"
+        eventCardVariant="surface"
+        noteDraft={draft}
+        onNoteDraftChange={setDraft}
+        noteSaving={saving}
+        onSaveNote={() => setSaving(true)}
+        onRetry={vi.fn()}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Note' }));
+    setDraft('');
+    setSaving(false);
+    await vi.waitFor(() =>
+      expect(screen.getByPlaceholderText('Add a note for this incident...')).toHaveFocus(),
+    );
+  });
 });

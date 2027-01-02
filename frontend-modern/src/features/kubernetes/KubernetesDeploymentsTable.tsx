@@ -301,14 +301,14 @@ export const KubernetesDeploymentsTable: Component<{
                         {cluster()}
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${freshness() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${freshness() ? ' last-known-reading' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.desiredReplicas ?? 0}
                         />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' last-known-reading' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.updatedReplicas ?? 0}
@@ -316,7 +316,7 @@ export const KubernetesDeploymentsTable: Component<{
                       </TableCell>
                       {/* Ready is the count behind the dot's replica verdict. */}
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} ${getPlatformStatusTextToneClass(indicator().variant) || 'text-base-content'}${freshness() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} ${getPlatformStatusTextToneClass(indicator().variant) || 'text-base-content'}${freshness() ? ' last-known-reading' : ''}`}
                         data-kubernetes-deployment-ready={indicator().variant}
                       >
                         <PlatformTableNumberValue
@@ -327,14 +327,14 @@ export const KubernetesDeploymentsTable: Component<{
                         </span>
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content${freshness() ? ' last-known-reading' : ''}`}
                       >
                         <PlatformTableNumberValue
                           value={deployment.kubernetes?.availableReplicas ?? 0}
                         />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${freshness() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${freshness() ? ' last-known-reading' : ''}`}
                       >
                         <span title={deployment.kubernetes?.createdAt || ''}>
                           <PlatformTableRelativeTimeValue

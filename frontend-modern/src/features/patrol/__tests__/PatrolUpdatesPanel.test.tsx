@@ -383,7 +383,7 @@ describe('PatrolUpdatesPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
     expect(screen.queryByRole('checkbox', { name: /windows/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose all LXC containers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose all 2 LXC containers' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'traefik' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep 3 things updated' }));
 
@@ -409,6 +409,14 @@ describe('PatrolUpdatesPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stop all changes' }));
     expect(screen.getByText(/carries out no action, for anyone/)).toBeInTheDocument();
     expect(api.setPatrolStopped).not.toHaveBeenCalled();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(cancel).toHaveAccessibleDescription(/carries out no action, for anyone/);
+    fireEvent.click(cancel);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Stop all changes' })).toHaveFocus(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Stop all changes' }));
 
     api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: true, untilRestart: false });
     fireEvent.click(screen.getByRole('button', { name: 'Stop all changes' }));
@@ -450,7 +458,7 @@ describe('PatrolUpdatesPanel', () => {
     });
     await show([subject('one', 'agent'), subject('two', 'agent')]);
     fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Choose all Machines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose all 2 Machines' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep 2 things updated' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('one: Pulse no longer sees this.');
     expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2);
@@ -542,6 +550,12 @@ describe('PatrolUpdatesPanel', () => {
     await show([subject('a', 'agent', {}, plan())]);
     fireEvent.click(screen.getByRole('button', { name: 'Turn off updates for a' }));
     expect(api.stopPatrolUpdates).not.toHaveBeenCalled();
+    const keep = screen.getByRole('button', { name: 'Keep updating a' });
+    await waitFor(() => expect(keep).toHaveFocus());
+    fireEvent.click(keep);
+    const turnOff = screen.getByRole('button', { name: 'Turn off updates for a' });
+    await waitFor(() => expect(turnOff).toHaveFocus());
+    fireEvent.click(turnOff);
     fireEvent.click(screen.getByRole('button', { name: 'Stop updating it' }));
     await waitFor(() => expect(api.stopPatrolUpdates).toHaveBeenCalledWith('a'));
   });

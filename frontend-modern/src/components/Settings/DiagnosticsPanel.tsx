@@ -52,7 +52,12 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
               </Show>
               <button
                 type="button"
-                onClick={runDiagnostics}
+                onClick={async (event) => {
+                  const button = event.currentTarget;
+                  await runDiagnostics();
+                  // The button is disabled while it runs, which drops its focus.
+                  if (document.activeElement === document.body) button.focus();
+                }}
                 disabled={loading()}
                 aria-label={
                   loading()

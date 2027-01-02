@@ -192,9 +192,9 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
       class="max-w-lg mx-auto bg-surface border border-border overflow-hidden relative rounded-md"
     >
       <div class="p-5 sm:p-8 border-b border-border relative z-10 text-center">
-        <h2 class="text-2xl font-bold tracking-tight text-base-content">
+        <h1 class="text-2xl font-bold tracking-tight text-base-content">
           {t('setup.security.title')}
-        </h2>
+        </h1>
         <p class="text-sm text-muted mt-2">{t('setup.security.description')}</p>
       </div>
       <div class="p-5 sm:p-8 space-y-6 relative z-10">

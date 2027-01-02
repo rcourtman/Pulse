@@ -67,7 +67,7 @@ describe('InfrastructureMapDrawer', () => {
     ));
 
     const panel = screen.getByTestId('infrastructure-map-drawer');
-    expect(panel.tagName).toBe('ASIDE');
+    expect(panel).toHaveAttribute('role', 'complementary');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     const search = screen.getByTestId('infrastructure-map-drawer-search') as HTMLInputElement;

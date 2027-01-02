@@ -32,6 +32,7 @@ import {
 import { AlertResourceTableRow } from './AlertResourceTableRow';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import {
+  ALERT_THRESHOLDS_DIMMED_CLASS,
   ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
   ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
@@ -142,7 +143,9 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
   return (
     <Card padding="none" class="overflow-hidden border border-border" border={false} tone="card">
       <div class="px-4 py-3 border-b border-border">
-        <SectionHeader title={props.table.title} size="sm" />
+        <Show when={props.table.title}>
+          <SectionHeader title={props.table.title} size="sm" />
+        </Show>
       </div>
       <Table class="w-full whitespace-normal">
         <TableHeader>
@@ -206,7 +209,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
             }
           >
             <TableRow
-              class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? 'opacity-40' : ''}`}
+              class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''}`}
             >
               <Show when={canBulkEdit()}>
                 <TableCell
@@ -365,7 +368,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
             }
           >
             <TableRow
-              class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? 'opacity-40' : ''}`}
+              class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''}`}
             >
               <Show when={canBulkEdit()}>
                 <TableCell

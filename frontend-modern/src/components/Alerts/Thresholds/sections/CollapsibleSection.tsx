@@ -13,6 +13,7 @@ import {
   getAlertThresholdsSectionDisabledLabel,
   getAlertThresholdsSectionUnsavedChangesTitle,
 } from '@/utils/alertThresholdsSectionPresentation';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 interface CollapsibleSectionProps {
   /** Unique identifier for the section */
@@ -87,7 +88,7 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
 
   return (
     <div
-      class={`rounded-md border border-border transition-all duration-200 ${props.isGloballyDisabled ? 'bg-surface-alt opacity-60' : 'bg-surface'} ${props.hasChanges ? 'ring-2 ring-blue-400/50' : ''}`}
+      class={`rounded-md border border-border transition-all duration-200 ${props.isGloballyDisabled ? `bg-surface-alt ${ALERT_THRESHOLDS_DIMMED_CLASS}` : 'bg-surface'} ${props.hasChanges ? 'ring-2 ring-blue-400/50' : ''}`}
       data-testid={props.testId || `section-${props.id}`}
     >
       {/*

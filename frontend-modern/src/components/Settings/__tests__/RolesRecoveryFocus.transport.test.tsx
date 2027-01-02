@@ -375,4 +375,22 @@ describe('keyboard-safe saved Roles recovery through the consuming transport', (
       target.remove();
     },
   );
+
+  it('returns to the saved role after the editor saves it', async () => {
+    readReply = async () => json(roles);
+    const api = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) =>
+      init?.method === 'PUT' ? json(roles[1]) : api(url, init),
+    );
+    mount();
+    const name = `Edit role Fleet auditor (Role ID: ${roles[1].id})`;
+    const opener = await screen.findByRole('button', { name });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.input(dialog.getByLabelText('Description'), { target: { value: 'Changed' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Update Role' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
+  });
 });

@@ -531,9 +531,9 @@ describe('KubernetesClustersTable', () => {
 
     // Columns: Cluster(0), Context(1), Version(2), CPU(3), Memory(4), Nodes(5), Pods(6), Deployments(7)
     for (const idx of [3, 4, 5, 6, 7]) {
-      expect(healthyCells[idx]).not.toHaveClass('opacity-50');
-      expect(staleCells[idx]).toHaveClass('opacity-50');
+      expect(healthyCells[idx]).not.toHaveClass('last-known-reading');
+      expect(staleCells[idx]).toHaveClass('last-known-reading');
     }
-    expect(staleCells[0]).not.toHaveClass('opacity-50');
+    expect(staleCells[0]).not.toHaveClass('last-known-reading');
   });
 });

@@ -1262,7 +1262,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={exposedFilter() === option.value}
-                    class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-0 ${
+                    class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-6 ${
                       exposedFilter() === option.value
                         ? 'border-blue-500/60 bg-blue-500/12 text-blue-700 dark:border-blue-400/60 dark:text-blue-300'
                         : 'border-border bg-surface-alt/50 text-muted hover:bg-surface-hover hover:text-base-content'
@@ -1296,7 +1296,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                       <button
                         type="button"
                         aria-pressed={healthFilter() === option.value}
-                        class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-0 ${
+                        class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-6 ${
                           healthFilter() === option.value
                             ? 'border-blue-500/60 bg-blue-500/12 text-blue-700 dark:border-blue-400/60 dark:text-blue-300'
                             : 'border-border bg-surface-alt/50 text-muted hover:bg-surface-hover hover:text-base-content'
@@ -1320,7 +1320,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'attention'}
-                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 ${
+                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 ${
                       sortMode() === 'attention'
                         ? 'bg-surface text-base-content shadow-xs'
                         : 'text-muted hover:text-base-content'
@@ -1332,7 +1332,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'traffic'}
-                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 ${
+                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 ${
                       sortMode() === 'traffic'
                         ? 'bg-surface text-base-content shadow-xs'
                         : 'text-muted hover:text-base-content'
@@ -1374,13 +1374,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
 
   const Inspector = (inspector: { setPanelRef?: (panel: HTMLElement) => void }) => {
     return (
-      <aside
+      <section
         ref={(element) => {
           panelRef = element;
           inspector.setPanelRef?.(element);
         }}
         tabIndex={-1}
-        role={inspector.setPanelRef ? 'dialog' : undefined}
+        role={inspector.setPanelRef ? 'dialog' : 'complementary'}
         aria-modal={inspector.setPanelRef ? 'true' : undefined}
         aria-labelledby="infrastructure-map-drawer-title"
         data-testid="infrastructure-map-drawer"
@@ -1396,7 +1396,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             >
               <button
                 type="button"
-                class="-ml-1 mb-0.5 inline-flex min-h-8 items-center gap-1 rounded-xs px-1 text-[11px] font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
+                class="-ml-1 mb-0.5 inline-flex min-h-8 items-center gap-1 rounded-xs px-1 text-[11px] font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-6 sm:px-0"
                 onClick={() => props.onSelectTarget({ kind: 'all-networks' })}
               >
                 <ArrowLeftIcon class="h-3 w-3" aria-hidden="true" />
@@ -1706,7 +1706,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         <li class="flex items-center gap-1.5 px-1.5 py-0.5 transition-colors hover:bg-surface-hover/50">
                           <button
                             type="button"
-                            class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0"
+                            class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6"
                             onClick={() =>
                               props.onSelectTarget({ kind: 'network', networkId: network().id })
                             }
@@ -1752,7 +1752,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           <Button
                             variant={isActive() ? 'primaryFlat' : 'secondary'}
                             size="xs"
-                            class="min-h-8 shrink-0 px-2 py-0.5 text-[11px] sm:min-h-0"
+                            class="min-h-8 shrink-0 px-2 py-0.5 text-[11px] sm:min-h-6"
                             aria-label={
                               isActive()
                                 ? `Clear ${network().label} network filter`
@@ -1776,7 +1776,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </Match>
           </Switch>
         </div>
-      </aside>
+      </section>
     );
   };
 

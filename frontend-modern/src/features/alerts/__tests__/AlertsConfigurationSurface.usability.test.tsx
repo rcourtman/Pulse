@@ -302,4 +302,24 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     ));
     expect(screen.queryByTestId('destinations-tab')).not.toBeInTheDocument();
   });
+
+  it('returns focus to the last field when Discard removes its own bar', async () => {
+    const [changed, setChanged] = createSignal(false);
+    stateMock.loadAlertConfiguration.mockResolvedValue(undefined);
+    render(() => (
+      <AlertsConfigurationSurface
+        {...baseProps()}
+        hasUnsavedChanges={changed}
+        setHasUnsavedChanges={setChanged}
+      />
+    ));
+    const field = screen.getByLabelText('Threshold value');
+    field.focus();
+    fireEvent.input(field, { target: { value: '90' } });
+    const discard = screen.getByRole('button', { name: /^Discard/ });
+    discard.focus();
+    fireEvent.click(discard);
+    setChanged(false);
+    await vi.waitFor(() => expect(field).toHaveFocus());
+  });
 });

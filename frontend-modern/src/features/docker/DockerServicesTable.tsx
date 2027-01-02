@@ -472,7 +472,7 @@ export const DockerServicesTable: Component<{
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
                           >
                             <span
-                              class={staleNotice() ? 'opacity-50' : undefined}
+                              class={staleNotice() ? 'last-known-reading' : undefined}
                               title={staleNotice()?.detail}
                               data-desired-reading={staleNotice() ? 'last-known' : 'current'}
                             >
@@ -489,7 +489,7 @@ export const DockerServicesTable: Component<{
                             }
                           >
                             <span
-                              class={staleNotice() ? 'opacity-50' : undefined}
+                              class={staleNotice() ? 'last-known-reading' : undefined}
                               title={staleNotice()?.detail}
                               data-running-reading={staleNotice() ? 'last-known' : 'current'}
                             >
@@ -507,7 +507,7 @@ export const DockerServicesTable: Component<{
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                           >
                             <span
-                              class={`block truncate ${updateTone()}${staleNotice() ? ' opacity-50' : ''}`}
+                              class={`block truncate ${updateTone()}${staleNotice() ? ' last-known-reading' : ''}`}
                               title={updateTitle()}
                               data-docker-service-update-tone={updateTone() ? 'warning' : 'none'}
                               data-update-reading={staleNotice() ? 'last-known' : 'current'}

@@ -105,6 +105,9 @@ describe('ProLicensePlanSection in-app Pro runtime switch', () => {
 
     expect(screen.getByText('Extracting update...')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
+    // Each step is announced, not each percent.
+    expect(screen.getByText('Extracting update...').getAttribute('role')).toBe('status');
+    expect(screen.getByText('40%').closest('[role="status"]')).toBeNull();
     const progress = screen.getByRole('progressbar');
     expect(progress.getAttribute('aria-valuenow')).toBe('40');
     const button = screen.getByRole('button', { name: 'Switching to Pulse Pro...' });

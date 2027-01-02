@@ -668,7 +668,9 @@ export function DockerApplications(props: {
                     >
                       Status
                     </TableHead>
-                    <TableHead class="platform-table-phone-hidden w-8" aria-label="Open" />
+                    <TableHead class="platform-table-phone-hidden w-8">
+                      <span class="sr-only">Open</span>
+                    </TableHead>
                   </>
                 }
                 body={
@@ -699,7 +701,7 @@ export function DockerApplications(props: {
                               <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
                                 <A
                                   href={entry().path}
-                                  class="block max-w-full truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
+                                  class="-my-1.5 block max-w-full truncate rounded-xs py-1.5 font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
                                   title={entry().app.project}
                                 >
                                   {entry().app.project}
@@ -723,7 +725,7 @@ export function DockerApplications(props: {
                           >
                             <Show when={entry().serviceCount > 0} fallback="—">
                               <span
-                                class={entry().staleness ? 'opacity-50' : undefined}
+                                class={entry().staleness ? 'last-known-reading' : undefined}
                                 title={entry().staleness?.detail}
                                 data-services-reading={entry().staleness ? 'last-known' : 'current'}
                               >
@@ -738,7 +740,7 @@ export function DockerApplications(props: {
                             class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
                           >
                             <span
-                              class={entry().staleness ? 'opacity-50' : undefined}
+                              class={entry().staleness ? 'last-known-reading' : undefined}
                               title={entry().staleness?.detail}
                               data-containers-reading={entry().staleness ? 'last-known' : 'current'}
                             >

@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   onMount,
   type Component,
@@ -27,6 +28,7 @@ import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { focusWhenShown } from '@/utils/focusRescue';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PatrolCard } from './PatrolCard';
@@ -448,6 +450,7 @@ export const PatrolUpdatesPanel: Component = () => {
                     variant="ghost"
                     size="sm"
                     class={TOUCH}
+                    data-turn-off
                     aria-label={`Turn off updates for ${nameOf(props.subject)}`}
                     onClick={() => setStopping(props.subject.resource_id)}
                   >
@@ -467,7 +470,20 @@ export const PatrolUpdatesPanel: Component = () => {
               >
                 Stop updating it
               </Button>
-              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setStopping('')}>
+              <Button
+                ref={focusWhenShown}
+                variant="ghost"
+                size="sm"
+                class={TOUCH}
+                aria-label={`Keep updating ${nameOf(props.subject)}`}
+                onClick={(event) => {
+                  const actions = event.currentTarget.parentElement;
+                  setStopping('');
+                  queueMicrotask(() =>
+                    actions?.querySelector<HTMLElement>('[data-turn-off]')?.focus(),
+                  );
+                }}
+              >
                 Keep
               </Button>
             </Show>
@@ -493,7 +509,9 @@ export const PatrolUpdatesPanel: Component = () => {
   };
 
   const EverythingStops: Component = () => {
+    const descriptionId = createUniqueId();
     const [asking, setAsking] = createSignal(false);
+    let askButton: HTMLButtonElement | undefined;
     return (
       <Show
         when={!stopped()}
@@ -526,6 +544,7 @@ export const PatrolUpdatesPanel: Component = () => {
             when={asking()}
             fallback={
               <Button
+                ref={askButton}
                 variant="secondary"
                 size="sm"
                 class={TOUCH}
@@ -537,7 +556,7 @@ export const PatrolUpdatesPanel: Component = () => {
             }
           >
             <div class="flex flex-wrap items-center gap-2">
-              <p class="text-sm text-base-content">
+              <p id={descriptionId} class="text-sm text-base-content">
                 Pulse then installs no updates on what it monitors and carries out no action, for
                 anyone, until you allow it again. An update that has already begun is finished. It
                 doesn't cover updating Pulse itself or adding agents.
@@ -551,7 +570,17 @@ export const PatrolUpdatesPanel: Component = () => {
               >
                 Stop all changes
               </Button>
-              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setAsking(false)}>
+              <Button
+                ref={focusWhenShown}
+                variant="ghost"
+                size="sm"
+                class={TOUCH}
+                aria-describedby={descriptionId}
+                onClick={() => {
+                  setAsking(false);
+                  queueMicrotask(() => askButton?.focus());
+                }}
+              >
                 Cancel
               </Button>
             </div>
@@ -563,7 +592,9 @@ export const PatrolUpdatesPanel: Component = () => {
 
   // Patrol takes turns by itself: the same updates go to one machine first.
   const UpdateAll: Component<{ subjects: PatrolUpdateSubject[] }> = (props) => {
+    const descriptionId = createUniqueId();
     const [asking, setAsking] = createSignal(false);
+    let askButton: HTMLButtonElement | undefined;
     const ready = () => (stopped() ? [] : props.subjects.filter(canUpdateNow));
     const start = async () => {
       setErrors([]);
@@ -586,6 +617,7 @@ export const PatrolUpdatesPanel: Component = () => {
           when={asking()}
           fallback={
             <Button
+              ref={askButton}
               variant="secondary"
               size="sm"
               class={`ml-auto ${TOUCH}`}
@@ -597,7 +629,7 @@ export const PatrolUpdatesPanel: Component = () => {
           }
         >
           <div class="flex w-full flex-wrap items-center gap-2 py-1">
-            <p class="text-sm text-muted">
+            <p id={descriptionId} class="text-sm text-muted">
               Patrol updates them one at a time. The same updates go to one of them first, and to
               the others once that one has worked for 15 minutes.
             </p>
@@ -610,7 +642,17 @@ export const PatrolUpdatesPanel: Component = () => {
             >
               Update {ready().length} now
             </Button>
-            <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setAsking(false)}>
+            <Button
+              ref={focusWhenShown}
+              variant="ghost"
+              size="sm"
+              class={TOUCH}
+              aria-describedby={descriptionId}
+              onClick={() => {
+                setAsking(false);
+                queueMicrotask(() => askButton?.focus());
+              }}
+            >
               Cancel
             </Button>
           </div>
@@ -656,7 +698,7 @@ export const PatrolUpdatesPanel: Component = () => {
                       variant="ghost"
                       size="sm"
                       class={TOUCH}
-                      aria-label={`${everyone() ? 'Clear' : 'Choose all'} ${label}`}
+                      aria-label={`${everyone() ? 'Clear' : `Choose all ${ids().length}`} ${label}`}
                       onClick={() => choose(ids(), !everyone())}
                     >
                       {everyone() ? 'Clear' : `Choose all ${ids().length}`}

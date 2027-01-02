@@ -6,6 +6,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
+import { showRest } from '@/utils/focusRescue';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -83,7 +84,7 @@ const LogEntry: Component<{
           variant={VARIANT[props.entry.kind]}
           title={
             <>
-              <span class="font-medium text-base-content">{props.entry.name}</span>
+              <span class="font-medium text-base-content">{props.entry.name}</span>{' '}
               <Show when={props.entry.check && !UPDATES.has(props.entry.kind)}>
                 <span class="ml-2 hidden text-xs text-muted sm:inline">
                   {patrolRoundCheckLabel(props.entry.check!)}
@@ -208,6 +209,7 @@ export const PatrolLogPanel: Component = () => {
   const { entries, state, load } = usePatrolLog();
   const Name = usePatrolResourceName();
   const [showsAll, setShowsAll] = createSignal(false);
+  let list: HTMLOListElement | undefined;
   const [onlyUpdates, setOnlyUpdates] = createSignal(false);
   const updates = createMemo(() => entries().filter((entry) => UPDATES.has(entry.kind)));
   const canFilter = () => updates().length > 0 && updates().length < entries().length;
@@ -248,7 +250,7 @@ export const PatrolLogPanel: Component = () => {
         <Show when={state() === 'failed'}>
           <LogUnread retained={entries().length > 0} onRetry={() => void load()} />
         </Show>
-        <ol class="divide-y divide-border">
+        <ol ref={list} class="divide-y divide-border">
           <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
         </ol>
         <Show when={!showsAll() && listed().length > PREVIEW}>
@@ -257,7 +259,7 @@ export const PatrolLogPanel: Component = () => {
               variant="ghost"
               size="sm"
               class="min-h-11 sm:min-h-0"
-              onClick={() => setShowsAll(true)}
+              onClick={() => showRest(list, () => setShowsAll(true))}
             >
               Show all {listed().length}
             </Button>

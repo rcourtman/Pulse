@@ -492,7 +492,7 @@ export const KubernetesNodesTable: Component<{
                         memoryFallback={<PlatformTableMetricFallback />}
                       />
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedMetrics() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedMetrics() ? ' last-known-reading' : ''}`}
                       >
                         {formatPlatformTableUptimeValue(node.uptime)}
                       </TableCell>

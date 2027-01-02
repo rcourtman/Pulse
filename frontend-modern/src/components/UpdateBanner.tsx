@@ -272,7 +272,7 @@ export function UpdateBanner() {
                   <button
                     type="button"
                     onClick={() => setIsExpanded(true)}
-                    class="max-sm:hidden rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/70 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
+                    class="max-sm:hidden min-h-6 rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/70 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
                   >
                     Review checks
                   </button>
@@ -359,7 +359,7 @@ export function UpdateBanner() {
                     href={releaseNotesUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden sm:inline short-phone:hidden hover:text-blue-700 dark:hover:text-blue-300 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
+                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden min-h-6 items-center sm:inline-flex short-phone:hidden hover:text-blue-700 dark:hover:text-blue-300 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                   >
                     View details →
                   </a>

@@ -303,7 +303,7 @@ export const AvailabilityChecksTable: Component<{
   const historyByTarget = createMemo(
     () =>
       new Map(
-        (history()?.response?.targets ?? [])
+        (history.latest?.response?.targets ?? [])
           .filter((target) => Boolean(target && typeof target.targetId === 'string'))
           .map((target) => [target.targetId, target]),
       ),
@@ -503,7 +503,7 @@ export const AvailabilityChecksTable: Component<{
                   resources={orderedChecks()}
                   historyByTarget={historyByTarget()}
                   historyLoading={history.loading}
-                  historyError={history()?.error}
+                  historyError={history.latest?.error}
                   historyRange={historyRange()}
                   onHistoryRangeChange={setHistoryRange}
                   probeAgentOptions={props.probeAgentOptions}
@@ -515,7 +515,7 @@ export const AvailabilityChecksTable: Component<{
               </Suspense>
             }
           >
-            <Show when={history()?.error}>
+            <Show when={history.latest?.error}>
               <InlineNotice
                 tone="warning"
                 role="alert"

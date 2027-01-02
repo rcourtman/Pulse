@@ -464,12 +464,12 @@ describe('OrganizationAccessPanel', () => {
     ).toHaveAccessibleDescription(
       'Checking saved members and invitations for org-a. Restarting does not repeat a change.',
     );
-    expect(screen.queryByText('Invite Member', { selector: 'h4' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Invite Member', { selector: 'h3' })).not.toBeInTheDocument();
 
     orgDeferred.resolve(baseOrg);
 
     const heading = await screen.findByText('Invite Member', {
-      selector: 'h4',
+      selector: 'h3',
     });
     expect(heading).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Invite Member' })).toBe(heading);
@@ -492,6 +492,17 @@ describe('OrganizationAccessPanel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(role).toHaveValue('viewer');
     expectNoWrites();
+  });
+
+  it('returns to the role control when an ownership transfer is cancelled', async () => {
+    renderPanel();
+    const role = await screen.findByRole('combobox', { name: 'Role for user-2' });
+    role.focus();
+    fireEvent.change(role, { target: { value: 'owner' } });
+    // Browsers drop focus from the control the open dialog disables; jsdom does not.
+    role.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(role).toHaveFocus());
   });
 
   it('displays the saved Owner to a non-owner admin without offering another ownership grant', async () => {

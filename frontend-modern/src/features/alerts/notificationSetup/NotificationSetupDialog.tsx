@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from 'solid-js';
 import { A } from '@solidjs/router';
 import CheckCircle2Icon from 'lucide-solid/icons/check-circle-2';
@@ -75,6 +76,8 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   onCleanup(() => {
     disposed = true;
     unsubscribe();
+    // The card that opened this goes away once alerts are on.
+    focusIfLost(() => document.querySelector<HTMLElement>('main'));
   });
 
   onMount(async () => {

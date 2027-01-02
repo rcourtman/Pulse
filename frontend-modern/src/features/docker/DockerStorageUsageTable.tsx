@@ -83,7 +83,7 @@ const bucketValue = (
   const title = staleNotice ? `${baseTitle} — ${staleNotice.detail}` : baseTitle;
   return (
     <span
-      class={`block truncate tabular-nums text-base-content${staleNotice ? ' opacity-50' : ''}`}
+      class={`block truncate tabular-nums text-base-content${staleNotice ? ' last-known-reading' : ''}`}
       title={title}
       data-storage-reading={staleNotice ? 'last-known' : 'current'}
     >

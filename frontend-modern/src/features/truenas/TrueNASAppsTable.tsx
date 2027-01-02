@@ -418,7 +418,7 @@ export const TrueNASAppsTable: Component<{
                         fallback={<PlatformTableMetricFallback />}
                       >
                         <div
-                          class={staleNotice() ? 'opacity-50' : undefined}
+                          class={staleNotice() ? 'last-known-reading' : undefined}
                           title={staleNotice()?.detail}
                           data-cpu-reading={staleNotice() ? 'last-known' : undefined}
                         >
@@ -439,7 +439,7 @@ export const TrueNASAppsTable: Component<{
                     <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
                       <Show when={memory().hasMetric} fallback={<PlatformTableMetricFallback />}>
                         <div
-                          class={staleNotice() ? 'opacity-50' : undefined}
+                          class={staleNotice() ? 'last-known-reading' : undefined}
                           title={staleNotice()?.detail}
                           data-memory-reading={staleNotice() ? 'last-known' : undefined}
                         >
@@ -463,7 +463,7 @@ export const TrueNASAppsTable: Component<{
                         fallback={containerCount() || '-'}
                       >
                         <span
-                          class="opacity-50"
+                          class="last-known-reading"
                           title={staleNotice()!.detail}
                           data-containers-reading="last-known"
                         >
@@ -488,7 +488,7 @@ export const TrueNASAppsTable: Component<{
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('badge')}>
                       <div
-                        class={staleNotice() ? 'opacity-50' : undefined}
+                        class={staleNotice() ? 'last-known-reading' : undefined}
                         title={staleNotice()?.detail}
                         data-updates-reading={staleNotice() ? 'last-known' : undefined}
                       >

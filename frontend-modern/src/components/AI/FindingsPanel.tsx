@@ -221,6 +221,26 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     'not_an_issue' | 'expected_behavior' | 'will_fix_later'
   >('will_fix_later');
   const [dismissNote, setDismissNote] = createSignal('');
+  // A form opens below the button that asked for it, often off screen.
+  let formOpener: HTMLElement | undefined;
+  const focusForm = (e: Event, form: 'note' | 'dismiss' | 'rule') => {
+    if (e.currentTarget instanceof HTMLElement) formOpener = e.currentTarget;
+    queueMicrotask(() =>
+      panelRoot?.querySelector<HTMLElement>(`[data-finding-form="${form}"]`)?.focus(),
+    );
+  };
+  const leaveForm = (findingId: string) => {
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const target = formOpener?.isConnected
+        ? formOpener
+        : panelRoot?.querySelector<HTMLElement>(
+            `#${CSS.escape(`finding-${findingId}-manage`)} > summary`,
+          );
+      target?.focus();
+    });
+  };
 
   const isPatrolFindingsSource = createMemo(() => props.findingsSource === 'patrol');
   const hasActionToReview = (finding: UnifiedFinding) =>
@@ -715,6 +735,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     setDismissNote('');
     setDismissingId(finding.id);
     setExpandedId(finding.id);
+    focusForm(e, 'dismiss');
   };
 
   const handleConfirmDismiss = async (findingId: string, e: Event) => {
@@ -730,15 +751,17 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     if (ok) {
       // A failed save keeps the panel open, and with it the reason and note.
       setDismissingId(null);
+      leaveForm(findingId);
       notificationStore.success('Finding dismissed');
     } else {
       notificationStore.error('Failed to dismiss finding');
     }
   };
 
-  const handleCancelDismiss = (e: Event) => {
+  const handleCancelDismiss = (findingId: string, e: Event) => {
     e.stopPropagation();
     setDismissingId(null);
+    leaveForm(findingId);
   };
 
   const handleReopen = async (finding: UnifiedFinding, e: Event) => {
@@ -802,6 +825,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     if (!canWriteFindingNotes()) return;
     setEditingNoteId(finding.id);
     setNoteText(finding.userNote || '');
+    focusForm(e, 'note');
   };
 
   const handleSaveNote = async (finding: UnifiedFinding, e: Event) => {
@@ -812,15 +836,17 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     setActionLoading(null);
     if (ok) {
       setEditingNoteId(null);
+      leaveForm(finding.id);
       notificationStore.success('Note saved');
     } else {
       notificationStore.error('Failed to save note');
     }
   };
 
-  const handleCancelNote = (e: Event) => {
+  const handleCancelNote = (findingId: string, e: Event) => {
     e.stopPropagation();
     setEditingNoteId(null);
+    leaveForm(findingId);
   };
 
   // Create rule from this is the promotion path: take the operator's
@@ -846,11 +872,13 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     setCreatingRuleForId(finding.id);
     setCreateRuleDescription(finding.userNote || '');
     setExpandedId(finding.id);
+    focusForm(e, 'rule');
   };
 
-  const handleCancelCreateRule = (e: Event) => {
+  const handleCancelCreateRule = (findingId: string, e: Event) => {
     e.stopPropagation();
     setCreatingRuleForId(null);
+    leaveForm(findingId);
   };
 
   const handleConfirmCreateRule = async (finding: UnifiedFinding, e: Event) => {
@@ -880,6 +908,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         `Rule created: future ${scope.category} findings on ${scope.resourceName} will auto-dismiss`,
       );
       setCreatingRuleForId(null);
+      leaveForm(finding.id);
       // Refresh so the operator sees the finding update (typically the
       // rule takes effect on next Patrol cycle, but the local view
       // should reflect the audit-trail-of-record).
@@ -1036,11 +1065,11 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         } ${
           finding.status === 'active'
             ? finding.acknowledgedAt
-              ? 'opacity-60 hover:opacity-80 bg-surface-alt'
+              ? 'opacity-95 hover:opacity-100 bg-surface-alt'
               : isPatrolFindingsSource()
                 ? ''
                 : 'hover:bg-surface-hover'
-            : 'opacity-60 bg-surface-alt hover:opacity-80'
+            : 'opacity-95 bg-surface-alt hover:opacity-100'
         }`}
       >
         {/* Finding header */}
@@ -1736,6 +1765,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             <textarea
               class="w-full text-sm rounded-sm border border-border bg-surface text-base-content px-2 py-1.5 resize-none focus:outline-hidden focus:ring-1 focus:ring-blue-500"
               rows={3}
+              data-finding-form="note"
               aria-label="Context note for Patrol"
               value={noteText()}
               onInput={(e) => setNoteText(e.currentTarget.value)}
@@ -1752,7 +1782,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </button>
               <button
                 type="button"
-                onClick={handleCancelNote}
+                onClick={(e) => handleCancelNote(finding.id, e)}
                 class="inline-flex min-h-11 items-center rounded-sm border border-border px-3 py-1 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel
@@ -2030,9 +2060,18 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             visually but uses neutral surface styling — this isn't a
             dismissal, it's a permanent commitment. */}
         <Show when={canCreateSuppressionRules() && creatingRuleForId() === finding.id}>
-          <div class="mt-2 p-2 rounded-sm border border-border bg-surface-alt">
+          <div
+            role="group"
+            tabindex="-1"
+            data-finding-form="rule"
+            aria-labelledby={`finding-${finding.id}-rule-title`}
+            class="mt-2 p-2 rounded-sm border border-border bg-surface-alt focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="text-xs font-medium text-base-content">
+              <span
+                id={`finding-${finding.id}-rule-title`}
+                class="text-xs font-medium text-base-content"
+              >
                 Create suppression rule for{' '}
                 <span class="font-semibold">
                   {getFindingSuppressionRuleScope(finding).resourceName}
@@ -2073,7 +2112,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </button>
               <button
                 type="button"
-                onClick={handleCancelCreateRule}
+                onClick={(e) => handleCancelCreateRule(finding.id, e)}
                 class="inline-flex min-h-11 items-center rounded-sm border border-border px-3 py-1 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel
@@ -2086,9 +2125,18 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             "Pulse should know this is expected"), "Dismiss as" for the
             other reasons (past-looking, "make this go away"). */}
         <Show when={canTriageFindings() && dismissingId() === finding.id}>
-          <div class="mt-2 p-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25">
+          <div
+            role="group"
+            tabindex="-1"
+            data-finding-form="dismiss"
+            aria-labelledby={`finding-${finding.id}-dismiss-title`}
+            class="mt-2 p-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="text-xs font-medium text-red-700 dark:text-red-300">
+              <span
+                id={`finding-${finding.id}-dismiss-title`}
+                class="text-xs font-medium text-red-700 dark:text-red-300"
+              >
                 {dismissReason() === 'expected_behavior'
                   ? 'Remembering as expected'
                   : `Dismiss as: ${formatIdentifierLabel(dismissReason())}`}
@@ -2153,7 +2201,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </button>
               <button
                 type="button"
-                onClick={handleCancelDismiss}
+                onClick={(e) => handleCancelDismiss(finding.id, e)}
                 class="inline-flex min-h-11 items-center rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel

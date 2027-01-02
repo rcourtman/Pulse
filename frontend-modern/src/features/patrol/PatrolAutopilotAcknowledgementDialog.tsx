@@ -1,4 +1,5 @@
 import { For, createSignal, type Component } from 'solid-js';
+import { rescueFocus } from '@/utils/focusRescue';
 import XIcon from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
@@ -38,7 +39,7 @@ export const PatrolAutopilotAcknowledgementDialog: Component<{ state: PatrolInte
       closeOnBackdrop={!props.state.isUpdatingAutonomy()}
       panelClass="max-w-2xl"
     >
-      <div class="flex max-h-[min(90vh,800px)] flex-col">
+      <div ref={rescueFocus} class="flex max-h-[min(90vh,800px)] flex-col">
         <header class="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
             <p class="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
@@ -105,7 +106,7 @@ export const PatrolAutopilotAcknowledgementDialog: Component<{ state: PatrolInte
           <label class="mt-5 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface-hover p-4 text-sm">
             <input
               type="checkbox"
-              class="mt-1 h-4 w-4"
+              class="mt-1 h-4 w-4 shrink-0"
               checked={accepted()}
               onChange={(event) => setAccepted(event.currentTarget.checked)}
             />

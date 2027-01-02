@@ -73,6 +73,7 @@ function renderDiscoverySettingsForm(options: { initialMode?: 'auto' | 'custom' 
     discoveryMode,
     discoverySubnetDraft,
     handleDiscoveryModeChange,
+    setDiscoverySubnetError,
   };
 }
 
@@ -148,5 +149,19 @@ describe('DiscoverySettingsForm', () => {
     await waitFor(() => expect(discoverySubnetDraft()).toBe('10.0.0.0/24'));
     expect(first).toHaveAttribute('aria-pressed', 'false');
     expect(second).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('names the scanning switch and links a subnet error to its field', () => {
+    const { setDiscoverySubnetError } = renderDiscoverySettingsForm({ initialMode: 'custom' });
+    expect(screen.getByRole('button', { name: 'Automatic scanning' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    setDiscoverySubnetError('Use a subnet such as 192.168.1.0/24.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Use a subnet such as 192.168.1.0/24.');
+    const field = document.getElementById('discoverySubnetInput');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(/Use a subnet such as/);
   });
 });

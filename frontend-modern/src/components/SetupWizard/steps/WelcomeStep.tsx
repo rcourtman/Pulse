@@ -232,9 +232,9 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
       <Show when={!props.isUnlocked}>
         <div class="p-6 sm:p-8 max-w-2xl mx-auto bg-surface border border-border rounded-md text-left">
-          <h3 class="text-lg font-semibold text-base-content mb-2 tracking-tight">
+          <h2 class="text-lg font-semibold text-base-content mb-2 tracking-tight">
             {t('setup.welcome.unlockTitle')}
-          </h3>
+          </h2>
           <Show
             when={simple()}
             fallback={

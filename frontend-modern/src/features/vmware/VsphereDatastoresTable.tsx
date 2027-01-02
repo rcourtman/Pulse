@@ -340,7 +340,7 @@ export const VsphereDatastoresTable: Component<{
                         'usage',
                         unifiedPlatformOverrideIdCandidates(datastore),
                       );
-                    const staleMetricClass = () => (issue()?.stale ? 'opacity-50' : '');
+                    const staleMetricClass = () => (issue()?.stale ? 'last-known-reading' : '');
                     const detailRowId = () => drawer.detailRowId(datastore);
                     const isExpanded = () => drawer.isExpanded(datastore);
                     return (

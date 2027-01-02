@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from 'solid-js';
 
 import { findInlineDetailElement } from '@/components/shared/contextualFocus';
@@ -159,10 +160,10 @@ export function useWorkloadViewportSync(options: WorkloadsWorkloadViewportSyncOp
     const body = options.tableBodyRef();
     const scrollContainer = body ? findWindowedPageScrollContainer(body) : null;
     if (scrollContainer) {
-      scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollContainer.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
       return;
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
   };
 
   return {

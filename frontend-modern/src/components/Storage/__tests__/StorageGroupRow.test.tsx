@@ -116,20 +116,22 @@ describe('StorageGroupRow', () => {
     ));
 
     expect(screen.getByText('2 stale')).toBeVisible();
-    expect(container.querySelector('[data-usage-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(container.querySelector('[data-usage-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
     const label = container.querySelector('[data-group-usage-reading="last-known"]');
     expect(label).toHaveAttribute(
       'title',
       'Poll failed. Retained last-known storage values for every item in this group.',
     );
-    expect(label).toHaveClass('opacity-50');
+    expect(label).toHaveClass('last-known-reading');
     expect(label).toHaveTextContent('40%, last known');
 
     const recovered = makeGroup();
     setGroup({ ...recovered, items: [staleGroup.items[0], recovered.items[1]] });
     expect(screen.getByText('1 stale')).toBeVisible();
     const mixed = container.querySelector('[data-usage-reading="mixed"]');
-    expect(mixed).not.toHaveClass('opacity-50');
+    expect(mixed).not.toHaveClass('last-known-reading');
     expect(container.querySelector('[data-group-usage-reading="mixed"]')).toHaveTextContent('40%');
     fireEvent.mouseEnter(mixed!.firstElementChild!, { clientX: 120, clientY: 80 });
     expect(screen.getByTestId('storage-bar-stale-note')).toHaveTextContent(

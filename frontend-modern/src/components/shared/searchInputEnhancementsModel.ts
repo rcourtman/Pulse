@@ -19,7 +19,7 @@ export function getSearchHistoryToggleTitle(historyCount: number): string {
 }
 
 export function getSearchHistoryDeleteButtonClass(): string {
-  return 'ml-1 flex h-6 w-6 items-center justify-center rounded-sm text-slate-400 transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
+  return 'ml-1 flex h-6 w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
 }
 
 export function getSearchHistoryClearButtonClass(): string {

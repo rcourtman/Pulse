@@ -547,9 +547,9 @@ describe('KubernetesNodesTable', () => {
 
     // Columns: Node(0), Status(1), Cluster(2), Roles(3), Kubelet(4), Runtime(5), CPU(6), Memory(7), Uptime(8), Capacity(9)
     for (const idx of [6, 7, 8]) {
-      expect(pureCells[idx]).toHaveClass('opacity-50');
-      expect(hybridCells[idx]).not.toHaveClass('opacity-50');
+      expect(pureCells[idx]).toHaveClass('last-known-reading');
+      expect(hybridCells[idx]).not.toHaveClass('last-known-reading');
     }
-    expect(pureCells[0]).not.toHaveClass('opacity-50');
+    expect(pureCells[0]).not.toHaveClass('last-known-reading');
   });
 });

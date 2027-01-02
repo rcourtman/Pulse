@@ -256,9 +256,11 @@ describe('FindingsPanel overdue commitments filter', () => {
     expect(closeReview.className).not.toContain('ring-primary');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
-    expect(screen.getByRole('textbox', { name: 'Context note for Patrol' })).toBeInTheDocument();
+    const note = screen.getByRole('textbox', { name: 'Context note for Patrol' });
+    await waitFor(() => expect(note).toHaveFocus());
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByText('Resolve or dismiss')).toHaveFocus());
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Later' }));
     expect(screen.getByRole('textbox', { name: 'Optional dismissal note' })).toBeInTheDocument();
   });

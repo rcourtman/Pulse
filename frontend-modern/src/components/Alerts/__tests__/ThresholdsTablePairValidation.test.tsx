@@ -16,6 +16,7 @@ import {
   ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
   ALERT_THRESHOLDS_SECTION_TITLES,
 } from '@/utils/alertThresholdsPresentation';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 /** Simulates select-all + typing each character into a numeric input. */
 function typeCharacterByCharacter(input: HTMLInputElement, digits: string) {
@@ -544,14 +545,18 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
       />
     ));
 
-    expect(screen.getByTestId('section-dockerContainers').className).toContain('opacity-60');
+    expect(screen.getByTestId('section-dockerContainers').className).toContain(
+      ALERT_THRESHOLDS_DIMMED_CLASS,
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Container alerts are off while all Docker alerts are disabled under Container Runtimes.',
     );
     expect(screen.queryByRole('switch', { name: 'Global alerts toggle' })).toBeNull();
 
     setHostsDisabled(false);
-    expect(screen.getByTestId('section-dockerContainers').className).not.toContain('opacity-60');
+    expect(screen.getByTestId('section-dockerContainers').className).not.toContain(
+      ALERT_THRESHOLDS_DIMMED_CLASS,
+    );
     expect(screen.queryByRole('status')).toBeNull();
   });
 });

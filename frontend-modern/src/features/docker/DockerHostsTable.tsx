@@ -573,7 +573,7 @@ export const DockerHostsTable: Component<{
                       );
                     });
                     const dotLabel = () => describeHostRowStatus(indicator(), hostAlert().reason);
-                    const staleMetricClass = () => (staleness() ? 'opacity-50' : '');
+                    const staleMetricClass = () => (staleness() ? 'last-known-reading' : '');
                     const temperature = () =>
                       canRenderMetrics()
                         ? getPlatformTableFiniteMetric(host.temperature ?? docker()?.temperature)
@@ -643,9 +643,8 @@ export const DockerHostsTable: Component<{
                                           controlsId={scope().sectionId}
                                           selected={isContainerScopeSelected()}
                                           onSelect={() => scope().onShow(host)}
-                                        >
-                                          {rowName().name}
-                                        </PlatformHostScopeNameButton>
+                                          visibleName={rowName().name}
+                                        />
                                       )}
                                     </Show>
                                   </ResourceNameWithWebInterfaceLink>

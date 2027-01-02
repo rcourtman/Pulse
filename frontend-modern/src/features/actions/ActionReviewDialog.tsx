@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import { formatRelativeTime } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -7,6 +8,7 @@ import {
   lazy,
   createResource,
   createEffect,
+  on,
   createMemo,
   createSignal,
   onCleanup,
@@ -84,6 +86,9 @@ export const ActionReviewDialog: Component<{
   const [recoveryReason, setRecoveryReason] = createSignal('');
   const [recoveryConfirmed, setRecoveryConfirmed] = createSignal(false);
   const audit = () => props.detail?.audit;
+  // The dialog sets itself up again, focus included, whenever this changes, so
+  // a fresh record of the same action must not look like a new opening.
+  const isOpen = createMemo(() => Boolean(props.detail));
   const receiptWaiting = () =>
     audit()?.state === 'executing' && props.detail?.attempt?.state === 'receipt_pending';
   const originDestination = () => getActionOriginDestination(audit()?.origin);
@@ -229,6 +234,22 @@ export const ActionReviewDialog: Component<{
       setRunningStep(undefined);
     });
   });
+  // A decision disables its button and the next state often has other buttons.
+  // Stay on the button when it remains, or move to the title beside the new state.
+  let title: HTMLHeadingElement | undefined;
+  let control: HTMLButtonElement | undefined;
+  createEffect(
+    on([busy, () => audit()?.state], ([isBusy]) => {
+      if (isBusy) {
+        const active = document.activeElement;
+        if (active instanceof HTMLButtonElement) control = active;
+        return;
+      }
+      const used = control;
+      control = undefined;
+      focusIfLost(() => (used?.isConnected && !used.disabled ? used : title));
+    }),
+  );
   const currentStep = () =>
     pending() === 'execution'
       ? runningStep()
@@ -542,7 +563,7 @@ export const ActionReviewDialog: Component<{
 
   return (
     <Dialog
-      isOpen={Boolean(props.detail)}
+      isOpen={isOpen()}
       onClose={props.onClose}
       ariaLabelledBy="action-review-title"
       returnFocus={props.returnFocus}
@@ -558,8 +579,10 @@ export const ActionReviewDialog: Component<{
                 </p>
                 <div class="mt-0.5 flex flex-wrap items-center gap-2">
                   <h2
+                    ref={title}
                     id="action-review-title"
-                    class="text-base font-medium text-heading leading-snug"
+                    tabIndex={-1}
+                    class="outline-hidden text-base font-medium text-heading leading-snug"
                   >
                     {formatActionName(record().request.capabilityName)}
                   </h2>

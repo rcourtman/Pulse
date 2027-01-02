@@ -1,6 +1,7 @@
-import { Show, type Component, type JSX } from 'solid-js';
+import { Show, type Component } from 'solid-js';
 import { revealElementInViewport } from '@/components/shared/contextualFocus';
 import { SUMMARY_ROW_ACTION_BUTTON_FOCUS_CLASS } from '@/components/shared/summaryInteractionA11y';
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import { TABLE_CARD_HEADER_CLEAR_BUTTON_CLASS } from '@/components/shared/TableCardHeader';
 
 // A platform overview pairs a host table with the workloads those hosts run
@@ -20,27 +21,36 @@ export const PlatformHostScopeNameButton: Component<{
   selected: boolean;
   onSelect: () => void;
   /** What the cell shows, when it differs from `name`. */
-  children?: JSX.Element;
-}> = (props) => (
-  <button
-    type="button"
-    class={`block max-w-full truncate rounded-xs text-left ${SUMMARY_ROW_ACTION_BUTTON_FOCUS_CLASS}`}
-    aria-label={`Show ${props.workloadNoun} on ${props.name}`}
-    aria-controls={props.controlsId}
-    aria-pressed={props.selected}
-    title={
-      props.selected
-        ? `Clear ${props.workloadNoun} filter for ${props.name}`
-        : `Show ${props.workloadNoun} on ${props.name}`
-    }
-    onClick={(event) => {
-      event.stopPropagation();
-      props.onSelect();
-    }}
-  >
-    {props.children ?? props.name}
-  </button>
-);
+  visibleName?: string;
+}> = (props) => {
+  // Keep the text on screen in the accessible name, so voice control can use it.
+  const label = () => {
+    const action = `Show ${props.workloadNoun} on ${props.name}`;
+    return !props.visibleName || props.name.includes(props.visibleName)
+      ? action
+      : `${action} (${props.visibleName})`;
+  };
+  return (
+    <button
+      type="button"
+      class={`-my-1.5 block max-w-full truncate rounded-xs py-1.5 text-left ${SUMMARY_ROW_ACTION_BUTTON_FOCUS_CLASS}`}
+      aria-label={label()}
+      aria-controls={props.controlsId}
+      aria-pressed={props.selected}
+      title={
+        props.selected
+          ? `Clear ${props.workloadNoun} filter for ${props.name}`
+          : `Show ${props.workloadNoun} on ${props.name}`
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onSelect();
+      }}
+    >
+      {props.visibleName ?? props.name}
+    </button>
+  );
+};
 
 /**
  * The workload table's heading, which names the host it is narrowed to and
@@ -56,7 +66,12 @@ export function createPlatformHostScopeFocus() {
     /** Focus the heading and scroll it into view if it is off screen. */
     reveal: () => {
       heading?.focus({ preventScroll: true });
-      if (heading) revealElementInViewport({ element: heading, bottomPadding: 96 });
+      if (heading)
+        revealElementInViewport({
+          element: heading,
+          bottomPadding: 96,
+          behavior: preferredScrollBehavior(),
+        });
     },
     /** Focus the heading without scrolling, after the scope is cleared. */
     focus: () => heading?.focus({ preventScroll: true }),

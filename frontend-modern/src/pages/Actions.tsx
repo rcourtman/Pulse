@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
@@ -111,6 +112,15 @@ export function Actions() {
     }),
   );
 
+  let refreshButton: HTMLButtonElement | undefined;
+  let reviewedActionId: string | undefined;
+  // A settled action leaves the open list, so the review returns to the first
+  // action still there, or to the list's own controls when none is.
+  const reviewButton = (actionId?: string) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-action-review]')];
+    return rows.find((row) => row.dataset.actionReview === actionId) ?? rows[0] ?? refreshButton;
+  };
+
   const loadActions = async () => {
     const generation = ++listRequestGeneration;
     if (!canReviewActions()) {
@@ -126,7 +136,10 @@ export function Actions() {
     try {
       const response = await ResourceActionsAPI.listActions(requestedView);
       if (generation !== listRequestGeneration) return;
+      // A new list replaces every row, including the one in use.
+      const focusedRow = (document.activeElement as HTMLElement | null)?.dataset.actionReview;
       setActions(response.actions);
+      if (focusedRow) focusIfLost(() => reviewButton(focusedRow));
       setReadOnly(response.readOnly === true);
     } catch (cause) {
       if (generation !== listRequestGeneration) return;
@@ -172,6 +185,7 @@ export function Actions() {
         return;
       }
       setSelected(detail);
+      reviewedActionId = actionId;
       setView(getInboxViewForState(detail.audit.state), { replace: true });
     } catch (cause) {
       if (
@@ -241,7 +255,11 @@ export function Actions() {
                 variant="ghost"
                 size="sm"
                 aria-label="Refresh actions"
-                onClick={() => void loadActions()}
+                ref={refreshButton}
+                onClick={async () => {
+                  await loadActions();
+                  focusIfLost(() => refreshButton);
+                }}
                 disabled={loading()}
                 aria-busy={loading()}
               >
@@ -381,7 +399,7 @@ export function Actions() {
                   <div role="listitem">
                     <button
                       type="button"
-                      aria-label={`Review ${title()} on ${action.request.resourceId}, ${state().label}`}
+                      data-action-review={action.id}
                       class={`group w-full border-l-2 px-3 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-4 ${state().accentClass}`}
                       onClick={() => openAction(action)}
                     >
@@ -462,6 +480,7 @@ export function Actions() {
         detail={selected()}
         showResourceLink
         onClose={closeAction}
+        returnFocus={() => reviewButton(reviewedActionId)}
         onChanged={async (detail) => {
           // A read or mutation started in an earlier review must not replace
           // the action currently selected by the URL (or reopen a closed one).

@@ -633,15 +633,15 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
 
     const staleCells = screen.getByText('mx-stale').closest('tr')!.querySelectorAll('td');
     // Instance and Version stay crisp; Nodes, Uptime, Mail in, Spam, Virus, Quarantine, Queue, Deferred dim.
-    expect(staleCells[0].className).not.toContain('opacity-50');
-    expect(staleCells[1].className).not.toContain('opacity-50');
+    expect(staleCells[0].className).not.toContain('last-known-reading');
+    expect(staleCells[1].className).not.toContain('last-known-reading');
     for (let idx = 2; idx < staleCells.length; idx++) {
-      expect(staleCells[idx].className).toContain('opacity-50');
+      expect(staleCells[idx].className).toContain('last-known-reading');
     }
 
     const freshCells = screen.getByText('mx-fresh-agent-err').closest('tr')!.querySelectorAll('td');
     for (let idx = 0; idx < freshCells.length; idx++) {
-      expect(freshCells[idx].className).not.toContain('opacity-50');
+      expect(freshCells[idx].className).not.toContain('last-known-reading');
     }
   });
 });

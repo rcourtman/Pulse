@@ -12,6 +12,7 @@ import {
   isAIProviderConfigured,
   isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 interface AISettingsDialogsProps {
   settings: Accessor<AISettingsType | null>;
@@ -29,6 +30,7 @@ interface AISettingsDialogsProps {
 }
 
 export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
+  restoreFocusAfterBusy(props.setupSaving);
   const setupProviderConfig = () => getAIProviderConfig(props.setupProvider());
   const setupPresentation = getAISettingsSetupDialogPresentation;
   const providerOptions = () =>
@@ -52,12 +54,13 @@ export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
         >
           <div class="flex min-h-0 w-full flex-col">
             <div class="shrink-0 bg-blue-600 px-6 py-4">
-              <h3 class="text-lg font-semibold text-white">{setupPresentation().title}</h3>
+              <h2 class="text-lg font-semibold text-white">{setupPresentation().title}</h2>
               <p class="text-blue-100 text-sm mt-1">{setupPresentation().description}</p>
             </div>
 
             <div class="min-h-0 space-y-4 overflow-y-auto p-6">
               <SelectionCardGroup
+                ariaLabel="AI provider"
                 options={providerOptions()}
                 value={props.setupProvider()}
                 onChange={props.setSetupProvider}

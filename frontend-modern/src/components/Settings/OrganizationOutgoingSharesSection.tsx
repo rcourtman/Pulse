@@ -25,7 +25,7 @@ export const OrganizationOutgoingSharesSection: Component<
 > = (props) => {
   return (
     <div class="space-y-2 p-4 sm:p-6">
-      <h4 class="text-sm font-semibold text-base-content">Outgoing Shares</h4>
+      <h3 class="text-sm font-semibold text-base-content">Outgoing Shares</h3>
       <PulseDataGrid
         class={`organization-sharing-rows mt-4 ${!props.state.canManageCurrentOrg() ? 'organization-sharing-rows-readonly' : ''}`}
         data={props.state.outgoingShares()}

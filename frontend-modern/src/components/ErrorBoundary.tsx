@@ -98,6 +98,7 @@ export const RouteErrorBoundary: Component<{ children: JSX.Element }> = (props) 
               <AlertTriangleIcon class="mr-3 h-10 w-10 text-red-500" aria-hidden="true" />
               <SectionHeader
                 title="This page couldn't load"
+                headingLevel={1}
                 description={
                   isPageDownloadError(error)
                     ? 'Pulse could not download it'

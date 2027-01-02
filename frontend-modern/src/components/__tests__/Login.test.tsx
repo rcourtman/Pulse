@@ -1116,7 +1116,7 @@ describe('Login', () => {
           finish(discoveryResponse({ hasAuthentication: true }));
           await vi.advanceTimersByTimeAsync(0);
           expect(screen.getByLabelText('Username')).toBeVisible();
-          expect(screen.getByRole('region', { name: 'Pulse access' })).toHaveFocus();
+          expect(screen.getByRole('main', { name: 'Pulse access' })).toHaveFocus();
           expect(mockFetch).toHaveBeenCalledTimes(2);
           expect(onLogin).not.toHaveBeenCalled();
         } finally {
@@ -1163,9 +1163,7 @@ describe('Login', () => {
       expect(await screen.findByRole('button', { name: 'Continue with Lab SSO' })).toBeVisible();
       expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry sign-in check' })).not.toBeInTheDocument();
-      await waitFor(() =>
-        expect(screen.getByRole('region', { name: 'Pulse access' })).toHaveFocus(),
-      );
+      await waitFor(() => expect(screen.getByRole('main', { name: 'Pulse access' })).toHaveFocus());
       expect(
         mockFetch.mock.calls.every(
           ([url, options]) =>
@@ -1252,7 +1250,7 @@ describe('Login', () => {
       finish(discoveryResponse({ hasAuthentication: false }));
       await Promise.resolve();
       await Promise.resolve();
-      expect(screen.queryByRole('region', { name: 'Pulse access' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('main', { name: 'Pulse access' })).not.toBeInTheDocument();
       expect(screen.queryByRole('main', { name: 'Pulse Setup Wizard' })).not.toBeInTheDocument();
       expect(onLogin).not.toHaveBeenCalled();
     });

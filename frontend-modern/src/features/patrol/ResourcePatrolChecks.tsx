@@ -65,7 +65,7 @@ export const ResourcePatrolChecks: Component<{ resourceId: string }> = (props) =
     <Show when={checks().length > 0}>
       <section aria-label="What Patrol checks here" data-testid="resource-patrol-checks">
         <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h4 class="text-sm font-semibold text-base-content">Patrol checks this by itself</h4>
+          <h3 class="text-sm font-semibold text-base-content">Patrol checks this by itself</h3>
           <Show when={patrolRoundsStore.rounds()?.completed_at}>
             {(at) => (
               <span class="text-xs text-muted">

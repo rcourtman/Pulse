@@ -8,6 +8,7 @@ import { formControl, formHelpText, formLabel } from '@/components/shared/Form';
 import { hasFeature } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
+import { focusIfLost } from '@/utils/focusIfLost';
 import type { ReportBrandSettings } from '@/types/config';
 
 export const BRAND_LOGO_MAX_BYTES = 36 * 1024;
@@ -60,6 +61,7 @@ function readFileAsDataURL(file: File): Promise<string> {
 
 export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props) => {
   const [fileError, setFileError] = createSignal('');
+  let logoInput: HTMLInputElement | undefined;
   const preview = () => brandingLogoPreview(props.logoBase64(), props.logoFormat());
 
   const markChanged = () => props.setHasUnsavedChanges(true);
@@ -92,6 +94,11 @@ export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props
     props.setLogoFormat('');
     setFileError('');
     markChanged();
+    if (logoInput) {
+      logoInput.value = '';
+      // The Remove button goes away with the logo.
+      focusIfLost(() => logoInput);
+    }
   };
 
   return (
@@ -117,6 +124,7 @@ export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props
               id="application-brand-name"
               class={formControl}
               maxlength={120}
+              aria-describedby="application-brand-name-help"
               value={props.displayName()}
               placeholder="Pulse"
               onInput={(event) => {
@@ -124,7 +132,7 @@ export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props
                 markChanged();
               }}
             />
-            <p class={formHelpText}>
+            <p id="application-brand-name-help" class={formHelpText}>
               Replaces “Pulse” in the page header and browser title. Leave blank to keep the default
               name, or to show an uploaded banner by itself.
             </p>
@@ -135,13 +143,15 @@ export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props
               Header logo
             </label>
             <input
+              ref={logoInput}
               id="application-brand-logo"
+              aria-describedby="application-brand-logo-help"
               type="file"
               accept=".png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif"
               class="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border file:border-border file:bg-surface file:px-3 file:py-2 file:text-sm file:font-medium file:text-base-content hover:file:bg-surface-hover"
               onChange={(event) => void handleLogoFile(event.currentTarget.files?.[0])}
             />
-            <p class={formHelpText}>
+            <p id="application-brand-logo-help" class={formHelpText}>
               PNG, JPEG, or GIF, up to 36 KB. Transparent or dark-background banner logos work best.
             </p>
             <Show when={fileError()}>

@@ -1167,10 +1167,10 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
     ) as HTMLElement;
     expect(staleRow).toHaveAttribute('data-truenas-protection-stale', 'true');
     const staleCompleted = staleRow.querySelector('[data-completed-reading="last-known"]');
-    expect(staleCompleted).toHaveClass('opacity-50');
+    expect(staleCompleted).toHaveClass('last-known-reading');
     expect(staleCompleted).toHaveTextContent(', last known');
     const staleSize = staleRow.querySelector('[data-size-reading="last-known"]');
-    expect(staleSize).toHaveClass('opacity-50');
+    expect(staleSize).toHaveClass('last-known-reading');
     expect(staleSize).toHaveTextContent(', last known');
 
     const liveRow = document.querySelector(

@@ -419,6 +419,8 @@ describe('GuestDrawerHistory drag-to-zoom and custom time window', () => {
     fireEvent.input(endInput, { target: { value: '2026-10-10T14:00:30' } });
     fireEvent.click(screen.getByTestId('guest-history-window-apply'));
     expect(screen.getByTestId('guest-history-window-error')).toHaveTextContent('at least 1 minute');
+    expect(screen.getByLabelText('Start')).toHaveAccessibleDescription(/at least 1 minute/);
+    expect(screen.getByLabelText('End')).toBeInvalid();
     expect(fetch).toHaveBeenCalledTimes(2);
 
     fireEvent.input(startInput, { target: { value: '2026-10-10T14:00:00.125' } });

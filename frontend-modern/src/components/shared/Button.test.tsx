@@ -93,11 +93,11 @@ describe('Button', () => {
     expect(removeButton).toHaveClass('text-rose-700');
 
     const openInfrastructureButton = screen.getByRole('button', { name: 'Open infrastructure' });
-    expect(openInfrastructureButton).toHaveClass('bg-emerald-600');
+    expect(openInfrastructureButton).toHaveClass('bg-emerald-700');
     expect(openInfrastructureButton).toHaveClass('text-white');
 
     const reviewApprovalsButton = screen.getByRole('button', { name: 'Review approvals' });
-    expect(reviewApprovalsButton).toHaveClass('bg-amber-600');
+    expect(reviewApprovalsButton).toHaveClass('bg-amber-700');
     expect(reviewApprovalsButton).toHaveClass('text-white');
 
     const openInventoryButton = screen.getByRole('button', { name: 'Open inventory' });

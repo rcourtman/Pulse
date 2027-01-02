@@ -60,7 +60,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
               />
               <span class="text-sm text-base-content">
                 API Token{' '}
-                <span class="text-green-600 dark:text-green-400 text-xs ml-1">(Recommended)</span>
+                <span class="text-green-700 dark:text-green-400 text-xs ml-1">(Recommended)</span>
               </span>
             </label>
           </Show>
@@ -78,7 +78,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div class={formField}>
             <label for="node-auth-username" class={labelClass()}>
-              Username <span class="text-red-500">*</span>
+              Username <span class="text-red-600 dark:text-red-400">*</span>
             </label>
             <input
               id="node-auth-username"
@@ -98,7 +98,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
             <label for="node-auth-password" class={labelClass('flex items-center gap-2')}>
               Password
               <Show when={!state.isEditingExistingNode()}>
-                <span class="text-red-500">*</span>
+                <span class="text-red-600 dark:text-red-400">*</span>
               </Show>
             </label>
             <input
@@ -166,7 +166,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div class={formField}>
                 <label for="node-auth-token-id" class={labelClass()}>
-                  Token ID <span class="text-red-500">*</span>
+                  Token ID <span class="text-red-600 dark:text-red-400">*</span>
                 </label>
                 <input
                   id="node-auth-token-id"
@@ -188,7 +188,7 @@ export const NodeModalAuthenticationSection: Component<NodeModalAuthenticationSe
                 <label for="node-auth-token-value" class={labelClass('flex items-center gap-2')}>
                   Token Value
                   <Show when={!state.isEditingExistingNode()}>
-                    <span class="text-red-500">*</span>
+                    <span class="text-red-600 dark:text-red-400">*</span>
                   </Show>
                 </label>
                 <input

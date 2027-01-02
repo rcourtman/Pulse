@@ -705,7 +705,7 @@ describe('InfrastructureMapSurface connections', () => {
     }
   });
 
-  it('dismisses a pin before clearing a search, and keeps ordinary typing in Search', () => {
+  it('dismisses a pin before clearing a search, and keeps ordinary typing in Search', async () => {
     const { container } = draw();
     const input = screen.getByRole('textbox', { name: 'Search map resources' });
     input.focus();
@@ -721,8 +721,17 @@ describe('InfrastructureMapSurface connections', () => {
     expect(input).toHaveValue('');
     fireEvent.input(input, { target: { value: 'not-present' } });
     expect(screen.getByText('No matching resources')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    input.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }), { detail: 1 });
     expect(input).toHaveValue('');
+    await Promise.resolve();
+    expect(input).not.toHaveFocus();
+
+    // The button goes away with the filter, so a key press continues in Search.
+    fireEvent.input(input, { target: { value: 'not-present' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await Promise.resolve();
+    expect(input).toHaveFocus();
   });
 
   it('keeps a pinned trace while crossing tiles, updates it live and clears it on removal', () => {
@@ -3438,7 +3447,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(searchInput.value).toBe('secret-pve-host');
 
     const bridgePill = container.querySelector(
-      '[data-map-inspect][aria-label="Inspect network private-bridge"]',
+      '[data-map-inspect][aria-label^="Inspect network private-bridge"]',
     );
     expect(bridgePill).not.toBeNull();
     fireEvent.click(bridgePill!);
@@ -3469,7 +3478,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     fireEvent.input(searchInput, { target: { value: 'secret-pve-host' } });
     fireEvent.click(
-      container.querySelector('[data-map-inspect][aria-label="Inspect network private-bridge"]')!,
+      container.querySelector('[data-map-inspect][aria-label^="Inspect network private-bridge"]')!,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Filter map' }));
     expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent(

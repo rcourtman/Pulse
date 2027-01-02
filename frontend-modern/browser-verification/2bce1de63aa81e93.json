@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "d3c17f335e76e61d2bc375bf92f9ac926ceeccf0",
+  "verified_at": "2027-01-02T01:28:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AuditLogPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AuditLogPanel.tsx": "e079d2366e26f83b20c8bd018f4836db3dd912efd89fa146eb43a72a43e24362"
+  },
+  "routes": [
+    "/settings/security-audit"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium, a local production build with the audit log responses the journey test supplies.",
+    "At 1280 px the resilience journey passed: loading, failed, recovered, 25 to a page, and late responses. The visible line Showing 1-25 of 250 now appears once, because the hidden announcement says Audit events instead.",
+    "At 390 px light the log loaded with its first row and one count line, and no sideways scrolling in the screenshot. That journey looks for desktop cells only, so the rest of it was not run at this width."
+  ],
+  "interactions": [
+    "At 1280 px: refreshed after a failure, changed the page size and moved between pages.",
+    "The stable browser tier in the phone Chrome project passed on the same build, with 69 tests."
+  ]
+}

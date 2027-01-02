@@ -76,6 +76,7 @@ export function RunHistoryPanel(props: RunHistoryPanelProps) {
       <Show when={!props.loading && props.runs.length > 0}>
         <div class="space-y-3">
           <div
+            role="group"
             tabIndex={0}
             aria-label="Patrol run history"
             class="max-h-112 space-y-2 overflow-y-auto rounded-sm pr-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"

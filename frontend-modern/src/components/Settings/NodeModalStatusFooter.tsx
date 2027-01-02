@@ -1,6 +1,7 @@
 import { Component, For, Show } from 'solid-js';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { logger } from '@/utils/logger';
 
 interface NodeModalStatusFooterProps {
@@ -19,6 +20,9 @@ interface NodeModalStatusFooterProps {
 
 export const NodeModalStatusFooter: Component<NodeModalStatusFooterProps> = (props) => {
   const { modalProps, state } = props;
+  restoreFocusAfterBusy(
+    () => state.isTesting() || Boolean(props.togglePending) || Boolean(props.deletePending),
+  );
   const guidedSetupOnlyMode = () => state.guidedSetupMode() !== null;
   const guidedSetupFooterHint = () =>
     state.formData().setupMode === 'agent'
@@ -109,7 +113,10 @@ export const NodeModalStatusFooter: Component<NodeModalStatusFooterProps> = (pro
       </Show>
 
       <Show when={props.deleteConfirming}>
-        <div class="mx-6 mb-2 rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted">
+        <div
+          role="alert"
+          class="mx-6 mb-2 rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted"
+        >
           Removing forgets this connection from Pulse. Credentials on the platform itself are
           untouched.
         </div>

@@ -109,7 +109,7 @@ const vmStateNote = (
 
 const StaleVMReading: Component<{ stale: boolean; children: JSX.Element }> = (props) => (
   <div
-    class={props.stale ? 'opacity-50' : undefined}
+    class={props.stale ? 'last-known-reading' : undefined}
     data-standalone-vm-reading={props.stale ? 'last-known' : undefined}
   >
     {props.children}
@@ -118,6 +118,8 @@ const StaleVMReading: Component<{ stale: boolean; children: JSX.Element }> = (pr
     </Show>
   </div>
 );
+
+export const STANDALONE_VMS_HEADING_ID = 'standalone-vms-heading';
 
 export const StandaloneVirtualMachinesTable: Component<{
   titleMeta?: JSX.Element;
@@ -327,7 +329,7 @@ export const StandaloneVirtualMachinesTable: Component<{
                   count={selectedHostLabel() ? sortedRows().length : null}
                   clearLabel="Show all hosts"
                   onClear={clearHostScope}
-                  headingId="standalone-vms-heading"
+                  headingId={STANDALONE_VMS_HEADING_ID}
                   headingRef={vmsFocus.setHeading}
                 />
                 {props.titleMeta}

@@ -15,6 +15,7 @@ import { Card } from '@/components/shared/Card';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SearchInput } from '@/components/shared/SearchInput';
 import {
+  getSettingsSearchCount,
   getSettingsSearchEmptyState,
   getSettingsShellCopy,
   getSettingsUnsavedChangesBanner,
@@ -48,6 +49,10 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
   const shellCopy = () => getSettingsShellCopy();
   const unsavedChangesBanner = () => getSettingsUnsavedChangesBanner();
   const infrastructureWorkspaceActive = () => isInfrastructureSettingsTab(props.activeTab());
+  const searchResultCount = () =>
+    getSettingsSearchCount(
+      props.filteredTabGroups().reduce((total, group) => total + group.items.length, 0),
+    );
   const isSidebarItemActive = (itemId: SettingsTab) =>
     itemId === 'infrastructure-systems'
       ? isInfrastructureSettingsTab(props.activeTab())
@@ -93,8 +98,34 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
     event.preventDefault();
   };
 
+  const showsUnsavedBar = () =>
+    props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system';
+  let contentBody: HTMLDivElement | undefined;
+  let lastContentControl: HTMLElement | undefined;
+  let savingFromBar = false;
+  // Saving removes the bar and its buttons. Go back to the setting that was being
+  // edited instead of the top of the page.
+  createEffect(
+    on(
+      showsUnsavedBar,
+      (shown) => {
+        if (shown || !savingFromBar) return;
+        savingFromBar = false;
+        queueMicrotask(() => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          const control = lastContentControl;
+          const target =
+            control?.isConnected && !control.matches(':disabled') ? control : contentBody;
+          target?.focus({ preventScroll: true });
+        });
+      },
+      { defer: true },
+    ),
+  );
+
   let mobileHeader: HTMLDivElement | undefined;
   const revealFocusedControl = ({ target }: FocusEvent) => {
+    if (target instanceof HTMLElement && target !== contentBody) lastContentControl = target;
     const header = mobileHeader;
     if (!header?.offsetHeight || !(target instanceof HTMLElement)) return;
     if (!target.matches(':focus-visible')) return;
@@ -147,7 +178,8 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
               <div class="flex min-h-11 items-center justify-between border-b border-border pb-2 lg:min-h-0">
                 <div
                   role="heading"
-                  aria-level="2"
+                  // On a phone the open list replaces the page and its title.
+                  aria-level={props.isMobileMenuOpen() ? '1' : '2'}
                   class="text-base font-semibold tracking-tight text-base-content lg:text-sm"
                 >
                   {shellCopy().navigationTitle}
@@ -225,19 +257,23 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                 </div>
               </Show>
 
-              <Show
-                when={
-                  props.searchQuery().trim().length > 0 && props.filteredTabGroups().length === 0
-                }
-              >
-                <div class="py-4 px-4 text-center text-sm text-muted">
-                  {getSettingsSearchEmptyState(props.searchQuery()).text}
-                </div>
-              </Show>
+              {/* Stays in the page so a search result is read out when it changes. */}
+              <div role="status" class="contents">
+                <Show when={props.searchQuery().trim().length > 0}>
+                  <Show
+                    when={props.filteredTabGroups().length === 0}
+                    fallback={<span class="sr-only">{searchResultCount()}</span>}
+                  >
+                    <div class="py-4 px-4 text-center text-sm text-muted">
+                      {getSettingsSearchEmptyState(props.searchQuery()).text}
+                    </div>
+                  </Show>
+                </Show>
+              </div>
 
               <For each={props.filteredTabGroups()}>
                 {(group) => (
-                  <div class="mb-4 lg:mb-2 lg:space-y-2">
+                  <div role="group" aria-label={group.label} class="mb-4 lg:mb-2 lg:space-y-2">
                     <Show
                       when={
                         !props.sidebarCollapsed() &&
@@ -283,7 +319,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                                     {item.label}
                                   </span>
                                   <Show when={item.badge && !props.isPro()}>
-                                    <span class="ml-auto px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-500 text-white rounded-md shadow-none">
+                                    <span class="ml-auto px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white rounded-md shadow-none">
                                       {item.badge}
                                     </span>
                                   </Show>
@@ -360,15 +396,20 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
 
           <div
             data-settings-content-body
+            ref={contentBody}
+            tabindex={-1}
             on:focusin={revealFocusedControl}
-            class={`min-w-0 ${infrastructureWorkspaceActive() ? 'p-0 sm:p-4 lg:p-5' : 'py-3 sm:p-6 lg:p-8'}`}
+            class={`min-w-0 focus:outline-hidden ${infrastructureWorkspaceActive() ? 'p-0 sm:p-4 lg:p-5' : 'py-3 sm:p-6 lg:p-8'}`}
           >
             {props.children}
           </div>
         </div>
       </Card>
 
-      <Show when={props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system'}>
+      <span role="status" class="sr-only">
+        {showsUnsavedBar() ? unsavedChangesBanner().title : ''}
+      </span>
+      <Show when={showsUnsavedBar()}>
         {/* Pinned to the foot of the scroll area: at the top of the page it was
             out of sight from any setting further down, so an edit there looked
             as if it had already been saved. */}
@@ -403,8 +444,11 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
             <div class="flex shrink-0 gap-2 sm:gap-3">
               <button
                 type="button"
-                class="px-5 py-2.5 text-sm font-medium bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-xs transition-colors"
-                onClick={props.saveSettings}
+                class="px-5 py-2.5 text-sm font-medium bg-amber-700 text-white rounded-md hover:bg-amber-800 shadow-xs transition-colors"
+                onClick={() => {
+                  savingFromBar = true;
+                  props.saveSettings();
+                }}
               >
                 {unsavedChangesBanner().saveLabel}
               </button>

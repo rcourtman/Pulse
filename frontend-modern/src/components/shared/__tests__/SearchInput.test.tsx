@@ -52,7 +52,7 @@ describe('SearchInput', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show search history' }));
 
-    const historyMenu = screen.getByRole('menu', { name: 'Recent searches' });
+    const historyMenu = screen.getByRole('group', { name: 'Recent searches' });
     expect(historyMenu).toHaveClass('w-full', 'max-w-lg');
     expect(historyMenu).not.toHaveClass('right-0');
   });

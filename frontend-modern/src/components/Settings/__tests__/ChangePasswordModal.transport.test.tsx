@@ -393,4 +393,15 @@ describe('password dialog through the native settings status reader and dialog b
     expectBlank();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('points a mismatch at the confirm field until it is corrected', async () => {
+    await mount();
+    fill();
+    input('Confirm New Password', 'not-matching');
+    submit();
+    const confirm = screen.getByLabelText('Confirm New Password');
+    expect(confirm).toBeInvalid();
+    expect(confirm).toHaveAccessibleDescription(/do not match/);
+    expect(screen.getByLabelText('Current Password')).not.toBeInvalid();
+  });
 });

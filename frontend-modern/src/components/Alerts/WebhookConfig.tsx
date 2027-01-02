@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, createEffect, on } from 'solid-js';
 
 import type { Webhook } from '@/api/notifications';
@@ -64,6 +65,17 @@ export function WebhookConfig(props: WebhookConfigProps) {
     if (state.saveError() && document.activeElement === document.body) focusButton(submit);
   };
 
+  const deleteWebhook = async (webhook: Webhook) => {
+    const index = props.webhooks.findIndex((candidate) => candidate.id === webhook.id);
+    await state.deleteWebhook(webhook);
+    // The same place in the list is the webhook itself after a refusal, or the
+    // next one after a removal.
+    focusIfLost(() => {
+      const editButtons = rootRef?.querySelectorAll<HTMLButtonElement>('[data-webhook-edit]');
+      return editButtons?.[Math.min(index, editButtons.length - 1)] ?? addButtonRef;
+    });
+  };
+
   return (
     <div ref={rootRef} class="space-y-6 min-w-0 w-full">
       <Show when={props.webhooks.length > 0}>
@@ -83,7 +95,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           onToggleWebhook={state.toggleWebhook}
           onTestWebhook={(webhook) => webhook.id && props.onTest(webhook.id)}
           onEditWebhook={state.editWebhook}
-          onDeleteWebhook={state.deleteWebhook}
+          onDeleteWebhook={(webhook) => void deleteWebhook(webhook)}
         />
       </Show>
 

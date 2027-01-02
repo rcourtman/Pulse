@@ -123,7 +123,7 @@ describe('SSO editor registration authority', () => {
       );
       render(() => <SSOProvidersPanel />);
       const dialog = await edit();
-      const copy = dialog.getByRole('button', { name: 'Copy SP metadata URL' });
+      const copy = dialog.getByRole('button', { name: /^Copy SP metadata URL/ });
       expect(copy).toHaveTextContent(canonical);
       expect(dialog.queryByText(/https:\/\/old\.example\.test/)).toBeNull();
       fireEvent.click(copy);
@@ -131,7 +131,7 @@ describe('SSO editor registration authority', () => {
       expect(await dialog.findByRole('status')).toHaveTextContent(
         'Metadata URL has been copied to the clipboard.',
       );
-      const copyAcs = dialog.getByRole('button', { name: 'Copy ACS URL' });
+      const copyAcs = dialog.getByRole('button', { name: /^Copy ACS URL/ });
       expect(copyAcs).toHaveTextContent(acs);
       fireEvent.click(copyAcs);
       await waitFor(() => expect(writeText).toHaveBeenNthCalledWith(2, acs));
@@ -153,8 +153,8 @@ describe('SSO editor registration authority', () => {
       setup([saml], { ...detail, samlMetadataUrl: missing, samlAcsUrl: missing });
       render(() => <SSOProvidersPanel />);
       const dialog = await edit();
-      expect(dialog.queryByRole('button', { name: 'Copy SP metadata URL' })).toBeNull();
-      expect(dialog.queryByRole('button', { name: 'Copy ACS URL' })).toBeNull();
+      expect(dialog.queryByRole('button', { name: /^Copy SP metadata URL/ })).toBeNull();
+      expect(dialog.queryByRole('button', { name: /^Copy ACS URL/ })).toBeNull();
       expect(dialog.queryByText(metadata)).toBeNull();
       expect(dialog.queryByText(acs)).toBeNull();
       expect(dialog.getByText(/No SP Metadata or ACS URL available/)).toHaveTextContent(
@@ -180,15 +180,15 @@ describe('SSO editor registration authority', () => {
   it.each([
     {
       details: { samlMetadataUrl: undefined, samlAcsUrl: acs },
-      availableLabel: 'Copy ACS URL',
-      unavailableLabel: 'Copy SP metadata URL',
+      availableLabel: /^Copy ACS URL/,
+      unavailableLabel: /^Copy SP metadata URL/,
       hint: 'No SP Metadata URL available.',
       available: acs,
     },
     {
       details: { samlMetadataUrl: metadata, samlAcsUrl: undefined },
-      availableLabel: 'Copy SP metadata URL',
-      unavailableLabel: 'Copy ACS URL',
+      availableLabel: /^Copy SP metadata URL/,
+      unavailableLabel: /^Copy ACS URL/,
       hint: 'No ACS URL available.',
       available: metadata,
     },
@@ -218,8 +218,8 @@ describe('SSO editor registration authority', () => {
       ),
     ).toBeVisible();
     expect(dialog.queryByText(/\/api\/saml\//)).toBeNull();
-    expect(dialog.queryByRole('button', { name: 'Copy SP metadata URL' })).toBeNull();
-    expect(dialog.queryByRole('button', { name: 'Copy ACS URL' })).toBeNull();
+    expect(dialog.queryByRole('button', { name: /^Copy SP metadata URL/ })).toBeNull();
+    expect(dialog.queryByRole('button', { name: /^Copy ACS URL/ })).toBeNull();
     expect(dialog.getByRole('button', { name: 'Create Provider' })).toBeEnabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     readOnlyRequests();
@@ -230,16 +230,16 @@ describe('SSO editor registration authority', () => {
     setup([{ ...saml, enabled: false }], { ...detail, enabled: false });
     render(() => <SSOProvidersPanel />);
     expect(await screen.findByText(/Open Edit to check this provider/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Copy ACS URL' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy ACS URL/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Enable Operations' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
     const dialog = await edit();
-    expect(dialog.getByRole('button', { name: 'Copy SP metadata URL' })).toHaveTextContent(
+    expect(dialog.getByRole('button', { name: /^Copy SP metadata URL/ })).toHaveTextContent(
       metadata,
     );
-    expect(dialog.getByRole('button', { name: 'Copy ACS URL' })).toHaveTextContent(acs);
+    expect(dialog.getByRole('button', { name: /^Copy ACS URL/ })).toHaveTextContent(acs);
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Enable Operations' })).toHaveAttribute(
       'aria-pressed',
@@ -253,7 +253,7 @@ describe('SSO editor registration authority', () => {
     render(() => <SSOProvidersPanel canManage={false} />);
     expect(await screen.findByRole('button', { name: 'Edit provider Operations' })).toBeDisabled();
     expect(screen.queryByText(/Open Edit to check this provider/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Copy ACS URL' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy ACS URL/ })).toBeNull();
     readOnlyRequests();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -298,7 +298,7 @@ describe('SSO editor registration authority', () => {
       expect(draft.getByText(/Create the provider in Pulse/)).toHaveTextContent(
         'Then copy its Callback / Redirect URL from the saved provider card and register it with your identity provider.',
       );
-      expect(draft.queryByRole('button', { name: 'Copy callback / redirect URL' })).toBeNull();
+      expect(draft.queryByRole('button', { name: /^Copy callback \/ redirect URL/ })).toBeNull();
       fireEvent.input(draft.getByLabelText('Provider Name'), { target: { value: 'Fleet login' } });
       fireEvent.input(draft.getByLabelText('Issuer URL'), {
         target: { value: 'https://identity.example.test/fleet' },
@@ -306,7 +306,7 @@ describe('SSO editor registration authority', () => {
       fireEvent.input(draft.getByLabelText('Client ID'), { target: { value: 'synthetic-fleet' } });
       fireEvent.click(draft.getByRole('button', { name: 'Create Provider' }));
 
-      const copy = await screen.findByRole('button', { name: 'Copy callback / redirect URL' });
+      const copy = await screen.findByRole('button', { name: /^Copy callback \/ redirect URL/ });
       expect(copy).toHaveTextContent(canonical);
       expect(copy).toHaveAccessibleDescription(
         'Register this URL as a redirect URI in your identity provider before testing sign-in.',
@@ -345,10 +345,10 @@ describe('SSO editor registration authority', () => {
       expect(dialog.queryByText('https://old.example.test/callback')).toBeNull();
       if (canonical) {
         expect(
-          dialog.getByRole('button', { name: 'Copy callback / redirect URL' }),
+          dialog.getByRole('button', { name: /^Copy callback \/ redirect URL/ }),
         ).toHaveTextContent(canonical);
       } else {
-        expect(dialog.queryByRole('button', { name: 'Copy callback / redirect URL' })).toBeNull();
+        expect(dialog.queryByRole('button', { name: /^Copy callback \/ redirect URL/ })).toBeNull();
         expect(dialog.getByText(/No Callback/)).toBeVisible();
       }
       readOnlyRequests();
@@ -384,7 +384,7 @@ describe('SSO editor registration authority', () => {
     try {
       render(() => <SSOProvidersPanel />);
       const dialog = await edit('OIDC');
-      fireEvent.click(dialog.getByRole('button', { name: 'Copy callback / redirect URL' }));
+      fireEvent.click(dialog.getByRole('button', { name: /^Copy callback \/ redirect URL/ }));
       expect(await dialog.findByRole('status')).toHaveTextContent(
         'Callback URL has been copied to the clipboard.',
       );

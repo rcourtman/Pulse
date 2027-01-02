@@ -403,9 +403,9 @@ const GuestDrawerLiveReadings: Component<GuestDrawerLiveReadingsProps> = (props)
         class="rounded-xs border border-border bg-surface p-2.5"
         data-testid="guest-history-live-readings"
       >
-        <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Latest readings
-        </h4>
+        </h3>
         <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           <For each={items()}>
             {(item, index) => (
@@ -1203,9 +1203,9 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     >
       <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
         <div class="flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <h4 class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
-          </h4>
+          </h3>
           <Show when={props.fromAgent}>
             <span
               class="text-[11px] text-muted"
@@ -2367,6 +2367,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                   type="datetime-local"
                   step="any"
                   required
+                  aria-invalid={windowDraftError() ? 'true' : undefined}
+                  aria-describedby={windowDraftError() ? `${windowEditorId()}-error` : undefined}
                   value={windowDraftStart()}
                   onInput={(event) => {
                     const nextValue = event.currentTarget.value;
@@ -2412,6 +2414,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                   type="datetime-local"
                   step="any"
                   required
+                  aria-invalid={windowDraftError() ? 'true' : undefined}
+                  aria-describedby={windowDraftError() ? `${windowEditorId()}-error` : undefined}
                   value={windowDraftEnd()}
                   onInput={(event) => {
                     const nextValue = event.currentTarget.value;
@@ -2475,6 +2479,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
             <Show when={windowDraftError()}>
               {(message) => (
                 <p
+                  id={`${windowEditorId()}-error`}
                   role="alert"
                   class="mt-2 text-xs text-red-700 dark:text-red-300"
                   data-testid="guest-history-window-error"

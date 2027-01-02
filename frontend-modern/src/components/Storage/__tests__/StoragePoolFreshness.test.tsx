@@ -60,7 +60,7 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
     ));
     const freshBar = freshContainer.querySelector('[data-usage-reading="current"]');
     expect(freshBar).not.toBeNull();
-    expect(freshBar).not.toHaveClass('opacity-50');
+    expect(freshBar).not.toHaveClass('last-known-reading');
     expect(freshContainer.querySelector('.animate-pulse')).not.toBeNull();
     cleanup();
 
@@ -78,7 +78,7 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
     ));
     const staleBar = staleContainer.querySelector('[data-usage-reading="last-known"]');
     expect(staleBar).not.toBeNull();
-    expect(staleBar).toHaveClass('opacity-50');
+    expect(staleBar).toHaveClass('last-known-reading');
     expect(staleContainer.querySelector('.animate-pulse')).toBeNull();
     expect(staleBar).toHaveTextContent(', last known');
 
@@ -143,17 +143,17 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
 
     const freshUsage = freshRow.querySelector('[data-usage-reading="current"]');
     expect(freshUsage).not.toBeNull();
-    expect(freshUsage).not.toHaveClass('opacity-50');
+    expect(freshUsage).not.toHaveClass('last-known-reading');
     const freshGrowth = freshRow.querySelector('[data-growth-reading="current"]');
     expect(freshGrowth).not.toBeNull();
-    expect(freshGrowth).not.toHaveClass('opacity-50');
+    expect(freshGrowth).not.toHaveClass('last-known-reading');
 
     const staleUsage = staleRow.querySelector('[data-usage-reading="last-known"]');
     expect(staleUsage).not.toBeNull();
-    expect(staleUsage).toHaveClass('opacity-50');
+    expect(staleUsage).toHaveClass('last-known-reading');
     const staleGrowth = staleRow.querySelector('[data-growth-reading="last-known"]');
     expect(staleGrowth).not.toBeNull();
-    expect(staleGrowth).toHaveClass('opacity-50');
+    expect(staleGrowth).toHaveClass('last-known-reading');
     expect(staleGrowth).toHaveAttribute(
       'title',
       expect.stringContaining('Poll failed. Retained last-known storage values.'),
@@ -162,9 +162,9 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
 
     const staleCue = staleRow.querySelector('[data-storage-pool-stale="true"]');
     expect(staleCue).not.toBeNull();
-    expect(staleCue?.closest('.opacity-50')).toBeNull();
+    expect(staleCue?.closest('.last-known-reading')).toBeNull();
     const stateCell = staleRow.querySelector('[data-storage-column="state"]');
-    expect(stateCell?.closest('.opacity-50')).toBeNull();
+    expect(stateCell?.closest('.last-known-reading')).toBeNull();
   });
 
   it('keeps a long state to two lines in the phone layout', () => {

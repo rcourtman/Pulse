@@ -82,3 +82,16 @@ describe('clipboard', () => {
     expect(result).toBe(false);
   });
 });
+
+describe('clipboard fallback focus', () => {
+  it('gives focus back to the pressed button', async () => {
+    vi.stubGlobal('navigator', {});
+    document.execCommand = vi.fn(() => true);
+    const button = document.body.appendChild(document.createElement('button'));
+    button.focus();
+    expect(await copyToClipboard('text')).toBe(true);
+    expect(document.activeElement).toBe(button);
+    button.remove();
+    vi.unstubAllGlobals();
+  });
+});

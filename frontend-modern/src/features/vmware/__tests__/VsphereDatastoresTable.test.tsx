@@ -598,7 +598,7 @@ describe('VsphereDatastoresTable', () => {
 
     const dimmedCount = (id: string) =>
       [...container.querySelectorAll(`[data-vsphere-datastore-row="${id}"] td`)].filter((td) =>
-        td.className.includes('opacity-50'),
+        td.className.includes('last-known-reading'),
       ).length;
 
     expect(dimmedCount('nvme-primary')).toBe(0);

@@ -580,6 +580,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.shell.navigationAriaLabel': 'Navigation des paramètres',
   'settings.shell.navigationTitle': 'Paramètres',
   'settings.shell.saveChangesLabel': 'Enregistrer les modifications',
+  'settings.shell.searchCount': 'Paramètres trouvés : {count}',
   'settings.shell.searchEmpty': 'Aucun paramètre trouvé pour "{query}"',
   'settings.shell.searchPlaceholder': 'Rechercher un paramètre...',
   'settings.shell.showAll': 'Afficher tous les paramètres',

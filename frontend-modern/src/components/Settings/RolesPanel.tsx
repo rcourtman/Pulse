@@ -1,4 +1,13 @@
-import { Component, createEffect, createUniqueId, For, on, onCleanup, Show } from 'solid-js';
+import {
+  Component,
+  createEffect,
+  createMemo,
+  createUniqueId,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { ActionIconButton, Button } from '@/components/shared/Button';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { RBACFeatureGateSection } from './RBACFeatureGateSection';
@@ -59,6 +68,39 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
   );
   onCleanup(() => window.clearTimeout(focusTimer));
 
+  // Saving or deleting rebuilds the list, so the button that opened the window
+  // is gone. Go back to the same role, to New Role, or to the list.
+  let returnRole: string | undefined;
+  let newRoleButton: HTMLButtonElement | undefined;
+  let returnTimer: number | undefined;
+  const openRole = (id: string, open: () => void) => {
+    returnRole = id;
+    open();
+  };
+  const idle = createMemo(
+    () => state.canEdit() && !state.showModal() && !state.rolePendingDeletion(),
+  );
+  createEffect(
+    on(
+      idle,
+      (ready) => {
+        window.clearTimeout(returnTimer);
+        if (!ready) return;
+        returnTimer = window.setTimeout(() => {
+          const id = returnRole;
+          returnRole = undefined;
+          if (id === undefined || document.activeElement !== document.body) return;
+          const edit = Array.from(
+            inventoryRoot?.querySelectorAll<HTMLButtonElement>('button[data-edit-role]') ?? [],
+          ).find((button) => button.dataset.editRole === id);
+          (edit ?? (id ? inventoryRoot : newRoleButton))?.focus({ preventScroll: true });
+        }, 0);
+      },
+      { defer: true },
+    ),
+  );
+  onCleanup(() => window.clearTimeout(returnTimer));
+
   const checkSavedRoles = () => {
     // Retry/Check removes its own button while reading. Move focus before
     // that happens, not when a late response could interrupt another task.
@@ -116,10 +158,11 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
         title="Roles"
         action={
           <Button
+            ref={newRoleButton}
             variant="primary"
             size="settingsAction"
             class="w-full gap-2 sm:w-auto"
-            onClick={state.openCreateRole}
+            onClick={() => openRole('', state.openCreateRole)}
             disabled={!state.canEdit()}
           >
             <Plus class="w-4 h-4" />
@@ -258,7 +301,8 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
                         size="sm"
                         class="-my-2 min-h-11 min-w-11 sm:my-0 sm:min-h-0 sm:min-w-0"
                         disabled={!state.canEdit()}
-                        onClick={() => state.openEditRole(role)}
+                        data-edit-role={role.id}
+                        onClick={() => openRole(role.id, () => state.openEditRole(role))}
                       >
                         <Pencil class="w-4 h-4" />
                       </ActionIconButton>
@@ -268,7 +312,7 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
                         size="sm"
                         class="-my-2 min-h-11 min-w-11 sm:my-0 sm:min-h-0 sm:min-w-0"
                         disabled={!state.canEdit()}
-                        onClick={() => state.openDeleteRole(role)}
+                        onClick={() => openRole(role.id, () => state.openDeleteRole(role))}
                       >
                         <Trash2 class="w-4 h-4" />
                       </ActionIconButton>

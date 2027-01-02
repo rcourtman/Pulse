@@ -1,4 +1,4 @@
-import { Component, For, Show } from 'solid-js';
+import { Component, For, Show, createEffect, on } from 'solid-js';
 import Cloud from 'lucide-solid/icons/cloud';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import SettingsPanel from '@/components/shared/SettingsPanel';
@@ -11,6 +11,7 @@ import { FeatureGateSection } from '@/components/shared/FeatureGateSection';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { formField, labelClass, controlClass, formHelpText } from '@/components/shared/Form';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import type { CompanionWebhookFormat } from '@/api/companion';
 import {
@@ -22,6 +23,29 @@ import {
 
 export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) => {
   const state = useCloudCompanionPanelState(props);
+
+  let trialStart: HTMLButtonElement | undefined;
+  let trialEmailInput: HTMLInputElement | undefined;
+  let trialCodeInput: HTMLInputElement | undefined;
+
+  const trialStepTarget = () =>
+    ({ idle: trialStart, email: trialEmailInput, code: trialCodeInput })[state.trialStep()];
+  // Each step replaces the button that was pressed, so go to the next field.
+  createEffect(
+    on(state.trialStep, () => queueMicrotask(() => trialStepTarget()?.focus()), { defer: true }),
+  );
+  restoreFocusAfterBusy(state.trialSubmitting, trialStepTarget);
+
+  let generateLinkButton: HTMLButtonElement | undefined;
+  let webhookUrlInput: HTMLInputElement | undefined;
+  restoreFocusAfterBusy(
+    () => state.saving() || state.testingAlert(),
+    () => webhookUrlInput,
+  );
+  restoreFocusAfterBusy(
+    () => state.mintingToken() || state.revokingToken(),
+    () => generateLinkButton,
+  );
 
   const connectionDot = () => {
     const cfg = state.state();
@@ -57,7 +81,11 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
     >
       <Show
         when={state.licenseReady() && !state.loading()}
-        fallback={<div class="text-sm text-muted">Loading Cloud Companion settings...</div>}
+        fallback={
+          <div role="status" class="text-sm text-muted">
+            Loading Cloud Companion settings...
+          </div>
+        }
       >
         <Show
           when={state.companionEntitled()}
@@ -88,6 +116,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                       </div>
                       <Show when={state.trialStep() === 'idle'}>
                         <Button
+                          ref={trialStart}
                           variant="primary"
                           size="sm"
                           class="shrink-0 whitespace-nowrap"
@@ -100,7 +129,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
 
                     <Show when={state.trialError()}>
                       {(msg) => (
-                        <InlineNotice tone="danger" role="alert">
+                        <InlineNotice id="companion-trial-error" tone="danger" role="alert">
                           {msg()}
                         </InlineNotice>
                       )}
@@ -127,7 +156,14 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             Email address
                           </label>
                           <input
+                            ref={trialEmailInput}
                             id="companion-trial-email"
+                            aria-invalid={state.trialError() ? 'true' : undefined}
+                            aria-describedby={
+                              state.trialError()
+                                ? 'companion-trial-error companion-trial-email-help'
+                                : 'companion-trial-email-help'
+                            }
                             type="email"
                             autocomplete="email"
                             placeholder="you@example.com"
@@ -136,7 +172,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             disabled={state.trialSubmitting()}
                             onInput={(e) => state.setTrialEmail(e.currentTarget.value)}
                           />
-                          <p class={formHelpText}>
+                          <p id="companion-trial-email-help" class={formHelpText}>
                             I will email a 6-digit code to confirm this trial. No card is collected.
                           </p>
                         </div>
@@ -175,7 +211,14 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             Verification code
                           </label>
                           <input
+                            ref={trialCodeInput}
                             id="companion-trial-code"
+                            aria-invalid={state.trialError() ? 'true' : undefined}
+                            aria-describedby={
+                              state.trialError()
+                                ? 'companion-trial-error companion-trial-code-help'
+                                : 'companion-trial-code-help'
+                            }
                             type="text"
                             inputmode="numeric"
                             autocomplete="one-time-code"
@@ -185,7 +228,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             disabled={state.trialSubmitting()}
                             onInput={(e) => state.setTrialCode(e.currentTarget.value)}
                           />
-                          <p class={formHelpText}>
+                          <p id="companion-trial-code-help" class={formHelpText}>
                             Enter the 6-digit code sent to {state.trialEmail().trim()}.
                           </p>
                         </div>
@@ -342,12 +385,13 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <span class={labelClass()}>Enable off-site outage watchdog</span>
-                    <p class={formHelpText}>
+                    <p id="companion-watchdog-help" class={formHelpText}>
                       Requires an HTTPS webhook destination (Discord, ntfy, Slack, or generic JSON).
                     </p>
                   </div>
                   <Toggle
                     ariaLabel="Enable off-site outage watchdog"
+                    ariaDescribedBy="companion-watchdog-help"
                     checked={state.watchdogEnabled()}
                     onChange={(e) => state.setWatchdogEnabled(e.currentTarget.checked)}
                     disabled={!state.canManage() || state.saving()}
@@ -405,8 +449,12 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                   Off-site HTTPS webhook URL
                 </label>
                 <input
+                  ref={webhookUrlInput}
                   id="companion-webhook-url"
                   type="url"
+                  aria-describedby={
+                    state.state()?.webhook_configured ? 'companion-webhook-help' : undefined
+                  }
                   class={controlClass()}
                   value={state.webhookUrlDraft()}
                   onInput={(e) => state.setWebhookUrlDraft(e.currentTarget.value)}
@@ -418,7 +466,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                   disabled={!state.canManage() || state.saving()}
                 />
                 <Show when={state.state()?.webhook_configured}>
-                  <p class={formHelpText}>
+                  <p id="companion-webhook-help" class={formHelpText}>
                     Saved destination host: <code>{state.state()!.webhook_host}</code>. Stored URL
                     secrets are never returned to the browser.
                   </p>
@@ -483,12 +531,13 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <span class={labelClass()}>Allow authenticated browser remote access</span>
-                    <p class={formHelpText}>
+                    <p id="companion-remote-help" class={formHelpText}>
                       Save settings after changing this toggle before generating a remote link.
                     </p>
                   </div>
                   <Toggle
                     ariaLabel="Allow authenticated browser remote access"
+                    ariaDescribedBy="companion-remote-help"
                     checked={state.browserRemoteEnabled()}
                     onChange={(e) => state.setBrowserRemoteEnabled(e.currentTarget.checked)}
                     disabled={!state.canManage() || state.saving()}
@@ -499,6 +548,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
 
               <div class="flex flex-wrap items-center gap-2">
                 <Button
+                  ref={generateLinkButton}
                   variant="secondary"
                   size="sm"
                   onClick={() => void state.handleCreateBrowserToken()}
@@ -551,6 +601,9 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                       >
                         {state.copiedLink() ? 'Copied' : 'Copy link'}
                       </Button>
+                      <span class="sr-only" role="status">
+                        {state.copiedLink() ? 'Link copied.' : ''}
+                      </span>
                       <Show when={minted().remote_url}>
                         <ExternalTextLink href={minted().remote_url!} variant="compactAction">
                           Open remote dashboard

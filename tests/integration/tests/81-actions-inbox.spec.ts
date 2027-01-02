@@ -475,7 +475,7 @@ test("Actions exposes the canonical decision packet and durable calm history", a
     openActions.getByText("App container", { exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: /Restart.*docker:container:edge/ })
+    .getByRole("button", { name: /Restart.*Edge proxy/ })
     .click();
   await expect(page).toHaveURL(/\/actions\?action=action-1$/);
   await expect(page.getByRole("dialog", { name: "Restart" })).toBeVisible();
@@ -546,7 +546,7 @@ test("APT plans expose exact empty authority and elevated versus low-risk postur
 
   await page
     .getByRole("button", {
-      name: /Install operating system updates.*proxmox:node:pve-1/,
+      name: /Install operating system updates.*pve-1/,
     })
     .click();
   const updateDialog = page.getByRole("dialog", {
@@ -571,7 +571,7 @@ test("APT plans expose exact empty authority and elevated versus low-risk postur
 
   await page
     .getByRole("button", {
-      name: /Clear downloaded package data.*proxmox:node:pve-1/,
+      name: /Clear downloaded package data.*pve-1/,
     })
     .click();
   const cleanupDialog = page.getByRole("dialog", {
@@ -625,7 +625,7 @@ test("APT history keeps update execution verification recovery and delayed recei
 
   await page
     .getByRole("button", {
-      name: /Install operating system updates.*proxmox:node:pve-1/,
+      name: /Install operating system updates.*pve-1/,
     })
     .first()
     .click();
@@ -650,7 +650,7 @@ test("APT history keeps update execution verification recovery and delayed recei
 
   await page
     .getByRole("button", {
-      name: /Install operating system updates.*proxmox:node:pve-1/,
+      name: /Install operating system updates.*pve-1/,
     })
     .nth(1)
     .click();
@@ -672,7 +672,7 @@ test("APT history keeps update execution verification recovery and delayed recei
 
   await page
     .getByRole("button", {
-      name: /Install operating system updates.*proxmox:node:pve-1/,
+      name: /Install operating system updates.*pve-1/,
     })
     .nth(2)
     .click();
@@ -713,7 +713,7 @@ test("APT cleanup history shows measured bytes and irreversible rescan recovery"
   await page.getByRole("tab", { name: "History" }).click();
   await page
     .getByRole("button", {
-      name: /Clear downloaded package data.*proxmox:node:pve-1/,
+      name: /Clear downloaded package data.*pve-1/,
     })
     .first()
     .click();
@@ -728,7 +728,7 @@ test("APT cleanup history shows measured bytes and irreversible rescan recovery"
   await page.keyboard.press("Escape");
   await page
     .getByRole("button", {
-      name: /Clear downloaded package data.*proxmox:node:pve-1/,
+      name: /Clear downloaded package data.*pve-1/,
     })
     .nth(1)
     .click();

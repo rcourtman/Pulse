@@ -576,4 +576,23 @@ describe('ResourcePicker', () => {
       expect(screen.getByText('0 selected')).toBeInTheDocument();
     });
   });
+
+  it('keeps focus in the selection as items are removed', async () => {
+    mockResources = ['Alpha', 'Beta'].map((name) =>
+      makeResource({ id: name, type: 'vm', name, displayName: name }),
+    );
+    renderPicker();
+    fireEvent.click(screen.getByRole('button', { name: /Select all visible/ }));
+    const first = await screen.findByRole('button', { name: 'Remove Alpha' });
+    first.focus();
+    fireEvent.click(first);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Beta' })).toHaveFocus());
+
+    const clear = screen.getByRole('button', { name: 'Clear all' });
+    clear.focus();
+    fireEvent.click(clear);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Select all visible/ })).toHaveFocus(),
+    );
+  });
 });

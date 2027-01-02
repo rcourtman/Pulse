@@ -85,6 +85,28 @@ describe.each(['oidc', 'saml'] as const)('%s deletion feedback', (type) => {
     },
   );
 
+  it('keeps focus in the provider list after a provider is deleted', async () => {
+    let saved = [provider(type)];
+    fetchMock.mockImplementation(async (_url: string, options?: RequestInit) => {
+      if (options?.method === 'DELETE') {
+        saved = [];
+        return json({});
+      }
+      return json({ providers: saved });
+    });
+    render(() => <SSOProvidersPanel currentUser="admin" />);
+    const opener = await screen.findByRole('button', { name: 'Delete provider saved/provider' });
+    await waitFor(() => expect(opener).toBeEnabled());
+    opener.focus();
+    fireEvent.click(opener);
+    await screen.findByRole('dialog', { name: 'Delete provider' });
+    remove();
+    await screen.findByText('No SSO providers configured');
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Single Sign-On Providers' })).toHaveFocus(),
+    );
+  });
+
   it('clears the old refusal only for an explicit retry, then retains uncertain-result recovery', async () => {
     let release!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => {

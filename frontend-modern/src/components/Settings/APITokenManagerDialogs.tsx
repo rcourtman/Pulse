@@ -109,7 +109,7 @@ export const APITokenManagerDialogs: Component<APITokenManagerDialogsProps> = (p
 
         <div class="shrink-0 space-y-1.5 border-t border-border px-4 py-2 sm:space-y-2 sm:px-6 sm:pt-4 sm:pb-6">
           <Show when={props.editScopes().length === 0}>
-            <p class="text-sm text-red-600 dark:text-red-300">
+            <p role="status" class="text-sm text-red-600 dark:text-red-300">
               Select at least one scope before saving.
             </p>
           </Show>

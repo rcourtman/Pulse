@@ -41,6 +41,7 @@ import {
 } from '@/utils/updatesPresentation';
 import { updateStore } from '@/stores/updates';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 export interface UpdatesSettingsPanelProps {
   versionInfo: Accessor<VersionInfo | null>;
@@ -83,6 +84,8 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
   // Keys off the compiled runtime identity (same signal UpdateBanner uses):
   // a Pro-runtime install must never be shown community pull commands.
   const isProRuntime = () => runtimeCapabilities()?.runtime?.build === 'pro';
+  restoreFocusAfterBusy(props.checkingForUpdates);
+
   const isPreviewChannel = () => props.updateChannel() === 'rc';
   const isInAppProAutoUpdate = () =>
     isProRuntime() || props.autoUpdateCapability?.()?.mechanism === 'in_app';
@@ -345,8 +348,9 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
 
       <div class="p-4 sm:p-6">
         <div class="space-y-5">
-          <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
+          <div class="flex items-center gap-2 text-sm font-medium text-base-content">
             <svg
+              aria-hidden="true"
               class="w-4 h-4"
               fill="none"
               viewBox="0 0 24 24"
@@ -364,12 +368,13 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                 d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
               />
             </svg>
-            {UPDATES_PANEL_COPY.updatePreferencesTitle}
+            <h3>{UPDATES_PANEL_COPY.updatePreferencesTitle}</h3>
             <HelpIcon contentId="updates.pulse.channel" size="xs" />
-          </h4>
+          </div>
 
           {/* Update Channel */}
           <SelectionCardGroup
+            ariaLabel="Update channel"
             class="sm:grid-cols-2"
             options={updateChannelOptions()}
             value={props.updateChannel()}
@@ -419,7 +424,9 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                   <span id={autoUpdateTitleId} class="text-sm font-medium text-base-content">
                     {UPDATES_PANEL_COPY.autoUpdateTitle}
                   </span>
-                  <p class="text-xs text-muted">{autoUpdateControl().description}</p>
+                  <p id={`${autoUpdateTitleId}-help`} class="text-xs text-muted">
+                    {autoUpdateControl().description}
+                  </p>
                 </div>
               </div>
               <label
@@ -440,9 +447,10 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                   }}
                   disabled={autoUpdateLocked()}
                   aria-labelledby={autoUpdateTitleId}
+                  aria-describedby={`${autoUpdateTitleId}-help`}
                   class="sr-only peer"
                 />
-                <div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
+                <div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:peer-focus-visible:outline-blue-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 

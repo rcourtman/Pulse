@@ -81,6 +81,23 @@ export const OrganizationAccessPanel: Component<OrganizationAccessPanelProps> = 
     void state.loadOrganizationAccess();
   };
 
+  const cancelTransfer = (transfer: NonNullable<ReturnType<typeof state.ownershipTransfer>>) => {
+    state.cancelOwnershipTransfer(transfer);
+    // The control that opened the dialog was disabled while it was open, so
+    // the dialog itself has nothing to give focus back to.
+    const fromDraft = transfer.inviteDraft !== undefined;
+    window.setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      controls()
+        .find(
+          (control) =>
+            control.dataset.orgAccessAction === (fromDraft ? 'invite-submit' : 'role') &&
+            control.dataset.orgAccessTarget === (fromDraft ? 'draft' : transfer.member.userId),
+        )
+        ?.focus();
+    }, 0);
+  };
+
   createEffect(() => {
     window.clearTimeout(focusTimer);
     const orgID = state.selectedOrgID();
@@ -280,7 +297,7 @@ export const OrganizationAccessPanel: Component<OrganizationAccessPanelProps> = 
             <Dialog
               isOpen={true}
               ariaLabel="Transfer organization ownership"
-              onClose={() => state.cancelOwnershipTransfer(transfer)}
+              onClose={() => cancelTransfer(transfer)}
               panelClass="max-w-lg"
             >
               <Card padding="lg" class="min-h-0 overflow-y-auto space-y-4">
@@ -297,7 +314,7 @@ export const OrganizationAccessPanel: Component<OrganizationAccessPanelProps> = 
                   to transfer ownership again.
                 </p>
                 <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                  <Button onClick={() => state.cancelOwnershipTransfer(transfer)}>Cancel</Button>
+                  <Button onClick={() => cancelTransfer(transfer)}>Cancel</Button>
                   <Button
                     variant="danger"
                     onClick={() => void state.confirmOwnershipTransfer(transfer)}

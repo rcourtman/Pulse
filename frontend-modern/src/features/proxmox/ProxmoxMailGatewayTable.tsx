@@ -579,7 +579,7 @@ export const ProxmoxMailGatewayTable: Component<{
                       return getMailGatewayStaleNotice(instance, readStaleNow()());
                     };
                     const readingsStale = () => Boolean(staleNotice());
-                    const staleMetricClass = () => (readingsStale() ? 'opacity-50' : '');
+                    const staleMetricClass = () => (readingsStale() ? 'last-known-reading' : '');
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
                     const indicator = createMemo((): StatusIndicator => {

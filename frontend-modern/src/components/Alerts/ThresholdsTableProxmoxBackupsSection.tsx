@@ -23,6 +23,7 @@ import {
   ALERT_THRESHOLDS_SECTION_DISABLED_LABEL,
   getAlertThresholdsDefaultsSummary,
 } from '@/utils/alertThresholdsSectionPresentation';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 const BACKUP_THRESHOLD_COLUMNS = ['Fresh Hours', 'Stale Hours', 'Warning Days', 'Critical Days'];
 // Fresh and stale hours only colour the dashboard; the alert fires on days.
@@ -189,7 +190,7 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
           <Card
             padding="md"
             tone="card"
-            class={`mt-6 transition-opacity ${!tableProps.backupDefaults().enabled ? 'bg-surface-alt/60 opacity-75' : ''}`.trim()}
+            class={`mt-6 ${!tableProps.backupDefaults().enabled ? `bg-surface-alt/60 ${ALERT_THRESHOLDS_DIMMED_CLASS}` : ''}`.trim()}
           >
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>

@@ -20,7 +20,7 @@ const EnableRemoteCommandsDialog = lazy(
 
 // A finger gets a tall target without pushing the lines of text apart.
 const LINK_CLASS =
-  'relative font-medium text-blue-600 underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline sm:after:inset-0 dark:text-blue-400';
+  'relative font-medium text-blue-600 underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline sm:after:-inset-y-1 dark:text-blue-400';
 
 /** Why Patrol can't install updates here, with the setup that changes that. */
 export const PatrolUpdateGap: Component<{

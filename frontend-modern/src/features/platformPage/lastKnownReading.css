@@ -1,0 +1,21 @@
+/*
+ * Dims readings that may be out of date, and rows that are off, while keeping
+ * the text at 4.5:1. Opacity on the element would also fade status colours.
+ */
+@layer components {
+  .last-known-reading {
+    --color-text-base: color-mix(in srgb, var(--color-slate-900) 65%, transparent);
+    --color-text-muted: color-mix(in srgb, var(--color-slate-900) 65%, transparent);
+    color: var(--color-text-base);
+  }
+
+  .dark .last-known-reading {
+    --color-text-base: color-mix(in srgb, var(--color-slate-100) 65%, transparent);
+    --color-text-muted: color-mix(in srgb, var(--color-slate-100) 65%, transparent);
+  }
+
+  .last-known-reading .progress-fill,
+  .last-known-reading .metric-fill-geometry {
+    opacity: 0.5;
+  }
+}

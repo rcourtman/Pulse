@@ -10,6 +10,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { showRest } from '@/utils/focusRescue';
 import CheckIcon from 'lucide-solid/icons/check';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -73,6 +74,7 @@ export const PatrolRoundsPanel: Component<{
   );
   const unread = () => Boolean(aiIntelligenceStore.patrolFindingsError);
   const [showsAll, setShowsAll] = createSignal(false);
+  let list: HTMLUListElement | undefined;
   // Rows keep their place on screen and stay open while the data behind them
   // is read again, so the list goes by key.
   const keys = createMemo(() => needs().map((need) => need.key), [], {
@@ -291,7 +293,7 @@ export const PatrolRoundsPanel: Component<{
           </p>
         </Show>
         <Show when={needs().length > 0}>
-          <ul class="divide-y divide-border">
+          <ul ref={list} class="divide-y divide-border">
             <For each={visible()}>
               {(key) => {
                 const need = () => byKey().get(key);
@@ -314,7 +316,12 @@ export const PatrolRoundsPanel: Component<{
           </ul>
           <Show when={visible().length < keys().length}>
             <div class="border-t border-border px-2 py-1 sm:px-3">
-              <Button variant="ghost" size="sm" class={TOUCH} onClick={() => setShowsAll(true)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                class={TOUCH}
+                onClick={() => showRest(list, () => setShowsAll(true))}
+              >
                 Show all {keys().length}
               </Button>
             </div>

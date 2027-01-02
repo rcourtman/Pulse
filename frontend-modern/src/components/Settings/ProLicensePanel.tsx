@@ -22,6 +22,7 @@ import {
   SELF_HOSTED_PRO_BILLING_PLAN_SECTION_ID,
   SELF_HOSTED_PRO_BILLING_RECOVERY_SECTION_ID,
 } from '@/utils/pricingHandoff';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 const ProLicensePolicyLoadingPanel: Component = () => (
   <CommercialBillingShell
@@ -55,6 +56,9 @@ const ProLicenseHiddenPanel: Component = () => (
 
 const ProLicensePanelContent: Component = () => {
   const state = useProLicensePanelState();
+  restoreFocusAfterBusy(
+    () => state.loading() || state.activating() || state.clearing() || state.switchingProRuntime(),
+  );
   const sectionTabs = [
     {
       value: 'plan',

@@ -1477,7 +1477,8 @@ export const ProxmoxReplicationTable: Component<{
                       {(job) => {
                         const staleNotice = () => staleNoticeFor(job);
                         const unconfirmedSchedule = () => Boolean(staleNotice());
-                        const staleMetricClass = () => (unconfirmedSchedule() ? 'opacity-50' : '');
+                        const staleMetricClass = () =>
+                          unconfirmedSchedule() ? 'last-known-reading' : '';
                         const classification = () => classifyJob(job, staleNotice());
                         const ind = () => indicatorFor(classification());
                         const last = () => lastSyncFor(job, now());

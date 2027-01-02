@@ -578,12 +578,12 @@ describe('TrueNASSystemsTable', () => {
     expect(row('nas-agent-stale')?.querySelector('[title="online"]')).not.toBeNull();
     expect(row('nas-agent-stale')?.querySelector('[data-truenas-system-stale="true"]')).toBeNull();
     expect(row('nas-agent-stale')).not.toHaveAttribute('data-truenas-system-metrics-stale');
-    expect(row('nas-agent-stale')?.querySelectorAll('td.opacity-50').length).toBe(0);
+    expect(row('nas-agent-stale')?.querySelectorAll('td.last-known-reading').length).toBe(0);
 
     // Initial pending discovery without error stays quiet and undimmed.
     expect(row('nas-pending')?.querySelector('[title="online"]')).not.toBeNull();
     expect(row('nas-pending')?.querySelector('[data-truenas-system-stale="true"]')).toBeNull();
-    expect(row('nas-pending')?.querySelectorAll('td.opacity-50').length).toBe(0);
+    expect(row('nas-pending')?.querySelectorAll('td.last-known-reading').length).toBe(0);
 
     // Unauthorized TrueNAS (zero lastSeen) + stale agent keeps plain Collection error without
     // borrowing 43m and dims all 8 metric/inventory cells.
@@ -591,11 +591,11 @@ describe('TrueNASSystemsTable', () => {
     expect(authCue).toHaveTextContent(/^Collection error$/);
     expect(authCue).not.toHaveTextContent('43m');
     expect(row('nas-auth-err')).toHaveAttribute('data-truenas-system-metrics-stale', 'all');
-    expect(row('nas-auth-err')?.querySelectorAll('td.opacity-50').length).toBe(8);
+    expect(row('nas-auth-err')?.querySelectorAll('td.last-known-reading').length).toBe(8);
 
     // API-only stale TrueNAS dims all 8 metric/inventory cells.
     expect(row('nas-stale-api')).toHaveAttribute('data-truenas-system-metrics-stale', 'all');
-    expect(row('nas-stale-api')?.querySelectorAll('td.opacity-50').length).toBe(8);
+    expect(row('nas-stale-api')?.querySelectorAll('td.last-known-reading').length).toBe(8);
 
     // Hybrid TrueNAS error with connected live Pulse agent keeps host CPU/Memory/Temp crisp
     // while dimming the 5 TrueNAS-owned columns (Capacity, Inventory, Shares, VMs/Apps, Services).
@@ -603,7 +603,7 @@ describe('TrueNASSystemsTable', () => {
       'data-truenas-system-metrics-stale',
       'truenas-only',
     );
-    expect(row('nas-hybrid-live-agent')?.querySelectorAll('td.opacity-50').length).toBe(5);
+    expect(row('nas-hybrid-live-agent')?.querySelectorAll('td.last-known-reading').length).toBe(5);
   });
 
   it('colors live system temperatures against truenas thresholds, holds own alert tone, and leaves stale readings uncolored', () => {

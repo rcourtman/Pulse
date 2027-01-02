@@ -1228,7 +1228,7 @@ describe('AgentsMachinesTable', () => {
     );
 
     await fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Remove Removable Machine from Pulse' }),
+      screen.getByRole('menuitem', { name: 'Remove from Pulse: Removable Machine' }),
     );
 
     expect(deleteAgentMock).not.toHaveBeenCalled();
@@ -1238,7 +1238,9 @@ describe('AgentsMachinesTable', () => {
     ).toBeInTheDocument();
 
     await fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Confirm remove Removable Machine from Pulse' }),
+      screen.getByRole('menuitem', {
+        name: 'Click again to confirm: remove Removable Machine from Pulse',
+      }),
     );
 
     await waitFor(() => {
@@ -2399,7 +2401,7 @@ describe('AgentsMachinesTable', () => {
       within(drawer).getByRole('button', { name: 'View 2 VMs on Readonly Host' }),
     ).toBeInTheDocument();
     expect(
-      within(drawer).queryByRole('button', { name: 'Remove Readonly Host from Pulse' }),
+      within(drawer).queryByRole('button', { name: 'Remove from Pulse: Readonly Host' }),
     ).not.toBeInTheDocument();
   });
 
@@ -2440,7 +2442,7 @@ describe('AgentsMachinesTable', () => {
 
       const menu = screen.getByRole('menu');
       const menuItem = within(menu).getByRole('menuitem', {
-        name: 'Remove Bottom Host from Pulse',
+        name: 'Remove from Pulse: Bottom Host',
       });
       expect(trigger).toHaveAttribute('aria-controls', menu.id);
       expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
@@ -2511,17 +2513,20 @@ describe('AgentsMachinesTable', () => {
     );
     expect(onOpenHostVms).toHaveBeenCalledWith(tower);
 
-    await fireEvent.click(
-      within(drawer as HTMLElement).getByRole('button', {
-        name: 'Remove Tower Drawer from Pulse',
-      }),
-    );
+    const removeButton = within(drawer as HTMLElement).getByRole('button', {
+      name: 'Remove from Pulse: Tower Drawer',
+    });
+    removeButton.focus();
+    await fireEvent.click(removeButton);
     expect(
       within(drawer as HTMLElement).getByRole('button', {
         name: 'Confirm remove Tower Drawer from Pulse',
       }),
-    ).toBeInTheDocument();
-    await fireEvent.click(within(drawer as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    ).toHaveFocus();
+    const cancelButton = within(drawer as HTMLElement).getByRole('button', { name: 'Cancel' });
+    cancelButton.focus();
+    await fireEvent.click(cancelButton);
+    expect(removeButton).toHaveFocus();
     expect(
       within(drawer as HTMLElement).queryByRole('button', {
         name: 'Confirm remove Tower Drawer from Pulse',
@@ -2530,7 +2535,7 @@ describe('AgentsMachinesTable', () => {
 
     await fireEvent.click(
       within(drawer as HTMLElement).getByRole('button', {
-        name: 'Remove Tower Drawer from Pulse',
+        name: 'Remove from Pulse: Tower Drawer',
       }),
     );
     await fireEvent.click(
@@ -2619,7 +2624,7 @@ describe('AgentsMachinesTable', () => {
     expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
     await fireEvent.click(screen.getByText('Scoped Box'));
     expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove from Pulse: Scoped Box' })).toBeNull();
 
     // settings:read-only API token (no settings:write)
     syncSessionPresentationPolicy({
@@ -2628,7 +2633,7 @@ describe('AgentsMachinesTable', () => {
       settingsCapabilities: { infrastructureRead: true } as never,
     });
     expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove from Pulse: Scoped Box' })).toBeNull();
 
     // API token with settings:write restores both controls
     syncSessionPresentationPolicy({
@@ -2640,7 +2645,7 @@ describe('AgentsMachinesTable', () => {
       screen.getByRole('button', { name: 'Machine actions for Scoped Box' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Remove Scoped Box from Pulse' }),
+      screen.getByRole('button', { name: 'Remove from Pulse: Scoped Box' }),
     ).toBeInTheDocument();
   });
 });

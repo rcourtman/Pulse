@@ -39,9 +39,9 @@ function PackageVersions(props: {
       <Show when={packages().length}>
         <div>
           <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h4 class="font-medium">
+            <h3 class="font-medium">
               {props.check.problem ? 'Previously reported packages' : 'Package versions'}
-            </h4>
+            </h3>
             <Show when={preview().length < packages().length}>
               <button
                 type="button"
@@ -162,7 +162,7 @@ function SourceDetails(props: { row: UpdateRow; check: UpdateCheck }) {
   return (
     <section class="min-w-0 space-y-1 text-xs [overflow-wrap:anywhere]">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h4 class="text-xs font-medium">{check().source}</h4>
+        <h3 class="text-xs font-medium">{check().source}</h3>
         <Show when={check().checkedAt}>
           {(when) => (
             <time class="text-muted" dateTime={new Date(when()).toISOString()}>

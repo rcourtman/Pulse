@@ -547,7 +547,7 @@ describe('VsphereHostsTable', () => {
 
     const dimmedCount = (id: string) =>
       [...container.querySelectorAll(`[data-vsphere-host-row="${id}"] td`)].filter((td) =>
-        td.className.includes('opacity-50'),
+        td.className.includes('last-known-reading'),
       ).length;
 
     expect(container.querySelector('[data-vsphere-host-row="host-fresh"]')).not.toHaveAttribute(

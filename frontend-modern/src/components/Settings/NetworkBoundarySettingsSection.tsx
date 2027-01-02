@@ -33,7 +33,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
   return (
     <div class="divide-y divide-border">
       <section class="p-4 sm:p-6 space-y-4">
-        <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
+        <h3 class="flex items-center gap-2 text-sm font-medium text-base-content">
           <svg
             width="16"
             height="16"
@@ -46,12 +46,13 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"></path>
           </svg>
           Public URL
-        </h4>
+        </h3>
         <div class="space-y-2">
           <label for="pulse-public-url" class="text-sm font-medium text-base-content">
             Pulse URL for Alerts and Agent Commands
           </label>
           <HelpNote
+            id="pulse-public-url-help"
             class="text-xs text-muted"
             title="Pulse URL"
             more={
@@ -69,6 +70,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <input
               id="pulse-public-url"
               type="text"
+              aria-describedby="pulse-public-url-help"
               value={props.publicURL()}
               onInput={(e) => {
                 if (!props.envOverrides().publicURL) {
@@ -95,7 +97,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
       </section>
 
       <section class="p-4 sm:p-6 space-y-4">
-        <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
+        <h3 class="flex items-center gap-2 text-sm font-medium text-base-content">
           <svg
             width="16"
             height="16"
@@ -108,7 +110,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"></path>
           </svg>
           Network Settings
-        </h4>
+        </h3>
         <div class="space-y-2">
           <label for="cors-allowed-origins" class="text-sm font-medium text-base-content">
             CORS Allowed Origins
@@ -161,7 +163,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
       </section>
 
       <section class="p-4 sm:p-6 space-y-4">
-        <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
+        <h3 class="flex items-center gap-2 text-sm font-medium text-base-content">
           <svg
             width="16"
             height="16"
@@ -174,10 +176,13 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <path d="M7 20h10"></path>
           </svg>
           Embedding
-        </h4>
+        </h3>
         <p class="text-xs text-muted">Allow Pulse to be embedded in iframes (e.g., Homepage)</p>
         <div class="space-y-3">
-          <div class="flex items-center gap-2">
+          <label
+            for="allowEmbedding"
+            class="flex min-h-6 w-fit cursor-pointer items-center gap-2 text-sm text-base-content"
+          >
             <input
               type="checkbox"
               id="allowEmbedding"
@@ -188,23 +193,22 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               }}
               class="h-5 w-5 sm:h-4 sm:w-4 rounded-sm border-border text-blue-600 focus:ring-blue-500"
             />
-            <label for="allowEmbedding" class="text-sm text-base-content">
-              Allow iframe embedding
-            </label>
-          </div>
+            Allow iframe embedding
+          </label>
 
           <Show when={props.allowEmbedding()}>
             <div class="space-y-2">
               <label for="allowed-embed-origins" class="text-xs font-medium text-base-content">
                 Allowed Embed Origins (optional)
               </label>
-              <p class="text-xs text-muted">
+              <p id="allowed-embed-origins-help" class="text-xs text-muted">
                 Comma-separated list of origins that can embed Pulse (leave empty for same-origin
                 only)
               </p>
               <input
                 id="allowed-embed-origins"
                 type="text"
+                aria-describedby="allowed-embed-origins-help"
                 value={props.allowedEmbedOrigins()}
                 onInput={(e) => {
                   props.setAllowedEmbedOrigins(e.currentTarget.value);
@@ -246,6 +250,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               Allowed Private IP Ranges for Webhooks
             </label>
             <HelpNote
+              id="webhook-private-cidrs-help"
               class="mb-2 text-xs text-muted"
               title="Private IP ranges"
               more={
@@ -261,6 +266,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <input
               id="webhook-private-cidrs"
               type="text"
+              aria-describedby="webhook-private-cidrs-help"
               value={props.webhookAllowedPrivateCIDRs()}
               onInput={(e) => {
                 props.setWebhookAllowedPrivateCIDRs(e.currentTarget.value);

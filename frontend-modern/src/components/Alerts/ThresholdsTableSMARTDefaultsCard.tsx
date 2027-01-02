@@ -9,6 +9,7 @@ import {
 } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import { getAlertThresholdsSectionDisabledLabel } from '@/utils/alertThresholdsSectionPresentation';
+import { ALERT_THRESHOLDS_DIMMED_CLASS } from '@/utils/alertResourceTablePresentation';
 
 interface SmartNumericRule {
   readonly key: string;
@@ -225,7 +226,7 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
   return (
     <section
       ref={props.state.registerSection?.('smart')}
-      class={`scroll-mt-24 rounded-lg border border-border p-4 transition-all duration-200 ${agentsDisabled() ? 'bg-surface-alt/60 opacity-75' : 'bg-surface'}`}
+      class={`scroll-mt-24 rounded-lg border border-border p-4 transition-all duration-200 ${agentsDisabled() ? `bg-surface-alt/60 ${ALERT_THRESHOLDS_DIMMED_CLASS}` : 'bg-surface'}`}
       aria-labelledby="smart-alert-defaults-title"
     >
       <div class="flex items-start gap-3">

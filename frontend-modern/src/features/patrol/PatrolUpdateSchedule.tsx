@@ -13,6 +13,7 @@ import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { focusFirstField, focusWhenShown } from '@/utils/focusRescue';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
@@ -100,6 +101,9 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
     }
   };
 
+  let editButton: HTMLButtonElement | undefined;
+  let stopButton: HTMLButtonElement | undefined;
+
   const save = (schedule: Schedule) =>
     change(() => savePatrolUpdates(props.resourceId, schedule, view()?.plan?.revision ?? 0));
 
@@ -151,7 +155,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
             aria-label="Updates"
             data-testid="patrol-update-schedule"
           >
-            <h4 class="text-sm font-semibold text-base-content">Updates</h4>
+            <h3 class="text-sm font-semibold text-base-content">Updates</h3>
             <Show when={error()}>
               <InlineNotice tone="danger" role="alert" class="mt-2">
                 {error()}
@@ -280,6 +284,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             </Show>
                             <Show when={!status().gap && !offersPro()}>
                               <Button
+                                ref={editButton}
                                 variant={plan() ? 'ghost' : 'secondary'}
                                 size="sm"
                                 class={BUTTON_CLASS}
@@ -306,6 +311,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             </Show>
                             <Show when={plan()}>
                               <Button
+                                ref={stopButton}
                                 variant="ghost"
                                 size="sm"
                                 class={BUTTON_CLASS}
@@ -332,11 +338,15 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                           Stop installing updates
                         </Button>
                         <Button
+                          ref={focusWhenShown}
                           variant="ghost"
                           size="sm"
                           class={BUTTON_CLASS}
                           disabled={busy()}
-                          onClick={() => setStopping(false)}
+                          onClick={() => {
+                            setStopping(false);
+                            queueMicrotask(() => stopButton?.focus());
+                          }}
                         >
                           Keep
                         </Button>
@@ -348,6 +358,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
             >
               {(schedule) => (
                 <form
+                  ref={focusFirstField}
                   class="mt-2 space-y-3"
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -377,6 +388,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                       onClick={() => {
                         setDraft(null);
                         setError('');
+                        queueMicrotask(() => editButton?.focus());
                       }}
                     >
                       Cancel

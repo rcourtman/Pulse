@@ -1,4 +1,4 @@
-import { Component, For, Show, onMount } from 'solid-js';
+import { Component, For, Match, Show, Switch, onMount } from 'solid-js';
 import type { ProbeCandidate } from '@/api/connections';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
@@ -7,6 +7,7 @@ import { formatConnectionErrorMessage } from '@/utils/connectionErrorPresentatio
 import { getInfrastructureAgentHostProfileSupportText } from '@/utils/infrastructureOnboardingPresentation';
 import type { CompletedProbePhase, ConnectionEditorState } from './useConnectionEditor';
 import { CONNECTION_TYPE_LABELS } from './useConnectionEditor';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 interface AddressProbeStepProps {
   state: ConnectionEditorState;
@@ -22,6 +23,17 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
   onMount(() => {
     if (props.state.address()) addressInput.focus();
   });
+
+  restoreFocusAfterBusy(() => props.state.phase() === 'probing');
+
+  const probeAnnouncement = () => {
+    if (props.state.phase() === 'probing') return 'Checking this address.';
+    if (props.state.phase() !== 'detected') return '';
+    const names = props.state
+      .candidates()
+      .map((candidate) => CONNECTION_TYPE_LABELS[candidate.type] ?? candidate.type);
+    return `Detected ${names.join(', ')}. Choose it below to continue.`;
+  };
 
   const handleSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -57,9 +69,16 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
           Paste a hostname, IP, or URL for a supported API-backed platform. Pulse validates the
           match and asks for credentials next.
           <span class="block" role="status">
-            <Show when={props.state.phase() === 'address-changed' && props.state.address().trim()}>
-              Address changed. Probe this endpoint to check for a match.
-            </Show>
+            <Switch>
+              <Match
+                when={props.state.phase() === 'address-changed' && props.state.address().trim()}
+              >
+                Address changed. Probe this endpoint to check for a match.
+              </Match>
+              <Match when={probeAnnouncement()}>
+                {(text) => <span class="sr-only">{text()}</span>}
+              </Match>
+            </Switch>
           </span>
         </p>
       </div>
@@ -90,6 +109,7 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
 
       <Show when={props.state.phase() === 'no-match'}>
         <CalloutCard
+          role="status"
           tone="warning"
           scale="compact"
           padding="sm"

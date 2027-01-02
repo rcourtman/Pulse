@@ -53,9 +53,9 @@ export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
             aria-hidden="true"
           />
           <div class="min-w-0">
-            <h3 class="text-xs font-semibold text-amber-900 dark:text-amber-100">
+            <h2 class="text-xs font-semibold text-amber-900 dark:text-amber-100">
               {getAlertDestinationsDeliveryPausedTitle()}
-            </h3>
+            </h2>
             <p class="mt-0.5 text-xs leading-snug text-amber-800 dark:text-amber-200">
               {getAlertDestinationsDeliveryPausedDescription(
                 props.reason,

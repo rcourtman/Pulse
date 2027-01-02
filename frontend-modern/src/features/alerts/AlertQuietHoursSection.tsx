@@ -43,6 +43,9 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
     start: `${fieldIdPrefix}-start`,
     end: `${fieldIdPrefix}-end`,
     timezone: `${fieldIdPrefix}-timezone`,
+    error: `${fieldIdPrefix}-error`,
+    days: `${fieldIdPrefix}-days`,
+    categories: `${fieldIdPrefix}-categories`,
   };
   const timezoneOptions = () => getAlertScheduleTimezoneOptions(props.quietHours.timezone);
   const validationError = () => getQuietHoursValidationError(props.quietHours);
@@ -94,6 +97,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 type="time"
                 value={props.quietHours.start}
                 aria-invalid={startInvalid() ? 'true' : undefined}
+                aria-describedby={startInvalid() ? fieldIds.error : undefined}
                 onChange={(event) => props.setQuietHoursStart(event.currentTarget.value)}
                 class={controlClass('font-mono')}
               />
@@ -107,6 +111,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 type="time"
                 value={props.quietHours.end}
                 aria-invalid={endInvalid() ? 'true' : undefined}
+                aria-describedby={endInvalid() ? fieldIds.error : undefined}
                 onChange={(event) => props.setQuietHoursEnd(event.currentTarget.value)}
                 class={controlClass('font-mono')}
               />
@@ -129,6 +134,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
           <Show when={validationError()}>
             {(error) => (
               <p
+                id={fieldIds.error}
                 role="alert"
                 class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
               >
@@ -148,8 +154,11 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
             )}
           </Show>
 
-          <div>
-            <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}>
+          <div role="group" aria-labelledby={fieldIds.days}>
+            <span
+              id={fieldIds.days}
+              class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}
+            >
               Quiet days
             </span>
             <div class="grid grid-cols-7 gap-1">
@@ -179,8 +188,15 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
             </Show>
           </div>
 
-          <div class="space-y-3 border-t border-border pt-4">
-            <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} block`}>
+          <div
+            role="group"
+            aria-labelledby={fieldIds.categories}
+            class="space-y-3 border-t border-border pt-4"
+          >
+            <span
+              id={fieldIds.categories}
+              class={`${labelClass('text-xs uppercase tracking-[0.08em]')} block`}
+            >
               Suppress categories
             </span>
             <p class="text-xs text-muted">

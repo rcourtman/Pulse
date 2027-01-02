@@ -224,32 +224,34 @@ export function UpdateGroup(props: {
       <Show
         when={primary()}
         fallback={
-          <button
-            type="button"
-            aria-expanded={open()}
-            onClick={() => props.onCollapse(open())}
-            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
-          >
-            <ChevronRight
-              class="size-4 shrink-0 text-muted"
-              classList={{ 'rotate-90': open() }}
-              aria-hidden="true"
-            />
-            <span class="font-medium">{title()}</span>
-            <span class="rounded bg-surface-alt px-1.5 text-xs tabular-nums">
-              {props.rows.length}
-            </span>
-            <span class="ml-auto text-right text-xs text-muted [overflow-wrap:anywhere]">
-              {summary()}
-            </span>
-          </button>
+          <h2>
+            <button
+              type="button"
+              aria-expanded={open()}
+              onClick={() => props.onCollapse(open())}
+              class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
+            >
+              <ChevronRight
+                class="size-4 shrink-0 text-muted"
+                classList={{ 'rotate-90': open() }}
+                aria-hidden="true"
+              />
+              <span class="font-medium">{title()}</span>
+              <span class="rounded bg-surface-alt px-1.5 text-xs tabular-nums">
+                {props.rows.length}
+              </span>
+              <span class="ml-auto text-right text-xs text-muted [overflow-wrap:anywhere]">
+                {summary()}
+              </span>
+            </button>
+          </h2>
         }
       >
         <TableCardHeader
           title={
-            <span class="flex items-center gap-2">
+            <h2 class="flex items-center gap-2">
               {title()} <span class="tabular-nums text-base-content">{props.rows.length}</span>
-            </span>
+            </h2>
           }
           actions={
             <Show when={summary()}>
@@ -427,10 +429,10 @@ export function UpdateGroup(props: {
                                   return (
                                     <Show when={expanded() || found().length}>
                                       <section class="space-y-2 py-2 text-xs [overflow-wrap:anywhere] not-first:border-t border-border">
-                                        <h4 class="font-medium">
+                                        <h3 class="font-medium">
                                           {i ? 'Proxmox node check' : 'Agent inside the container'}{' '}
                                           · {source().name}
-                                        </h4>
+                                        </h3>
                                         <UpdateDetails
                                           row={source()}
                                           expanded={expanded()}

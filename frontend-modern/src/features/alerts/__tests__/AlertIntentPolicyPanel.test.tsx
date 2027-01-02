@@ -1323,4 +1323,14 @@ describe('AlertIntentPolicyPanel', () => {
     expect(overrideGraceInput).not.toHaveAttribute('aria-invalid');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('takes the keyboard to the field that stopped a save and ties it to the reason', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Configure policies' }));
+    const field = await screen.findByLabelText(/^Wait before an availability alert/);
+    fireEvent.input(field, { target: { value: '99999999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveAccessibleDescription(/must be between 0 and/);
+  });
 });

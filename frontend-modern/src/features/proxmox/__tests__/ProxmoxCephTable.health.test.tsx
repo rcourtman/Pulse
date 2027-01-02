@@ -662,16 +662,16 @@ describe('Ceph reported health', () => {
 
     const staleCells = screen.getByText('StaleCluster').closest('tr')!.querySelectorAll('td');
     // Name, Health stay crisp; Monitors, OSDs, PGs, Pools, Capacity, Services dim; Detail stays crisp.
-    expect(staleCells[0].className).not.toContain('opacity-50');
-    expect(staleCells[1].className).not.toContain('opacity-50');
+    expect(staleCells[0].className).not.toContain('last-known-reading');
+    expect(staleCells[1].className).not.toContain('last-known-reading');
     for (const idx of [2, 3, 4, 5, 6, 7]) {
-      expect(staleCells[idx].className).toContain('opacity-50');
+      expect(staleCells[idx].className).toContain('last-known-reading');
     }
-    expect(staleCells[8].className).not.toContain('opacity-50');
+    expect(staleCells[8].className).not.toContain('last-known-reading');
 
     const freshCells = screen.getByText('FreshCluster').closest('tr')!.querySelectorAll('td');
     for (let idx = 0; idx < freshCells.length; idx++) {
-      expect(freshCells[idx].className).not.toContain('opacity-50');
+      expect(freshCells[idx].className).not.toContain('last-known-reading');
     }
   });
 });

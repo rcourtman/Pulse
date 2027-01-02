@@ -1485,4 +1485,11 @@ describe('APITokenManager', () => {
       else Reflect.deleteProperty(document, 'execCommand');
     }
   });
+
+  it('moves to the create section from New token', async () => {
+    render(() => <APITokenManager canManage />);
+    await waitFor(() => expect(listTokensMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'New token' }));
+    expect(screen.getByRole('region', { name: 'Create token' })).toHaveFocus();
+  });
 });

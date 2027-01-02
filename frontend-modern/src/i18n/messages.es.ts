@@ -576,6 +576,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.shell.navigationAriaLabel': 'Navegación de ajustes',
   'settings.shell.navigationTitle': 'Ajustes',
   'settings.shell.saveChangesLabel': 'Guardar cambios',
+  'settings.shell.searchCount': 'Ajustes encontrados: {count}',
   'settings.shell.searchEmpty': 'No se encontraron ajustes para "{query}"',
   'settings.shell.searchPlaceholder': 'Buscar ajustes...',
   'settings.shell.showAll': 'Mostrar todos los ajustes',

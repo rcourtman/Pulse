@@ -23,16 +23,29 @@ import {
   useRelaySettingsPanelState,
   type RelaySettingsPanelProps,
 } from './useRelaySettingsPanelState';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) => {
   const state = useRelaySettingsPanelState(props);
+  let serverUrlInput: HTMLInputElement | undefined;
+  restoreFocusAfterBusy(
+    () => state.saving() || state.pairingLoading(),
+    () => serverUrlInput,
+  );
 
   // Retirement guidance is not a paid feature offer. Keep the whole message
   // readable on a phone while withholding pairing from unlicensed instances.
   if (!state.relayEnabled()) {
     return (
       <SettingsPanel title="Pulse Mobile">
-        <Show when={!state.loading()} fallback={<div class="text-sm ">Loading...</div>}>
+        <Show
+          when={!state.loading()}
+          fallback={
+            <div role="status" class="text-sm ">
+              Loading...
+            </div>
+          }
+        >
           <InlineNotice
             tone="info"
             role="note"
@@ -50,7 +63,11 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
     <SettingsPanel title="Pulse Mobile">
       <Show
         when={!state.loading()}
-        fallback={<div class="text-sm ">{getSettingsConfigurationLoadingState().text}</div>}
+        fallback={
+          <div role="status" class="text-sm ">
+            {getSettingsConfigurationLoadingState().text}
+          </div>
+        }
       >
         <Show when={!state.canManage()}>
           <Card tone="info" padding="md" class={RELAY_READONLY_NOTICE_CLASS}>
@@ -101,7 +118,11 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
               </div>
             </div>
             <Show when={state.statusErrorMessage()}>
-              {(message) => <div class={RELAY_LAST_ERROR_CLASS}>{message()}</div>}
+              {(message) => (
+                <div role="status" class={RELAY_LAST_ERROR_CLASS}>
+                  {message()}
+                </div>
+              )}
             </Show>
           </Card>
 
@@ -110,10 +131,13 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <span class={labelClass()}>Allow Pulse Mobile connections</span>
-                <p class={formHelpText}>{RELAY_ENABLE_HELP_TEXT}</p>
+                <p id="relay-enable-help" class={formHelpText}>
+                  {RELAY_ENABLE_HELP_TEXT}
+                </p>
               </div>
               <Toggle
                 ariaLabel="Allow Pulse Mobile connections"
+                ariaDescribedBy="relay-enable-help"
                 checked={state.config()?.enabled ?? false}
                 onChange={(e) => void state.handleToggleEnabled(e.currentTarget.checked)}
                 disabled={!state.canManage() || state.saving()}
@@ -129,7 +153,9 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
             </label>
             <div class="flex flex-col gap-2 sm:flex-row">
               <input
+                ref={serverUrlInput}
                 id="relay-server-url"
+                aria-describedby="relay-server-url-help"
                 type="text"
                 class={controlClass()}
                 value={state.serverUrl()}
@@ -147,7 +173,7 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
                 </button>
               </Show>
             </div>
-            <p class={formHelpText}>
+            <p id="relay-server-url-help" class={formHelpText}>
               The WebSocket URL of the relay server. Only change this for self-hosted relay servers.
             </p>
           </div>

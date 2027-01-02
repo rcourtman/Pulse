@@ -36,6 +36,7 @@ import {
   getAISettingsLoadErrorMessage,
   getAISettingsRetryLabel,
 } from '@/utils/aiSettingsPresentation';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 type AISettingsPage = 'provider' | 'patrol';
 
@@ -397,7 +398,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
               <option value="high">High</option>
             </FormSelect>
             <Show when={props.state.patrolReasoningEffortUnsaved()}>
-              <p class="mt-1 text-[11px] text-amber-600 dark:text-amber-400" role="status">
+              <p class="mt-1 text-[11px] text-amber-700 dark:text-amber-400" role="status">
                 Save Patrol settings before running Check Patrol model so the check uses this
                 reasoning effort.
               </p>
@@ -430,6 +431,14 @@ export const AISettings: Component<{ page?: AISettingsPage }> = (props) => {
     },
   });
   const isProviderPage = () => page() === 'provider';
+  restoreFocusAfterBusy(
+    () =>
+      state.saving() ||
+      state.testing() ||
+      state.preflightRunning() ||
+      state.modelsLoading() ||
+      state.testingProvider() !== null,
+  );
 
   return (
     <>
@@ -459,7 +468,7 @@ export const AISettings: Component<{ page?: AISettingsPage }> = (props) => {
         >
           <form class="divide-y divide-border" autocomplete="off" onSubmit={state.handleSave}>
             <Show when={state.loading()}>
-              <div class="flex items-center gap-3 text-sm text-muted p-4 sm:p-6">
+              <div role="status" class="flex items-center gap-3 text-sm text-muted p-4 sm:p-6">
                 <LoadingSpinner size="md" tone="current" />
                 {getAISettingsLoadingState().text}
               </div>

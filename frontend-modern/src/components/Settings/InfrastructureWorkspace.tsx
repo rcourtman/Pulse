@@ -8,6 +8,7 @@ import {
   createMemo,
   createSignal,
   lazy,
+  on,
   onCleanup,
   untrack,
 } from 'solid-js';
@@ -37,6 +38,7 @@ const EnableRemoteCommandsDialog = lazy(
 );
 import { ActionIconButton, Button, ButtonLink } from '@/components/shared/Button';
 import { AgentProfilesPanel } from './AgentProfilesPanel';
+import { focusIfLost, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import {
   INFRASTRUCTURE_MSP_REFERRAL_DISMISSED_STORAGE_KEY,
   PULSE_MSP_INFRASTRUCTURE_REFERRAL_URL,
@@ -535,6 +537,14 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     }
   };
 
+  // Each step replaces the last, along with the button that was pressed.
+  let addDialogHeading: HTMLHeadingElement | undefined;
+  createEffect(
+    on(routeStep, (step, previous) => {
+      if (step && previous && step !== previous) focusIfLost(() => addDialogHeading);
+    }),
+  );
+
   const handleRetryInventory = () => {
     ledger.reload();
     // The editor reads saved node settings separately from the ledger.
@@ -780,6 +790,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   const renderAgentConnectionDetails = (connection: Connection) => {
     const agent = () => aptInventory().get(connection.id);
     const removePending = () => rowActions.pendingAction(connection.id) === 'remove';
+    restoreFocusAfterBusy(removePending);
     const removeConfirming = () => rowActions.confirmingRemove(connection.id);
     const error = () => rowActions.actionError(connection.id);
     const versionPresentation = () => connectionAgentVersionPresentation(connection);
@@ -950,7 +961,10 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         </section>
 
         <Show when={removeConfirming()}>
-          <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted">
+          <div
+            role="alert"
+            class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted"
+          >
             Click remove again to confirm. Pulse will forget this agent, but it will still be
             installed on the host until you run the uninstall command.
           </div>
@@ -1010,6 +1024,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         <div class="space-y-3">
           {connections.map((connection) => {
             const removePending = () => rowActions.pendingAction(connection.id) === 'remove';
+            restoreFocusAfterBusy(removePending);
             const removeConfirming = () => rowActions.confirmingRemove(connection.id);
             const error = () => rowActions.actionError(connection.id);
             const versionPresentation = () => connectionAgentVersionPresentation(connection);
@@ -1071,6 +1086,11 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   )}
                 </Show>
 
+                <Show when={removeConfirming()}>
+                  <span class="sr-only" role="alert">
+                    Press again to remove the Pulse Agent.
+                  </span>
+                </Show>
                 <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <Show when={!readOnly()}>
                     <Button
@@ -1531,7 +1551,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             <div class="flex h-full min-h-0 flex-col">
               <div class="flex items-start justify-between gap-4 border-b border-border bg-surface-alt px-4 py-4 sm:px-6">
                 <div class="min-w-0 space-y-1 wrap-anywhere">
-                  <h2 id={ADD_DIALOG_TITLE_ID} class="text-base font-semibold text-base-content">
+                  <h2
+                    ref={addDialogHeading}
+                    id={ADD_DIALOG_TITLE_ID}
+                    tabindex="-1"
+                    class="text-base font-semibold text-base-content outline-hidden"
+                  >
                     {addDialogTitle()}
                   </h2>
                   <p id={ADD_DIALOG_DESCRIPTION_ID} class="text-sm text-muted">

@@ -659,7 +659,7 @@ export const AIModelPicker: Component<AIModelPickerProps> = (props) => {
         aria-haspopup="listbox"
         aria-expanded={isOpen()}
         aria-controls={isOpen() ? `${pickerId}-listbox` : undefined}
-        aria-label={selectedButtonLabel()}
+        aria-label={`${props.title || 'Select model'}: ${selectedButtonLabel()}`}
         class={props.buttonClass || DEFAULT_BUTTON_CLASS}
         title={props.title || 'Select model'}
       >

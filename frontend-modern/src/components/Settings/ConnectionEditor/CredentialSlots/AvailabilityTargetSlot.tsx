@@ -1,3 +1,4 @@
+import { focusIfLost, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import {
   Component,
   For,
@@ -513,10 +514,15 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     });
   };
 
+  let addHeaderButton: HTMLButtonElement | undefined;
+  let targetKindSelect: HTMLSelectElement | undefined;
+  let bodyField: HTMLTextAreaElement | undefined;
+
   const removeHTTPHeader = (index: number) => {
     updateForm({
       httpHeaders: form().httpHeaders.filter((_, headerIndex) => headerIndex !== index),
     });
+    focusIfLost(() => addHeaderButton);
   };
 
   const selectedPresetConfig = () => availabilityPresetById(selectedPreset());
@@ -684,11 +690,21 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     loading() || saving() || testing() || rotatingPushToken() || Boolean(props.deletePending);
   const isEditing = () => Boolean(props.editingTargetId);
 
+  let doneButton: HTMLButtonElement | undefined;
+  // Creating a push check swaps the Add button for Save changes and Done.
+  restoreFocusAfterBusy(
+    () => saving() || testing() || Boolean(props.togglePending) || Boolean(props.deletePending),
+    () => doneButton,
+  );
+
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
         <Show when={loading()}>
-          <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted">
+          <div
+            role="status"
+            class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted"
+          >
             Loading target…
           </div>
         </Show>
@@ -708,6 +724,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
             </For>
           </FormSelect>
           <FormSelect
+            ref={(element) => (targetKindSelect = element)}
             label="Target type"
             value={form().targetKind}
             onChange={(event) =>
@@ -739,7 +756,10 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 <Button
                   variant="outline"
                   size="settingsAction"
-                  onClick={() => updateForm({ targetKind: kind().value })}
+                  onClick={() => {
+                    updateForm({ targetKind: kind().value });
+                    focusIfLost(() => targetKindSelect);
+                  }}
                 >
                   Use {kind().label}
                 </Button>
@@ -1016,6 +1036,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               <Show when={form().httpMethod === 'POST'}>
                 <div class={formField}>
                   <FormTextarea
+                    ref={(element) => (bodyField = element)}
                     label="Request body (optional)"
                     textareaBaseClass={`${formControl} min-h-24 sm:min-h-24 font-mono text-xs`}
                     help="Up to 8 KiB. Kept out of history and test output."
@@ -1037,14 +1058,15 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     <div>
                       <button
                         type="button"
-                        class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
-                        onClick={() =>
+                        class="min-h-6 text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+                        onClick={() => {
                           updateForm({
                             httpBody: '',
                             httpBodyConfigured: false,
                             httpBodyTouched: true,
-                          })
-                        }
+                          });
+                          focusIfLost(() => bodyField);
+                        }}
                       >
                         Remove stored body
                       </button>
@@ -1126,7 +1148,12 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     <div class={formLabel}>Request headers</div>
                     <div class={formHelpText}>Optional. Saved values are never shown again.</div>
                   </div>
-                  <Button variant="outline" size="settingsAction" onClick={addHTTPHeader}>
+                  <Button
+                    ref={addHeaderButton}
+                    variant="outline"
+                    size="settingsAction"
+                    onClick={addHTTPHeader}
+                  >
                     Add header
                   </Button>
                 </div>
@@ -1167,6 +1194,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                         variant="dangerOutline"
                         size="settingsAction"
                         onClick={() => removeHTTPHeader(index)}
+                        aria-label={`Remove header ${header().name.trim() || index + 1}`}
                       >
                         Remove
                       </Button>
@@ -1403,7 +1431,10 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
           </Show>
 
           <Show when={props.deleteConfirming}>
-            <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted">
+            <div
+              role="alert"
+              class="rounded-md border border-border bg-surface-alt px-4 py-3 text-xs text-muted"
+            >
               Click remove again to confirm. Historical resource data and alerts remain available.
             </div>
           </Show>
@@ -1489,6 +1520,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 {saving() ? 'Saving…' : 'Save changes'}
               </Button>
               <Button
+                ref={doneButton}
                 variant="primary"
                 size="settingsAction"
                 onClick={props.onSaved}

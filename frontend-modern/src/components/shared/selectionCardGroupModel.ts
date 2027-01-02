@@ -13,6 +13,7 @@ export interface SelectionCardOption<T extends string | number> {
 }
 
 export interface SelectionCardGroupProps<T extends string | number> {
+  ariaLabel: string;
   options: SelectionCardOption<T>[];
   value: T;
   onChange: (value: T) => void;

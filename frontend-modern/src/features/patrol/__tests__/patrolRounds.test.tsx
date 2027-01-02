@@ -922,6 +922,9 @@ describe('where Summary lists what needs you', () => {
       'href',
       '/summary',
     );
+    // The age changes each minute, so it is not part of what is read out.
+    expect(status).toHaveTextContent('Last look');
+    expect(within(status).getByRole('status')).not.toHaveTextContent('Last look');
   });
 
   it('claims nothing about a round that never happened', async () => {

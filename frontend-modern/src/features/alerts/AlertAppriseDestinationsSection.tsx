@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, createEffect, createSignal, createUniqueId } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -74,6 +75,8 @@ function AppriseFieldFeedback(props: {
   message: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** The field the action corrects. It takes focus when the button goes away. */
+  fieldId?: string;
 }) {
   return (
     <div
@@ -83,7 +86,15 @@ function AppriseFieldFeedback(props: {
     >
       <span class="min-w-0 flex-1 break-words">{props.message}</span>
       <Show when={props.actionLabel && props.onAction}>
-        <button type="button" onClick={props.onAction} class={APPRISE_INLINE_ACTION_CLASS}>
+        <button
+          type="button"
+          onClick={() => {
+            const { fieldId } = props;
+            props.onAction?.();
+            focusIfLost(() => (fieldId ? document.getElementById(fieldId) : null));
+          }}
+          class={APPRISE_INLINE_ACTION_CLASS}
+        >
           {props.actionLabel}
         </button>
       </Show>
@@ -318,6 +329,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   {(issue) => (
                     <AppriseFieldFeedback
                       id={fieldId('server-url-issue')}
+                      fieldId={fieldId('server-url')}
                       tone="error"
                       message={issue().message}
                       actionLabel={
@@ -347,6 +359,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     return (
                       <AppriseFieldFeedback
                         id={fieldId('server-url-notice')}
+                        fieldId={fieldId('server-url')}
                         tone="notice"
                         message={notice().message}
                         actionLabel={actionLabel()}
@@ -391,6 +404,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   {(issue) => (
                     <AppriseFieldFeedback
                       id={fieldId('config-key-issue')}
+                      fieldId={fieldId('config-key')}
                       tone="error"
                       message={issue().message}
                       actionLabel={

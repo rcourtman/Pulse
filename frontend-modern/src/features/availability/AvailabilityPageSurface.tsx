@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, createEffect, createMemo, createSignal, type Component } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import ActivityIcon from 'lucide-solid/icons/activity';
@@ -118,6 +119,12 @@ export const AvailabilityPageSurface: Component = () => {
         [AVAILABILITY_QUERY_PARAMS.status]: null,
       },
       { replace: true },
+    );
+    // The empty state that holds this button goes away once checks show again.
+    setTimeout(() =>
+      focusIfLost(() =>
+        document.querySelector<HTMLElement>('input[aria-label="Search availability checks"]'),
+      ),
     );
   };
   const view = createMemo<AvailabilityChecksView>(() =>
@@ -255,11 +262,21 @@ export const AvailabilityPageSurface: Component = () => {
       notificationStore.success(`${name} removed`);
       closeDialog();
       await refreshAvailabilityData();
+      focusIfLost(() =>
+        document.querySelector<HTMLElement>('[data-testid="availability-posture-add-button"]'),
+      );
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : `Could not remove ${name}.`);
     } finally {
       setPendingActionId(null);
     }
+  };
+
+  // These buttons are disabled while they work, and the refresh can redraw them.
+  const keepDetailFocus = async (button: HTMLButtonElement, action: () => Promise<void>) => {
+    const { testid } = button.dataset;
+    await action();
+    focusIfLost(() => document.querySelector<HTMLElement>(`[data-testid="${testid}"]`));
   };
 
   const renderDetailActions = (resource: Resource) => {
@@ -280,8 +297,10 @@ export const AvailabilityPageSurface: Component = () => {
             type="button"
             class={actionClass}
             disabled={isTesting() || isPending()}
-            onClick={() => void handleTestCheck(resource)}
-            aria-label={isTesting() ? `Testing ${resource.name}` : `Test ${resource.name} now`}
+            onClick={(event) =>
+              void keepDetailFocus(event.currentTarget, () => handleTestCheck(resource))
+            }
+            aria-label={isTesting() ? `Testing ${resource.name}` : `Test now: ${resource.name}`}
             title={isTesting() ? 'Testing check' : 'Test now'}
             data-testid="availability-drawer-test-button"
           >
@@ -296,7 +315,11 @@ export const AvailabilityPageSurface: Component = () => {
           type="button"
           class={actionClass}
           disabled={isPending() || isTesting()}
-          onClick={() => void handleToggleEnabled(targetId, resource.name, enabled())}
+          onClick={(event) =>
+            void keepDetailFocus(event.currentTarget, () =>
+              handleToggleEnabled(targetId, resource.name, enabled()),
+            )
+          }
           aria-label={enabled() ? `Pause ${resource.name}` : `Resume ${resource.name}`}
           title={enabled() ? 'Pause check' : 'Resume check'}
           data-testid="availability-drawer-toggle-button"

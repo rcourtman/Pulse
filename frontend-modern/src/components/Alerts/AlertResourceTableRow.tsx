@@ -13,6 +13,7 @@ import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfa
 import { getPlatformTableCellClassForKind } from '@/features/platformPage/sharedPlatformPage';
 import { DockerHostQualifier } from '@/features/docker/dockerHostIdentity';
 import {
+  ALERT_THRESHOLDS_DIMMED_CLASS,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
   ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE,
   ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER,
@@ -147,6 +148,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
     hasEditingFocus = false;
     props.onCancelEdit();
     props.setActiveMetricInput(null);
+    focusAlertResourceEditButton(props.resource.id);
   };
 
   const saveEditing = () => {
@@ -185,6 +187,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
       onFocusIn={() => {
         if (isEditing()) hasEditingFocus = true;
       }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !isEditing()) return;
+        event.stopPropagation();
+        cancelEditing();
+      }}
       onFocusOut={(event) => {
         // Removing this layout during a resize transfers the draft to cards.
         // It is not the user leaving the editor to save a row.
@@ -194,7 +201,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
         if (nextFocus instanceof Node && event.currentTarget.contains(nextFocus)) return;
         saveEditing();
       }}
-      class={`transition-colors ${props.resource.disabled || props.globalDisableFlag?.() ? 'opacity-40' : ''} ${props.resource.hasOverride ? 'bg-sky-50/50 hover:bg-sky-50/80 dark:bg-sky-900/20 dark:hover:bg-sky-900/30 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : 'hover:bg-surface-hover'}`}
+      class={`transition-colors ${props.resource.disabled || props.globalDisableFlag?.() ? ALERT_THRESHOLDS_DIMMED_CLASS : ''} ${props.resource.hasOverride ? 'bg-sky-50/50 hover:bg-sky-50/80 dark:bg-sky-900/20 dark:hover:bg-sky-900/30 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : 'hover:bg-surface-hover'}`}
     >
       <Show when={props.showBulkSelection}>
         <TableCell
@@ -434,6 +441,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                             ),
                           )}
                           onChange={(val) => updateEditingThreshold(metric, val)}
+                          ariaLabel={`${formatAlertResourceColumnLabel(column)} slider for ${resourceLabel()}`}
                           type={
                             isAlertResourceTemperatureMetric(metric)
                               ? 'temperature'
@@ -544,7 +552,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
               </Show>
               <Show when={showRevertAction()}>
                 <ActionIconButton
-                  onClick={() => props.onRemoveOverride(props.resource.id)}
+                  onClick={(event) => {
+                    const row = event.currentTarget.closest('tr');
+                    props.onRemoveOverride(props.resource.id);
+                    focusAlertResourceEditButton(props.resource.id, row);
+                  }}
                   label={`Revert to defaults for ${resourceLabel()}`}
                   title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
                   tone="neutral"

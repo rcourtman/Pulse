@@ -356,6 +356,35 @@ describe('Workloads pod workloads integration', () => {
     expect(screen.queryByText('No guests found')).not.toBeInTheDocument();
   });
 
+  it('announces how many workloads match an active search', () => {
+    render(() => (
+      <WorkloadsSurface
+        state={
+          {
+            setClearSurfaceRootRef: vi.fn(),
+            surfaceConnected: () => true,
+            surfaceInitialDataReceived: () => true,
+            allGuests: () => [{ id: 'a' }, { id: 'b' }],
+            filteredGuests: () => [],
+            search: () => 'zzz',
+            viewMode: () => 'all',
+            statusMode: () => 'all',
+            hostFilterConfig: () => undefined,
+            platformFilterConfig: () => undefined,
+            namespaceFilterConfig: () => undefined,
+            containerRuntimeFilterConfig: () => undefined,
+            workloadsGuestsEmptyState: () => ({
+              title: 'No guests found',
+              description: 'No guests match your current filters',
+            }),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent('0 of 2 shown');
+  });
+
   it('does not let preselected host filtering suppress pod workloads', async () => {
     lastHostFilter = undefined;
     mockWorkloads = [

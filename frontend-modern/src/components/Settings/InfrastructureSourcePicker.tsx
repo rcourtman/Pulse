@@ -6,6 +6,7 @@ import type {
   InfrastructureSourcePickerRouteStep,
 } from '@/utils/infrastructureOnboardingPresentation';
 import { Button } from '@/components/shared/Button';
+import { focusIfLost } from '@/utils/focusIfLost';
 import { SearchField } from '@/components/shared/SearchField';
 import {
   getInfrastructureGovernanceBadgeLabel,
@@ -74,6 +75,15 @@ const itemMatchesQuery = (item: InfrastructureSourcePickerItemPresentation, quer
 export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerProps> = (props) => {
   const [query, setQuery] = createSignal('');
   const [showAllSources, setShowAllSources] = createSignal(false);
+  let sourceGrid: HTMLDivElement | undefined;
+  // The button that opens the rest of the list goes away, so move on to the
+  // first source it added.
+  const showAll = () => {
+    const shown = visibleItems();
+    setShowAllSources(true);
+    const firstAdded = visibleItems().findIndex((item) => !shown.includes(item));
+    focusIfLost(() => sourceGrid?.querySelectorAll('button')[firstAdded]);
+  };
   const items = () => getInfrastructureSourcePickerItems();
   const normalizedQuery = createMemo(() => query().trim().toLowerCase());
   const matchedItems = createMemo(() =>
@@ -159,11 +169,11 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
       <section class="space-y-2">
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-sm font-semibold text-base-content">{heading()}</h3>
-          <Show when={normalizedQuery()}>
-            <div class="text-xs text-muted">
+          <div role="status" class="text-xs text-muted">
+            <Show when={normalizedQuery() && visibleItems().length > 0}>
               {visibleItems().length} match{visibleItems().length === 1 ? '' : 'es'}
-            </div>
-          </Show>
+            </Show>
+          </div>
         </div>
 
         <Show
@@ -184,7 +194,7 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
             </div>
           }
         >
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <div ref={sourceGrid} class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <For each={visibleItems()}>
               {(item) => {
                 const Icon = CARD_ICON[item.id];
@@ -221,8 +231,8 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
           <Show when={hiddenCount() > 0}>
             <button
               type="button"
-              onClick={() => setShowAllSources(true)}
-              class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline sm:min-h-0 sm:text-xs dark:text-blue-300 dark:hover:text-blue-100"
+              onClick={showAll}
+              class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline sm:min-h-6 sm:text-xs dark:text-blue-300 dark:hover:text-blue-100"
             >
               Show {hiddenCount()} more source{hiddenCount() === 1 ? '' : 's'}
             </button>

@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { Show, type Accessor, type Component } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { FormTextarea } from '@/components/shared/FormTextarea';
@@ -32,7 +33,11 @@ const ActionAuditRecovery: Component<{
           variant="secondary"
           size="sm"
           class="mt-3"
-          onClick={() => props.setRecoveryOpen(true)}
+          onClick={(event) => {
+            const section = event.currentTarget.closest('section');
+            props.setRecoveryOpen(true);
+            focusIfLost(() => section?.querySelector('textarea'));
+          }}
         >
           Close stuck audit record…
         </Button>
@@ -75,7 +80,15 @@ const ActionAuditRecovery: Component<{
           >
             Close audit as inconclusive
           </Button>
-          <Button size="sm" disabled={props.busy()} onClick={() => props.setRecoveryOpen(false)}>
+          <Button
+            size="sm"
+            disabled={props.busy()}
+            onClick={(event) => {
+              const section = event.currentTarget.closest('section');
+              props.setRecoveryOpen(false);
+              focusIfLost(() => section?.querySelector('button'));
+            }}
+          >
             Keep waiting
           </Button>
         </div>

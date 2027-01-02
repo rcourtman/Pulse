@@ -17,6 +17,7 @@ import {
   getRelayStatusErrorMessage,
 } from '@/utils/relayPresentation';
 import QRCode from 'qrcode';
+import { copyToClipboard } from '@/utils/clipboard';
 
 export interface RelaySettingsPanelProps {
   canManage?: boolean;
@@ -260,12 +261,10 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
     const payload = pairingPayload();
     if (!payload) return;
 
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+    if (await copyToClipboard(JSON.stringify(payload, null, 2))) {
       showSuccess('Pairing payload copied');
-    } catch (error) {
+    } else {
       showError('Failed to copy pairing payload');
-      logger.error('[RelaySettings] Failed to copy pairing payload', error);
     }
   };
 

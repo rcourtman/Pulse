@@ -1068,7 +1068,7 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.getByText('2d 4h')).toBeInTheDocument();
 
     const offlineRow = screen.getByText('pve-node-2').closest('tr');
-    expect(offlineRow?.className).toContain('opacity-60');
+    expect(offlineRow?.className).toContain('last-known-reading');
     expect(offlineRow).not.toHaveAttribute('data-workload-alert-accent');
     expect(offlineRow).toHaveTextContent('Offline');
   });
@@ -1256,7 +1256,7 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.getByTitle('Stale · Degraded')).toHaveClass('bg-amber-500');
     expect(screen.queryByRole('img', { name: 'Online' })).not.toBeInTheDocument();
     expect(row).toHaveTextContent('—');
-    expect(row?.className).toContain('opacity-60');
+    expect(row?.className).toContain('last-known-reading');
     expect(screen.queryByTestId('metric-mini-sparkline')).not.toBeInTheDocument();
     expect(screen.queryByTestId('temperature-gauge')).not.toBeInTheDocument();
   });
@@ -1420,7 +1420,7 @@ describe('ProxmoxNodesTable', () => {
     expect(row?.querySelector('.bg-red-500')).toBeInTheDocument();
     expect(row).toHaveTextContent('—');
     expect(row).not.toHaveTextContent('2d 4h');
-    expect(row?.className).toContain('opacity-60');
+    expect(row?.className).toContain('last-known-reading');
     expect(screen.queryByTestId('temperature-gauge')).not.toBeInTheDocument();
   });
 
@@ -1515,7 +1515,7 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.getByText('Degraded')).toBeVisible();
     // Something is wrong with the node, but it still reports.
     expect(row).toHaveTextContent('2d 4h');
-    expect(row?.className).not.toContain('opacity-60');
+    expect(row?.className).not.toContain('last-known-reading');
 
     setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'stale');
     expect(screen.getByText('Stale')).toBeVisible();
@@ -1523,7 +1523,7 @@ describe('ProxmoxNodesTable', () => {
     expect(row?.querySelector('.bg-amber-500')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Online' })).not.toBeInTheDocument();
     expect(row).not.toHaveTextContent('2d 4h');
-    expect(row?.className).toContain('opacity-60');
+    expect(row?.className).toContain('last-known-reading');
 
     setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'online');
     setState('nodes', 0, 'status', 'online');

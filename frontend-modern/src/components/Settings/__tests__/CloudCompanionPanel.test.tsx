@@ -292,11 +292,13 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     render(() => <CloudCompanionPanel canManage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start 14-day free trial' }));
     const emailInput = await screen.findByLabelText('Email address');
+    await waitFor(() => expect(emailInput).toHaveFocus());
     fireEvent.input(emailInput, { target: { value: 'trial@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
 
     await waitFor(() => expect(requestSpy).toHaveBeenCalledWith('trial@example.com'));
     const codeInput = await screen.findByLabelText('Verification code');
+    await waitFor(() => expect(codeInput).toHaveFocus());
     fireEvent.input(codeInput, { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Activate 14-day trial' }));
 

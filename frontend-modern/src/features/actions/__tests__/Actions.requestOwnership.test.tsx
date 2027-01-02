@@ -100,9 +100,7 @@ afterEach(() => {
 describe('Actions review and the browser history', () => {
   const openReview = async () => {
     vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(detail('edge-a'));
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /Update edge-a/ }));
     await screen.findByRole('dialog');
   };
 
@@ -113,9 +111,7 @@ describe('Actions review and the browser history', () => {
     window.history.back();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(window.location.pathname + window.location.search).toBe('/actions');
-    expect(
-      screen.getByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    ).toBeVisible();
+    expect(screen.getByRole('button', { name: /Update edge-a/ })).toBeVisible();
   });
 
   it('leaves no extra step behind when the review is closed by hand', async () => {
@@ -147,15 +143,11 @@ describe('Actions request ownership', () => {
       id === 'edge-a' ? first.promise : Promise.resolve(detail('edge-b')),
     );
     renderActions();
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /Update edge-a/ }));
     // Consecutive synchronous navigations may coalesce. Issue the first read
     // before selecting the next action, or there is no stale response to race.
     await waitFor(() => expect(ResourceActionsAPI.getAction).toHaveBeenCalledWith('edge-a'));
-    fireEvent.click(
-      screen.getByRole('button', { name: /Review Update on docker:container:edge-b/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Update edge-b/ }));
     expect(await screen.findByText('docker:container:edge-b')).toBeVisible();
     expect(ResourceActionsAPI.getAction).toHaveBeenCalledWith('edge-b');
 
@@ -172,9 +164,7 @@ describe('Actions request ownership', () => {
       .mockResolvedValueOnce(detail('edge-a'))
       .mockReturnValueOnce(read.promise);
     renderActions();
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /Update edge-a/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Check for receipt' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close action review' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -189,9 +179,7 @@ describe('Actions request ownership', () => {
   it('refuses details returned for a different action id', async () => {
     vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(detail('edge-b'));
     renderActions();
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /Update edge-a/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Action details did not match the selected action.',
     );
@@ -212,14 +200,12 @@ describe('Actions request ownership', () => {
     );
     renderActions();
     fireEvent.click(screen.getByRole('tab', { name: 'History' }));
-    expect(await screen.findByRole('button', { name: /docker:container:finished/ })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /Update finished/ })).toBeVisible();
 
     open.resolve({ actions: [audit('edge-a')], count: 1, view: 'pending', readOnly: false });
     await waitFor(() => expect(ResourceActionsAPI.listActions).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('button', { name: /docker:container:finished/ })).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: /docker:container:edge-a/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Update finished/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Update edge-a/ })).not.toBeInTheDocument();
   });
 
   it('opens History from its route and returns to Open through the tab', async () => {
@@ -248,13 +234,46 @@ describe('Actions request ownership', () => {
     };
     vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(withResource);
     renderActions();
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: /Update edge-a/ }));
     expect(await screen.findByRole('link', { name: 'Open resource' })).toHaveAttribute(
       'href',
       '/docker/overview?q=edge-a',
     );
     expect(window.location.search).toBe('?action=edge-a');
+  });
+
+  it('says what a row shows and returns to the row after the review closes', async () => {
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(detail('edge-a'));
+    renderActions();
+    const row = await screen.findByRole('button', { name: /Update edge-a/ });
+    expect(row).toHaveAccessibleName(/Running.*Review/);
+    row.focus();
+    fireEvent.click(row);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close action review' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Update edge-a/ })).toHaveFocus(),
+    );
+  });
+
+  it('moves to another open action when the reviewed one leaves the list', async () => {
+    vi.mocked(ResourceActionsAPI.getAction)
+      .mockResolvedValueOnce(detail('edge-a'))
+      .mockResolvedValueOnce({ ...detail('edge-a') });
+    renderActions();
+    const row = await screen.findByRole('button', { name: /Update edge-a/ });
+    row.focus();
+    fireEvent.click(row);
+    vi.mocked(ResourceActionsAPI.listActions).mockResolvedValue({
+      actions: [audit('edge-b')],
+      count: 1,
+      view: 'pending',
+      readOnly: false,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check for receipt' }));
+    await waitFor(() => expect(row).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Close action review' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Update edge-b/ })).toHaveFocus(),
+    );
   });
 });

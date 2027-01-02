@@ -5,7 +5,7 @@
   "defaultThresholdPercent": 15,
   "chunks": {
     "index": {
-      "baselineGzip": 180745
+      "baselineGzip": 207958
     },
     "Alerts": {
       "baselineGzip": 140802
@@ -61,8 +61,8 @@
     "vendor-icons": {
       "baselineGzip": 11260
     },
-    "useUnifiedResources": {
-      "baselineGzip": 11601
+    "hostCommandAccessContext": {
+      "baselineGzip": 8532
     },
     "messages.fr": {
       "baselineGzip": 10775

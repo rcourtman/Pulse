@@ -451,8 +451,8 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();",
             "columns.filter((column) => column.id !== 'actions')",
             "View {vmLabel()}",
-            "<span>Remove from Pulse</span>",
-            ": 'Confirm remove'",
+            ": 'Remove from Pulse'}",
+            "? 'Confirm remove'",
             "Cancel",
             "const [locallyRemovedResourceIds, setLocallyRemovedResourceIds]",
         ):

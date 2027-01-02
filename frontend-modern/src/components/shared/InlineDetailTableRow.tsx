@@ -1,3 +1,4 @@
+import { focusIfLost } from '@/utils/focusIfLost';
 import { createEffect, createSignal, on, onCleanup, onMount, splitProps, type JSX } from 'solid-js';
 
 import { TableCell, TableRow, type TableRowProps } from './Table';
@@ -85,6 +86,7 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
     event.preventDefault();
     if (!inDetail && target !== disclosure) disclosure.focus({ preventScroll: true });
     disclosure.click();
+    focusIfLost(() => disclosure);
   };
 
   onCleanup(() => {

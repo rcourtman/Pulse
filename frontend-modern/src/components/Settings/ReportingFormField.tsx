@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js';
+import { createUniqueId, type JSX } from 'solid-js';
 import { formField, formHelpText, formLabel } from '@/components/shared/Form';
 
 interface FormFieldProps {
@@ -8,11 +8,21 @@ interface FormFieldProps {
 }
 
 export function ReportingFormField(props: FormFieldProps) {
+  const helpId = createUniqueId();
   return (
-    <div class={formField} role="group" aria-label={props.label}>
+    <div
+      class={formField}
+      role="group"
+      aria-label={props.label}
+      aria-describedby={props.helpText ? helpId : undefined}
+    >
       <span class={formLabel}>{props.label}</span>
       {props.children}
-      {props.helpText && <span class={formHelpText}>{props.helpText}</span>}
+      {props.helpText && (
+        <span id={helpId} class={formHelpText}>
+          {props.helpText}
+        </span>
+      )}
     </div>
   );
 }

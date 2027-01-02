@@ -51,7 +51,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
       {/* Backup Polling Section */}
       <div class="p-4 sm:p-6">
         <section class="space-y-3">
-          <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
+          <h3 class="flex items-center gap-2 text-sm font-medium text-base-content">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
               <circle cx="12" cy="12" r="9" stroke-width="2" />
               <path
@@ -62,7 +62,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
               />
             </svg>
             Backup polling
-          </h4>
+          </h3>
           <p class="text-xs text-muted">
             How often Pulse reads Proxmox backups and snapshots. Longer intervals reduce disk and
             API load.
@@ -75,7 +75,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                 <p id={backupPollingTitleId} class="text-sm font-medium text-base-content">
                   Enable backup polling
                 </p>
-                <p class="text-xs text-muted">
+                <p id={`${backupPollingTitleId}-help`} class="text-xs text-muted">
                   Required for workload backup status, storage snapshots, and alerting.
                 </p>
               </div>
@@ -86,6 +86,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                   checked={props.backupPollingEnabled()}
                   disabled={props.backupPollingEnvLocked()}
                   aria-labelledby={backupPollingTitleId}
+                  aria-describedby={`${backupPollingTitleId}-help`}
                   onChange={(e) => {
                     props.setBackupPollingEnabled(e.currentTarget.checked);
                     if (!props.backupPollingEnvLocked()) {
@@ -93,7 +94,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                     }
                   }}
                 />
-                <div class="w-11 h-6 bg-surface-alt peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:peer-focus-visible:outline-blue-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
+                <div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:peer-focus-visible:outline-blue-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 
@@ -161,13 +162,14 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                         type="number"
                         min="1"
                         max={BACKUP_INTERVAL_MAX_MINUTES}
+                        aria-describedby="backup-custom-interval-range"
                         value={props.backupPollingCustomMinutes()}
                         disabled={props.backupPollingEnvLocked()}
                         onInput={customIntervalInput.onInput}
                         onChange={customIntervalInput.onChange}
                         class="w-full sm:w-24 min-h-10 sm:min-h-9 px-3 py-2.5 text-sm border border-border rounded-md bg-surface disabled:opacity-50"
                       />
-                      <span class="text-xs text-muted">
+                      <span id="backup-custom-interval-range" class="text-xs text-muted">
                         1 - {BACKUP_INTERVAL_MAX_MINUTES} minutes (~7 days max)
                       </span>
                     </div>
@@ -217,7 +219,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
         <p class="mb-4 text-sm text-muted">
           History, availability checks, AI and Patrol settings, TrueNAS/vSphere connections, local
           login credentials and agent enrolment state are not included. See the{' '}
-          <ExternalTextLink href={getShippedDocUrl('MIGRATION.md')}>
+          <ExternalTextLink href={getShippedDocUrl('MIGRATION.md')} class="underline">
             migration guide
           </ExternalTextLink>
           .
@@ -244,7 +246,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                 </svg>
               </div>
               <div class="flex-1 min-w-0">
-                <h4 class="text-base font-semibold text-base-content mb-1">Export Configuration</h4>
+                <h3 class="text-base font-semibold text-base-content mb-1">Export Configuration</h3>
                 <p class="text-sm text-muted mb-3">Create an encrypted backup package</p>
 
                 {/* Feature list */}
@@ -332,9 +334,9 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                 </svg>
               </div>
               <div class="flex-1 min-w-0">
-                <h4 class="text-base font-semibold text-base-content mb-1">
+                <h3 class="text-base font-semibold text-base-content mb-1">
                   Restore Configuration
-                </h4>
+                </h3>
                 <p class="text-sm text-muted mb-3">
                   Import from an encrypted configuration file. Back up the destination first.
                 </p>

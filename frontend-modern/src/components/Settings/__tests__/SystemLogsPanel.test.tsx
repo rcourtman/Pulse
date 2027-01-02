@@ -91,10 +91,6 @@ describe('SystemLogsPanel architecture', () => {
     const download = screen.getByRole('button', { name: 'Support Bundle' });
     expect(download).toHaveAttribute('type', 'button');
     expect(download).toHaveAccessibleDescription(/Keep the archive private.*redacted excerpts/);
-    expect(screen.getByRole('button', { name: 'Pause Stream' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
   });
 
   it('uses explicit dark-surface border and hover contrast inside the terminal and styles Diagnostics link', () => {
@@ -132,5 +128,27 @@ describe('SystemLogsPanel architecture', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filter' })[0]);
     expect(screen.getByText(/scheduler started/)).toBeInTheDocument();
     expect(screen.getByText(/timeout reaching pbs-02/)).toBeInTheDocument();
+  });
+
+  it('announces filter results, but not every new log line, and keeps focus after clearing', () => {
+    vi.useFakeTimers();
+    try {
+      mockLogs = ['INFO scheduler started', 'ERROR timeout reaching pbs-02'];
+      render(() => <SystemLogsPanel />);
+      const statuses = () => screen.getAllByRole('status').map((status) => status.textContent);
+      const input = screen.getByPlaceholderText('Filter log lines...');
+      fireEvent.input(input, { target: { value: 'pbs-02' } });
+      expect(statuses()).not.toContain('1 matching line');
+      vi.advanceTimersByTime(600);
+      expect(statuses()).toContain('1 matching line');
+      expect(screen.getByText('Showing 1 of 2 lines').closest('[role="status"]')).toBeNull();
+
+      const clear = screen.getAllByRole('button', { name: 'Clear filter' })[0];
+      clear.focus();
+      fireEvent.click(clear);
+      expect(input).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

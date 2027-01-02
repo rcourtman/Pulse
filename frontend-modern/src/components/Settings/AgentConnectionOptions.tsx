@@ -21,6 +21,7 @@ export const AgentConnectionOptions: Component = () => {
         <div class="flex gap-2">
           <input
             id="agent-custom-connection-url"
+            aria-describedby="agent-custom-connection-url-help"
             type="text"
             value={state.customAgentUrl()}
             onInput={(event) => state.setCustomAgentUrl(event.currentTarget.value)}
@@ -28,11 +29,11 @@ export const AgentConnectionOptions: Component = () => {
             class="flex-1 rounded-md border bg-surface px-3 py-1.5 text-sm shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 dark:focus:border-blue-400 dark:focus:ring-blue-800"
           />
         </div>
-        <p class="mt-1.5 text-xs text-muted">
+        <p id="agent-custom-connection-url-help" class="mt-1.5 text-xs text-muted">
           Override the address agents use to connect to this server (e.g., use IP address{' '}
           <code>http://192.0.2.50:7655</code> if DNS fails).
           <Show when={!state.customAgentUrl()}>
-            <span class="ml-1 opacity-75">Currently using auto-detected: {state.agentUrl()}</span>
+            <span class="ml-1">Currently using auto-detected: {state.agentUrl()}</span>
           </Show>
         </p>
       </div>
@@ -47,6 +48,7 @@ export const AgentConnectionOptions: Component = () => {
         <div class="flex gap-2">
           <input
             id="custom-ca-certificate-path"
+            aria-describedby="custom-ca-certificate-path-help"
             type="text"
             value={state.customCaPath()}
             onInput={(event) => state.setCustomCaPath(event.currentTarget.value)}
@@ -58,7 +60,7 @@ export const AgentConnectionOptions: Component = () => {
             class="flex-1 rounded-md border bg-surface px-3 py-1.5 text-sm shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 dark:focus:border-blue-400 dark:focus:ring-blue-800"
           />
         </div>
-        <p class="mt-1.5 text-xs text-muted">
+        <p id="custom-ca-certificate-path-help" class="mt-1.5 text-xs text-muted">
           Preserves custom trust for copied install, upgrade, and uninstall commands. Shell commands
           pass <code>--cacert</code> to both the download and the installer. Windows commands set{' '}
           <code>PULSE_CACERT</code> and use a transport-aware PowerShell bootstrap for the initial
@@ -74,7 +76,7 @@ export const AgentConnectionOptions: Component = () => {
       </Show>
 
       <label
-        class={`flex items-center gap-2 text-sm text-base-content ${state.isGeneratingToken() ? 'cursor-wait opacity-70' : 'cursor-pointer'}`}
+        class={`flex min-h-6 items-center gap-2 text-sm text-base-content ${state.isGeneratingToken() ? 'cursor-wait opacity-70' : 'cursor-pointer'}`}
         title="Skip TLS certificate verification (for self-signed certificates)"
       >
         <input

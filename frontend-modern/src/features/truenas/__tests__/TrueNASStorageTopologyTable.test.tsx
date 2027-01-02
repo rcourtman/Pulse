@@ -1552,17 +1552,17 @@ describe('TrueNASStorageTopologyTable', () => {
       ) as HTMLElement;
       expect(stalePoolRow).toHaveAttribute('data-truenas-storage-metrics-stale', 'true');
       const stalePoolUsage = stalePoolRow.querySelector('[data-usage-reading="last-known"]');
-      expect(stalePoolUsage).toHaveClass('opacity-50');
+      expect(stalePoolUsage).toHaveClass('last-known-reading');
       expect(stalePoolUsage).toHaveTextContent(', last known');
       const stalePoolDisks = stalePoolRow.querySelector('[data-disks-reading="last-known"]');
-      expect(stalePoolDisks).toHaveClass('opacity-50');
+      expect(stalePoolDisks).toHaveClass('last-known-reading');
       expect(stalePoolDisks).toHaveTextContent('1');
       // Identity, stale badge, and Health column stay crisp.
       expect(stalePoolRow.querySelector('[data-truenas-storage-stale="true"]')).not.toHaveClass(
-        'opacity-50',
+        'last-known-reading',
       );
       expect(stalePoolRow.querySelector('[data-truenas-storage-health]')).not.toHaveClass(
-        'opacity-50',
+        'last-known-reading',
       );
 
       const livePoolRow = document.querySelector(
@@ -1580,13 +1580,13 @@ describe('TrueNASStorageTopologyTable', () => {
       ) as HTMLElement;
       expect(staleDiskRow).toHaveAttribute('data-truenas-storage-metrics-stale', 'true');
       expect(staleDiskRow.querySelector('[data-usage-reading="last-known"]')).toHaveClass(
-        'opacity-50',
+        'last-known-reading',
       );
       const staleEndurance = staleDiskRow.querySelector('[data-endurance-reading="last-known"]');
-      expect(staleEndurance).toHaveClass('opacity-50');
+      expect(staleEndurance).toHaveClass('last-known-reading');
       expect(staleEndurance).toHaveTextContent('88% left');
       const staleTemp = staleDiskRow.querySelector('[data-temperature-reading="last-known"]');
-      expect(staleTemp).toHaveClass('opacity-50');
+      expect(staleTemp).toHaveClass('last-known-reading');
       expect(staleTemp).toHaveTextContent('41.0°C');
       expect(staleTemp).toHaveTextContent(', last known');
 

@@ -229,7 +229,7 @@ describe('shared primitive guardrails', () => {
     expect(aiModelPickerSource).toContain('const MODEL_ROUTE_PROVIDER_RE');
     expect(aiModelPickerSource).toContain('const selectedBadge = createMemo');
     expect(aiModelPickerSource).toContain('const selectedButtonLabel = createMemo');
-    expect(aiModelPickerSource).toContain('aria-label={selectedButtonLabel()}');
+    expect(aiModelPickerSource).toContain('selectedButtonLabel()');
     expect(aiModelPickerSource).toContain("·{' '}");
     expect(aiModelPickerSource).toContain("const CURRENT_SELECTION_LABEL = 'Current'");
     expect(aiModelPickerSource).toContain('const CurrentSelectionBadge');

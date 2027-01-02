@@ -290,8 +290,10 @@ describe('Reporting reader lifetime', () => {
       org = 'other';
       return true;
     });
-    await fireEvent.click(screen.getByLabelText('Details for North private report'));
-    await fireEvent.click(screen.getByRole('button', { name: 'Delete North private report' }));
+    await fireEvent.click(screen.getByLabelText('Report details for North private report'));
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Delete schedule North private report' }),
+    );
     expect(api.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
 });

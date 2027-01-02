@@ -94,7 +94,7 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div class={formField}>
             <label for="node-endpoint-url" class={labelClass('flex items-center gap-1')}>
-              Endpoint URL <span class="text-red-500">*</span>
+              Endpoint URL <span class="text-red-600 dark:text-red-400">*</span>
             </label>
             <input
               id="node-endpoint-url"
@@ -113,7 +113,7 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
           <div class={formField}>
             <label for="node-name" class={labelClass('flex items-center gap-1')}>
               {isClusterEdit() ? 'Cluster Name' : 'Node Name'}{' '}
-              <span class="text-slate-500 text-xs font-normal">(Optional)</span>
+              <span class="text-muted text-xs font-normal">(Optional)</span>
             </label>
             <input
               id="node-name"
@@ -133,7 +133,7 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
 
           <div class={formField}>
             <label for="node-guest-url" class={labelClass('flex items-center gap-1')}>
-              Guest URL <span class="text-slate-500 text-xs font-normal">(Optional)</span>
+              Guest URL <span class="text-muted text-xs font-normal">(Optional)</span>
             </label>
             <input
               id="node-guest-url"

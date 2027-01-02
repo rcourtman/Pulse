@@ -17,6 +17,7 @@ import {
   notificationSetupRequested,
 } from './notificationSetup/notificationSetupModel';
 import { DELIVERY_ACTIVITY_URL } from './deliveryDiagnosisPresentation';
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import type { Override } from './types';
 import { useAlertDeliveryPausedReason } from './useAlertDeliveryPausedReason';
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -108,7 +109,7 @@ export function OverviewTab(props: {
     if (!target) {
       return;
     }
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    target.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     setLastHashScrolled(hash);
   };
 

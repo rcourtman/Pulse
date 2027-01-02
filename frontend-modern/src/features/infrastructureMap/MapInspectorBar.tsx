@@ -223,7 +223,7 @@ export function MapInspectorBar(props: {
           <Show when={props.href}>
             {(href) => (
               <a
-                class="font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
+                class="inline-flex min-h-6 items-center font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-300"
                 href={href()}
               >
                 Open

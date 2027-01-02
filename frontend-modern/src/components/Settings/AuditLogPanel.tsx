@@ -1,5 +1,5 @@
 import { rememberPlanTask } from '@/utils/pricingHandoff';
-import { Show } from 'solid-js';
+import { Show, createEffect, createUniqueId, on } from 'solid-js';
 import Shield from 'lucide-solid/icons/shield';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import Play from 'lucide-solid/icons/play';
@@ -39,6 +39,7 @@ import {
 } from '@/components/Settings/useAuditLogPanelState';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 
+const AUDIT_RESUME_HELP = 'Retries failed, error, or unchecked signatures on this page.';
 const AUDIT_PAGE_BUTTON_CLASS =
   'min-h-11 sm:min-h-10 px-1 sm:px-3 py-2.5 text-sm font-medium text-base-content bg-surface border border-border rounded-md hover:bg-surface-hover disabled:opacity-50';
 
@@ -165,6 +166,37 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
     },
   ];
 
+  // Loading a page takes the page buttons away. Put focus back on the same one,
+  // or on its neighbor when that one is now disabled.
+  let pager: HTMLDivElement | undefined;
+  let pagerFocusIndex = -1;
+  const turnPage = (event: MouseEvent & { currentTarget: HTMLButtonElement }, go: () => void) => {
+    pagerFocusIndex = Array.from(pager?.children ?? []).indexOf(event.currentTarget);
+    go();
+  };
+  createEffect(
+    on(loading, (isLoading) => {
+      if (isLoading || pagerFocusIndex < 0) return;
+      const index = pagerFocusIndex;
+      pagerFocusIndex = -1;
+      if (document.activeElement !== document.body) return;
+      const buttons = Array.from(pager?.querySelectorAll('button') ?? []);
+      [buttons[index], ...(index < 2 ? buttons.slice(index) : buttons.slice(0, index).reverse())]
+        .find((button) => button && !button.disabled)
+        ?.focus({ preventScroll: true });
+    }),
+  );
+  const resumeHelpId = createUniqueId();
+  const showResumeHelp = (button: HTMLButtonElement) => {
+    if (!hasResumeEvents()) return;
+    const rect = button.getBoundingClientRect();
+    showTooltip(AUDIT_RESUME_HELP, rect.left + rect.width / 2, rect.top, {
+      align: 'center',
+      direction: 'up',
+      maxWidth: 260,
+    });
+  };
+
   return (
     <SettingsPanel
       title="Audit Log"
@@ -205,23 +237,23 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
               onClick={resumeVerification}
               disabled={verifyingAll() || !hasResumeEvents()}
               class={`${AUDIT_TOOLBAR_BUTTON_CLASS} text-muted`}
-              onMouseEnter={(e) => {
-                if (!hasResumeEvents()) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                showTooltip(
-                  'Retries failed, error, or unchecked signatures on this page.',
-                  rect.left + rect.width / 2,
-                  rect.top,
-                  { align: 'center', direction: 'up', maxWidth: 260 },
-                );
-              }}
+              aria-describedby={resumeHelpId}
+              onMouseEnter={(e) => showResumeHelp(e.currentTarget)}
               onMouseLeave={() => hideTooltip()}
+              onFocus={(e) => showResumeHelp(e.currentTarget)}
+              onBlur={() => hideTooltip()}
+              onKeyDown={(e) => e.key === 'Escape' && hideTooltip()}
             >
               <Play class="w-4 h-4" />
               Resume{resumeCount() > 0 ? ` (${resumeCount()})` : ''}
             </button>
+            <span id={resumeHelpId} hidden>
+              {AUDIT_RESUME_HELP}
+            </span>
             <Show when={verifyCanceled() && !verifyingAll()}>
-              <span class="text-xs text-amber-600 dark:text-amber-400">Verification canceled</span>
+              <span role="status" class="text-xs text-amber-700 dark:text-amber-400">
+                Verification canceled
+              </span>
             </Show>
           </div>
         </Show>
@@ -366,6 +398,10 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
           <span>{getAuditLogLoadingState().text}</span>
         </div>
       </Show>
+
+      <p aria-live="polite" class="sr-only">
+        {!loading() && isPersistent() ? pageRangeText().replace('Showing', 'Audit events') : ''}
+      </p>
 
       <Show when={!loading() && isPersistent() && loadedEventCount() > 0}>
         <div
@@ -594,30 +630,33 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
               Go
             </button>
           </div>
-          <div class="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
+          <div
+            ref={pager}
+            class="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2"
+          >
             <button
-              onClick={goToFirstPage}
+              onClick={(event) => turnPage(event, goToFirstPage)}
               disabled={pageNumber() === 1}
               class={AUDIT_PAGE_BUTTON_CLASS}
             >
               First
             </button>
             <button
-              onClick={goToPreviousPage}
+              onClick={(event) => turnPage(event, goToPreviousPage)}
               disabled={pageNumber() === 1}
               class={AUDIT_PAGE_BUTTON_CLASS}
             >
               Previous
             </button>
             <button
-              onClick={goToNextPage}
+              onClick={(event) => turnPage(event, goToNextPage)}
               disabled={!hasNextPage()}
               class={AUDIT_PAGE_BUTTON_CLASS}
             >
               Next
             </button>
             <button
-              onClick={goToLastPage}
+              onClick={(event) => turnPage(event, goToLastPage)}
               disabled={!hasNextPage()}
               class={AUDIT_PAGE_BUTTON_CLASS}
             >

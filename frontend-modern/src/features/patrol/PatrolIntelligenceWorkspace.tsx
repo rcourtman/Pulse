@@ -333,7 +333,7 @@ export function PatrolIntelligenceWorkspace(props: {
               <button
                 type="button"
                 onClick={() => selectHistoryRun(null)}
-                class="inline-flex min-h-11 w-fit shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                class="inline-flex min-h-11 w-fit shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-6 dark:text-blue-300"
               >
                 Show open work
               </button>

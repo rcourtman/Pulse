@@ -1,3 +1,4 @@
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { Show, createEffect, createMemo, createSignal, onMount, type Component } from 'solid-js';
 import type { Resource } from '@/types/resource';
@@ -96,6 +97,8 @@ export const AvailabilitySettingsPanel: Component = () => {
       setLoading(false);
     }
   };
+
+  restoreFocusAfterBusy(() => loading() || pendingActionId() !== null);
 
   const showActionError = (target: AvailabilityTarget, message: string) => {
     const current = dialog();
@@ -287,7 +290,9 @@ export const AvailabilitySettingsPanel: Component = () => {
 
         <div class="divide-y divide-border">
           <Show when={loading() && targets().length === 0}>
-            <div class="p-4 text-sm text-muted">Loading availability checks...</div>
+            <div role="status" class="p-4 text-sm text-muted">
+              Loading availability checks...
+            </div>
           </Show>
 
           <Show when={error()}>

@@ -49,6 +49,7 @@ import {
 } from './infrastructureAgentUpdateCommandsModel';
 import { buildInfrastructureWorkspacePath } from './infrastructureWorkspaceModel';
 import { useInfrastructureOperationsContext } from './useInfrastructureOperationsState';
+import { focusIfLost, restoreFocusAfterBusy } from '@/utils/focusIfLost';
 
 interface InfrastructureAgentDoctorPageProps {
   targets: readonly InfrastructureAgentDoctorTarget[];
@@ -232,6 +233,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
   const generateRepairToken = async () => {
     const target = selectedTokenTarget();
     if (!target?.connection) return;
+    lastBusyTarget = target;
     const generated = await operations.generateRepairToken(
       operations.getCanonicalConnectionAgentId(target.connection),
       Boolean(target.connection.agentIdentity?.commandsEnabled),
@@ -315,6 +317,18 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
     token: string;
   } | null>(null);
 
+  const focusTargetToggle = (target?: InfrastructureAgentDoctorTarget) =>
+    target
+      ? document.querySelector<HTMLElement>(`[aria-controls="${doctorDetailRowId(target)}"]`)
+      : null;
+  let lastBusyTarget: InfrastructureAgentDoctorTarget | undefined;
+  // Finished work can remove the button that started it. The row it belongs to
+  // stays, so go back there.
+  restoreFocusAfterBusy(
+    () => operations.isGeneratingToken() || reenrollPendingId() !== '',
+    () => focusTargetToggle(lastBusyTarget),
+  );
+
   const issueActionRunnerCredential = async (target: InfrastructureAgentDoctorTarget) => {
     if (
       !target.actionRunnerCredentialEligible ||
@@ -369,6 +383,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
       notificationStore.error('This diagnostic does not include a reconnectable agent ID.');
       return;
     }
+    lastBusyTarget = target;
     setReenrollPendingId(target.connectionId);
     try {
       if (type === 'docker') {
@@ -407,7 +422,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
       <div class="space-y-1">
         <a
           href={buildInfrastructureWorkspacePath()}
-          class="inline-flex items-center gap-1 text-sm text-muted transition-colors hover:text-base-content"
+          class="inline-flex min-h-6 items-center gap-1 text-sm text-muted transition-colors hover:text-base-content"
         >
           <ChevronLeft class="h-4 w-4" aria-hidden="true" />
           Infrastructure
@@ -420,7 +435,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
 
       <Show when={props.diagnosticsError}>
         <section class="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+          <div role="status">
             <div class="font-semibold">Structured diagnostics are temporarily unavailable</div>
             <p class="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">
               Showing the last known connection-ledger assessment. Profile and removed-agent details
@@ -443,7 +458,10 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
       </Show>
 
       <Show when={props.diagnosticsLoading && props.targets.length === 0}>
-        <div class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted">
+        <div
+          role="status"
+          class="rounded-md border border-border bg-surface-alt px-4 py-3 text-sm text-muted"
+        >
           Checking agent fleet health…
         </div>
       </Show>
@@ -1153,7 +1171,13 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                 return (
                                   <InlineNotice tone="warning">
                                     <div class="space-y-3 text-xs">
-                                      <p class="text-sm font-semibold">Save this credential now</p>
+                                      <p
+                                        ref={(element) => focusIfLost(() => element)}
+                                        tabIndex={-1}
+                                        class="text-sm font-semibold focus:outline-hidden"
+                                      >
+                                        Save this credential now
+                                      </p>
                                       <p class="leading-5">
                                         This secret is held only in this page's memory and cannot be
                                         recovered after you clear or leave it. It is never placed in
@@ -1192,7 +1216,10 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        onClick={() => setRunnerCredentialReveal(null)}
+                                        onClick={() => {
+                                          setRunnerCredentialReveal(null);
+                                          focusIfLost(() => focusTargetToggle(target()));
+                                        }}
                                       >
                                         Clear credential from this page
                                       </Button>

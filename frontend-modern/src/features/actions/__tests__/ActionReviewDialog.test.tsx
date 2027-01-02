@@ -198,10 +198,17 @@ describe('ActionReviewDialog trust gates', () => {
     expect(screen.getByTestId('action-receipt-waiting')).toHaveTextContent(
       'Do not start the action again from a new plan.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Check for receipt' }));
+    const check = screen.getByRole('button', { name: 'Check for receipt' });
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement),
+    );
+    check.focus();
+    fireEvent.click(check);
 
     await waitFor(() => expect(screen.getByText('Completed', { exact: true })).toBeVisible());
     expect(screen.queryByTestId('action-receipt-waiting')).toBeNull();
+    // The button went away with the wait, so focus moves to the title.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 })).toHaveFocus());
     expect(ResourceActionsAPI.getAction).toHaveBeenCalledWith('action-1');
     expect(ResourceActionsAPI.executeAction).not.toHaveBeenCalled();
     expect(ResourceActionsAPI.forceFailAction).not.toHaveBeenCalled();

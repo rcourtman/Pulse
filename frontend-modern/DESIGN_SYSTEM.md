@@ -17,6 +17,8 @@ This document outlines the standard UI primitives, tokens, and components that c
 - Shared form controls must keep a stable accessible name as their value changes; a placeholder is input guidance, not a label.
 - Compact pointer targets must remain at least 24 by 24 CSS pixels, including icon and copy actions, per [WCAG 2.2 Target Size (Minimum)](https://www.w3.org/TR/WCAG22/#target-size-minimum).
 - Product motion must honor the operating-system `prefers-reduced-motion` setting. The global stylesheet completes animations and transitions immediately under that preference; do not override that safeguard or make motion the only indication of state.
+- Keyboard focus must survive the action it starts. When a pressed control disappears or is disabled, return focus with `src/utils/focusIfLost.ts`, or `rescueFocus` in `src/utils/focusRescue.ts` for a region that live data changes.
+- Dim stale or offline rows with `.last-known-reading`, never with opacity on text. Scripted scrolling uses `preferredScrollBehavior()` from `src/utils/scrollBehavior.ts`.
 - Only explicit non-visual route wrappers are exempt from header primitive requirements.
 - Theme ownership policy:
   - Only `src/utils/theme.ts` and `index.html` may read/write theme keys (`pulseThemePreference`, `darkMode`, `pulse_dark_mode`) or toggle the root `dark` class.
@@ -104,7 +106,7 @@ import { Button } from '@/components/shared/Button';
 ```
 
 ### 3. `Toggle` (`/src/components/shared/Toggle.tsx`)
-Dynamic switch with a `bg-border` unchecked track, `bg-blue-500` checked track, and a `bg-surface` knob with `border-border-subtle`. Disabled switches preserve their on/off track colour at `opacity-50` rather than using removed `bg-base`.
+Dynamic switch with a `bg-border` unchecked track, `bg-blue-500` checked track, and a `bg-surface` knob with `border-border-subtle`. When off, the track and knob are outlined in `slate-500` (`slate-400` in dark mode) so the switch shows against a card. Disabled switches preserve their on/off track colour at `opacity-50` rather than using removed `bg-base`.
 ```tsx
 import { Toggle } from '@/components/shared/Toggle';
 

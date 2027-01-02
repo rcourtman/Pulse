@@ -31,7 +31,8 @@ export const SearchInputTrailingControls: Component<SearchInputTrailingControlsP
         onClick={props.state.toggleHistory}
         onMouseDown={props.state.onClearMouseDown}
         onKeyDown={props.state.handleHistoryToggleKeyDown}
-        aria-haspopup="menu"
+        aria-haspopup={props.state.searchHistory().length > 0 ? 'menu' : undefined}
+        onFocusOut={props.state.handleHistoryMenuFocusOut}
         aria-expanded={props.state.isHistoryOpen()}
         aria-controls={props.state.historyMenuId()}
         title={getSearchHistoryToggleTitle(props.state.searchHistory().length)}
@@ -67,7 +68,7 @@ export const SearchInputHistoryDropdown: Component<SearchInputHistoryDropdownPro
       id={props.state.historyMenuId()}
       ref={props.state.setHistoryMenuRef}
       class={SEARCH_HISTORY_MENU_CLASS}
-      role="menu"
+      role={props.state.searchHistory().length > 0 ? 'menu' : 'group'}
       aria-label="Recent searches"
       onKeyDown={props.state.handleHistoryMenuKeyDown}
       onFocusOut={props.state.handleHistoryMenuFocusOut}

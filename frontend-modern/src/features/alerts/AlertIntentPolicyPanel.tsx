@@ -1,3 +1,4 @@
+import { keepButtonFocus } from '@/utils/focusIfLost';
 import {
   For,
   Show,
@@ -64,6 +65,7 @@ import {
 import { getOrgID } from '@/utils/apiClient';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getServerNow } from '@/utils/relativeTimeClock';
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 
 const MAX_GRACE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -181,6 +183,7 @@ function SecondsInput(props: {
         step="1"
         disabled={props.disabled}
         aria-invalid={props.invalid ? 'true' : undefined}
+        aria-describedby={props.invalid ? ERROR_ID : undefined}
         value={props.value}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         placeholder={props.placeholder}
@@ -211,6 +214,8 @@ function PolicyCheckbox(props: {
     </label>
   );
 }
+
+const ERROR_ID = 'alert-intent-policy-error';
 
 export interface AlertIntentPolicySelectionTarget {
   resourceId: string;
@@ -340,6 +345,7 @@ export function AlertIntentPolicyPanel(props: {
     ++previewSeq;
     ++operatorStateSeq;
   });
+  let toggleButtonRef: HTMLButtonElement | undefined;
   const focusWhenAvailable = (target: HTMLElement | undefined) =>
     queueMicrotask(() => {
       if (target?.isConnected && !(target as HTMLButtonElement).disabled) target.focus();
@@ -496,7 +502,7 @@ export function AlertIntentPolicyPanel(props: {
     setExpanded(true);
     queueMicrotask(() => {
       if (props.selectionTarget?.requestId === requestId) {
-        panelElement?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        panelElement?.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'start' });
       }
     });
   });
@@ -559,6 +565,9 @@ export function AlertIntentPolicyPanel(props: {
     setRevisionConflict(false);
     setInvalidField((cause as { field?: string } | null)?.field ?? null);
     setError(formatAlertIntentError(cause, 'Invalid alert tolerance.'));
+    queueMicrotask(() =>
+      panelElement?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus(),
+    );
   };
 
   const persist = async (
@@ -801,6 +810,7 @@ export function AlertIntentPolicyPanel(props: {
           variant="secondary"
           size="sm"
           aria-expanded={expanded()}
+          ref={(el) => (toggleButtonRef = el)}
           aria-controls={panelContentId}
           class="shrink-0 self-start whitespace-nowrap sm:self-center"
           onClick={() => setExpanded((value) => !value)}
@@ -816,7 +826,7 @@ export function AlertIntentPolicyPanel(props: {
             tone="danger"
             scale="compact"
             icon={<AlertTriangleIcon class="h-4 w-4" aria-hidden="true" />}
-            description={text()}
+            description={<span id={ERROR_ID}>{text()}</span>}
           >
             <Show when={!document() || revisionConflict()}>
               <div class="pt-1">
@@ -826,7 +836,9 @@ export function AlertIntentPolicyPanel(props: {
                   isLoading={loading()}
                   aria-busy={loading()}
                   disabled={loading()}
-                  onClick={() => void load()}
+                  onClick={(event) =>
+                    void keepButtonFocus(event.currentTarget, load, () => toggleButtonRef)
+                  }
                 >
                   {revisionConflict() ? 'Reload latest policies' : 'Retry'}
                 </Button>
@@ -925,7 +937,7 @@ export function AlertIntentPolicyPanel(props: {
                   isLoading={saving()}
                   aria-busy={saving()}
                   disabled={saving()}
-                  onClick={() => void saveDefaults()}
+                  onClick={(event) => void keepButtonFocus(event.currentTarget, saveDefaults)}
                 >
                   Save defaults
                 </Button>
@@ -1110,7 +1122,13 @@ export function AlertIntentPolicyPanel(props: {
                           isLoading={resumingMonitoring()}
                           aria-busy={resumingMonitoring()}
                           disabled={resumingMonitoring() || saving()}
-                          onClick={() => void resumeSelectedResourceMonitoring()}
+                          onClick={(event) =>
+                            void keepButtonFocus(
+                              event.currentTarget,
+                              resumeSelectedResourceMonitoring,
+                              () => previewButtonRef,
+                            )
+                          }
                         >
                           {resumingMonitoring() ? 'Resuming…' : 'Resume normal monitoring'}
                         </Button>
@@ -1186,7 +1204,7 @@ export function AlertIntentPolicyPanel(props: {
                   aria-busy={previewing()}
                   disabled={!selectedResource() || previewing()}
                   title={selectedResource() ? undefined : NON_LISTED_PREVIEW_NOTE}
-                  onClick={() => void runPreview()}
+                  onClick={(event) => void keepButtonFocus(event.currentTarget, runPreview)}
                 >
                   Preview current policy
                 </Button>
@@ -1196,7 +1214,7 @@ export function AlertIntentPolicyPanel(props: {
                     isLoading={saving()}
                     aria-busy={saving()}
                     disabled={!resourceId() || saving()}
-                    onClick={() => void saveOverride()}
+                    onClick={(event) => void keepButtonFocus(event.currentTarget, saveOverride)}
                   >
                     Save override
                   </Button>

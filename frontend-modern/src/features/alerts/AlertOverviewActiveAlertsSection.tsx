@@ -16,10 +16,12 @@ import {
   getAlertListEmptyState,
 } from '@/utils/alertOverviewPresentation';
 
+import { AlertFilterResultStatus } from './AlertFilterResultStatus';
 import { AlertOverviewAlertCard } from './AlertOverviewAlertCard';
 import { AlertOverviewStatsCards } from './AlertOverviewStatsCards';
 import { getIncidentRowKey } from './alertHistoryModel';
 import { getCanonicalAlertId } from './identity';
+import { keepAlertListFocus } from './keepAlertListFocus';
 import { createAcknowledgementButtonState } from './useAlertAcknowledgementState';
 import { useAlertGroupExpansion } from './useAlertGroupExpansion';
 import { AlertIncidentSynthesisSummary } from './AlertIncidentSynthesisSummary';
@@ -268,7 +270,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
     },
   ];
   return (
-    <div>
+    <div ref={keepAlertListFocus} tabIndex={-1} class="outline-hidden">
       <span role="status" class="sr-only" aria-atomic="true">
         {props.state.acknowledgementStatus?.()}
       </span>
@@ -378,6 +380,10 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           filters={buildFilters()}
           onClearAll={props.state.clearFilters}
           showClearAll={() => props.state.activeFilterCount() > 0}
+        />
+        <AlertFilterResultStatus
+          filters={JSON.stringify([props.state.severityFilter(), props.state.searchTerm()])}
+          count={props.state.filteredAlerts().length}
         />
         <div class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
           <Show when={props.state.filteredAlerts().length === 0}>

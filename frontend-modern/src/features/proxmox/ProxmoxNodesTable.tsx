@@ -768,9 +768,8 @@ export const ProxmoxNodesTable: Component<{
                                       controlsId="proxmox-guests-section"
                                       selected={isGuestFilterSelected()}
                                       onSelect={showGuests}
-                                    >
-                                      {visibleNodeLabel()}
-                                    </PlatformHostScopeNameButton>
+                                      visibleName={visibleNodeLabel()}
+                                    />
                                   </ResourceNameWithWebInterfaceLink>
                                   <PatrolWatchMark resourceId={node.id} />
                                 </span>
@@ -1039,7 +1038,7 @@ export const ProxmoxNodesTable: Component<{
                     <TableRow
                       class={`host-row cursor-pointer text-[11px] sm:text-xs ${
                         isSelected() ? 'bg-surface-hover' : nodeAlert().backgroundClass
-                      } ${showReadings() && !readingState().lastKnown ? '' : 'opacity-60'}`}
+                      } ${showReadings() && !readingState().lastKnown ? '' : 'last-known-reading'}`}
                       data-proxmox-host-row={node.id}
                       data-workload-alert-accent={nodeAlert().accent}
                       data-summary-row-active={isGuestFilterSelected() ? 'true' : undefined}

@@ -558,6 +558,9 @@ describe('PatrolAttentionWorkbench', () => {
     expect(within(detailRegion).getByText('Writes may fail.')).toBeInTheDocument();
     expect(within(detailRegion).getByText('Evidence and history')).toBeInTheDocument();
     expect(within(detailRegion).getByRole('button', { name: 'Copy ID' })).toBeInTheDocument();
+    // A key press reaches a button as a click with no detail. It goes on to what it opened.
+    await waitFor(() => expect(document.activeElement).toContainElement(detailRegion));
+    expect(document.activeElement).not.toBe(document.body);
     expect(within(detailRegion).queryByText('pve:vm:101')).not.toBeInTheDocument();
     expect(
       within(detailRegion).getByText(/latest backup has not been verified/i),
@@ -983,6 +986,11 @@ describe('PatrolAttentionWorkbench', () => {
       }),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Suppress temporarily' }));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const suppress = screen.getByRole('button', { name: 'Suppress temporarily' });
+    await waitFor(() => expect(suppress).toHaveFocus());
+    fireEvent.click(suppress);
 
     const submit = screen.getByRole('button', { name: 'Suppress temporarily' });
     expect(submit).toBeDisabled();

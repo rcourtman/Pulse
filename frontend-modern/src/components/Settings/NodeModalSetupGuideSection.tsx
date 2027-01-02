@@ -5,6 +5,7 @@ import {
   PVE_MANUAL_TOKEN_COMMAND,
   type NodeModalProps,
 } from '@/components/Settings/nodeModalModel';
+import { restoreFocusAfterBusy } from '@/utils/focusIfLost';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import type { NodeModalNodeType, NodeModalSetupMode } from '@/utils/nodeModalPresentation';
 import { getUnifiedAgentCommandAccessOptionLabel } from '@/utils/unifiedAgentInventoryPresentation';
@@ -55,6 +56,7 @@ const setupModeButtonClass = (selected: boolean): string =>
 
 export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionProps> = (props) => {
   const { modalProps, state } = props;
+  restoreFocusAfterBusy(() => state.loadingAgentCommand());
   const setupHandoffDisabled = () => Boolean(modalProps.setupHandoffDisabled?.());
   const setupHandoffDisabledReason = () =>
     modalProps.setupHandoffDisabledReason ??
@@ -79,9 +81,10 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
     </div>
   );
   const setupModeControls = () => (
-    <div class="flex gap-2 flex-wrap">
+    <div role="group" aria-label="Setup method" class="flex gap-2 flex-wrap">
       <button
         type="button"
+        aria-pressed={state.formData().setupMode === 'auto'}
         onClick={() => state.updateField('setupMode', 'auto')}
         class={setupModeButtonClass(state.formData().setupMode === 'auto')}
       >
@@ -92,6 +95,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
       </button>
       <button
         type="button"
+        aria-pressed={state.formData().setupMode === 'agent'}
         onClick={() => state.updateField('setupMode', 'agent')}
         class={setupModeButtonClass(state.formData().setupMode === 'agent')}
       >
@@ -99,6 +103,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
       </button>
       <button
         type="button"
+        aria-pressed={state.isAdvancedSetupMode()}
         onClick={() => state.updateField('setupMode', 'manual')}
         class={setupModeButtonClass(state.isAdvancedSetupMode())}
       >
@@ -232,7 +237,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
       <Show when={modalProps.nodeType === 'pve'}>
         <div class="space-y-3 text-xs">
           <div class="bg-blue-50 dark:bg-blue-900/25 border border-blue-200 dark:border-blue-800 rounded-md p-4">
-            <h5 class="text-sm font-medium text-blue-900 dark:text-blue-100 mb-3 flex items-center gap-2">
+            <h3 class="text-sm font-medium text-blue-900 dark:text-blue-100 mb-3 flex items-center gap-2">
               <svg
                 width="16"
                 height="16"
@@ -245,7 +250,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                 <path d="M12 6v6l4 2"></path>
               </svg>
               Connection Setup
-            </h5>
+            </h3>
             {setupStrategyPanel()}
             <Show when={setupHandoffDisabled()}>
               <p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900/25 dark:bg-amber-950/30 dark:text-amber-200">
@@ -335,7 +340,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         );
                       }}
                       class={setupCommandButtonClass(
-                        'absolute top-2 right-2 p-1.5 hover:text-slate-200 bg-surface-hover rounded-md transition-colors',
+                        'absolute top-2 right-2 p-1.5 text-muted hover:text-base-content bg-surface-hover rounded-md transition-colors',
                       )}
                       title={setupCommandButtonTitle()}
                     >
@@ -384,7 +389,9 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                   </div>
                   <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
-                    <p class="text-xs text-red-500">{state.agentCommandError()}</p>
+                    <p role="alert" class="text-xs text-red-600 dark:text-red-400">
+                      {state.agentCommandError()}
+                    </p>
                   </Show>
                   <p class="text-[11px] text-muted italic">
                     Run the command first, then paste the separately revealed token at its silent
@@ -437,7 +444,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                             'Command copied to clipboard! Run it on the server. Paste the separate token only at the silent prompt.',
                           );
                         }}
-                        class="absolute top-2 right-2 p-1.5 text-slate-400 hover:text-slate-200 bg-surface-hover rounded-md transition-colors"
+                        class="absolute top-2 right-2 p-1.5 text-muted hover:text-base-content bg-surface-hover rounded-md transition-colors"
                         disabled={setupHandoffDisabled()}
                         title={
                           setupHandoffDisabled() ? setupHandoffDisabledReason() : 'Copy command'
@@ -576,7 +583,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         <span>Automatically registers node with Pulse</span>
                       </li>
                     </ul>
-                    <p class="text-xs text-green-600 dark:text-green-400 mt-2 font-semibold">
+                    <p class="text-xs text-green-700 dark:text-green-400 mt-2 font-semibold">
                       The monitoring API token is registered automatically.
                     </p>
                   </div>
@@ -605,7 +612,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 text-slate-500 hover:text-base-content transition-colors',
+                            'absolute top-1 right-1 p-1.5 text-muted hover:text-base-content transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -639,7 +646,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 text-slate-500 hover:text-base-content transition-colors',
+                            'absolute top-1 right-1 p-1.5 text-muted hover:text-base-content transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -657,7 +664,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         </button>
                         <code class="text-base-content">{PVE_MANUAL_TOKEN_COMMAND}</code>
                       </div>
-                      <p class="text-amber-600 dark:text-amber-400 text-xs mt-1">
+                      <p class="text-amber-700 dark:text-amber-400 text-xs mt-1">
                         Important: Copy the token value immediately - it won't be shown again!
                       </p>
                       <p class="text-muted text-xs mt-1">
@@ -680,7 +687,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -710,7 +717,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                             }}
                             disabled={setupHandoffDisabled()}
                             class={setupCommandButtonClass(
-                              'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                              'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                             )}
                             title={setupCommandButtonTitle()}
                           >
@@ -772,7 +779,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
       <Show when={modalProps.nodeType === 'pbs'}>
         <div class="space-y-3 text-xs">
           <div class="bg-blue-50 dark:bg-blue-900/25 border border-blue-200 dark:border-blue-800 rounded-md p-4">
-            <h5 class="text-sm font-medium text-blue-900 dark:text-blue-100 mb-3 flex items-center gap-2">
+            <h3 class="text-sm font-medium text-blue-900 dark:text-blue-100 mb-3 flex items-center gap-2">
               <svg
                 width="16"
                 height="16"
@@ -785,7 +792,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                 <path d="M12 6v6l4 2"></path>
               </svg>
               Connection Setup
-            </h5>
+            </h3>
             {setupStrategyPanel()}
             <Show when={setupHandoffDisabled()}>
               <p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900/25 dark:bg-amber-950/30 dark:text-amber-200">
@@ -831,7 +838,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                       onClick={() =>
                         state.copyProxmoxAgentInstallCommand('pbs', 'Command copied to clipboard')
                       }
-                      class="absolute top-2 right-2 p-1.5 text-slate-400 hover:text-white rounded-sm bg-surface hover:bg-slate-700 transition-colors"
+                      class="absolute top-2 right-2 p-1.5 text-muted hover:text-base-content rounded-sm bg-surface hover:bg-surface-hover transition-colors"
                       title={
                         setupHandoffDisabled() ? setupHandoffDisabledReason() : 'Copy to clipboard'
                       }
@@ -885,7 +892,9 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                   </div>
                   <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
-                    <p class="text-xs text-red-500">{state.agentCommandError()}</p>
+                    <p role="alert" class="text-xs text-red-600 dark:text-red-400">
+                      {state.agentCommandError()}
+                    </p>
                   </Show>
                   <p class="text-xs text-muted">
                     Run the command first, then paste the separately revealed token at its silent
@@ -921,7 +930,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                               'Command copied to clipboard! Run it on the server. Paste the separate token only at the silent prompt.',
                             );
                           }}
-                          class="absolute top-2 right-2 p-1.5 text-slate-400 hover:text-slate-200 bg-surface-hover rounded-md transition-colors"
+                          class="absolute top-2 right-2 p-1.5 text-muted hover:text-base-content bg-surface-hover rounded-md transition-colors"
                           disabled={setupHandoffDisabled()}
                           title={
                             setupHandoffDisabled() ? setupHandoffDisabledReason() : 'Copy command'
@@ -1057,7 +1066,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         <span>Automatically registers server with Pulse</span>
                       </li>
                     </ul>
-                    <p class="text-xs text-green-600 dark:text-green-400 mt-2 font-semibold">
+                    <p class="text-xs text-green-700 dark:text-green-400 mt-2 font-semibold">
                       The monitoring API token is registered automatically.
                     </p>
                   </div>
@@ -1085,7 +1094,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 text-slate-500 hover:text-base-content transition-colors',
+                            'absolute top-1 right-1 p-1.5 text-muted hover:text-base-content transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -1121,7 +1130,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 text-slate-500 hover:text-base-content transition-colors',
+                            'absolute top-1 right-1 p-1.5 text-muted hover:text-base-content transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -1141,7 +1150,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           proxmox-backup-manager user generate-token pulse-monitor@pbs pulse-token
                         </code>
                       </div>
-                      <p class="text-amber-600 dark:text-amber-400 text-xs mt-1">
+                      <p class="text-amber-700 dark:text-amber-400 text-xs mt-1">
                         Copy the token value immediately - it won't be shown again!
                       </p>
                     </div>
@@ -1160,7 +1169,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -1190,7 +1199,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -1225,7 +1234,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >
@@ -1256,7 +1265,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           }}
                           disabled={setupHandoffDisabled()}
                           class={setupCommandButtonClass(
-                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                            'absolute top-1 right-1 p-1.5 hover:text-muted transition-colors',
                           )}
                           title={setupCommandButtonTitle()}
                         >

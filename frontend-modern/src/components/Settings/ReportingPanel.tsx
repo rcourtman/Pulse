@@ -1,4 +1,14 @@
-import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup } from 'solid-js';
+import {
+  For,
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  on,
+  onCleanup,
+} from 'solid-js';
 import { getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
 import { hasFeature, runtimeCapabilitiesLoaded } from '@/stores/license';
@@ -144,6 +154,25 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
       ? { ...schedule, last_run_status: 'running', last_error: '' }
       : schedule;
 
+  let schedulesSection: HTMLElement | undefined;
+  let createScheduleButton: HTMLButtonElement | undefined;
+  let scheduleEditorReturn: string | undefined;
+  let editorWasOpen = false;
+  // Closing the editor removes the focused button. Go back to what opened it.
+  // Saving keeps the buttons disabled for a moment, so wait for them.
+  createEffect(
+    on([scheduleFormOpen, canEditSchedules], ([open, canEdit], previous) => {
+      if (open) editorWasOpen = true;
+      if (open || !editorWasOpen || !canEdit || !previous) return;
+      editorWasOpen = false;
+      if (document.activeElement !== document.body) return;
+      const editButton = Array.from(
+        schedulesSection?.querySelectorAll<HTMLButtonElement>('button[data-edit-schedule]') ?? [],
+      ).find((button) => button.dataset.editSchedule === scheduleEditorReturn);
+      (editButton ?? createScheduleButton)?.focus();
+    }),
+  );
+
   const performanceReport = () => reportingCatalog()?.performanceReport ?? null;
   const inventoryDefinition = () => reportingCatalog()?.vmInventoryExport ?? null;
   const lockedState = () => {
@@ -202,7 +231,9 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
       <Show when={reportingCatalogLoading() && !catalogReady()}>
         <OperationsPanel title="Reporting" description="Loading reporting surfaces...">
           <div class="p-4 sm:p-6">
-            <p class="text-sm text-muted">Loading reporting surfaces...</p>
+            <p role="status" class="text-sm text-muted">
+              Loading reporting surfaces...
+            </p>
           </div>
         </OperationsPanel>
       </Show>
@@ -213,7 +244,9 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
           description="Reporting surfaces are currently unavailable."
         >
           <div class="space-y-4 p-4 sm:p-6">
-            <p class="text-sm text-amber-700 dark:text-amber-300">{reportingCatalogError()}</p>
+            <p role="alert" class="text-sm text-amber-700 dark:text-amber-300">
+              {reportingCatalogError()}
+            </p>
             <div class="flex justify-end">
               <Button variant="secondary" size="md" onClick={reloadReportingCatalog}>
                 Retry
@@ -250,19 +283,23 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
         >
           <div class="space-y-6 p-4 sm:p-6">
             <Show when={reportingCatalogLoading()}>
-              <p class="text-sm text-muted">Loading reporting surfaces...</p>
+              <p role="status" class="text-sm text-muted">
+                Loading reporting surfaces...
+              </p>
             </Show>
 
             <Show when={reportingCatalogError()}>
-              <p class="text-sm text-amber-700 dark:text-amber-300">{reportingCatalogError()}</p>
+              <p role="alert" class="text-sm text-amber-700 dark:text-amber-300">
+                {reportingCatalogError()}
+              </p>
             </Show>
 
             <Show when={performanceReport()}>
               <section class="space-y-6">
                 <div class="space-y-2">
-                  <h4 class="text-base font-semibold text-base-content">
+                  <h3 class="text-base font-semibold text-base-content">
                     {performanceReport()?.title}
-                  </h4>
+                  </h3>
                   <p class="text-sm text-muted">{performanceReport()?.description}</p>
                 </div>
 
@@ -356,10 +393,10 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
               </section>
             </Show>
 
-            <section class="space-y-4 border-t border-border pt-6">
+            <section ref={schedulesSection} class="space-y-4 border-t border-border pt-6">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div class="space-y-1">
-                  <h4 class="text-base font-semibold text-base-content">Scheduled reports</h4>
+                  <h3 class="text-base font-semibold text-base-content">Scheduled reports</h3>
                   <p class="text-sm text-muted">
                     Email reports on a schedule or save them on this server.
                     <Show when={patrolDigestAvailable()}>
@@ -380,11 +417,15 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                     Refresh
                   </Button>
                   <Button
+                    ref={createScheduleButton}
                     variant="primary"
                     size="sm"
                     class="gap-2"
                     disabled={!canEditSchedules()}
-                    onClick={startCreateSchedule}
+                    onClick={() => {
+                      scheduleEditorReturn = undefined;
+                      startCreateSchedule();
+                    }}
                   >
                     <Plus size={16} />
                     Create schedule
@@ -399,10 +440,14 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
               </Show>
 
               <Show when={reportSchedulesLoading() && reportSchedules().length === 0}>
-                <p class="text-sm text-muted">Loading report schedules...</p>
+                <p role="status" class="text-sm text-muted">
+                  Loading report schedules...
+                </p>
               </Show>
               <Show when={reportSchedulesError()}>
-                <p class="text-sm text-amber-700 dark:text-amber-300">{reportSchedulesError()}</p>
+                <p role="alert" class="text-sm text-amber-700 dark:text-amber-300">
+                  {reportSchedulesError()}
+                </p>
               </Show>
 
               <Show
@@ -416,7 +461,10 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                         size="sm"
                         class="gap-2"
                         disabled={!canEditSchedules()}
-                        onClick={startCreateSchedule}
+                        onClick={() => {
+                          scheduleEditorReturn = undefined;
+                          startCreateSchedule();
+                        }}
                       >
                         <Plus size={16} />
                         Create schedule
@@ -454,13 +502,15 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                               class="h-4 w-4"
                               disabled={!canEditSchedules()}
                               checked={schedule.enabled}
-                              aria-label={`Enable ${schedule.name}`}
+                              aria-label={`Enabled: ${schedule.name}`}
                               onChange={async (event) => {
                                 const checkbox = event.currentTarget;
                                 await toggleReportSchedule(schedule);
                                 // The browser has already flipped the box. Show
                                 // the saved state again if the change failed.
                                 checkbox.checked = schedule.enabled;
+                                // Saving disabled the box, which drops its focus.
+                                if (document.activeElement === document.body) checkbox.focus();
                               }}
                             />
                           </label>
@@ -535,7 +585,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                           <details>
                             <summary
                               class="cursor-pointer py-2"
-                              aria-label={`Details for ${schedule.name}`}
+                              aria-label={`Report details for ${schedule.name}`}
                             >
                               Report details
                             </summary>
@@ -566,9 +616,13 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                                   variant="secondary"
                                   size="sm"
                                   class="min-h-11 gap-2"
-                                  aria-label={`Edit ${schedule.name}`}
+                                  aria-label={`Edit schedule ${schedule.name}`}
+                                  data-edit-schedule={schedule.id}
                                   disabled={!canEditSchedules()}
-                                  onClick={() => startEditSchedule(schedule)}
+                                  onClick={() => {
+                                    scheduleEditorReturn = schedule.id;
+                                    startEditSchedule(schedule);
+                                  }}
                                 >
                                   <Pencil size={15} />
                                   Edit schedule
@@ -577,10 +631,15 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                                   variant="ghost"
                                   size="sm"
                                   class="min-h-11 gap-2"
-                                  aria-label={`Delete ${schedule.name}`}
+                                  aria-label={`Delete schedule ${schedule.name}`}
                                   isLoading={deletingScheduleID() === schedule.id}
                                   disabled={!canEditSchedules() || deletingScheduleID() !== ''}
-                                  onClick={() => deleteReportSchedule(schedule)}
+                                  onClick={async () => {
+                                    await deleteReportSchedule(schedule);
+                                    // The row took the button with it.
+                                    if (document.activeElement === document.body)
+                                      createScheduleButton?.focus();
+                                  }}
                                 >
                                   <Trash2 size={15} />
                                   Delete schedule
@@ -599,9 +658,9 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
             <Show when={inventoryDefinition()}>
               <section class="space-y-4 rounded-xl border border-border bg-surface-alt p-4 sm:p-5">
                 <div class="space-y-2">
-                  <h4 class="text-base font-semibold text-base-content">
+                  <h3 class="text-base font-semibold text-base-content">
                     {inventoryDefinition()?.title}
-                  </h4>
+                  </h3>
                   <p class="text-sm text-muted">{inventoryDefinition()?.description}</p>
                 </div>
 

@@ -65,6 +65,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                 max="30"
                 step="0.5"
                 value={props.grouping.window}
+                aria-describedby={`${fieldIds.window}-help`}
                 aria-valuetext={getAlertConfigGroupingWindowValueText(props.grouping.window)}
                 onInput={(event) => props.setGroupingWindow(event.currentTarget.value)}
                 class="min-h-11 flex-1 cursor-pointer accent-blue-600 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0"
@@ -73,11 +74,16 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                 {getAlertConfigGroupingWindowBadge(props.grouping.window)}
               </div>
             </div>
-            <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_GROUPING_WINDOW_HELP}</p>
+            <p id={`${fieldIds.window}-help`} class={`${formHelpText} mt-1`}>
+              {ALERT_CONFIG_GROUPING_WINDOW_HELP}
+            </p>
           </div>
 
-          <div>
-            <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}>
+          <div role="group" aria-labelledby={`${fieldIds.window}-strategy`}>
+            <span
+              id={`${fieldIds.window}-strategy`}
+              class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}
+            >
               Grouping strategy
             </span>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">

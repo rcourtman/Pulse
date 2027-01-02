@@ -190,12 +190,12 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
             aria-hidden="true"
           />
           <div class="min-w-0 flex-1">
-            <h3
+            <h2
               class="text-sm font-semibold text-base-content"
               classList={{ 'sr-only sm:not-sr-only': !isSummary() && status() === 'degraded' }}
             >
               {getAlertDestinationsDeliveryHealthTitle(healthInput())}
-            </h3>
+            </h2>
             <p
               class="text-sm leading-5 text-red-900 dark:text-red-200 sm:mt-1"
               classList={{ 'mt-1': isSummary() || status() === 'unavailable' }}

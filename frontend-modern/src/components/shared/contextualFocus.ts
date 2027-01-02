@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import { markRouteStateDeliberateScroll } from '@/utils/routeStateNavigation';
 
 const INLINE_DETAIL_TARGET_TOP_RATIO = 0.28;
@@ -157,7 +158,7 @@ export const revealInlineDetailInViewport = (options: {
   const desiredRowOffset =
     currentRowOffset > preferredTop ? preferredTop : Math.max(minTopMargin, currentRowOffset);
   const nextScrollTop = metrics.scrollTop + currentRowOffset - desiredRowOffset;
-  scrollVerticalScroller(scroller, nextScrollTop, options.behavior ?? 'smooth');
+  scrollVerticalScroller(scroller, nextScrollTop, options.behavior ?? preferredScrollBehavior());
   return true;
 };
 

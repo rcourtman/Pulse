@@ -241,7 +241,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
 
         <Show when={completionViewModel().hasConnectedSystems}>
           <div class="bg-emerald-50 dark:bg-emerald-900/25 rounded-md border border-emerald-200 dark:border-emerald-800 p-5 text-left mb-6">
-            <h3 class="text-sm font-semibold text-emerald-800 dark:text-emerald-400 mb-3 flex items-center gap-2">
+            <h2 class="text-sm font-semibold text-emerald-800 dark:text-emerald-400 mb-3 flex items-center gap-2">
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   stroke-linecap="round"
@@ -251,7 +251,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
                 />
               </svg>
               {completionViewModel().connectedSummaryLabel}
-            </h3>
+            </h2>
             <div class="space-y-2">
               <For each={connectedSystems()}>
                 {(system) => (
@@ -455,9 +455,9 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
 
         <Show when={showProActivation()}>
           <div class="bg-surface rounded-md border border-border p-5 sm:p-6 text-left mb-6">
-            <h3 class="text-sm font-semibold text-base-content">
+            <h2 class="text-sm font-semibold text-base-content">
               {t('setup.completion.proActivation.title')}
-            </h3>
+            </h2>
             <p class="mt-1 text-xs text-muted">{t('setup.completion.proActivation.description')}</p>
             <button
               onClick={() => continueTo(SELF_HOSTED_PRO_BILLING_PLAN_ROUTE)}
@@ -485,7 +485,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
           >
             <div class="flex items-start justify-between gap-4">
               <div>
-                <h3 class="text-sm font-semibold text-base-content flex items-center gap-2">
+                <h2 class="text-sm font-semibold text-base-content flex items-center gap-2">
                   <svg
                     class="w-4 h-4 text-blue-500"
                     fill="none"
@@ -500,7 +500,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
                     />
                   </svg>
                   {completionViewModel().nextStepTitle}
-                </h3>
+                </h2>
               </div>
               <div class="rounded-xs bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 dark:bg-blue-900/25 dark:text-blue-300">
                 {t('setup.completion.nextStep.badge')}

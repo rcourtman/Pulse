@@ -99,7 +99,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
           </Button>
         </div>
 
-        <div aria-live="polite">
+        <div>
           <Show when={error()}>
             {(message) => (
               <div

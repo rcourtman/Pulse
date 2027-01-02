@@ -155,7 +155,7 @@ const CapacityCell: Component<{
     const isStale = () => Boolean(props.staleNotice) && label() !== '—';
     return (
       <span
-        class={`text-base-content tabular-nums ${isStale() ? 'opacity-50' : ''}`}
+        class={`text-base-content tabular-nums ${isStale() ? 'last-known-reading' : ''}`}
         title={isStale() ? `${label()} · ${props.staleNotice!.detail}` : label()}
         data-usage-reading={isStale() ? 'last-known' : undefined}
       >
@@ -172,7 +172,7 @@ const CapacityCell: Component<{
   const isStale = () => Boolean(props.staleNotice) && percent() !== undefined;
   return (
     <div
-      class={isStale() ? 'opacity-50' : undefined}
+      class={isStale() ? 'last-known-reading' : undefined}
       title={isStale() ? props.staleNotice!.detail : undefined}
       data-usage-reading={isStale() ? 'last-known' : undefined}
     >
@@ -240,7 +240,7 @@ const DiskEnduranceCell: Component<{
   const isStale = () => Boolean(props.staleNotice) && Boolean(endurance());
   return (
     <span
-      class={`tabular-nums ${endurance()?.class ?? 'text-muted'} ${isStale() ? 'opacity-50' : ''}`}
+      class={`tabular-nums ${endurance()?.class ?? 'text-muted'} ${isStale() ? 'last-known-reading' : ''}`}
       title={
         endurance()
           ? isStale()
@@ -300,7 +300,7 @@ const DiskTemperatureCell: Component<{
       }
     >
       <span
-        class={`${PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}${props.staleNotice ? ' opacity-50' : ''}`}
+        class={`${PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}${props.staleNotice ? ' last-known-reading' : ''}`}
         title={lastKnownTitle()}
         data-temperature-reading="last-known"
       >
@@ -783,7 +783,7 @@ export const TrueNASStorageTopologyTable: Component<{
                             }
                           >
                             <span
-                              class="opacity-50"
+                              class="last-known-reading"
                               title={staleNotice()!.detail}
                               data-disks-reading="last-known"
                             >

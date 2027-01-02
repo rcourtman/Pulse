@@ -285,7 +285,7 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
     expect(
       await screen.findByText('https://pulse.example.com/api/oidc/corp-oidc/callback'),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy callback / redirect URL' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Copy callback \/ redirect URL/ })).toBeTruthy();
   });
 
   it.each([true, false])(
@@ -298,7 +298,7 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
       setupFetch([{ ...corpProvider, enabled, oidcCallbackUrl: callback }]);
       render(() => <SSOProvidersPanel canManage={false} />);
 
-      const copy = await screen.findByRole('button', { name: 'Copy callback / redirect URL' });
+      const copy = await screen.findByRole('button', { name: /^Copy callback \/ redirect URL/ });
       expect(copy).toBeEnabled();
       expect(copy).toHaveTextContent(callback);
       expect(screen.getByText('Callback / Redirect URL:').tagName).toBe('DT');
@@ -319,8 +319,8 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
     const base =
       'https://monitoring.example.test/pulse/api/saml/operations-with-a-very-long-provider-id';
     const endpoints = [
-      { caption: 'SP Metadata:', label: 'Copy SP metadata URL', value: `${base}/metadata` },
-      { caption: 'ACS URL:', label: 'Copy ACS URL', value: `${base}/acs?target=a%2Fb` },
+      { caption: 'SP Metadata:', label: /^Copy SP metadata URL/, value: `${base}/metadata` },
+      { caption: 'ACS URL:', label: /^Copy ACS URL/, value: `${base}/acs?target=a%2Fb` },
     ];
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -355,7 +355,7 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
     setupFetch([{ ...corpProvider, oidcCallbackUrl: callback }]);
     render(() => <SSOProvidersPanel />);
 
-    const copy = await screen.findByRole('button', { name: 'Copy callback / redirect URL' });
+    const copy = await screen.findByRole('button', { name: /^Copy callback \/ redirect URL/ });
     fireEvent.click(copy);
     await waitFor(() =>
       expect(notificationErrorMock).toHaveBeenCalledWith(
@@ -377,7 +377,7 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
         'No Callback / Redirect URL available. Check Settings > System public URL and saved provider settings.',
       ),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Copy callback / redirect URL' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy callback \/ redirect URL/ })).toBeNull();
   });
 
   it('guides the admin to check both public and provider settings instead of guessing SAML URLs', async () => {
@@ -399,8 +399,8 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
         'No SP metadata and ACS URLs available. Check Settings > System public URL and saved provider settings.',
       ),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Copy SP metadata URL' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Copy ACS URL' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy SP metadata URL/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Copy ACS URL/ })).toBeNull();
   });
 
   it('tells the administrator where to find the callback without showing a draft URL', async () => {
@@ -415,7 +415,7 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
     expect(
       draft.getByText(/copy its Callback \/ Redirect URL from the saved provider card/),
     ).toBeVisible();
-    expect(draft.queryByRole('button', { name: 'Copy callback / redirect URL' })).toBeNull();
+    expect(draft.queryByRole('button', { name: /^Copy callback \/ redirect URL/ })).toBeNull();
   });
 });
 
@@ -536,7 +536,7 @@ describe('SSOProvidersPanel modal feedback and recovery', () => {
         );
       Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
       const dialog = await editProvider();
-      fireEvent.click(dialog.getByRole('button', { name: 'Copy callback / redirect URL' }));
+      fireEvent.click(dialog.getByRole('button', { name: /^Copy callback \/ redirect URL/ }));
       expect(await dialog.findByRole(rejected ? 'alert' : 'status')).toHaveTextContent(
         rejected ? 'Unable to copy callback url' : 'Callback URL has been copied',
       );

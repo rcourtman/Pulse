@@ -430,7 +430,20 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
               variant="secondary"
               size="sm"
               class="min-h-11"
-              onClick={() => setCardLimit((limit) => limit + ALERT_HISTORY_CARD_PAGE_SIZE)}
+              onClick={(event) => {
+                const button = event.currentTarget;
+                const shown = visibleLimit();
+                setCardLimit((limit) => limit + ALERT_HISTORY_CARD_PAGE_SIZE);
+                // The last page removes this button. Carry on from the first
+                // card it added.
+                if (button.isConnected) return;
+                const next = props.state.groupedAlerts().flatMap((group) => group.alerts)[shown];
+                const key = next && props.state.getIncidentRowKey(next);
+                [...document.querySelectorAll<HTMLElement>('[data-alert-history-row-key]')]
+                  .find((card) => card.dataset.alertHistoryRowKey === key)
+                  ?.querySelector<HTMLElement>('summary')
+                  ?.focus({ preventScroll: true });
+              }}
             >
               Load more ({remainingCount()} remaining)
             </Button>

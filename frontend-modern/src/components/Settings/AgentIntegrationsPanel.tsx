@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '@/utils/scrollBehavior';
 import {
   Component,
   createEffect,
@@ -136,7 +137,7 @@ export const AgentIntegrationsPanel: Component = () => {
     const panelElement = getPanelElement();
     if (!panelElement) return false;
     if (typeof panelElement.scrollIntoView === 'function') {
-      panelElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      panelElement.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     }
     const scrollParent = findScrollableAncestor(panelElement);
     if (scrollParent && typeof scrollParent.scrollTo === 'function') {
@@ -144,7 +145,7 @@ export const AgentIntegrationsPanel: Component = () => {
       const panelRect = panelElement.getBoundingClientRect();
       scrollParent.scrollTo({
         top: Math.max(0, scrollParent.scrollTop + panelRect.top - parentRect.top - 16),
-        behavior: 'smooth',
+        behavior: preferredScrollBehavior(),
       });
     }
     setPanelHighlight(true);
@@ -351,7 +352,7 @@ export const AgentIntegrationsPanel: Component = () => {
                         <code class="font-mono normal-case">opencode.json</code>
                       </h4>
                       <Show when={copied() === openCodeMcpConfig()}>
-                        <span class="text-xs text-emerald-600 dark:text-emerald-400">
+                        <span class="text-xs text-emerald-700 dark:text-emerald-400">
                           OpenCode config copied
                         </span>
                       </Show>
@@ -369,7 +370,7 @@ export const AgentIntegrationsPanel: Component = () => {
                         <code class="font-mono normal-case">mcpServers</code>
                       </h4>
                       <Show when={copied() === claudeMcpConfig()}>
-                        <span class="text-xs text-emerald-600 dark:text-emerald-400">
+                        <span class="text-xs text-emerald-700 dark:text-emerald-400">
                           mcpServers config copied
                         </span>
                       </Show>
@@ -654,7 +655,9 @@ export const AgentIntegrationsPanel: Component = () => {
         </Show>
 
         <Show when={manifestResource.loading}>
-          <p class="text-sm text-muted">Loading capabilities…</p>
+          <p role="status" class="text-sm text-muted">
+            Loading capabilities…
+          </p>
         </Show>
 
         <Show when={manifestResource.error}>

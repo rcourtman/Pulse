@@ -70,6 +70,7 @@ import { useResolvedResource } from '@/features/platformNavigation/useResolvedRe
 import type { EvidenceEnvelope } from '@/types/operationalTrust';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 import { getAlertResourceIncidentAcknowledgedByLabel } from '@/utils/alertIncidentPresentation';
+import { focusFirstField } from '@/utils/focusRescue';
 import { formatAbsoluteTime, formatRelativeTime, formatTimeUntil } from '@/utils/format';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -456,6 +457,11 @@ export function PatrolAttentionWorkbench(
       }
     });
   };
+  const openItem = (itemId: string, event: MouseEvent) => {
+    selectItem(itemId);
+    // The detail follows the whole list. Without a mouse, go straight to it.
+    if (event.detail === 0) queueMicrotask(() => detailPanel?.focus());
+  };
   const selectItem = (itemId: string, preserveNotice = false) => {
     if (!preserveNotice) setReviewNotice('');
     if (reviewOrder().length === 0) {
@@ -743,7 +749,7 @@ export function PatrolAttentionWorkbench(
             decisions={visibleDecisions()}
             selectedItemId={selectedItemId()}
             itemButtons={itemButtons}
-            onSelect={selectItem}
+            onSelect={openItem}
             view={attentionView()}
             patrolCheckState={props.patrolCheckState}
             findings={props.findings}
@@ -797,7 +803,7 @@ export function PatrolAttentionWorkbench(
           <div
             ref={detailPanel}
             tabindex="-1"
-            class="order-first min-w-0 scroll-mt-4 lg:order-0 lg:max-h-208 lg:overflow-y-auto"
+            class="order-first min-w-0 scroll-mt-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 lg:order-0 lg:max-h-208 lg:overflow-y-auto"
           >
             <AttentionDetail
               detail={selectedDetail()}
@@ -887,7 +893,7 @@ function AttentionList(props: {
   decisions: PatrolAttentionDecision[];
   selectedItemId: string;
   itemButtons: Map<string, HTMLButtonElement>;
-  onSelect: (itemId: string) => void;
+  onSelect: (itemId: string, event: MouseEvent) => void;
   view: PatrolAttentionView;
   patrolCheckState?: PatrolCheckReadinessState;
   findings?: () => UnifiedFinding[];
@@ -983,7 +989,7 @@ function AttentionList(props: {
                           : 'hover:bg-surface-hover'
                       }`}
                       aria-pressed={props.selectedItemId === item.id}
-                      onClick={() => props.onSelect(item.id)}
+                      onClick={(event) => props.onSelect(item.id, event)}
                     >
                       <div class="flex min-w-0 items-start gap-3">
                         <div class="min-w-0 flex-1">
@@ -1442,7 +1448,7 @@ function AttentionDetail(props: {
                   title="Copy resource identifier"
                   variant="ghost"
                   size="xs"
-                  class="min-h-11 sm:min-h-0"
+                  class="min-h-11 sm:min-h-6"
                 >
                   <span class="text-xs">Copy ID</span>
                 </CopyValueButton>
@@ -1691,6 +1697,7 @@ function AttentionLifecycleControls(props: {
   // expiry read the shared clock.
   const now = useRelativeTimeNow();
   const [showSuppression, setShowSuppression] = createSignal(false);
+  let suppressButton: HTMLButtonElement | undefined;
   const [reason, setReason] = createSignal('');
   const [durationMs, setDurationMs] = createSignal<number>(SUPPRESSION_DURATIONS[1].value);
   const state = () => props.detail.item.state;
@@ -1783,6 +1790,7 @@ function AttentionLifecycleControls(props: {
               size="sm"
               class="min-h-11 gap-1.5 sm:min-h-0"
               disabled={props.busy}
+              ref={suppressButton}
               onClick={() => setShowSuppression(true)}
             >
               <ShieldOffIcon class="h-4 w-4" aria-hidden="true" />
@@ -1798,6 +1806,7 @@ function AttentionLifecycleControls(props: {
         <Show when={showSuppression()}>
           <form
             class="mt-3 space-y-3 border-t border-border-subtle pt-3"
+            ref={focusFirstField}
             onSubmit={submitSuppression}
           >
             <FormTextarea
@@ -1843,7 +1852,10 @@ function AttentionLifecycleControls(props: {
                 size="sm"
                 class="min-h-11 sm:min-h-0"
                 disabled={props.busy}
-                onClick={() => setShowSuppression(false)}
+                onClick={() => {
+                  setShowSuppression(false);
+                  queueMicrotask(() => suppressButton?.focus());
+                }}
               >
                 Cancel
               </Button>
@@ -1902,6 +1914,7 @@ function AttentionLastingDecisions(props: {
   thresholdsHref: string;
 }) {
   const [pending, setPending] = createSignal<PatrolLastingDecision | null>(null);
+  const decisionButtons = new Map<PatrolLastingDecision['kind'], HTMLButtonElement>();
   const [note, setNote] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
@@ -2047,6 +2060,7 @@ function AttentionLastingDecisions(props: {
                         size="sm"
                         class="min-h-11 shrink-0 sm:min-h-0 sm:w-48"
                         disabled={busy()}
+                        ref={(button) => decisionButtons.set(decision.kind, button)}
                         aria-pressed={pending()?.kind === decision.kind}
                         onClick={() => choose(decision)}
                       >
@@ -2061,6 +2075,7 @@ function AttentionLastingDecisions(props: {
                 {(decision) => (
                   <form
                     class="mt-3 space-y-3 border-t border-border-subtle pt-3"
+                    ref={focusFirstField}
                     onSubmit={confirm}
                     aria-label={`Confirm ${decision().label}`}
                   >
@@ -2097,7 +2112,11 @@ function AttentionLastingDecisions(props: {
                         size="sm"
                         class="min-h-11 sm:min-h-0"
                         disabled={busy()}
-                        onClick={cancel}
+                        onClick={() => {
+                          const { kind } = decision();
+                          cancel();
+                          queueMicrotask(() => decisionButtons.get(kind)?.focus());
+                        }}
                       >
                         Cancel
                       </Button>

@@ -66,7 +66,7 @@ export const StorageGroupRow: Component<StorageGroupRowProps> = (props) => {
               />
             </div>
             <span
-              class={`${STORAGE_GROUP_ROW_USAGE_LABEL_CLASS} ${row().reading === 'last-known' ? 'opacity-50' : ''}`.trim()}
+              class={`${STORAGE_GROUP_ROW_USAGE_LABEL_CLASS} ${row().reading === 'last-known' ? 'last-known-reading' : ''}`.trim()}
               title={row().staleSummary || undefined}
               data-group-usage-reading={row().reading}
             >

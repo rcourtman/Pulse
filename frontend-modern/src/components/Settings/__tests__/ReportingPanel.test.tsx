@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { ReportingPanel } from '../ReportingPanel';
 import type { JSX } from 'solid-js';
 import { getPublicPricingUrl } from '@/utils/pricingHandoff';
@@ -422,7 +422,9 @@ describe('ReportingPanel', () => {
 
     render(() => <ReportingPanel />);
 
-    expect(screen.getByText('Reporting for Paid Workflows')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Reporting for Paid Workflows' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Catalog-owned locked teaser copy')).toBeInTheDocument();
   });
 
@@ -542,7 +544,7 @@ describe('ReportingPanel', () => {
     expect(handleGenerate).toHaveBeenCalledOnce();
 
     const exportButton = screen.getByRole('button', { name: 'Export VM Inventory' });
-    expect(exportButton).toHaveClass('bg-emerald-600');
+    expect(exportButton).toHaveClass('bg-emerald-700');
     expect(exportButton).toHaveClass('px-6');
     exportButton.click();
     expect(handleExportVMInventory).toHaveBeenCalledOnce();
@@ -578,6 +580,17 @@ describe('ReportingPanel', () => {
       screen.getAllByRole('button', { name: 'Retry Client report now', hidden: true }),
     ).toHaveLength(1);
     expect(screen.getByText('Report details')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Enable Client report' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Enabled: Client report' })).toBeChecked();
+  });
+
+  it('points to the schedule name when it is missing on save', async () => {
+    const saveReportSchedule = vi.fn();
+    useReportingPanelStateMock.mockReturnValue(
+      buildState({ scheduleFormOpen: () => true, saveReportSchedule }),
+    );
+    render(() => <ReportingPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save schedule' }));
+    expect(saveReportSchedule).toHaveBeenCalledOnce();
+    expect(screen.getByRole('textbox', { name: 'Schedule name' })).toHaveFocus();
   });
 });

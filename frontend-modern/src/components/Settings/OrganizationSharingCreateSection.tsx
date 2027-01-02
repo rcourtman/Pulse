@@ -59,7 +59,7 @@ const OrganizationSharingCreateSection: Component<OrganizationSharingCreateSecti
         disabled={props.state.saving() || props.state.sharingChangesPaused()}
         class="rounded-md border border-border px-3 py-2 space-y-1.5 sm:p-4 sm:space-y-3"
       >
-        <h4 class="text-sm font-semibold text-base-content">Create Share</h4>
+        <h3 class="text-sm font-semibold text-base-content">Create Share</h3>
 
         <div class="grid gap-1 sm:gap-3 lg:grid-cols-2">
           <div class="space-y-1">

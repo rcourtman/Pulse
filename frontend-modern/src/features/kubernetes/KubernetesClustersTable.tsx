@@ -361,17 +361,17 @@ export const KubernetesClustersTable: Component<{
                         memoryFallback={<PlatformTableMetricFallback />}
                       />
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content${dimRetainedReadings() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content${dimRetainedReadings() ? ' last-known-reading' : ''}`}
                       >
                         <KubernetesChildHealth count={counts().nodes} />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${dimRetainedReadings() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden${dimRetainedReadings() ? ' last-known-reading' : ''}`}
                       >
                         <KubernetesChildHealth count={counts().pods} />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedReadings() ? ' opacity-50' : ''}`}
+                        class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell${dimRetainedReadings() ? ' last-known-reading' : ''}`}
                       >
                         <KubernetesChildHealth
                           count={counts().deployments}

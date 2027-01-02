@@ -130,7 +130,7 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
     const staleBuckets = staleRow.querySelectorAll('[data-storage-reading="last-known"]');
     expect(staleBuckets).toHaveLength(4);
     staleBuckets.forEach((el) => {
-      expect(el).toHaveClass('opacity-50');
+      expect(el).toHaveClass('last-known-reading');
       expect(el.textContent).toContain(', last known');
       expect(el.getAttribute('title')).toContain('Cannot connect to Docker daemon');
     });
@@ -138,7 +138,7 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
     const liveRow = container.querySelector('[data-docker-storage-row="docker-host-live"]')!;
     const liveBuckets = liveRow.querySelectorAll('[data-storage-reading="current"]');
     expect(liveBuckets).toHaveLength(1);
-    expect(liveBuckets[0]).not.toHaveClass('opacity-50');
+    expect(liveBuckets[0]).not.toHaveClass('last-known-reading');
     expect(liveBuckets[0].textContent).not.toContain('last known');
   });
 
@@ -176,14 +176,18 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
     const staleRow = container.querySelector('[data-docker-volume-row="vol-stale"]')!;
     const staleSize = staleRow.querySelector('[data-size-reading="last-known"]')!;
     const staleRefs = staleRow.querySelector('[data-refs-reading="last-known"]')!;
-    expect(staleSize).toHaveClass('opacity-50');
-    expect(staleRefs).toHaveClass('opacity-50');
+    expect(staleSize).toHaveClass('last-known-reading');
+    expect(staleRefs).toHaveClass('last-known-reading');
     expect(staleSize.textContent).toContain(', last known');
     expect(staleRefs.textContent).toContain(', last known');
 
     const liveRow = container.querySelector('[data-docker-volume-row="vol-live"]')!;
-    expect(liveRow.querySelector('[data-size-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-refs-reading="current"]')).not.toHaveClass('opacity-50');
+    expect(liveRow.querySelector('[data-size-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-refs-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
   });
 
   it('dims retained image consumers, size, and passive update badges on stale images while keeping Check failed actionable', () => {
@@ -230,24 +234,32 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
 
     const staleRow = container.querySelector('[data-docker-image-row="img-stale"]')!;
     expect(staleRow.querySelector('[data-consumers-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
-    expect(staleRow.querySelector('[data-size-reading="last-known"]')).toHaveClass('opacity-50');
-    expect(staleRow.querySelector('[data-update-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(staleRow.querySelector('[data-size-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
+    expect(staleRow.querySelector('[data-update-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
 
     const failedRow = container.querySelector('[data-docker-image-row="img-stale-err"]')!;
     const checkFailedButton = within(failedRow as HTMLElement).getByRole('button', {
       name: /Check failed for postgres:16/,
     });
     expect(checkFailedButton).toHaveAttribute('data-update-reading', 'last-known');
-    expect(checkFailedButton).not.toHaveClass('opacity-50');
+    expect(checkFailedButton).not.toHaveClass('last-known-reading');
 
     const liveRow = container.querySelector('[data-docker-image-row="img-live"]')!;
     expect(liveRow.querySelector('[data-consumers-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
-    expect(liveRow.querySelector('[data-size-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-update-reading="current"]')).not.toHaveClass('opacity-50');
+    expect(liveRow.querySelector('[data-size-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-update-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
   });
 
   it('dims retained Swarm service replicas and update state on stale services', () => {
@@ -284,14 +296,26 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
     ));
 
     const staleRow = container.querySelector('[data-docker-service-row="svc-stale"]')!;
-    expect(staleRow.querySelector('[data-desired-reading="last-known"]')).toHaveClass('opacity-50');
-    expect(staleRow.querySelector('[data-running-reading="last-known"]')).toHaveClass('opacity-50');
-    expect(staleRow.querySelector('[data-update-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(staleRow.querySelector('[data-desired-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
+    expect(staleRow.querySelector('[data-running-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
+    expect(staleRow.querySelector('[data-update-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
 
     const liveRow = container.querySelector('[data-docker-service-row="svc-live"]')!;
-    expect(liveRow.querySelector('[data-desired-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-running-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-update-reading="current"]')).not.toHaveClass('opacity-50');
+    expect(liveRow.querySelector('[data-desired-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-running-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-update-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
   });
 
   it('dims retained Swarm task states and started times on stale tasks', () => {
@@ -330,18 +354,26 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
     ));
 
     const staleRow = container.querySelector('[data-docker-task-row="task-stale"]')!;
-    expect(staleRow.querySelector('[data-desired-reading="last-known"]')).toHaveClass('opacity-50');
-    expect(staleRow.querySelector('[data-task-state-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+    expect(staleRow.querySelector('[data-desired-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
     );
-    expect(staleRow.querySelector('[data-started-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(staleRow.querySelector('[data-task-state-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
+    expect(staleRow.querySelector('[data-started-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
 
     const liveRow = container.querySelector('[data-docker-task-row="task-live"]')!;
-    expect(liveRow.querySelector('[data-desired-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-task-state-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+    expect(liveRow.querySelector('[data-desired-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
     );
-    expect(liveRow.querySelector('[data-started-reading="current"]')).not.toHaveClass('opacity-50');
+    expect(liveRow.querySelector('[data-task-state-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-started-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
   });
 
   it('dims retained Swarm node availability, reachability, CPUs, and memory on stale nodes', () => {
@@ -379,23 +411,31 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
 
     const staleRow = container.querySelector('[data-docker-swarm-node-row="node-stale"]')!;
     expect(staleRow.querySelector('[data-availability-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(staleRow.querySelector('[data-reachability-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
-    expect(staleRow.querySelector('[data-cpu-reading="last-known"]')).toHaveClass('opacity-50');
-    expect(staleRow.querySelector('[data-memory-reading="last-known"]')).toHaveClass('opacity-50');
+    expect(staleRow.querySelector('[data-cpu-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
+    expect(staleRow.querySelector('[data-memory-reading="last-known"]')).toHaveClass(
+      'last-known-reading',
+    );
 
     const liveRow = container.querySelector('[data-docker-swarm-node-row="node-live"]')!;
     expect(liveRow.querySelector('[data-availability-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(liveRow.querySelector('[data-reachability-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
-    expect(liveRow.querySelector('[data-cpu-reading="current"]')).not.toHaveClass('opacity-50');
-    expect(liveRow.querySelector('[data-memory-reading="current"]')).not.toHaveClass('opacity-50');
+    expect(liveRow.querySelector('[data-cpu-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
+    expect(liveRow.querySelector('[data-memory-reading="current"]')).not.toHaveClass(
+      'last-known-reading',
+    );
   });
 
   it('dims retained network container attachments and state on stale networks', () => {
@@ -427,18 +467,18 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
 
     const staleRow = container.querySelector('[data-docker-network-row="net-stale"]')!;
     expect(staleRow.querySelector('[data-attachments-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(staleRow.querySelector('[data-network-state-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     const liveRow = container.querySelector('[data-docker-network-row="net-live"]')!;
     expect(liveRow.querySelector('[data-attachments-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(liveRow.querySelector('[data-network-state-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
   });
 
@@ -492,18 +532,18 @@ describe('Docker secondary tables retained stale-metric dimming', () => {
 
     const staleRow = container.querySelector('[data-docker-application-row="media"]')!;
     expect(staleRow.querySelector('[data-services-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(staleRow.querySelector('[data-containers-reading="last-known"]')).toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
 
     const liveRow = container.querySelector('[data-docker-application-row="ingress"]')!;
     expect(liveRow.querySelector('[data-services-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
     expect(liveRow.querySelector('[data-containers-reading="current"]')).not.toHaveClass(
-      'opacity-50',
+      'last-known-reading',
     );
   });
 });

@@ -297,7 +297,7 @@ export function useGuestRowState(props: GuestRowProps) {
           : 'bg-yellow-50 dark:bg-yellow-950/25'
       : '';
     const defaultHover = hasUnacknowledgedAlert() ? '' : 'hover:bg-surface-hover';
-    const stoppedDimming = !isRunning() ? 'opacity-60' : '';
+    const stoppedDimming = !isRunning() ? 'last-known-reading' : '';
 
     return [base, hover, defaultHover, alertBg, stoppedDimming].filter(Boolean).join(' ');
   });

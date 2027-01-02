@@ -104,6 +104,10 @@ describe('PatrolAppConnection', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(api.disconnectPatrolApp).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Disconnect' })).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByRole('button', { name: 'Connect an app' })).toBeInTheDocument();
     expect(api.disconnectPatrolApp).toHaveBeenCalledWith('lxc 1');

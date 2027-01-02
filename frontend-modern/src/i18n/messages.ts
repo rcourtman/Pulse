@@ -565,6 +565,7 @@ export const EN_MESSAGES = {
   'settings.shell.navigationAriaLabel': 'Settings navigation',
   'settings.shell.navigationTitle': 'Settings',
   'settings.shell.saveChangesLabel': 'Save Changes',
+  'settings.shell.searchCount': 'Settings found: {count}',
   'settings.shell.searchEmpty': 'No settings found for "{query}"',
   'settings.shell.searchPlaceholder': 'Search settings...',
   'settings.shell.showAll': 'Show all settings',
