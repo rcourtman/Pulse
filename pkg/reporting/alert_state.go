@@ -16,6 +16,20 @@ func (a AlertInfo) Recovered() bool {
 	return a.ResolvedTime != nil && a.Resolution == nil
 }
 
+// recoveredWithin reports whether the alert's condition cleared inside a
+// report's period. A report on last month also lists an alert that was open
+// then and cleared later, which that period did not see resolved.
+func (a AlertInfo) recoveredWithin(period TimeRange) bool {
+	return a.Recovered() && (period.End.IsZero() || !a.ResolvedTime.After(period.End))
+}
+
+func resolvedAlertsText(count int, when string) string {
+	if count == 1 {
+		return "1 alert was resolved during " + when
+	}
+	return fmt.Sprintf("%d alerts were resolved during %s", count, when)
+}
+
 // ClosedWithoutRecovery reports whether the alert closed while its condition
 // may still hold, such as a node alert handed to its Pulse agent.
 func (a AlertInfo) ClosedWithoutRecovery() bool {

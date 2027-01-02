@@ -23,15 +23,16 @@ const (
 	// template calls may run, in bytes. It is far larger, because grouping
 	// alerts takes a loop inside a loop.
 	maxWebhookTemplateSteps = 512 << 20
-	// maxWebhookTemplateTime stops loops whose passes are costly for their size,
-	// such as comparing long strings. It is checked on every pass.
-	maxWebhookTemplateTime = 5 * time.Second
 
 	// webhookTemplateStepFunc is added after parsing, so templates cannot name it.
 	webhookTemplateStepFunc = "templateStep"
 	// webhookTemplateLayoutFunc is the same, for the layouts given to a time.
 	webhookTemplateLayoutFunc = "templateLayout"
 )
+
+// maxWebhookTemplateTime stops loops whose passes are costly for their size,
+// such as comparing long strings. It is checked on every pass.
+var maxWebhookTemplateTime = 5 * time.Second
 
 var (
 	errWebhookRenderTooLarge    = errors.New("rendered output is larger than 1 MiB")
@@ -461,4 +462,37 @@ func maxFormattedSize(format string, args []any) int64 {
 	}
 	perDirective := longest + 64 + widest*values // 64 covers notes such as "%!d(string=".
 	return int64(len(format)) + int64(strings.Count(format, "%"))*perDirective
+}
+
+// webhookTextReady matches actions that already build JSON text.
+var webhookTextReady = regexp.MustCompile(`\b(jsonString|js|` + webhookTemplateStepFunc + `)\b|%q`)
+
+// escapeWebhookTemplateText passes every value the template prints through
+// jsonString, unless the template does that itself.
+func escapeWebhookTemplateText(list *parse.ListNode) {
+	if list == nil {
+		return
+	}
+	for _, node := range list.Nodes {
+		switch n := node.(type) {
+		case *parse.ActionNode:
+			if len(n.Pipe.Decl) == 0 && !webhookTextReady.MatchString(n.Pipe.String()) {
+				n.Pipe.Cmds = append(n.Pipe.Cmds, jsonStringCommand())
+			}
+		case *parse.IfNode:
+			escapeWebhookTemplateText(n.List)
+			escapeWebhookTemplateText(n.ElseList)
+		case *parse.WithNode:
+			escapeWebhookTemplateText(n.List)
+			escapeWebhookTemplateText(n.ElseList)
+		case *parse.RangeNode:
+			escapeWebhookTemplateText(n.List)
+			escapeWebhookTemplateText(n.ElseList)
+		}
+	}
+}
+
+func jsonStringCommand() *parse.CommandNode {
+	piped := template.Must(template.New("").Funcs(templateFuncMap()).Parse(`{{"" | jsonString}}`))
+	return piped.Root.Nodes[0].(*parse.ActionNode).Pipe.Cmds[1]
 }

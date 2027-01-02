@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestSubscriptionAgentEnvironmentDoesNotForwardSecrets(t *testing.T) {
@@ -887,7 +889,7 @@ func TestClaudePostOutcomeCompletionRequiresPersistedLifecycleResult(t *testing.
 
 func writeExecutable(t *testing.T, path, body string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := execfile.Write(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 }

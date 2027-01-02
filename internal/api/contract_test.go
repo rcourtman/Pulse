@@ -25284,6 +25284,11 @@ func TestTrueNASSavedProbePreservesRuntimeEvidence(t *testing.T) {
 // summary test cannot detect a closure capturing nil pollers during startup.
 // The appliances are loopback analogues, not native acceptance of #2382.
 func TestRouterPlatformConnectionAlertsFollowRuntime(t *testing.T) {
+	// Run the real monitor loop and saved-connection poll at one second. The
+	// confirmation counts stay the product's, and a second per confirmation
+	// leaves room to see that a single observation did not raise or resolve.
+	const cadence = time.Second
+	t.Cleanup(monitoring.SetPVEPollingFloorForTest(cadence))
 	setMockModeForTest(t, false)
 	t.Setenv(truenas.FeatureTrueNAS, "true")
 	t.Setenv(vmware.FeatureVMware, "true")
@@ -25319,9 +25324,10 @@ func TestRouterPlatformConnectionAlertsFollowRuntime(t *testing.T) {
 	t.Cleanup(vc.Close)
 
 	dataDir := t.TempDir()
-	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: 10 * time.Second}
+	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: cadence}
 	persistence := config.NewConfigPersistence(dataDir)
 	tn := trueNASInstanceFromRawURL(t, "fixture-nas", nas.URL, true)
+	tn.PollIntervalSecs = int(cadence / time.Second)
 	pausedTN := tn
 	pausedTN.ID, pausedTN.Enabled = "paused-nas", false
 	if err := persistence.SaveTrueNASConfig([]config.TrueNASInstance{tn, pausedTN}); err != nil {
@@ -25430,7 +25436,7 @@ func TestRouterPlatformConnectionAlertsFollowRuntime(t *testing.T) {
 	t.Log("disabling VMware clears only its alert, without claiming a successful poll")
 
 	// Recovery comes from the next ordinary saved-connection poll, not a
-	// separate Test or a restart. Keep the real cadence and confirmation policy.
+	// separate Test or a restart, and keeps the real confirmation policy.
 	failPools.Store(false)
 	wait(65*time.Second, func() bool { return rows()[nasID].State == ConnectionStateActive },
 		"completed required-inventory recovery did not reach the ledger")

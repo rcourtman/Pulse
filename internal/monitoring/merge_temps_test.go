@@ -518,3 +518,21 @@ func mustParseTime(t *testing.T, raw string) time.Time {
 	}
 	return value
 }
+
+// The NVMe sensor list is only ordered, so a disk's place in it counts every
+// NVMe disk of the node, including those SMART already gave a temperature.
+func TestNVMeSensorOrderCountsDisksMatchedBySMART(t *testing.T) {
+	t.Parallel()
+	disks := []models.PhysicalDisk{
+		{Node: "node1", DevPath: "/dev/nvme0n1", Type: "nvme"},
+		{Node: "node1", DevPath: "/dev/nvme1n1", Type: "nvme"},
+	}
+	got := mergeNVMeTempsIntoDisks(disks, []models.Node{{Name: "node1", Temperature: &models.Temperature{
+		Available: true,
+		SMART:     []models.DiskTemp{{Device: "/dev/nvme0n1", Temperature: 40}},
+		NVMe:      []models.NVMeTemp{{Device: "nvme0", Temp: 40}, {Device: "nvme1", Temp: 65}},
+	}}})
+	if got[0].Temperature != 40 || got[1].Temperature != 65 {
+		t.Fatalf("temperatures = %d, %d; want 40, 65", got[0].Temperature, got[1].Temperature)
+	}
+}

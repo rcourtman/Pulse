@@ -15,6 +15,7 @@ import (
 	"time"
 
 	sshknownhosts "github.com/rcourtman/pulse-go-rewrite/internal/ssh/knownhosts"
+	"github.com/rs/zerolog/log"
 )
 
 // KnownHostsManager exposes operations for ensuring SSH host keys exist locally.
@@ -202,8 +203,15 @@ func (m *knownHostsManager) EnsureWithPort(ctx context.Context, host string, por
 	m.mu.Lock()
 	_, cached := m.cache[cacheKey]
 	if cached {
-		m.mu.Unlock()
-		return nil
+		keep, err := hostKeyStillSaved(m.path, hostSpec)
+		if err != nil || keep {
+			m.mu.Unlock()
+			return err
+		}
+		// Someone removed the key from the file, which is how they ask for the
+		// host's current one. A key that is still there is never replaced.
+		delete(m.cache, cacheKey)
+		log.Info().Str("host", hostSpec).Str("path", m.path).Msg("Saved SSH host key was removed; reading the host's current key")
 	}
 	if failure := m.failures[cacheKey]; failure != nil && sshBackoffNow().Before(failure.retryAt) {
 		err := failure.err
@@ -362,6 +370,37 @@ func (m *knownHostsManager) ensureKnownHostsFile() error {
 		return fmt.Errorf("knownhosts: create %s: %w", m.path, err)
 	}
 	return f.Close()
+}
+
+// hostKeyStillSaved reports whether the file may still hold a key for hostSpec.
+// Entries it cannot match by name (hashed hosts, patterns and @ markers) count
+// as one: ssh may be refusing a changed key because of them, and a new scan
+// would add that key beside them.
+func hostKeyStillSaved(path, hostSpec string) (bool, error) {
+	saved, err := sshknownhosts.SavedHostKey(path, hostSpec)
+	if err != nil || saved != "" {
+		return saved != "", err
+	}
+	f, err := openFn(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if strings.HasPrefix(fields[0], "|") || strings.HasPrefix(fields[0], "@") || strings.ContainsAny(fields[0], "*?") {
+			return true, nil
+		}
+	}
+	return false, scanner.Err()
 }
 
 func appendHostKey(path string, entries [][]byte) error {

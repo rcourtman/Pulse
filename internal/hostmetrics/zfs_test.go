@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -1310,7 +1311,7 @@ func TestZFSCommandsStopWaitingAfterTheirDeadline(t *testing.T) {
 		t.Skip("uses a POSIX shell")
 	}
 	tool := filepath.Join(t.TempDir(), "tool")
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\nsleep 20 &\n"), 0o700); err != nil {
+	if err := execfile.Write(tool, []byte("#!/bin/sh\nsleep 20 &\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for name, run := range map[string]func(context.Context, string, ...string) ([]byte, []byte, error){

@@ -2587,11 +2587,11 @@ func (h *ConfigHandlers) handleAutoUnregister(w http.ResponseWriter, r *http.Req
 				return
 			}
 		}
-		config.Mu.Lock()
-		cfg.PVEInstances = nextPVE
-		cfg.PBSInstances = nextPBS
-		cfg.PMGInstances = stagedPMG
-		config.Mu.Unlock()
+		h.getMonitor(r.Context()).EditConfig(func() {
+			cfg.PVEInstances = nextPVE
+			cfg.PBSInstances = nextPBS
+			cfg.PMGInstances = stagedPMG
+		})
 
 		if err := h.reloadMonitor(r.Context()); err != nil {
 			log.Error().Err(err).Msg("Failed to reload monitor after auto-unregister")
@@ -3731,13 +3731,13 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			return
 		}
 		// Publish staged node slices to live config ONLY after persistence
-		// succeeds, synchronized under config.Mu with telemetry and other readers.
-		liveCfg := h.getConfig(r.Context())
-		config.Mu.Lock()
-		liveCfg.PVEInstances = stagedPVE
-		liveCfg.PBSInstances = stagedPBS
-		liveCfg.PMGInstances = stagedPMG
-		config.Mu.Unlock()
+		// succeeds, while neither polls nor other readers can see them.
+		liveCfg, _, monitor := h.getContextState(r.Context())
+		monitor.EditConfig(func() {
+			liveCfg.PVEInstances = stagedPVE
+			liveCfg.PBSInstances = stagedPBS
+			liveCfg.PMGInstances = stagedPMG
+		})
 	} else {
 		log.Debug().
 			Str("host", host).

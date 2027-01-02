@@ -188,6 +188,46 @@ func TestRestartKeepsLivePBSDatastoreAlerts(t *testing.T) {
 	}
 }
 
+// A Ceph pool read by a host agent carries the agent's hostname, which is no
+// configured server. A restart must neither close its alert nor send it again,
+// while the pool of a removed Proxmox server still ends with it.
+func TestRestartKeepsCephPoolAlertsReadByAnAgent(t *testing.T) {
+	f := newRemovedConnectionFixture(t)
+	reportFullPool := func(m *Monitor, instance, source string) {
+		m.checkCephPoolStorage(models.CephCluster{
+			ID: instance, Instance: instance, Source: source, FSID: instance, Health: "OK", LastUpdated: time.Now(),
+			Pools: []models.CephPool{{ID: 1, Name: "rbd", StoredBytes: 950, AvailableBytes: 50, PercentUsed: 95}},
+		})
+	}
+	const agentPool, removedPool = "cephbox-ceph-pool-rbd", "oldpve-ceph-pool-rbd"
+	before := f.start(t, []string{"oldpve", "pve"}, nil, nil)
+	reportFullPool(before, "cephbox", models.CephClusterSourceHostAgent)
+	reportFullPool(before, "oldpve", models.CephClusterSourceProxmoxAPI)
+	assertAlertResources(t, "before the restart", before, agentPool, removedPool)
+	told := activeAlertsByResource(before)
+	for id, alert := range told {
+		if !f.receiver.waitFor(t, "alert", alert.ID, alert.StartTime, 1, 10*time.Second) {
+			t.Fatalf("firing for %s was not delivered", id)
+		}
+	}
+	continuityDrainProofQueue(t, before)
+	before.Stop()
+
+	after := f.start(t, []string{"pve"}, nil, nil)
+	assertAlertResources(t, "after the restart", after, agentPool)
+	if !f.receiver.waitFor(t, "resolved", told[removedPool].ID, told[removedPool].StartTime, 1, 10*time.Second) {
+		t.Errorf("no recovery sent for the pool of the removed server")
+	}
+	reportFullPool(after, "cephbox", models.CephClusterSourceHostAgent)
+	if alert := activeAlertsByResource(after)[agentPool]; !alert.StartTime.Equal(told[agentPool].StartTime) {
+		t.Errorf("%s was closed and raised again by the restart", agentPool)
+	}
+	continuityDrainProofQueue(t, after)
+	if f.receiver.count("resolved", told[agentPool].ID, told[agentPool].StartTime) != 0 {
+		t.Errorf("recovery sent for %s, which is still full", agentPool)
+	}
+}
+
 // An unreadable nodes.enc loads as an empty server list. That is not evidence
 // that anything was removed.
 func TestUnreadableServerListClosesNoAlerts(t *testing.T) {

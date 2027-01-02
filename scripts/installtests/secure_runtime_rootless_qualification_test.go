@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -590,7 +591,7 @@ func rootlessQualPrepareDaemons(t *testing.T, runtimeKind string) rootlessQualDa
 	if err != nil {
 		t.Fatalf("read offline busybox fixture: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(home, "fixture", "busybox"), busybox, 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(home, "fixture", "busybox"), busybox, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rootlessQualCommand(t, 10*time.Second, "chown", "-R", "pulse-agent:pulse-agent", home)
@@ -978,17 +979,7 @@ func TestRootlessQualificationCancellationKillsProbeProcessGroup(t *testing.T) {
 	if parseErr != nil || childPID <= 1 {
 		t.Fatalf("process-group probe returned invalid child PID %q: %v", out, parseErr)
 	}
-	deadline := time.Now().Add(time.Second)
-	for {
-		err = syscall.Kill(childPID, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("probe child %d survived process-group cancellation: %v", childPID, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	fixtureChildStopped(t, childPID)
 }
 
 func TestRootlessQualificationUnpinnedProbeUsesCleanAutomaticRuntimeEnvironment(t *testing.T) {
@@ -1605,7 +1596,7 @@ for arg in "$@"; do
 done
 exit 2
 `
-	if err := os.WriteFile(runtimePath, []byte(script), 0o755); err != nil {
+	if err := execfile.Write(runtimePath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ROOTLESS_QUAL_RUNTIME_LOG", logPath)
@@ -1684,7 +1675,7 @@ case "$1" in
 esac
 exit 2
 `
-	if err := os.WriteFile(systemctlPath, []byte(script), 0o755); err != nil {
+	if err := execfile.Write(systemctlPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ROOTLESS_QUAL_SYSTEMCTL_LOG", logPath)
@@ -1934,7 +1925,7 @@ func runRootlessQualificationWithFakeDocker(t *testing.T, mode string) (string, 
 	}
 	writeExecutable := func(name, body string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(fakeBin, name), []byte(body), 0o755); err != nil {
+		if err := execfile.Write(filepath.Join(fakeBin, name), []byte(body), 0o755); err != nil {
 			t.Fatalf("write fake %s: %v", name, err)
 		}
 	}

@@ -4,6 +4,7 @@ export const AI_COST_PANEL_DESCRIPTION =
 export const AI_COST_ASSISTANT_USE_CASE_LABEL = 'Pulse Mobile chat';
 export const AI_COST_PATROL_USE_CASE_LABEL = 'Patrol';
 export const AI_COST_BUDGET_LABEL = '30-day budget (USD)';
+export const AI_COST_BUDGET_NO_ESTIMATE = 'No cost estimate for the last 30 days';
 export const AI_COST_RESET_HISTORY_LABEL = 'Reset usage history';
 export const AI_COST_EMPTY_STATE =
   'Provider usage data will appear here once Patrol or other AI activity is recorded.';
@@ -23,8 +24,12 @@ export function getAICostRefreshErrorMessage() {
   return 'Failed to refresh provider usage summary';
 }
 
-export function getAICostBudgetNote(rangeDays: number) {
-  return `Configured in Provider & Models settings. Pro-rated for ${rangeDays}d:`;
+export function getAICostBudgetNote(spend: string) {
+  return `${spend} spent in the last 30 days`;
+}
+
+export function getAICostBudgetReachedMessage(spend: string, budget: string) {
+  return `AI calls are paused. Estimated spend in the last 30 days (${spend}) has reached your budget (${budget}). To resume now, raise the 30-day Budget on this page.`;
 }
 
 export function getAICostResetHistoryConfirmationMessage() {

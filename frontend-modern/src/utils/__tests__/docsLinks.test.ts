@@ -1299,4 +1299,8 @@ describe('docsLinks', () => {
     expect(section).toContain('/docs/MSP.md#upgrading-to-a-new-release)');
     expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
   });
+
+  it('documents how a scheduled report missed for too long is shown', () => {
+    expect(shippedGuide('AI.md')).toContain('Older ones are marked **Failed**');
+  });
 });

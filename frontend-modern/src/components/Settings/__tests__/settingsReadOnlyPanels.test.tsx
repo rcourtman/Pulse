@@ -139,6 +139,9 @@ describe('settings read-only panel states', () => {
     render(() => (
       <QuickSecuritySetup owner="synthetic-reader" disabled={false} onPendingChange={() => {}} />
     ));
+    fireEvent.input(screen.getByLabelText('Bootstrap setup token', { exact: true }), {
+      target: { value: 'synthetic-bootstrap-token' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Enable Security Now' }));
     await screen.findByRole('button', { name: 'Download credentials' });
     expect(screen.getByText('Credential change unconfirmed')).toBeVisible();

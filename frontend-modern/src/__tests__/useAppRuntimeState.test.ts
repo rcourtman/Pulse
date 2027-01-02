@@ -110,6 +110,9 @@ vi.mock('@/utils/apiClient', () => ({
   clearAuth: (...args: unknown[]) => mocks.clearAuth(...args),
 }));
 
+const { PulseUnreachableError } =
+  await vi.importActual<typeof import('@/utils/apiClient')>('@/utils/apiClient');
+
 vi.mock('@/stores/events', () => ({
   eventBus: mocks.eventBus,
 }));
@@ -523,6 +526,53 @@ describe('useAppRuntimeState', () => {
       dispose();
     },
   );
+
+  it.each(['/api/security/status', '/api/state/summary'])(
+    'starts the app when the connection is lost twice while it reads %s',
+    async (lostUrl) => {
+      const fallbackFetch = apiFetchMock.getMockImplementation()!;
+      let losses = 2;
+      apiFetchMock.mockImplementation(async (url: string) => {
+        if (url === lostUrl && losses-- > 0) throw new PulseUnreachableError('GET', undefined);
+        return fallbackFetch(url);
+      });
+
+      const { hookState, dispose } = mountHook();
+      await waitFor(() => expect(hookState.isLoading()).toBe(false));
+
+      expect(hookState.bootstrapFailed()).toBe(false);
+      expect(hookState.needsAuth()).toBe(false);
+      expect(hookState.enhancedStore()).not.toBeNull();
+      dispose();
+    },
+  );
+
+  it('leaves no startup request open behind it', async () => {
+    const fallbackFetch = apiFetchMock.getMockImplementation()!;
+    const answers: Record<string, Response> = {};
+    apiFetchMock.mockImplementation(
+      async (url: string) => (answers[url] = await fallbackFetch(url)),
+    );
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(hookState.isLoading()).toBe(false));
+
+    expect(answers['/api/security/status'].bodyUsed).toBe(true);
+    expect(answers['/api/state/summary'].bodyUsed).toBe(true);
+    dispose();
+  });
+
+  it('reports a connection that stays lost', async () => {
+    apiFetchMock.mockRejectedValue(new PulseUnreachableError('GET', undefined));
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(hookState.isLoading()).toBe(false));
+
+    expect(hookState.bootstrapFailed()).toBe(true);
+    expect(clearAuthMock).not.toHaveBeenCalled();
+    expect(apiFetchMock).toHaveBeenCalledTimes(3);
+    dispose();
+  });
 
   it('keeps genuine security-status 401 handling and clears rejected stored access', async () => {
     apiFetchMock.mockResolvedValue(new Response('{}', { status: 401 }));
@@ -2260,8 +2310,8 @@ describe('useAppRuntimeState', () => {
         });
         const { hookState, dispose } = mountHook();
         try {
-          await flushAsync();
-          await flushAsync();
+          // Let the whole startup finish, however many promises it chains.
+          await vi.advanceTimersByTimeAsync(0);
           // Establish the previous state before changing the response. Otherwise
           // a default false could make this pass without reading either body.
           expect(healthReads).toBe(1);

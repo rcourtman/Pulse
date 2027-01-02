@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1062,6 +1063,17 @@ func extractHostname(hostURL string) string {
 	// Remove protocol
 	host := strings.TrimPrefix(hostURL, "https://")
 	host = strings.TrimPrefix(host, "http://")
+
+	// IPv6 addresses contain colons themselves, so the port is only what
+	// follows the closing bracket.
+	if strings.HasPrefix(host, "[") {
+		if end := strings.Index(host, "]"); end != -1 {
+			return host[1:end]
+		}
+	}
+	if net.ParseIP(host) != nil {
+		return host
+	}
 
 	// Remove port
 	if idx := strings.Index(host, ":"); idx != -1 {

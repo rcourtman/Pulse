@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestBackfillReleaseAssetsRewritesIntegrityMetadataLocally(t *testing.T) {
@@ -36,7 +38,7 @@ func TestBackfillReleaseAssetsRewritesIntegrityMetadataLocally(t *testing.T) {
 	})
 
 	syftStub := filepath.Join(t.TempDir(), "syft")
-	if err := os.WriteFile(syftStub, []byte(`#!/bin/sh
+	if err := execfile.Write(syftStub, []byte(`#!/bin/sh
 set -eu
 out=""
 for arg in "$@"; do
@@ -169,7 +171,7 @@ func writeHistoricalChecksums(t *testing.T, releaseDir string, filenames []strin
 
 func writeReleaseFile(t *testing.T, releaseDir, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(releaseDir, name), []byte(content), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(releaseDir, name), []byte(content), 0o755); err != nil {
 		t.Fatalf("write %s: %v", name, err)
 	}
 }

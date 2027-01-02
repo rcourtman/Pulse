@@ -3,12 +3,9 @@ import { ChevronDown, ChevronRight } from 'lucide-solid';
 import type { ClusterEndpoint } from '@/types/nodes';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
-import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { controlClass, formHelpText } from '@/components/shared/Form';
-import { isCertificateConnectionError } from '@/utils/connectionErrorPresentation';
-import { CERTIFICATE_HELP_DOC_URL } from '@/utils/docsLinks';
 import { isPVENodeAllowedByFilter, parsePVENodeFilterList } from '@/utils/nodeModalPresentation';
 
 interface NodeModalClusterMembersSectionProps {
@@ -185,7 +182,7 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
             <div class="rounded-md border border-border">
               <For each={endpoints()}>
                 {(endpoint, index) => (
-                  <div class="grid gap-3 border-b border-border-subtle p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <div class="grid gap-3 border-b border-border p-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                     <div class="min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5 text-sm text-base-content">
                         <span class="truncate">{endpoint.displayName || endpoint.nodeName}</span>
@@ -397,20 +394,6 @@ export const NodeModalClusterMembersSection: Component<NodeModalClusterMembersSe
                                 aria-atomic="true"
                               >
                                 {state.testResult()?.message}
-                                <Show
-                                  when={
-                                    state.testResult()?.status === 'error' &&
-                                    isCertificateConnectionError(state.testResult()?.message)
-                                  }
-                                >
-                                  {' '}
-                                  <ExternalTextLink
-                                    href={CERTIFICATE_HELP_DOC_URL}
-                                    variant="inlineInherit"
-                                  >
-                                    How to fix certificate errors
-                                  </ExternalTextLink>
-                                </Show>
                               </InlineNotice>
                             </div>
                           </Show>

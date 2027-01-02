@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
 
@@ -103,6 +105,18 @@ func (m *Monitor) publishReplicationJobs(ctx context.Context, instanceName strin
 	return true
 }
 
+// getPVEReplicationStatus does not ask for the job status of ignored nodes. It
+// is a per-node request that a login limited to other nodes may not make.
+func getPVEReplicationStatus(ctx context.Context, client PVEClientInterface, instanceCfg *config.PVEInstance) ([]proxmox.ReplicationJob, error) {
+	scoped, ok := client.(interface {
+		GetReplicationStatusForNodes(ctx context.Context, allowed func(node string) bool) ([]proxmox.ReplicationJob, error)
+	})
+	if !ok || !instanceCfg.HasNodeFilter() {
+		return client.GetReplicationStatus(ctx)
+	}
+	return scoped.GetReplicationStatusForNodes(ctx, instanceCfg.AllowsNode)
+}
+
 // pollReplicationStatusOwned polls storage replication jobs for a PVE instance.
 func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName string, client PVEClientInterface, vms []models.VM, owner *pveReplicationPoll) {
 	if ctx.Err() != nil {
@@ -111,7 +125,8 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 	scope := m.mockModeFence.begin()
 	log.Debug().Str("instance", instanceName).Msg("polling replication status")
 
-	jobs, err := client.GetReplicationStatus(ctx)
+	instanceCfg := m.getInstanceConfig(instanceName)
+	jobs, err := getPVEReplicationStatus(ctx, client, instanceCfg)
 	if err != nil {
 		errMsg := err.Error()
 		lowerMsg := strings.ToLower(errMsg)
@@ -138,8 +153,6 @@ func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName s
 	for _, vm := range vms {
 		vmByID[vm.VMID] = vm
 	}
-
-	instanceCfg := m.getInstanceConfig(instanceName)
 
 	converted := make([]models.ReplicationJob, 0, len(jobs))
 	now := time.Now()

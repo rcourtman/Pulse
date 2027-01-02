@@ -84,6 +84,7 @@ func (a *PatrolHistoryPersistenceAdapter) SavePatrolRunHistory(runs []PatrolRunR
 			ResolvedFindings:          normalized.ResolvedFindings,
 			FindingsSummary:           normalized.FindingsSummary,
 			FindingIDs:                normalized.FindingIDs,
+			FindingAssessments:        convertAssessmentsToConfig(normalized.FindingAssessments),
 			ErrorCount:                normalized.ErrorCount,
 			Status:                    normalized.Status,
 			ErrorCode:                 normalized.ErrorCode,
@@ -146,6 +147,7 @@ func (a *PatrolHistoryPersistenceAdapter) LoadPatrolRunHistory() ([]PatrolRunRec
 			ResolvedFindings:          r.ResolvedFindings,
 			FindingsSummary:           r.FindingsSummary,
 			FindingIDs:                r.FindingIDs,
+			FindingAssessments:        convertConfigAssessmentsToAI(r.FindingAssessments),
 			ErrorCount:                r.ErrorCount,
 			Status:                    r.Status,
 			ErrorCode:                 r.ErrorCode,
@@ -167,6 +169,22 @@ func (a *PatrolHistoryPersistenceAdapter) LoadPatrolRunHistory() ([]PatrolRunRec
 		runs = append(runs, run)
 	}
 	return runs, nil
+}
+
+func convertAssessmentsToConfig(assessments []PatrolFindingAssessment) []config.PatrolFindingAssessmentRecord {
+	var out []config.PatrolFindingAssessmentRecord
+	for _, a := range assessments {
+		out = append(out, config.PatrolFindingAssessmentRecord(a))
+	}
+	return out
+}
+
+func convertConfigAssessmentsToAI(records []config.PatrolFindingAssessmentRecord) []PatrolFindingAssessment {
+	var out []PatrolFindingAssessment
+	for _, r := range records {
+		out = append(out, PatrolFindingAssessment(r))
+	}
+	return out
 }
 
 func convertAIToolCallsToConfig(calls []ToolCallRecord) []config.ToolCallRecord {

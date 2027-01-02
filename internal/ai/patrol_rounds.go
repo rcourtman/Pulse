@@ -578,12 +578,25 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 		add(PatrolRoundHealth, state, summary)
 	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
-		state, summary := p.patrolRoundDisk(resource, agents, now)
+		state, summary := p.patrolRoundDisk(*withoutOldAgentReport(&resource), withoutOldAgentReports(agents), now)
+		if state == PatrolRoundUnknown {
+			// A disk that was full when its agent went quiet still is, for all
+			// anybody knows. One that was fine may not be.
+			if old, problem := p.patrolRoundDisk(resource, agents, now); old == PatrolRoundAttention {
+				state, summary = old, problem
+			}
+		}
 		add(PatrolRoundDisk, state, summary)
 	}
 	if system {
-		updates := patrolRoundUpdates(resource, inside)
+		updates := patrolRoundUpdates(*withoutOldAgentReport(&resource), withoutOldAgentReport(inside))
+		silent := false
+		if updates == nil {
+			updates = patrolRoundUpdates(resource, inside)
+			silent = updates != nil
+		}
 		if on {
+			first := len(checks)
 			state, summary := p.rounds.securityUpdates(resource, updates, now)
 			add(PatrolRoundSecurity, state, summary)
 			if updates != nil {
@@ -592,6 +605,11 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 			}
 			if state, summary, asked := p.rounds.restart(resource.ID, updates, now); asked {
 				add(PatrolRoundRestart, state, summary)
+			}
+			for i := first; silent && i < len(checks); i++ {
+				if checks[i].State == PatrolRoundOK {
+					checks[i].State, checks[i].Summary = PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on it has stopped reporting."
+				}
 			}
 		}
 		if state, summary, known := patrolRoundSupport(resource, inside, updates, now); known {
@@ -605,8 +623,9 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 		// Older agents reported no update when they couldn't inspect the
 		// local image. Without its digest that comparison never happened (#2353).
 		switch status := resource.Docker.UpdateStatus; {
-		case strings.TrimSpace(status.Error) != "",
-			!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
+		case strings.TrimSpace(status.Error) != "":
+			add(PatrolRoundImage, PatrolRoundUnknown, PatrolImageCheckProblem(status.Error))
+		case !status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
 			add(PatrolRoundImage, PatrolRoundUnknown, "Pulse can't check its image for updates.")
 		case status.UpdateAvailable:
 			add(PatrolRoundImage, PatrolRoundNote, "A newer image is available.")
@@ -616,6 +635,27 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents 
 	}
 	patrolRoundWithoutNews(resource, inside, checks)
 	return checks
+}
+
+// withoutOldAgentReport drops the disks and updates an agent saw before it
+// stopped reporting. The machine can still be online when Proxmox says it runs,
+// but what its agent said last is no news about now.
+func withoutOldAgentReport(resource *unifiedresources.Resource) *unifiedresources.Resource {
+	if resource == nil || resource.Agent == nil || !resource.Agent.Stale {
+		return resource
+	}
+	current, agent := *resource, *resource.Agent
+	agent.Disks, agent.PackageUpdates = nil, nil
+	current.Agent = &agent
+	return &current
+}
+
+func withoutOldAgentReports(agents []*unifiedresources.Resource) []*unifiedresources.Resource {
+	current := make([]*unifiedresources.Resource, 0, len(agents))
+	for _, agent := range agents {
+		current = append(current, withoutOldAgentReport(agent))
+	}
+	return current
 }
 
 // patrolRoundWithoutNews stops the last thing Pulse heard from counting as fine
@@ -715,10 +755,19 @@ func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresourc
 }
 
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
-	summary := strings.TrimSpace(resource.IncidentSummary)
+	severity, summary := resource.IncidentSeverity, strings.TrimSpace(resource.IncidentSummary)
+	if resource.IncidentCode == "capacity_runway_low" {
+		// The disk space check answers for this. Look for something else.
+		severity, summary = "", ""
+		for _, incident := range resource.Incidents {
+			if incident.Code != resource.IncidentCode && (summary == "" || (severity != storagehealth.RiskCritical && incident.Severity == storagehealth.RiskCritical)) {
+				severity, summary = incident.Severity, strings.TrimSpace(incident.Summary)
+			}
+		}
+	}
 	riskState, riskSummary := patrolRoundRisk(resource)
 	switch {
-	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
+	case (severity == storagehealth.RiskWarning || severity == storagehealth.RiskCritical) && summary != "":
 		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
 	case riskState != PatrolRoundOK:
 		return riskState, riskSummary
@@ -845,6 +894,24 @@ func patrolRoundUpdates(resource unifiedresources.Resource, inside *unifiedresou
 		}
 	}
 	return nil
+}
+
+// PatrolImageCheckProblem says why Pulse doesn't know whether a container's image
+// is up to date. It is empty when there was no problem.
+func PatrolImageCheckProblem(reported string) string {
+	switch strings.TrimSpace(reported) {
+	case "":
+		return ""
+	case "digest-pinned image":
+		return "Its image is pinned to one exact version, so there is no newer one to look for."
+	case "local image":
+		return "Its image was built or loaded on its host, so Pulse has nowhere to look for a newer one."
+	case "authentication required":
+		return "Pulse can't check its image for updates, because the registry asks for a login."
+	case "rate limited":
+		return "Pulse can't check its image for updates, because the registry gets too many requests from its host. Pulse tries again later."
+	}
+	return "Pulse can't check its image for updates."
 }
 
 // PatrolContainerCheckProblem says why the agent on a Proxmox node could not
@@ -1073,15 +1140,19 @@ func (p *PatrolService) SetBackupPostures(postures PatrolBackupPostures) {
 }
 
 func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresources.Resource) (map[string]recoverymodel.ProtectionPosture, bool) {
-	p.mu.RLock()
-	postures := p.backupPostures
-	p.mu.RUnlock()
 	var guests []string
 	for _, resource := range resources {
 		if resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer {
 			guests = append(guests, resource.ID)
 		}
 	}
+	return p.readBackupPostures(guests)
+}
+
+func (p *PatrolService) readBackupPostures(guests []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+	p.mu.RLock()
+	postures := p.backupPostures
+	p.mu.RUnlock()
 	if postures == nil || len(guests) == 0 {
 		return nil, true
 	}
@@ -1112,6 +1183,12 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 		last = *good
 	}
 	failed := posture.LatestBackupFailed || posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	if failed && last.After(now.Add(patrolBackupClockSkew)) {
+		// A date well ahead of Pulse's clock says nothing about a backup's age.
+		check := says(PatrolRoundAttention, "Its last backup failed. The last good one is dated in the future.")
+		check.Failed = true
+		return check
+	}
 	// A good backup after the failure means that the last one worked.
 	overcome := failed && posture.LatestFailureAt != nil && last.After(*posture.LatestFailureAt)
 	if posture.LatestBackupDamaged() &&
@@ -1134,6 +1211,9 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 	}
 	if last.IsZero() {
 		return says(PatrolRoundNote, "Pulse can't see a backup of it.")
+	}
+	if last.After(now.Add(patrolBackupClockSkew)) {
+		return says(PatrolRoundNote, "Its last backup is dated in the future, so Pulse can't tell how old it is. Check the clocks.")
 	}
 	age := now.Sub(last)
 	if age > patrolRoundBackupAge {

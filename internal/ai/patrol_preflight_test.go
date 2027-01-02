@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -700,5 +702,274 @@ func TestRunPatrolToolPreflight_OllamaUsesLivePatrolContextEnvelope(t *testing.T
 	}
 	if captured.Options.NumCtx != chat.PatrolProviderMinContextTokens {
 		t.Fatalf("Ollama preflight num_ctx = %d, want %d", captured.Options.NumCtx, chat.PatrolProviderMinContextTokens)
+	}
+}
+
+func TestRunPatrolToolPreflight_UsesReadinessTokenBudgetAndZeroTemperature(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ollama", func(t *testing.T) {
+		t.Parallel()
+		var captured struct {
+			Options struct {
+				NumCtx      int      `json:"num_ctx"`
+				NumPredict  int      `json:"num_predict"`
+				Temperature *float64 `json:"temperature"`
+			} `json:"options"`
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","done":true,"done_reason":"stop","message":{"role":"assistant","tool_calls":[{"function":{"name":"verify_pulse_patrol","arguments":{"ok":true}}}]}}`))
+		}))
+		defer server.Close()
+
+		svc := NewService(nil, nil)
+		svc.cfg = &config.AIConfig{
+			Enabled:       true,
+			Model:         "ollama:qwen3:8b",
+			PatrolModel:   "ollama:qwen3:8b",
+			OllamaBaseURL: server.URL,
+		}
+
+		result := svc.RunPatrolToolPreflight(context.Background(), "", "")
+		if !result.Success || !result.ToolCallObserved {
+			t.Fatalf("preflight result = %+v, want successful tool call", result)
+		}
+		if captured.Options.NumPredict != patrolReadinessProbeMaxTokens {
+			t.Fatalf("Ollama preflight num_predict = %d, want %d", captured.Options.NumPredict, patrolReadinessProbeMaxTokens)
+		}
+		if captured.Options.Temperature == nil || *captured.Options.Temperature != 0 {
+			t.Fatalf("Ollama preflight temperature = %v, want explicit 0", captured.Options.Temperature)
+		}
+	})
+
+	t.Run("openai", func(t *testing.T) {
+		t.Parallel()
+		var captured struct {
+			MaxTokens int `json:"max_tokens"`
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"chatcmpl-1","model":"qwen3-8b","choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]},"finish_reason":"tool_calls"}]}`))
+		}))
+		defer server.Close()
+
+		svc := NewService(nil, nil)
+		svc.cfg = &config.AIConfig{
+			Enabled:       true,
+			Model:         "openai:qwen3-8b",
+			PatrolModel:   "openai:qwen3-8b",
+			OpenAIAPIKey:  "sk-test",
+			OpenAIBaseURL: server.URL,
+		}
+
+		result := svc.RunPatrolToolPreflight(context.Background(), "", "")
+		if !result.Success || !result.ToolCallObserved {
+			t.Fatalf("preflight result = %+v, want successful tool call", result)
+		}
+		if captured.MaxTokens != patrolReadinessProbeMaxTokens {
+			t.Fatalf("OpenAI preflight max_tokens = %d, want %d", captured.MaxTokens, patrolReadinessProbeMaxTokens)
+		}
+	})
+}
+
+func TestRunPatrolToolPreflight_CancellationPreservesCacheAndClassifiesInterrupted(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	midStarted := make(chan struct{}, 1)
+	midCancelDone := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if n == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]}}]}`))
+			return
+		}
+		select {
+		case midStarted <- struct{}{}:
+		default:
+		}
+		<-midCancelDone
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	svc := NewService(nil, nil)
+	svc.cfg = &config.AIConfig{
+		Enabled:       true,
+		Model:         "openai:gpt-4o-mini",
+		PatrolModel:   "openai:gpt-4o-mini",
+		OpenAIAPIKey:  "sk-test",
+		OpenAIBaseURL: server.URL,
+	}
+
+	initial := svc.RunPatrolToolPreflight(context.Background(), "", "")
+	if !initial.Success || !initial.ToolCallObserved {
+		t.Fatalf("initial preflight = %+v, want green", initial)
+	}
+
+	// Pre-cancelled context must not contact the provider or overwrite the cache.
+	preCtx, preCancel := context.WithCancel(context.Background())
+	preCancel()
+	preResult := svc.RunPatrolToolPreflight(preCtx, "", "")
+	if preResult.Success || preResult.Cause != PatrolFailureCauseInterrupted {
+		t.Fatalf("pre-cancelled preflight = %+v, want interrupted failure", preResult)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("pre-cancelled preflight contacted provider (calls=%d, want 1)", calls.Load())
+	}
+	cached, _ := svc.CachedPatrolPreflight()
+	if cached == nil || !cached.Success || !cached.ToolCallObserved {
+		t.Fatalf("pre-cancelled preflight overwrote cached verification: %+v", cached)
+	}
+
+	// Mid-flight caller cancel must classify as interrupted and preserve cached
+	// verification so PatrolRuntimeReadiness stays ready.
+	midCtx, midCancel := context.WithCancel(context.Background())
+	go func() {
+		<-midStarted
+		midCancel()
+		close(midCancelDone)
+	}()
+	midResult := svc.RunPatrolToolPreflight(midCtx, "", "")
+	if midResult.Success || midResult.Cause != PatrolFailureCauseInterrupted {
+		t.Fatalf("mid-flight cancelled preflight = %+v, want interrupted failure", midResult)
+	}
+	cached, _ = svc.CachedPatrolPreflight()
+	if cached == nil || !cached.Success || !cached.ToolCallObserved {
+		t.Fatalf("mid-flight cancelled preflight overwrote cached verification: %+v", cached)
+	}
+	if readiness := svc.PatrolRuntimeReadiness(); readiness.Status != PatrolReadinessReady {
+		t.Fatalf("PatrolRuntimeReadiness() = %+v, want ready", readiness)
+	}
+
+	var diag PatrolPreflightResult
+	applyPatrolPreflightDiagnostic(preCtx, &diag, errors.New("unexpected EOF"))
+	if diag.Cause != PatrolFailureCauseInterrupted {
+		t.Fatalf("applyPatrolPreflightDiagnostic(cancelledCtx, EOF) cause = %q, want %q", diag.Cause, PatrolFailureCauseInterrupted)
+	}
+}
+
+func TestTriggerPatrolPreflightAsync_CancelsSupersededRequest(t *testing.T) {
+	t.Parallel()
+
+	firstStarted := make(chan struct{}, 1)
+	firstCanceled := make(chan struct{}, 1)
+	secondServed := make(chan struct{}, 1)
+	thirdStarted := make(chan struct{}, 1)
+	thirdCanceled := make(chan struct{}, 1)
+	releaseHandler := make(chan struct{})
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		switch calls.Add(1) {
+		case 1:
+			select {
+			case firstStarted <- struct{}{}:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+				select {
+				case firstCanceled <- struct{}{}:
+				default:
+				}
+			case <-releaseHandler:
+			}
+			return
+		case 2:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]}}]}`))
+			select {
+			case secondServed <- struct{}{}:
+			default:
+			}
+			return
+		default:
+			select {
+			case thirdStarted <- struct{}{}:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+				select {
+				case thirdCanceled <- struct{}{}:
+				default:
+				}
+			case <-releaseHandler:
+			}
+		}
+	}))
+	defer server.Close()
+	defer close(releaseHandler)
+
+	svc := NewService(nil, nil)
+	svc.cfg = &config.AIConfig{
+		Enabled:       true,
+		Model:         "openai:gpt-4o-mini",
+		PatrolModel:   "openai:gpt-4o-mini",
+		OpenAIAPIKey:  "sk-test",
+		OpenAIBaseURL: server.URL,
+	}
+
+	svc.TriggerPatrolPreflightAsync("", "")
+	select {
+	case <-firstStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first async preflight never started")
+	}
+
+	svc.TriggerPatrolPreflightAsync("", "")
+	select {
+	case <-firstCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("superseded async preflight was not cancelled promptly")
+	}
+	select {
+	case <-secondServed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("replacement async preflight did not complete")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if cached, _ := svc.CachedPatrolPreflight(); cached != nil && cached.Success && cached.ToolCallObserved {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	cached, _ := svc.CachedPatrolPreflight()
+	if cached == nil || !cached.Success || !cached.ToolCallObserved {
+		t.Fatalf("expected replacement async preflight to populate cache, got %+v", cached)
+	}
+
+	// Explicit invalidation must also cancel an in-flight async preflight.
+	svc.TriggerPatrolPreflightAsync("", "")
+	select {
+	case <-thirdStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("third async preflight never started")
+	}
+	svc.InvalidatePatrolPreflight()
+	select {
+	case <-thirdCanceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("InvalidatePatrolPreflight did not cancel in-flight async preflight")
 	}
 }

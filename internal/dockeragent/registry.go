@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/moby/moby/api/types/image"
 	"github.com/rs/zerolog"
 )
 
@@ -42,25 +44,94 @@ type localImageDigests struct {
 	variant string
 }
 
-// localImageMemo keeps the last successful local digest lookup per image ID,
-// the fallback when an inspect fails. It holds only images in use by the
-// collected containers.
+// localImageMemo keeps the last successful local digest lookup per image ID. It
+// saves reading an unchanged image again on every report, and is the fallback
+// when an inspect fails. It holds only images in use by the collected containers.
 type localImageMemo struct {
-	entries map[string]localImageDigests
+	entries map[string]localImageEntry
+	listed  map[string]string // names and digests per image in the latest list
 	mu      sync.Mutex
 }
 
-func (r *RegistryChecker) rememberLocalImage(imageID string, local localImageDigests) {
+// localImageEntry is one remembered lookup. The digests are ordered for name,
+// and listed is what the image list said when they were read.
+type localImageEntry struct {
+	localImageDigests
+	name       string
+	listed     string
+	freshUntil time.Time
+}
+
+func (e localImageEntry) local() localImageDigests {
+	local := e.localImageDigests
+	local.digests = append([]string(nil), local.digests...)
+	return local
+}
+
+func (r *RegistryChecker) rememberLocalImage(imageID, imageName string, local localImageDigests) {
 	if r == nil || imageID == "" {
 		return
 	}
 	r.localImages.mu.Lock()
 	defer r.localImages.mu.Unlock()
 	if r.localImages.entries == nil {
-		r.localImages.entries = make(map[string]localImageDigests)
+		r.localImages.entries = make(map[string]localImageEntry)
 	}
-	local.digests = append([]string(nil), local.digests...)
-	r.localImages.entries[imageID] = local
+	entry := localImageEntry{
+		localImageDigests: local,
+		name:              imageName,
+		listed:            r.localImages.listed[imageID],
+		freshUntil:        time.Now().Add(dockerLocalImageRefreshInterval),
+	}
+	entry.localImageDigests = entry.local()
+	r.localImages.entries[imageID] = entry
+}
+
+// freshLocalImage returns a remembered lookup that needs no new inspect.
+func (r *RegistryChecker) freshLocalImage(imageID, imageName string) (localImageDigests, bool) {
+	if r == nil || imageID == "" {
+		return localImageDigests{}, false
+	}
+	r.localImages.mu.Lock()
+	defer r.localImages.mu.Unlock()
+	entry, ok := r.localImages.entries[imageID]
+	if !ok || entry.name != imageName || entry.listed != r.localImages.listed[imageID] || !time.Now().Before(entry.freshUntil) {
+		return localImageDigests{}, false
+	}
+	return entry.local(), true
+}
+
+// noteListedImages records the names and digests in the image list. A pull or
+// retag can change them without changing the image ID.
+func (r *RegistryChecker) noteListedImages(list []image.Summary) {
+	if r == nil {
+		return
+	}
+	listed := make(map[string]string, len(list))
+	for _, summary := range list {
+		names := append([]string(nil), summary.RepoTags...)
+		digests := append([]string(nil), summary.RepoDigests...)
+		sort.Strings(names)
+		sort.Strings(digests)
+		listed[strings.TrimSpace(summary.ID)] = strings.Join(names, "\n") + "\x00" + strings.Join(digests, "\n")
+	}
+	r.localImages.mu.Lock()
+	defer r.localImages.mu.Unlock()
+	r.localImages.listed = listed
+}
+
+// expireLocalImages makes the next check read every image again. The entries
+// stay as the fallback for a failed inspect.
+func (r *RegistryChecker) expireLocalImages() {
+	if r == nil {
+		return
+	}
+	r.localImages.mu.Lock()
+	defer r.localImages.mu.Unlock()
+	for id, entry := range r.localImages.entries {
+		entry.freshUntil = time.Time{}
+		r.localImages.entries[id] = entry
+	}
 }
 
 func (r *RegistryChecker) lastLocalImage(imageID string) (localImageDigests, bool) {
@@ -69,12 +140,11 @@ func (r *RegistryChecker) lastLocalImage(imageID string) (localImageDigests, boo
 	}
 	r.localImages.mu.Lock()
 	defer r.localImages.mu.Unlock()
-	local, ok := r.localImages.entries[imageID]
+	entry, ok := r.localImages.entries[imageID]
 	if !ok {
 		return localImageDigests{}, false
 	}
-	local.digests = append([]string(nil), local.digests...)
-	return local, true
+	return entry.local(), true
 }
 
 func (r *RegistryChecker) pruneLocalImages(active map[string]struct{}) {
@@ -239,6 +309,8 @@ func (r *RegistryChecker) MarkChecked() {
 
 // ForceCheck clears the cache and resets the last check timestamp.
 func (r *RegistryChecker) ForceCheck() {
+	r.expireLocalImages()
+
 	r.mu.Lock()
 	r.lastFullCheck = time.Time{}
 	r.mu.Unlock()

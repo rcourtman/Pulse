@@ -79,12 +79,19 @@ type findingFlapTracker struct {
 	lastTouchedAt time.Time
 }
 
+// stormEmission pairs a finding emission time with its title so contributor
+// titles expire with their emissions when the sliding window moves on.
+type stormEmission struct {
+	at    time.Time
+	title string
+}
+
 // findingStormCluster carries per-clusterKey state: the sliding window of
-// emission timestamps, identity of the storm finding currently emitted for
-// the cluster (if any), and the freshest contributor metadata so the storm
-// finding's operator-facing pointer tracks the latest symptom.
+// emissions, identity of the storm finding currently emitted for the cluster
+// (if any), and the freshest contributor metadata so the storm finding's
+// operator-facing pointer tracks the latest symptom.
 type findingStormCluster struct {
-	emissions        []time.Time
+	emissions        []stormEmission
 	emittedFindingID string
 	lastEmittedAt    time.Time
 	lastTouchedAt    time.Time
@@ -93,8 +100,6 @@ type findingStormCluster struct {
 	lastResourceName string
 	lastResourceType string
 	lastNode         string
-
-	contributorTitles []string
 }
 
 // findingStormThrottler clusters new-finding emissions by clusterKey and
@@ -131,22 +136,13 @@ func newFindingStormThrottler() *findingStormThrottler {
 // The "Locked" suffix names the caller's lock state (s.mu held), not this
 // method's — the throttler uses its own internal mutex.
 func (t *findingStormThrottler) observeLocked(f *Finding, now time.Time) *Finding {
-	if t == nil || f == nil {
-		return nil
-	}
-	// Cycle guard: storm findings must not be observed; their own
-	// emission re-enters Add and would otherwise recurse.
-	if f.Source == stormFindingSource {
+	if t == nil || f == nil || f.Source == stormFindingSource {
 		return nil
 	}
 	clusterKey := strings.TrimSpace(f.ResourceID)
-	if clusterKey == "" {
-		return nil
-	}
-	// The synthetic patrol-runtime resource is a single shared bucket
-	// for provider-misconfiguration findings; a config loop on Patrol
-	// itself must not masquerade as a resource-level storm.
-	if clusterKey == patrolRuntimeResourceID {
+	// Skip unnamed findings and the shared patrol-runtime config bucket so a
+	// provider-config loop never masquerades as a resource-level storm.
+	if clusterKey == "" || clusterKey == patrolRuntimeResourceID {
 		return nil
 	}
 
@@ -162,37 +158,19 @@ func (t *findingStormThrottler) observeLocked(f *Finding, now time.Time) *Findin
 
 	cutoff := now.Add(-stormWindow)
 	keep := cluster.emissions[:0]
-	for _, ts := range cluster.emissions {
-		if !ts.Before(cutoff) {
-			keep = append(keep, ts)
+	for _, em := range cluster.emissions {
+		if !em.at.Before(cutoff) {
+			keep = append(keep, em)
 		}
 	}
-	cluster.emissions = keep
-	cluster.emissions = append(cluster.emissions, now)
+	cluster.emissions = append(keep, stormEmission{at: now, title: strings.TrimSpace(f.Title)})
 
 	cluster.lastResourceID = f.ResourceID
 	cluster.lastResourceName = f.ResourceName
 	cluster.lastResourceType = f.ResourceType
 	cluster.lastNode = f.Node
 
-	title := strings.TrimSpace(f.Title)
-	if title != "" {
-		alreadyListed := false
-		for _, existing := range cluster.contributorTitles {
-			if existing == title {
-				alreadyListed = true
-				break
-			}
-		}
-		if !alreadyListed {
-			if len(cluster.contributorTitles) >= 8 {
-				cluster.contributorTitles = cluster.contributorTitles[1:]
-			}
-			cluster.contributorTitles = append(cluster.contributorTitles, title)
-		}
-	}
-
-	t.pruneLRULocked(clusterKey)
+	pruneOldestByTime(t.clusters, t.cap, clusterKey, func(c *findingStormCluster) time.Time { return c.lastTouchedAt })
 
 	count := len(cluster.emissions)
 	if count >= stormThreshold {
@@ -212,7 +190,6 @@ func (t *findingStormThrottler) observeLocked(f *Finding, now time.Time) *Findin
 		stormID := cluster.emittedFindingID
 		cluster.emittedFindingID = ""
 		cluster.lastEmittedAt = time.Time{}
-		cluster.contributorTitles = nil
 		resolvedAt := now
 		return &Finding{
 			ID:         stormID,
@@ -223,33 +200,28 @@ func (t *findingStormThrottler) observeLocked(f *Finding, now time.Time) *Findin
 	return nil
 }
 
-// pruneLRULocked evicts the least-recently-touched clusters (excluding
-// the cluster the caller just touched) until the tracker is at or under
-// the cap. Called while t.mu is held.
-func (t *findingStormThrottler) pruneLRULocked(protectKey string) {
-	if t.cap <= 0 {
-		return
-	}
-	if len(t.clusters) <= t.cap {
+// pruneOldestByTime evicts the least-recently-touched entries (excluding
+// protectKey) until m is at or under limit.
+func pruneOldestByTime[V any](m map[string]V, limit int, protectKey string, touched func(V) time.Time) {
+	if limit <= 0 || len(m) <= limit {
 		return
 	}
 	type entry struct {
 		key string
 		at  time.Time
 	}
-	candidates := make([]entry, 0, len(t.clusters)-1)
-	for k, c := range t.clusters {
-		if k == protectKey {
-			continue
+	candidates := make([]entry, 0, len(m)-1)
+	for k, v := range m {
+		if k != protectKey {
+			candidates = append(candidates, entry{key: k, at: touched(v)})
 		}
-		candidates = append(candidates, entry{key: k, at: c.lastTouchedAt})
 	}
 	sort.Slice(candidates, func(i, j int) bool {
 		return candidates[i].at.Before(candidates[j].at)
 	})
-	excess := len(t.clusters) - t.cap
+	excess := len(m) - limit
 	for i := 0; i < excess && i < len(candidates); i++ {
-		delete(t.clusters, candidates[i].key)
+		delete(m, candidates[i].key)
 	}
 }
 
@@ -264,17 +236,27 @@ func (t *findingStormThrottler) buildStormFindingLocked(cluster *findingStormClu
 	}
 	stormID := stormFindingIDPrefix + clusterKey
 
-	var contributorClause string
-	if len(cluster.contributorTitles) > 0 {
-		contributorClause = " Contributors: " + strings.Join(cluster.contributorTitles, "; ") + "."
+	var titles []string
+	seen := make(map[string]struct{}, len(cluster.emissions))
+	for _, em := range cluster.emissions {
+		if em.title == "" {
+			continue
+		}
+		if _, dup := seen[em.title]; dup {
+			continue
+		}
+		seen[em.title] = struct{}{}
+		titles = append(titles, em.title)
 	}
-	description := fmt.Sprintf(
-		"Patrol has emitted %d distinct findings against %s within %s. Inspect this resource directly; the surface is showing several independent symptoms in a tight window.%s",
-		count,
-		resourceName,
-		stormWindow,
-		contributorClause,
-	)
+	if len(titles) > 8 {
+		titles = titles[len(titles)-8:]
+	}
+	var contributorClause string
+	if len(titles) > 0 {
+		contributorClause = " Contributors: " + strings.Join(titles, "; ") + "."
+	}
+	description := fmt.Sprintf("Patrol has emitted %d distinct findings against %s within %s. Inspect this resource directly; the surface is showing several independent symptoms in a tight window.%s",
+		count, resourceName, stormWindow, contributorClause)
 
 	return &Finding{
 		ID:             stormID,
@@ -330,35 +312,9 @@ func (t *findingStormThrottler) observeFlapLocked(f *Finding, now time.Time) *Fi
 	}
 	tracker.lastTouchedAt = now
 	tracker.transitions = append(trimFlapWindow(tracker.transitions, now), now)
-	t.pruneFlapLRULocked(key)
+	pruneOldestByTime(t.flaps, t.flapCap, key, func(tr *findingFlapTracker) time.Time { return tr.lastTouchedAt })
 
 	return summarizeFlapTransitions(tracker.transitions, now)
-}
-
-// pruneFlapLRULocked evicts the least-recently-touched trackers (excluding
-// the one just touched) until the map is at or under flapCap.
-func (t *findingStormThrottler) pruneFlapLRULocked(protectKey string) {
-	if t.flapCap <= 0 || len(t.flaps) <= t.flapCap {
-		return
-	}
-	type entry struct {
-		key string
-		at  time.Time
-	}
-	candidates := make([]entry, 0, len(t.flaps)-1)
-	for k, tracker := range t.flaps {
-		if k == protectKey {
-			continue
-		}
-		candidates = append(candidates, entry{key: k, at: tracker.lastTouchedAt})
-	}
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].at.Before(candidates[j].at)
-	})
-	excess := len(t.flaps) - t.flapCap
-	for i := 0; i < excess && i < len(candidates); i++ {
-		delete(t.flaps, candidates[i].key)
-	}
 }
 
 // trimFlapWindow drops transitions older than findingFlapWindow before now.
@@ -377,13 +333,7 @@ func trimFlapWindow(transitions []time.Time, now time.Time) []time.Time {
 // transition timestamps, or nil below the threshold. Shared by the finding
 // store and the attention projection so both surfaces agree.
 func summarizeFlapTransitions(transitions []time.Time, now time.Time) *FindingFlapping {
-	inWindow := make([]time.Time, 0, len(transitions))
-	cutoff := now.Add(-findingFlapWindow)
-	for _, ts := range transitions {
-		if !ts.Before(cutoff) {
-			inWindow = append(inWindow, ts)
-		}
-	}
+	inWindow := trimFlapWindow(append([]time.Time(nil), transitions...), now)
 	if len(inWindow) < findingFlapThreshold {
 		return nil
 	}
@@ -396,32 +346,56 @@ func summarizeFlapTransitions(transitions []time.Time, now time.Time) *FindingFl
 	}
 }
 
-// flapTransitionsFromLifecycle rebuilds the in-window transition
-// timestamps from a persisted lifecycle log. Individual regressed and
-// resolved rows count once each; a collapsed flapping row contributes its
-// recorded transition_count, spread as repeats of its timestamp so the
-// count survives without inventing intermediate times.
+// flapTransitionsFromLifecycle rebuilds the in-window transition timestamps
+// from a persisted lifecycle log. A collapsed flapping row records the
+// cumulative transition_count for its window (which already includes any
+// pre-label individual rows kept for forensic detail), so only the unrecorded
+// collapsed transitions are added, preserving first_transition_at without
+// double-counting prior rows or resurrecting expired ones.
 func flapTransitionsFromLifecycle(lifecycle []FindingLifecycleEvent, now time.Time) []time.Time {
 	cutoff := now.Add(-findingFlapWindow)
-	var transitions []time.Time
+	var all []time.Time
 	for _, event := range lifecycle {
-		if event.At.Before(cutoff) || event.At.After(now) {
+		if event.At.After(now) {
 			continue
 		}
 		switch event.Type {
 		case "regressed", "resolved", "auto_resolved":
-			transitions = append(transitions, event.At)
+			all = append(all, event.At)
 		case FindingLifecycleFlapping:
+			if event.At.Before(cutoff) {
+				continue
+			}
 			count := 1
-			if raw, ok := event.Metadata["transition_count"]; ok {
-				if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
-					count = parsed
+			if parsed, err := strconv.Atoi(event.Metadata["transition_count"]); err == nil && parsed > 0 {
+				count = parsed
+			}
+			firstAt, hasFirst := time.Time{}, false
+			if parsed, err := time.Parse(time.RFC3339, event.Metadata["first_transition_at"]); err == nil && !parsed.After(event.At) {
+				firstAt, hasFirst = parsed, true
+			}
+			coverStart := event.At.Add(-findingFlapWindow)
+			if hasFirst {
+				coverStart = firstAt
+			}
+			covered, hasEarliest := 0, false
+			for _, ts := range all {
+				if !ts.Before(coverStart) && !ts.After(event.At) {
+					covered++
+					if hasFirst && ts.Sub(firstAt) < time.Second {
+						hasEarliest = true
+					}
 				}
 			}
-			for i := 0; i < count; i++ {
-				transitions = append(transitions, event.At)
+			missing := max(count-covered, 1)
+			if hasFirst && !hasEarliest {
+				all = append(all, firstAt)
+				missing--
+			}
+			for range missing {
+				all = append(all, event.At)
 			}
 		}
 	}
-	return transitions
+	return trimFlapWindow(all, now)
 }

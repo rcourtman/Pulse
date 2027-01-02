@@ -2,13 +2,13 @@ package hostagent
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestAvailabilityModuleICMPPermissionDiagnosticSurvivesReport(t *testing.T) {
@@ -16,7 +16,7 @@ func TestAvailabilityModuleICMPPermissionDiagnosticSurvivesReport(t *testing.T) 
 		t.Skip("synthetic ping fixture requires a POSIX shell; no real ping is used")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "ping"), []byte("#!/bin/sh\nprintf '%s' 'ping: socket: Operation not permitted' >&2\nexit 1\n"), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(dir, "ping"), []byte("#!/bin/sh\nprintf '%s' 'ping: socket: Operation not permitted' >&2\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

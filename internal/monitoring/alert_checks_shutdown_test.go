@@ -179,7 +179,9 @@ func TestMonitorStartJoinsMockAlertChecksBeforeReturning(t *testing.T) {
 
 func TestMonitorStartJoinsConnectionAlertChecksBeforeReturning(t *testing.T) {
 	configureAlertShutdownFixture(t)
-	monitor, err := New(&config.Config{DataPath: t.TempDir(), PVEPollingInterval: 10 * time.Second})
+	const cadence = 200 * time.Millisecond
+	t.Cleanup(SetPVEPollingFloorForTest(cadence))
+	monitor, err := New(&config.Config{DataPath: t.TempDir(), PVEPollingInterval: cadence})
 	if err != nil {
 		t.Fatal(err)
 	}

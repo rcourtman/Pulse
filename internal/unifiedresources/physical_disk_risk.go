@@ -74,6 +74,12 @@ func physicalDiskRiskFromAssessment(assessment storagehealth.Assessment) *Physic
 	return PhysicalDiskRiskFromAssessmentAndIncidents(assessment, nil)
 }
 
+// physicalDiskWearoutSpent reports whether the disk's 0% life left is a proven
+// reading rather than an absent one.
+func physicalDiskWearoutSpent(meta *PhysicalDiskMeta) bool {
+	return meta != nil && storagehealth.WearoutSpent(meta.WearoutSpent, meta.Wearout, meta.DiskType)
+}
+
 func physicalDiskAssessmentFromMeta(meta *PhysicalDiskMeta) storagehealth.Assessment {
 	if meta == nil {
 		return storagehealth.Assessment{Level: storagehealth.RiskHealthy}
@@ -89,7 +95,7 @@ func physicalDiskAssessmentFromMeta(meta *PhysicalDiskMeta) storagehealth.Assess
 		Model:        meta.Model,
 		Health:       meta.Health,
 		Wearout:      wearout,
-		WearoutKnown: storagehealth.WearoutReported(wearout, meta.DiskType),
+		WearoutKnown: storagehealth.WearoutReported(wearout, meta.DiskType) || physicalDiskWearoutSpent(meta),
 	}
 	if meta.SMART != nil {
 		if meta.SMART.PowerOnHours != nil {

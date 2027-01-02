@@ -343,3 +343,37 @@ func TestRunSharesOneMaintenanceLock(t *testing.T) {
 		t.Fatalf("updater %p, docker %p and host %p do not share a lock", lock, evidence.docker.Maintenance, evidence.host.Maintenance)
 	}
 }
+
+func TestAgentIDIsFlushedBeforeItReplacesTheSavedOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent-id")
+	if err := os.WriteFile(path, []byte("saved-id\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := syncAgentIDFile
+	t.Cleanup(func() { syncAgentIDFile = original })
+	flushed := false
+	syncAgentIDFile = func(file *os.File) error {
+		data, err := os.ReadFile(file.Name())
+		if err != nil || string(data) != "new-id\n" {
+			t.Errorf("flushed %q, %v", data, err)
+		}
+		if saved, err := os.ReadFile(path); err != nil || string(saved) != "saved-id\n" {
+			t.Errorf("saved identity was replaced before the flush: %q, %v", saved, err)
+		}
+		flushed = true
+		return file.Sync()
+	}
+	if err := writeAgentIDFile(path, "new-id"); err != nil {
+		t.Fatal(err)
+	}
+	if !flushed {
+		t.Fatal("the new identity was not flushed")
+	}
+	syncAgentIDFile = func(*os.File) error { return errors.New("disk failed") }
+	if err := writeAgentIDFile(path, "lost-id"); err == nil {
+		t.Fatal("an identity that could not be flushed was accepted")
+	}
+	if saved, err := readAgentIDFile(path); err != nil || saved != "new-id" {
+		t.Fatalf("saved identity = %q, %v", saved, err)
+	}
+}

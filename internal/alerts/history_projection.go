@@ -138,10 +138,17 @@ func (row *historyRow) materialize() Alert {
 // fall back to the JSON-backed history manager.
 func (m *Manager) AlertHistoryFromEvents(since time.Time, limit int) ([]Alert, bool) {
 	store := m.eventLogStore()
-	if store == nil || !m.eventHistoryAuthoritative.Load() {
+	if store == nil {
 		return nil, false
 	}
-	results, err := m.projectedHistory(store, since, limit, nil)
+	// A legacy file that cannot be loaded has nothing to fall back to: memory
+	// holds only what fired since this start. The log keeps the rest, and the
+	// durability status still reports the unimported file.
+	if !m.eventHistoryAuthoritative.Load() &&
+		(m.historyManager.StorageLoadError() == nil || m.historyManager.legacyEntriesLoaded) {
+		return nil, false
+	}
+	results, err := m.projectedHistory(store, since, limit)
 	if err != nil {
 		return nil, false
 	}
@@ -276,8 +283,7 @@ func (m *Manager) currentHistoryProjection(store *eventlog.Store) (*historyProje
 // projectedHistory selects the history list, newest first, under the
 // projection lock, and copies only the entries it returns. Callers may mutate
 // the result without touching the shared fold or another reader's result.
-// A non-nil match selects entries before the limit counts them.
-func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit int, match func(Alert) bool) ([]Alert, error) {
+func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit int) ([]Alert, error) {
 	m.historyProjectionMu.Lock()
 	defer m.historyProjectionMu.Unlock()
 	p, err := m.currentHistoryProjection(store)
@@ -373,15 +379,9 @@ func (m *Manager) projectedHistory(store *eventlog.Store, since time.Time, limit
 	if limit > 0 && limit < size {
 		size = limit
 	}
-	capacity := size
-	if match != nil {
-		capacity = 0
-	}
-	results := make([]Alert, 0, capacity)
+	results := make([]Alert, 0, size)
 	for i := len(rows) - 1; i >= 0 && len(results) < size; i-- {
-		if alert := rows[i].materialize(); historyAlertMatches(alert, match) {
-			results = append(results, alert)
-		}
+		results = append(results, rows[i].materialize())
 	}
 	return canonicalizeAlertHistoryForOutput(results), nil
 }

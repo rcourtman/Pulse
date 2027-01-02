@@ -283,3 +283,51 @@ func TestMaybePollPhysicalDisksAsync_PermissionFailurePreservesPreviousInventory
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// Disks of an offline or temporarily unlisted member stay, but those of a node
+// that left the cluster go with it.
+func TestMaybePollPhysicalDisksAsync_DropsDisksOfRemovedNode(t *testing.T) {
+	t.Parallel()
+	m := &Monitor{
+		state:                models.NewState(),
+		lastPhysicalDiskPoll: make(map[string]time.Time),
+		alertManager:         alerts.NewManagerWithDataDir(t.TempDir()),
+	}
+	t.Cleanup(m.alertManager.Stop)
+	m.state.UpdateNodesForInstance("pve1", []models.Node{{ID: "pve1-node1", Name: "node1", Instance: "pve1"}})
+	seeded := make([]models.PhysicalDisk, 0, 3)
+	for _, node := range []string{"offline", "removed", "unlisted"} {
+		seeded = append(seeded, models.PhysicalDisk{
+			ID: "disk-" + node, Instance: "pve1", Node: node, DevPath: "/dev/sda", Serial: "SERIAL-" + node, LastChecked: time.Now().Add(-time.Hour),
+		})
+	}
+	m.state.UpdatePhysicalDisks("pve1", seeded)
+
+	m.maybePollPhysicalDisksAsync(context.Background(), "pve1", &config.PVEInstance{}, &opticalDiskPVEClient{},
+		[]proxmox.Node{{Node: "node1", Status: "online"}, {Node: "offline", Status: "offline"}},
+		// The poll adds members that only cluster membership still names.
+		map[string]string{"node1": "online", "offline": "offline", "unlisted": "offline"},
+		[]models.Node{{Name: "node1", Instance: "pve1"}},
+	)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		nodes := map[string]bool{}
+		for _, disk := range m.state.GetSnapshot().PhysicalDisks {
+			nodes[disk.Node] = true
+		}
+		if nodes["node1"] {
+			if !nodes["offline"] || !nodes["unlisted"] {
+				t.Fatalf("disks of a cluster member were dropped: %v", nodes)
+			}
+			if nodes["removed"] {
+				t.Fatalf("disks of the removed node stay listed: %v", nodes)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("disk poll did not finish: %v", nodes)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

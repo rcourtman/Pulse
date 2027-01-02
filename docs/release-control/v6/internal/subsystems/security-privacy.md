@@ -18,6 +18,10 @@
 
 ## Purpose
 
+### A permission list keeps unconditional grants (1 January 2027)
+
+A user's permission list treats two grants for the same action, resource and effect as one only when their conditions are the same too. An unconditional grant is listed beside a conditional one. Access decisions never used this list and are unchanged.
+
 ### Security and privacy settings lead with what to know first (27 December 2026)
 
 Usage data says on the page that Pulse sends it, what is sent, including the
@@ -473,15 +477,25 @@ Save/copy/download stay available until explicit dismissal or withdrawal.
 
 Before submission, the form explains immediate administrator-password and
 all-API-token replacement, including full token access and agents/automation;
-it no longer implies that old credentials last until a restart. Rotation then
-asks for confirmation in the shared `Dialog` before its single write; initial
-setup does not, because it replaces no working sign-in. Confirmed
-results say no restart is needed. `QuickSecuritySetup.transport.test.tsx` covers
-both native panel modes with the real status/API client, single writes, CSRF
+it no longer implies that old credentials last until a restart. Initial setup
+collects the required host bootstrap setup token (`X-Setup-Token` and
+`setupToken`), validates custom username and password inputs before submitting,
+and resets `Auto-Generate` submissions to `defaultUsername` so hidden custom
+username edits cannot be submitted. Rotation asks for confirmation in the
+shared `Dialog` before its single write; initial setup does not, because it
+replaces no working sign-in. Confirmed results say no restart is needed, and
+each revealed credential exposes its own accessible copy action.
+`QuickSecuritySetup.transport.test.tsx` covers both native panel modes with the
+real status/API client, bootstrap token admission, single writes, CSRF
 preparation/rejection, context cycles, late bodies/results and reveal controls.
-`apiClient.auth.test.ts` pins current/newer-reader 401 preservation. Native
-Settings-shell desktop/phone comparisons remain required. This is source/fixture
-maintenance, not actual persisted credentials, IdP or original-client recovery.
+`SecurityPostureSummary` and `securityScorePresentation.ts` also keep the
+`Export protection` posture description aligned with its `enabled` state
+(`Unprotected` whenever `exportProtected` is false, even if
+`unprotectedExportAllowed` is omitted) and expose per-row `Enabled`/`Disabled`
+screen-reader labels. `apiClient.auth.test.ts` pins current/newer-reader 401
+preservation. Native Settings-shell desktop/phone comparisons remain required.
+This is source/fixture maintenance, not actual persisted credentials, IdP or
+original-client recovery.
 
 ### SAML callback completion retains current saved-provider authority
 
@@ -4728,8 +4742,10 @@ boundary, but the option must fail closed at validation: the agent
 ingest port stays disabled at `0`, must be a valid `1`-`65535` port, and must
 differ from both the frontend port and any HTTP redirect port. When that
 listener is active the runtime must serve only `/api/agents/*` plus the exact
-agent-owned `/api/agent/ws`, `/api/agent/version`, `/api/server/info`,
-`/install.sh`, `/install.ps1`, and `/download/pulse-agent` routes. It must never
+agent-owned `/api/agent/ws`, `/api/agent/proxmox-proxy/ws`,
+`/api/auto-register`, `/api/agent/version`, `/api/server/info`, `/install.sh`,
+`/install.ps1`, `/download/pulse-agent`, `/download/pulse-agent-helper`, and
+`/download/pulse-agent-runner` routes. It must never
 expose the web UI or management REST API through that port, so a port reachable
 from an untrusted agent network cannot widen into the operator console.
 Enabling the dedicated port is additive: the main listener keeps serving the
@@ -6312,6 +6328,9 @@ the transition back to live delivery.
 
 ### Tighter token and role checks (24 December 2026)
 
+- A role rule that denies the action `*` covers every action on its resource, in
+  `PolicyEvaluator.filterMatching` (`pkg/auth/policy_evaluator.go`), as a deny of `admin`
+  does. `TestDenyOfAnyActionCoversEveryAction` pins it.
 - `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
   hold a proxy user without the admin role to the session rule: refused, unless an RBAC
   administrator grant applies or, on organization routes, the user manages that

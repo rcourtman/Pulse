@@ -299,9 +299,9 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 		Title:        req.Title,
 		ResourceType: canonicalType,
 		ResourceID:   req.ResourceID,
-		Start:        req.Start,
-		End:          req.End,
-		GeneratedAt:  time.Now(),
+		Start:        req.Start.In(reportLocation(req.Location)),
+		End:          req.End.In(reportLocation(req.Location)),
+		GeneratedAt:  time.Now().In(reportLocation(req.Location)),
 		Metrics:      make(map[string][]MetricDataPoint),
 		Brand:        req.Branding.EffectiveBrand(),
 		Summary: MetricSummary{
@@ -315,8 +315,8 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 
 	// Copy enrichment data from request
 	data.Resource = req.Resource
-	data.Alerts = req.Alerts
-	data.Backups = req.Backups
+	data.Alerts = alertsInLocation(req.Alerts, req.Location)
+	data.Backups = backupsInLocation(req.Backups, req.Location)
 	data.Storage = req.Storage
 	data.Disks = req.Disks
 	data.Availability = req.Availability
@@ -384,25 +384,23 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 		stats := MetricStats{
 			MetricType: metricType,
 			Count:      len(points),
-			Min:        points[0].Value,
-			Max:        points[0].Value,
+			Min:        points[0].Min,
+			Max:        points[0].Max,
 		}
 
 		for i, p := range points {
 			dataPoints[i] = MetricDataPoint{
-				Timestamp: p.Timestamp,
+				Timestamp: p.Timestamp.In(reportLocation(req.Location)),
 				Value:     p.Value,
 				Min:       p.Min,
 				Max:       p.Max,
 			}
 
+			// Longer windows read rollups, whose Value is a bucket average.
+			// The bucket's own extremes hold the real low and peak.
 			sum += p.Value
-			if p.Value < stats.Min {
-				stats.Min = p.Value
-			}
-			if p.Value > stats.Max {
-				stats.Max = p.Value
-			}
+			stats.Min = min(stats.Min, p.Min)
+			stats.Max = max(stats.Max, p.Max)
 		}
 
 		stats.Avg = sum / float64(len(points))
@@ -423,9 +421,9 @@ func (e *ReportEngine) GenerateMulti(req MultiReportRequest) (data []byte, conte
 
 	multiData := &MultiReportData{
 		Title:       req.Title,
-		Start:       req.Start,
-		End:         req.End,
-		GeneratedAt: time.Now(),
+		Start:       req.Start.In(reportLocation(req.Location)),
+		End:         req.End.In(reportLocation(req.Location)),
+		GeneratedAt: time.Now().In(reportLocation(req.Location)),
 		Brand:       req.Branding.EffectiveBrand(),
 	}
 
@@ -443,6 +441,7 @@ func (e *ReportEngine) GenerateMulti(req MultiReportRequest) (data []byte, conte
 		resReq.MetricType = req.MetricType
 		resReq.Branding = req.Branding
 		resReq.OrgID = req.OrgID
+		resReq.Location = req.Location
 		if resReq.Narrator == nil {
 			resReq.Narrator = req.Narrator
 		}
@@ -643,9 +642,9 @@ func (e *ReportEngine) FleetNarrativeFor(req MultiReportRequest) (*FleetNarrativ
 	}
 	multiData := &MultiReportData{
 		Title:       req.Title,
-		Start:       req.Start,
-		End:         req.End,
-		GeneratedAt: time.Now(),
+		Start:       req.Start.In(reportLocation(req.Location)),
+		End:         req.End.In(reportLocation(req.Location)),
+		GeneratedAt: time.Now().In(reportLocation(req.Location)),
 	}
 	if multiData.Title == "" {
 		multiData.Title = "Fleet Performance Report"
@@ -656,6 +655,7 @@ func (e *ReportEngine) FleetNarrativeFor(req MultiReportRequest) (*FleetNarrativ
 		resReq.End = req.End
 		resReq.MetricType = req.MetricType
 		resReq.OrgID = req.OrgID
+		resReq.Location = req.Location
 		if resReq.Narrator == nil {
 			resReq.Narrator = req.Narrator
 		}

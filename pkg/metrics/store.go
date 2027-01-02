@@ -3463,6 +3463,28 @@ func (s *Store) rollupTier(fromTier, toTier Tier, bucketSize, minAge time.Durati
 		}
 	}
 
+	if lastBucket > cutoffBucket {
+		// The clock ran ahead and was corrected. Waiting for real time to reach
+		// the checkpoint would let retention delete samples that were never
+		// rolled up, so resume from the newest rolled up bucket that is not
+		// ahead of the cutoff. Buckets that already exist are left as they are.
+		resumeFrom, ok := s.newestTimestampUpTo(toTier, cutoffBucket)
+		if !ok {
+			return false
+		}
+		resumeFrom = (resumeFrom / bucketSecs) * bucketSecs
+		log.Warn().
+			Str("from", string(fromTier)).
+			Str("to", string(toTier)).
+			Time("checkpoint", time.Unix(lastBucket, 0)).
+			Time("resume_from", time.Unix(resumeFrom, 0)).
+			Msg("Metrics rollup checkpoint is ahead of the clock, moving it back")
+		if err := s.setMetaInt(metaKey, resumeFrom); err != nil {
+			log.Warn().Err(err).Str("tier", string(fromTier)).Msg("Failed to persist rollup checkpoint")
+			return false
+		}
+		lastBucket = resumeFrom
+	}
 	if cutoffBucket <= lastBucket {
 		return true
 	}
@@ -3694,6 +3716,30 @@ func (s *Store) getMaxTimestampForTier(tier Tier) (int64, bool) {
 		return 0, false
 	}
 	return maxTs.Int64, true
+}
+
+// newestTimestampUpTo returns the newest timestamp in the tier that is not
+// after limit, or zero when there is none. ok is false if the read failed.
+func (s *Store) newestTimestampUpTo(tier Tier, limit int64) (ts int64, ok bool) {
+	if s.baseMaintContext().Err() != nil {
+		return 0, false
+	}
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+
+	var newest sql.NullInt64
+	query := "SELECT MAX(timestamp) FROM metrics WHERE tier = ?1 AND timestamp <= ?2"
+	params := []any{string(tier), limit}
+	if s.metricsLayout() == metricsByTimeBlock {
+		query += ` AND time_block = (SELECT time_block FROM metrics WHERE tier = ?1 AND time_block <= ?3
+            AND timestamp <= ?2 ORDER BY time_block DESC LIMIT 1)`
+		params = append(params, metricBlock(tier, limit))
+	}
+	if err := s.db.QueryRowContext(ctx, query, params...).Scan(&newest); err != nil {
+		log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to read newest metrics timestamp")
+		return 0, false
+	}
+	return newest.Int64, true
 }
 
 // MaxTimestampsForTier returns the newest stored timestamp for every series

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "d3a5e4947bf0074096018f44723a3d216c513527",
+  "verified_at": "2027-01-02T08:37:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts": "35fde6a2ffb8f49539d5e3a13eebc1289f15e9e62680de849e2f39897ba84ee1",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "9e150b3089afb3205e9bc4e720f85932e9e2df7bec6d0518f1c6faa53f77fb6b"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications#webhook-notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite builds of main (d3a5e4947bf, dist-before) and this tree (dist-after) served over loopback HTTP with matching API/WebSocket fixtures via pulse-worker-browser at 1440x900 light, 390x844 light, and 390x844 dark.",
+    "Guided Pushover setup with pasted website URL in User Key (https://pushover.net/): after blocked Send a test (sentDelta=0) with inline role=alert 'Enter only your Pushover User Key, not a URL.' (before sentDelta=1 and showed 'Test sent. Check Pushover.').",
+    "Webhooks editor (/alerts/notifications) with PagerDuty web link (https://myteam.pagerduty.com/service-directory/P123): after rendered inline alert and 'Use default URL' button (before rendered none); clicking 'Use default URL' rewrote the URL to https://events.pagerduty.com/v2/enqueue.",
+    "Webhooks editor with bare Pushover API URL (https://api.pushover.net/): after rendered inline alert 'Pushover Messages API URLs must use /1/messages.json.' and 'Use /1/messages.json' button (before rendered none); clicking it rewrote the URL to https://api.pushover.net/1/messages.json.",
+    "Webhooks editor with unreplaced Discord placeholder URL (https://discord.com/api/webhooks/123456789/{webhook_token}): after rendered inline alert 'Replace placeholder \"{webhook_token}\" in the webhook URL with your real value.' (before rendered none).",
+    "Webhooks editor with Teams channel link (https://teams.microsoft.com/l/channel/19%3aabc/Ops) under Teams (Adaptive): after rendered inline alert 'This is a Microsoft Teams app or channel link, not a webhook URL. Copy the Workflows or Incoming Webhook URL from your Teams channel.' (before rendered none).",
+    "Webhooks editor with EU PagerDuty URL (https://events.eu.pagerduty.com/v2/enqueue) under Generic Service Type: after rendered amber notice and 'Switch to PagerDuty' button (before rendered none); clicking it switched Service Type to 'PagerDuty →'.",
+    "Zero horizontal overflow (1440/1440 and 390/390), zero console errors, and zero page errors across all 3 viewports/themes on both before and after; all 15 matched before/after PNG pairs (30 screenshots) copied to the lane output directory and visually inspected."
+  ],
+  "interactions": [
+    "Open /alerts/overview?setup=notifications, choose Pushover, paste https://pushover.net/ into User key with a valid Application token, click Send a test, and confirm outbound test requests are blocked with an inline error.",
+    "Open /alerts/notifications#webhook-notifications, click Add Webhook, switch among PagerDuty, Pushover, Discord, Teams (Adaptive), and Generic service presets, enter invalid/placeholder/mismatched URLs, verify inline error/notice banners, and click 'Use default URL', 'Use /1/messages.json', and 'Switch to PagerDuty' to verify one-click URL and service repair.",
+    "Captured and visually reviewed 15 matched before/after PNG pairs (30 screenshots) at 1440x900 light, 390x844 light, and 390x844 dark."
+  ]
+}

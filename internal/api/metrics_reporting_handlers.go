@@ -766,6 +766,7 @@ func (h *ReportingHandlers) HandleGenerateReport(w http.ResponseWriter, r *http.
 		writeErrorResponse(w, http.StatusNotFound, "resource_not_found", "Resource not found in this organization", nil)
 		return
 	}
+	snapshot.loadClosedAlerts(start)
 	h.enrichReportRequest(r.Context(), orgID, &req, snapshot, start, end)
 
 	// Wire the per-tenant AI narrator and Patrol findings provider when
@@ -1020,17 +1021,9 @@ func (h *ReportingHandlers) enrichNodeReport(req *reporting.MetricReportRequest,
 	}
 
 	// Find alerts for this node
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) || alert.Node == node.Name {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if (reportSubjectIDMatches(req, resolved.ResourceID) || resolved.Node == node.Name) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID) || alert.Node == node.Name
+	})
 
 	// Find storage pools and physical disks for this node via unified resources.
 	for _, r := range snapshot.Resources {
@@ -1088,6 +1081,15 @@ func reportDiskTemperature(pd unifiedresources.PhysicalDiskMeta) int {
 	return pd.Temperature
 }
 
+// reportMemoryMayIncludeCache reads the guest's memory source as Patrol and
+// memory alerts do. Stored samples carry no source, so the current one speaks
+// for the report's period.
+func reportMemoryMayIncludeCache(memory models.Memory, kind unifiedresources.GuestMemoryKind) bool {
+	return unifiedresources.QualifyGuestMemoryForKind(
+		memory.Usage, memory.Observation, !memory.UsageUnavailable, kind, time.Now(),
+	).MayIncludeCache
+}
+
 // enrichVMReport adds VM-specific data to the report request
 func (h *ReportingHandlers) enrichVMReport(ctx context.Context, orgID string, req *reporting.MetricReportRequest, snapshot reportingEnrichmentSnapshot, start, end time.Time) {
 	// Find the VM
@@ -1104,32 +1106,25 @@ func (h *ReportingHandlers) enrichVMReport(ctx context.Context, orgID string, re
 
 	// Build resource info
 	req.Resource = &reporting.ResourceInfo{
-		Name:        vm.Name,
-		Status:      vm.Status,
-		Node:        vm.Node,
-		Instance:    vm.Instance,
-		Uptime:      vm.Uptime,
-		OSName:      vm.OSName,
-		OSVersion:   vm.OSVersion,
-		IPAddresses: vm.IPAddresses,
-		CPUCores:    vm.CPUs,
-		MemoryTotal: vm.Memory.Total,
-		DiskTotal:   vm.Disk.Total,
-		Tags:        vm.Tags,
+		Name:                  vm.Name,
+		Status:                vm.Status,
+		Node:                  vm.Node,
+		Instance:              vm.Instance,
+		Uptime:                vm.Uptime,
+		OSName:                vm.OSName,
+		OSVersion:             vm.OSVersion,
+		IPAddresses:           vm.IPAddresses,
+		CPUCores:              vm.CPUs,
+		MemoryTotal:           vm.Memory.Total,
+		MemoryMayIncludeCache: reportMemoryMayIncludeCache(vm.Memory, unifiedresources.GuestMemoryProxmoxVM),
+		DiskTotal:             vm.Disk.Total,
+		Tags:                  vm.Tags,
 	}
 
 	// Find alerts for this VM
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if reportSubjectIDMatches(req, resolved.ResourceID) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID)
+	})
 
 	// Backups are sourced from the recovery store so the report stays platform-agnostic.
 	// Fall back to legacy state backups only when the recovery manager isn't configured.
@@ -1165,6 +1160,10 @@ type multiReportRequestBody struct {
 	End        string                     `json:"end"`
 	Title      string                     `json:"title"`
 	MetricType string                     `json:"metricType"`
+
+	// location is the time zone the report prints its times in. Only a
+	// schedule, which has its own, sets it.
+	location *time.Location
 }
 
 type generatedMultiReport struct {
@@ -1255,6 +1254,7 @@ func (h *ReportingHandlers) generateMultiReportFromBody(ctx context.Context, bod
 		Title:      title,
 		MetricType: metricType,
 		Branding:   h.resolveReportBranding(ctx),
+		Location:   body.location,
 	}
 
 	snapshot, hasSnapshot := h.getReportingEnrichmentSnapshot(ctx, orgID)
@@ -1265,6 +1265,7 @@ func (h *ReportingHandlers) generateMultiReportFromBody(ctx context.Context, bod
 			message: "Resource inventory for this organization is not available",
 		}
 	}
+	snapshot.loadClosedAlerts(start)
 	for _, res := range body.Resources {
 		if !validResourceID.MatchString(res.ResourceType) || len(res.ResourceType) > 64 {
 			return generatedMultiReport{}, &reportingRequestError{
@@ -1386,31 +1387,24 @@ func (h *ReportingHandlers) enrichContainerReport(ctx context.Context, orgID str
 
 	// Build resource info
 	req.Resource = &reporting.ResourceInfo{
-		Name:        ct.Name,
-		Status:      ct.Status,
-		Node:        ct.Node,
-		Instance:    ct.Instance,
-		Uptime:      ct.Uptime,
-		OSName:      ct.OSName,
-		IPAddresses: ct.IPAddresses,
-		CPUCores:    ct.CPUs,
-		MemoryTotal: ct.Memory.Total,
-		DiskTotal:   ct.Disk.Total,
-		Tags:        ct.Tags,
+		Name:                  ct.Name,
+		Status:                ct.Status,
+		Node:                  ct.Node,
+		Instance:              ct.Instance,
+		Uptime:                ct.Uptime,
+		OSName:                ct.OSName,
+		IPAddresses:           ct.IPAddresses,
+		CPUCores:              ct.CPUs,
+		MemoryTotal:           ct.Memory.Total,
+		MemoryMayIncludeCache: reportMemoryMayIncludeCache(ct.Memory, unifiedresources.GuestMemoryProxmoxContainer),
+		DiskTotal:             ct.Disk.Total,
+		Tags:                  ct.Tags,
 	}
 
 	// Find alerts for this container
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if reportSubjectIDMatches(req, resolved.ResourceID) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID)
+	})
 
 	// Backups are sourced from the recovery store so the report stays platform-agnostic.
 	// Fall back to legacy state backups only when the recovery manager isn't configured.

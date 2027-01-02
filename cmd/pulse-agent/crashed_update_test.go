@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // main has to look for a crashed update before it does anything that can fail,
@@ -36,7 +38,7 @@ func TestMainPutsBackACrashedUpdate(t *testing.T) {
 		agent + ".backup": []byte("#!/bin/sh\necho previous version runs\n"),
 		filepath.Join(dir, ".pulse-update-trial.json"): []byte(record),
 	} {
-		if err := os.WriteFile(path, data, 0o755); err != nil {
+		if err := execfile.Write(path, data, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -7,7 +7,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  lazy,
   onCleanup,
 } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
@@ -113,6 +112,7 @@ import {
 } from '@/features/firstSystem/optionalPages';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
+import { lazy } from '@/utils/lazyView';
 
 // Few installs have an extra to offer, so the rest never download this.
 const NextAddition = lazy(() =>

@@ -135,6 +135,9 @@ func ValidateOperationQueryResultForIdentity(result operationreceipt.QueryResult
 		if err := ValidateHostUpdateReceiptForIdentity(identity, payload); err != nil {
 			return err
 		}
+		if refusedBeforeAPTObservation(payload.Success, payload.MutationStarted, payload.Before.CheckedAt, payload.After.CheckedAt) {
+			return nil
+		}
 		return validateDurableAPTObservation(payload.Before.CheckedAt, payload.After.CheckedAt, result.Record.TerminalAt)
 	case HostStorageCleanupOperationPackageCache:
 		if result.Record.ResultKind != HostStorageCleanupReceiptKind || result.Record.ResultVersion != HostAPTReceiptVersion {
@@ -146,6 +149,9 @@ func ValidateOperationQueryResultForIdentity(result operationreceipt.QueryResult
 		}
 		if err := ValidateHostStorageCleanupReceiptForIdentity(identity, payload); err != nil {
 			return err
+		}
+		if refusedBeforeAPTObservation(payload.Success, payload.MutationStarted, payload.Before.CheckedAt, payload.After.CheckedAt) {
+			return nil
 		}
 		return validateDurableAPTObservation(payload.Before.CheckedAt, payload.After.CheckedAt, result.Record.TerminalAt)
 	case DockerContainerOperationStart, DockerContainerOperationStop, DockerContainerOperationRestart:
@@ -202,6 +208,14 @@ func ValidateOperationQueryResultForIdentity(result operationreceipt.QueryResult
 	default:
 		return fmt.Errorf("unsupported operation query kind %q", identity.OperationKind)
 	}
+}
+
+// refusedBeforeAPTObservation reports whether the agent gave up before it looked
+// at the machine, for example because it was canceled while another package
+// operation was running. Such a result says only that nothing was changed, and
+// has no observation whose time could be checked.
+func refusedBeforeAPTObservation(success, mutationStarted bool, before, after time.Time) bool {
+	return !success && !mutationStarted && before.IsZero() && after.IsZero()
 }
 
 func validateDurableAPTObservation(before, after, terminalAt time.Time) error {

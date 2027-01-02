@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestAgentInstallerARMv6SavedStateRepairPreflight(t *testing.T) {
@@ -43,7 +45,7 @@ func TestAgentInstallerARMv6SavedStateRepairPreflight(t *testing.T) {
 		}
 	}
 	uname := []byte("#!/bin/sh\ncase \"$1\" in -s) echo Linux;; -m) echo armv6l;; *) exit 1;; esac\n")
-	if err := os.WriteFile(filepath.Join(tools, "uname"), uname, 0700); err != nil {
+	if err := execfile.Write(filepath.Join(tools, "uname"), uname, 0700); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("bash", repoFile("scripts", "install.sh"), "--update", "--state-dir", state, "--preflight-only", "--output", "json", "--non-interactive")
@@ -102,7 +104,7 @@ func TestAgentInstallerSavedStateRepairVerifiedReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := []byte("#!/bin/sh\nprintf 'v6.1.0\\n'\n")
-	if err := os.WriteFile(filepath.Join(install, "pulse-agent"), old, 0700); err != nil {
+	if err := execfile.Write(filepath.Join(install, "pulse-agent"), old, 0700); err != nil {
 		t.Fatal(err)
 	}
 	artifact := filepath.Join(dir, "download")

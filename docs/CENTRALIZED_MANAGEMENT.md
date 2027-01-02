@@ -68,7 +68,8 @@ below also support live refresh when the host module is running:
 | `report_ip` | string | Reported host IP override; also refreshed live for the host module |
 | `disable_ceph` | boolean | Disable local Ceph polling; also refreshed live for the host module |
 
-`interval` must be a positive duration string such as `30s` or `1m`. Numeric
+`interval` must be a duration string of at least one second, such as `30s` or
+`1m`. Numeric
 values are rejected when a profile is validated or saved; an agent still reads a
 numeric interval in an older saved profile as seconds. `disable_docker_update_checks`
 disables background Docker image update detection only. It does not revoke

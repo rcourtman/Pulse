@@ -9,6 +9,31 @@ import (
 	"time"
 )
 
+func TestPBSBackupGuestInstancesOmitsUnownedRows(t *testing.T) {
+	state := NewState()
+	state.PBSBackups = []PBSBackup{
+		{ID: "duplicate", BackupType: "vm", VMID: "100"},
+		{ID: "duplicate", BackupType: "vm", VMID: "101"},
+		{ID: "duplicate", BackupType: "vm", VMID: "102"},
+		{ID: "different-type", BackupType: "ct", VMID: "101"},
+	}
+	check := func(want map[string]string) {
+		t.Helper()
+		for i, got := range []map[string]string{
+			state.PBSBackupGuestInstances(),
+			state.GetSnapshot().PBSBackupGuestInstances(),
+		} {
+			if got == nil || !maps.Equal(got, want) {
+				t.Errorf("lookup %d = %#v, want %#v", i, got, want)
+			}
+		}
+	}
+	check(map[string]string{})
+	state.VMs = []VM{{VMID: 100, Instance: "first"}, {VMID: 101, Instance: "second"}}
+	// Preserve row order for duplicate IDs, ignoring the unowned last row.
+	check(map[string]string{"duplicate": "second"})
+}
+
 func TestPBSExclusiveConfirmersFiltersWholeSharedViews(t *testing.T) {
 	overlap := PBSSnapshotRef{BackupType: "vm", VMID: 100, Time: 10}
 	mirrorOnly := PBSSnapshotRef{BackupType: "vm", VMID: 101, Time: 10}

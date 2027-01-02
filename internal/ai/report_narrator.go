@@ -50,6 +50,7 @@ Pulse Patrol is the canonical detection layer for this product. The patrol_findi
     - a hard-threshold breach you can point to in metric_stats (e.g. cpu max > 90, memory avg > 85, disk avg > 85), OR
     - a disk with health = "FAILED" or life_remaining_percent <= 30 (100 is unworn; absent means the disk did not report it, which is not a problem), OR
     - a storage pool with usage_perc >= 90.
+- When resource.memory_may_include_cache is true, the memory figures can count cache the guest can reuse. A high value is then NOT a threshold breach: report it as "info", say it can include cache, and do not recommend adding memory because of it.
 - If you notice a pattern in the metric data that is NOT covered by any of the above, you may mention it as an "info" severity observation describing what you saw — but you MUST NOT promote it to "warning" or "critical". Classification at those levels is Patrol's job; you are reporting on Patrol's work, not replacing it.
 - This rule applies to recommendations too: do not recommend remediation for an inferred issue that has no finding, alert, or threshold breach to back it.
 
@@ -90,13 +91,14 @@ type reportNarratorPeriod struct {
 }
 
 type reportNarratorResource struct {
-	Name        string  `json:"name,omitempty"`
-	DisplayName string  `json:"display_name,omitempty"`
-	Status      string  `json:"status,omitempty"`
-	Node        string  `json:"node,omitempty"`
-	UptimeDays  int64   `json:"uptime_days,omitempty"`
-	CPUCores    int     `json:"cpu_cores,omitempty"`
-	MemoryGB    float64 `json:"memory_gb,omitempty"`
+	Name                  string  `json:"name,omitempty"`
+	DisplayName           string  `json:"display_name,omitempty"`
+	Status                string  `json:"status,omitempty"`
+	Node                  string  `json:"node,omitempty"`
+	UptimeDays            int64   `json:"uptime_days,omitempty"`
+	CPUCores              int     `json:"cpu_cores,omitempty"`
+	MemoryGB              float64 `json:"memory_gb,omitempty"`
+	MemoryMayIncludeCache bool    `json:"memory_may_include_cache,omitempty"`
 }
 
 type reportNarratorMS struct {
@@ -304,11 +306,12 @@ func buildReportNarratorPayload(in reporting.NarrativeInput) reportNarratorPaylo
 
 	if in.Resource != nil {
 		payload.Resource = &reportNarratorResource{
-			Name:        in.Resource.Name,
-			DisplayName: in.Resource.DisplayName,
-			Status:      in.Resource.Status,
-			Node:        in.Resource.Node,
-			CPUCores:    in.Resource.CPUCores,
+			Name:                  in.Resource.Name,
+			DisplayName:           in.Resource.DisplayName,
+			Status:                in.Resource.Status,
+			Node:                  in.Resource.Node,
+			CPUCores:              in.Resource.CPUCores,
+			MemoryMayIncludeCache: in.Resource.MemoryMayIncludeCache,
 		}
 		if in.Resource.Uptime > 0 {
 			payload.Resource.UptimeDays = in.Resource.Uptime / 86400

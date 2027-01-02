@@ -371,6 +371,24 @@ describe('alertWebhookPresentation', () => {
     expect(
       getAlertWebhookUrlIssue('https://example.com/hook?filter={"a":{"b":1}}', 'generic'),
     ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://discord.com/api/webhooks/{webhook_id}/{webhook_token}',
+        'discord',
+      )?.message,
+    ).toContain('Replace placeholder "{webhook_id}"');
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=12345',
+        'telegram',
+      )?.message,
+    ).toContain('Replace placeholder "<BOT_TOKEN>"');
+    expect(
+      getAlertWebhookUrlIssue('https://{your-gotify-server}/message?token=abc', 'gotify')?.message,
+    ).toContain('Replace placeholder "{your-gotify-server}"');
+    expect(getAlertWebhookUrlIssue('https://ntfy.sh/{topic}', 'ntfy')?.message).toContain(
+      'Replace placeholder "{topic}"',
+    );
     expect(getAlertWebhookUrlIssue('https://example.com/{{.Node', 'generic')?.message).toContain(
       'unclosed or nested {{',
     );
@@ -450,6 +468,17 @@ describe('alertWebhookPresentation', () => {
       suggestedUrl: 'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123456',
     });
     expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/botbot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+        'telegram',
+      ),
+    ).toEqual({
+      message:
+        'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+      actionLabel: 'Remove duplicate "bot"',
+      suggestedUrl: 'https://api.telegram.org/bot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+    });
+    expect(
       getAlertWebhookUrlIssue('https://api.telegram.org/sendMessage?chat_id=-100123', 'telegram')
         ?.message,
     ).toContain('/bot<BOT_TOKEN>/sendMessage');
@@ -465,9 +494,123 @@ describe('alertWebhookPresentation', () => {
         ?.message,
     ).toContain('Discord channel link');
     expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789/secret/slack', 'discord'),
+    ).toEqual({
+      message:
+        'Discord webhook URLs ending in /slack reject Pulse’s Discord embed payloads. Remove /slack.',
+      actionLabel: 'Remove /slack',
+      suggestedUrl: 'https://discord.com/api/webhooks/123456789/secret',
+    });
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://discord.com/api/webhooks/123456789/secret/github/',
+        'discord',
+      ),
+    ).toEqual({
+      message:
+        'Discord webhook URLs ending in /github reject Pulse’s Discord embed payloads. Remove /github.',
+      actionLabel: 'Remove /github',
+      suggestedUrl: 'https://discord.com/api/webhooks/123456789/secret',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/invite/pulse', 'discord')?.message,
+    ).toContain('Enter a Discord webhook URL');
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789', 'discord')?.message,
+    ).toContain('Enter a Discord webhook URL');
+    expect(
       getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789/secret', 'discord'),
     ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/v10/webhooks/123456789/secret', 'discord'),
+    ).toBeNull();
     expect(getAlertWebhookUrlIssue('https://relay.example.com/channels/1', 'discord')).toBeNull();
+
+    expect(
+      getAlertWebhookUrlIssue('https://app.slack.com/client/T00/C00', 'slack')?.message,
+    ).toContain('Slack workspace or channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://myteam.slack.com/archives/C00', 'slack')?.message,
+    ).toContain('Slack workspace or channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://hooks.slack.com/services/', 'slack')?.message,
+    ).toContain('https://hooks.slack.com/services/');
+    expect(
+      getAlertWebhookUrlIssue('https://hooks.slack.com/services/T00000000', 'slack')?.message,
+    ).toContain('https://hooks.slack.com/services/');
+    expect(
+      getAlertWebhookUrlIssue('https://hooks.slack.com/services/T00/B00/XXX', 'slack'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://chat.internal/hooks/abc', 'slack')).toBeNull();
+
+    expect(getAlertWebhookUrlIssue('https://events.pagerduty.com', 'pagerduty')).toEqual({
+      message: 'PagerDuty Events API v2 URLs must use /v2/enqueue.',
+      actionLabel: 'Use /v2/enqueue',
+      suggestedUrl: 'https://events.pagerduty.com/v2/enqueue',
+    });
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://events.eu.pagerduty.com/generic/2010-04-15/create_event.json',
+        'pagerduty',
+      ),
+    ).toEqual({
+      message: 'PagerDuty Events API v2 URLs must use /v2/enqueue.',
+      actionLabel: 'Use /v2/enqueue',
+      suggestedUrl: 'https://events.eu.pagerduty.com/v2/enqueue',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://myteam.pagerduty.com/service-directory/P123', 'pagerduty'),
+    ).toEqual({
+      message:
+        'This is a PagerDuty web or REST API link, not the Events API v2 endpoint. Use https://events.pagerduty.com/v2/enqueue (or events.eu.pagerduty.com for EU).',
+      actionLabel: 'Use default URL',
+      suggestedUrl: 'https://events.pagerduty.com/v2/enqueue',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://events.pagerduty.com/v2/enqueue', 'pagerduty'),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue('https://events.eu.pagerduty.com/v2/enqueue', 'pagerduty'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://pd-proxy.internal/enqueue', 'pagerduty')).toBeNull();
+
+    expect(getAlertWebhookUrlIssue('https://api.pushover.net/', 'pushover')).toEqual({
+      message: 'Pushover Messages API URLs must use /1/messages.json.',
+      actionLabel: 'Use /1/messages.json',
+      suggestedUrl: 'https://api.pushover.net/1/messages.json',
+    });
+    expect(getAlertWebhookUrlIssue('https://pushover.net/apps/a123', 'pushover')).toEqual({
+      message:
+        'This is a Pushover website link, not the Messages API endpoint. Use https://api.pushover.net/1/messages.json.',
+      actionLabel: 'Use default URL',
+      suggestedUrl: 'https://api.pushover.net/1/messages.json',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://api.pushover.net/1/messages.json', 'pushover'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://pushover-proxy.internal/send', 'pushover')).toBeNull();
+
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://teams.microsoft.com/l/channel/19%3aabc/Ops',
+        'teams-adaptive',
+      )?.message,
+    ).toContain('Microsoft Teams app or channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://teams.live.com/l/channel/19%3aabc/Ops', 'teams')?.message,
+    ).toContain('Microsoft Teams app or channel link');
+
+    expect(
+      getAlertWebhookUrlIssue('https://gotify.example.com/message/message?token=abc', 'gotify'),
+    ).toEqual({
+      message:
+        'Gotify webhook URL repeats /message in the path (/message/message). Use a single /message endpoint.',
+      actionLabel: 'Remove duplicate "/message"',
+      suggestedUrl: 'https://gotify.example.com/message?token=abc',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://gotify.example.com/message?token=abc', 'gotify'),
+    ).toBeNull();
 
     expect(getAlertWebhookUrlIssue('https://ntfy.sh', 'ntfy')?.message).toContain('topic name');
     expect(getAlertWebhookUrlIssue('https://ntfy.sh/', 'ntfy')?.message).toContain('topic name');
@@ -511,6 +654,9 @@ describe('alertWebhookPresentation', () => {
     expect(
       getAlertWebhookUrlNotice('https://events.pagerduty.com/v2/enqueue', 'generic'),
     ).toMatchObject({ actionLabel: 'Switch to PagerDuty', suggestedService: 'pagerduty' });
+    expect(
+      getAlertWebhookUrlNotice('https://events.eu.pagerduty.com/v2/enqueue', 'generic'),
+    ).toMatchObject({ actionLabel: 'Switch to PagerDuty', suggestedService: 'pagerduty' });
     expect(getAlertWebhookUrlNotice('https://ntfy.sh/ops-alerts', 'generic')).toMatchObject({
       actionLabel: 'Switch to ntfy',
       suggestedService: 'ntfy',
@@ -530,6 +676,21 @@ describe('alertWebhookPresentation', () => {
       actionLabel: 'Switch to Teams (Adaptive)',
       suggestedService: 'teams-adaptive',
     });
+
+    // Cross-service mismatches offer one-click switch for specific service types too
+    expect(
+      getAlertWebhookUrlNotice('https://hooks.slack.com/services/T00/B00/XXX', 'discord'),
+    ).toMatchObject({ actionLabel: 'Switch to Slack', suggestedService: 'slack' });
+    expect(
+      getAlertWebhookUrlNotice('https://discord.com/api/webhooks/123/abc', 'slack'),
+    ).toMatchObject({ actionLabel: 'Switch to Discord', suggestedService: 'discord' });
+    // Discord's /slack compatibility endpoint accepts Slack payloads, so Slack should not nag.
+    expect(
+      getAlertWebhookUrlNotice('https://discord.com/api/webhooks/123/abc/slack', 'slack'),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlNotice('https://tenant.webhook.office.com/webhookb2/abc', 'teams'),
+    ).toBeNull();
 
     // Legacy MessageCard Teams selected with Power Automate / Workflows URL
     expect(
@@ -692,6 +853,35 @@ describe('alertWebhookPresentation', () => {
         { key: 'env', value: 'staging' },
       ]),
     ).toContain('Duplicate custom field "env"');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'token', value: 'https://pushover.net/apps/a123' },
+      ]),
+    ).toContain('Pushover Application Token, not a URL');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'user', value: 'user key with space' }]),
+    ).toContain('Pushover User Key cannot contain spaces');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'token', value: ALERT_WEBHOOK_REDACTED_VALUE },
+        { key: 'user', value: ALERT_WEBHOOK_REDACTED_VALUE },
+      ]),
+    ).toBeNull();
+    expect(
+      getAlertWebhookCustomFieldsIssue('pagerduty', [
+        { key: 'routing_key', value: 'https://events.pagerduty.com/v2/enqueue' },
+      ]),
+    ).toContain('PagerDuty Integration Key, not a URL');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pagerduty', [
+        { key: 'routing_key', value: 'rk with space' },
+      ]),
+    ).toContain('PagerDuty Integration Key cannot contain spaces');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pagerduty', [
+        { key: 'routing_key', value: ALERT_WEBHOOK_REDACTED_VALUE },
+      ]),
+    ).toBeNull();
     expect(
       getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'priority', value: 'high' }]),
     ).toContain('-2 to 2');

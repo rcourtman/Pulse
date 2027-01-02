@@ -25,6 +25,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/shirou/gopsutil/v4/disk"
 )
@@ -86,7 +87,7 @@ func runNASUpdateExecutable(t *testing.T, path, wantVersion string) {
 
 func writeNASUpdateExecutable(t *testing.T, path string, data []byte) {
 	t.Helper()
-	if err := os.WriteFile(path, data, 0755); err != nil {
+	if err := execfile.Write(path, data, 0755); err != nil {
 		t.Fatal(err)
 	}
 	// The controls run under a restrictive umask. Set the old executable's
@@ -122,7 +123,7 @@ func TestNASAuthenticatedUpdateKeepsExecutableCopies(t *testing.T) {
 			}
 			if strings.HasPrefix(layout, "truenas-") {
 				// The boot task, not a platform marker, is what restores the stored copy.
-				if err := os.WriteFile(filepath.Join(stateDir, "bootstrap-pulse-agent.sh"), []byte("#!/bin/bash\n"), 0755); err != nil {
+				if err := execfile.Write(filepath.Join(stateDir, "bootstrap-pulse-agent.sh"), []byte("#!/bin/bash\n"), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -592,6 +593,39 @@ func testStagingSpaceRecovery(t *testing.T, knownLength bool) {
 		requireFile(t, path, string(data))
 		if checks.Load() != 2 || downloads.Load() != 2 || restarts.Load() != 1 || u.Snapshot().State != UpdateStateIdle || u.Snapshot().LastError != "" {
 			t.Fatalf("after recovery: checks=%d downloads=%d restarts=%d status=%+v", checks.Load(), downloads.Load(), restarts.Load(), u.Snapshot())
+		}
+	})
+}
+
+// A quota or full btrfs metadata refuses the write although the volume reports
+// room, and the reported room changes with everything else on the machine.
+func TestRunLoopBacksOffWhenReportedSpaceCannotBeUsed(t *testing.T) {
+	originalUsage := stagingUsage
+	t.Cleanup(func() { stagingUsage = originalUsage })
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var free atomic.Uint64
+		free.Store(1 << 30)
+		stagingUsage = func(context.Context, string) (*disk.UsageStat, error) {
+			return &disk.UsageStat{Free: free.Add(4096)}, nil
+		}
+		u := newUpdaterForTest("http://127.0.0.1:7655")
+		u.cfg.CheckInterval = time.Hour
+		u.initialDelay = time.Second
+		u.client.Transport = roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"version":"6.0.1"}`))}, nil
+		})
+		var downloads atomic.Int32
+		u.performUpdateFn = func(context.Context, string) error {
+			downloads.Add(1)
+			return stagingWriteError("/staging", fullStagingVolumeError())
+		}
+		go u.RunLoop(ctx)
+		time.Sleep(59 * time.Minute)
+		synctest.Wait()
+		if n := downloads.Load(); n < 2 || n > 8 {
+			t.Fatalf("downloaded the agent %d times in an hour", n)
 		}
 	})
 }
@@ -1340,7 +1374,7 @@ func TestTrueNASPersistentPathRequiresBootTaskAndStoredBinary(t *testing.T) {
 	stateDir := t.TempDir()
 	bootTask := filepath.Join(stateDir, "bootstrap-pulse-agent.sh")
 	stored := filepath.Join(stateDir, "pulse-agent")
-	if err := os.WriteFile(stored, []byte("old"), 0755); err != nil {
+	if err := execfile.Write(stored, []byte("old"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if got := truenasPersistentPath(stateDir); got != "" {
@@ -1355,7 +1389,7 @@ func TestTrueNASPersistentPathRequiresBootTaskAndStoredBinary(t *testing.T) {
 	if err := os.Remove(bootTask); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(bootTask, []byte("#!/bin/bash\n"), 0755); err != nil {
+	if err := execfile.Write(bootTask, []byte("#!/bin/bash\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if got := truenasPersistentPath(stateDir); got != stored {

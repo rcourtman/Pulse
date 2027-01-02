@@ -42,7 +42,9 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 	manager := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(manager.Stop)
 	manager.SetCooldown(0)
-	manager.SetGroupingConfig(true, 1, false, false)
+	// The test closes each window itself. A short one can run out on a busy
+	// machine before every alert has joined it.
+	manager.SetGroupingConfig(true, 3600, false, false)
 	if err := manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +75,7 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 		batch = append(batch, a)
 		manager.SendAlert(a)
 	}
+	manager.sendGroupedAlerts()
 	manager.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	manager.StartQueueProcessing()
 	want := map[string][]string{
@@ -133,6 +136,7 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 		alert.Metadata["tags"], alert.Level = []string{"changed-after-firing"}, alerts.AlertLevelInfo
 		manager.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: time.Now()})
 	}
+	endResolvedGroupWindows(t, manager.GetQueue())
 	check("resolved")
 	manager.Stop()
 	select {

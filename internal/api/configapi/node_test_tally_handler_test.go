@@ -56,8 +56,11 @@ func TestNodeTestTallyIgnoresRequestsWithoutATarget(t *testing.T) {
 // The other side of that boundary: someone who typed an unusable host and got
 // an error did attempt to reach a node, and that attempt failed. Excluding it
 // would hide exactly the population this counter exists to find.
+//
+// Not parallel: an attempt is dropped when telemetry consent may have changed
+// while it was recorded, and any other test that saves system settings in this
+// process counts as such a change.
 func TestNodeTestTallyCountsUnusableHostAsFailedAttempt(t *testing.T) {
-	t.Parallel()
 	dataPath := t.TempDir()
 	h := newTestConfigHandlers(t, &config.Config{DataPath: dataPath})
 
@@ -78,7 +81,6 @@ func TestNodeTestTallyCountsUnusableHostAsFailedAttempt(t *testing.T) {
 // authenticates eagerly, so this fails during client construction rather than
 // on a later call, and it must still be counted.
 func TestNodeTestTallyCountsUnreachableTargetAsFailure(t *testing.T) {
-	t.Parallel()
 	dataPath := t.TempDir()
 	h := newTestConfigHandlers(t, &config.Config{DataPath: dataPath})
 

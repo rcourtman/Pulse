@@ -182,6 +182,18 @@ var linuxSMARTVirtualSubsystemTokens = []string{
 	"zfs",
 }
 
+type ataSMARTAttributeJSON = struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	Value  int    `json:"value"`
+	Worst  int    `json:"worst"`
+	Thresh int    `json:"thresh"`
+	Raw    struct {
+		Value  int64  `json:"value"`
+		String string `json:"string"`
+	} `json:"raw"`
+}
+
 // smartctlJSON represents the JSON output from smartctl --json=o.
 type smartctlJSON struct {
 	Smartctl struct {
@@ -220,17 +232,7 @@ type smartctlJSON struct {
 		Current int `json:"current"`
 	} `json:"temperature"`
 	ATASmartAttributes struct {
-		Table []struct {
-			ID     int    `json:"id"`
-			Name   string `json:"name"`
-			Value  int    `json:"value"`
-			Worst  int    `json:"worst"`
-			Thresh int    `json:"thresh"`
-			Raw    struct {
-				Value  int64  `json:"value"`
-				String string `json:"string"`
-			} `json:"raw"`
-		} `json:"table"`
+		Table []ataSMARTAttributeJSON `json:"table"`
 	} `json:"ata_smart_attributes"`
 	ATASCTStatus struct {
 		Current struct {
@@ -297,6 +299,7 @@ type smartTextFallback struct {
 
 var (
 	smartTextTempAttributeRE = regexp.MustCompile(`^\s*(190|194)\s+\S+.*-\s+(\d{1,3})\b`)
+	smartTextAttributeRowRE  = regexp.MustCompile(`^\s*(\d{1,3})\s+\S+\s+0x[0-9a-f]{4}(?:\s+\S+){6}\s+(\d.*)$`)
 	smartTextCurrentTempRE   = regexp.MustCompile(`(?i)^current(?: drive)? temperature:\s*(\d{1,3})\b`)
 	smartTextTemperatureRE   = regexp.MustCompile(`(?i)^temperature:\s*(\d{1,3})\b`)
 	linuxDirectSATDeviceRE   = regexp.MustCompile(`^((sd|hd)[a-z]+|sata[0-9]+)$`)
@@ -922,6 +925,9 @@ func listBlockDevicesLinuxFromSysfs(diskExclude []string) ([]string, error) {
 }
 
 func linuxSMARTSkipReasonSysfs(name string) string {
+	if fsfilters.IsEMMCHardwarePartition(name) {
+		return "eMMC hardware partition"
+	}
 	lowerName := strings.ToLower(name)
 	for _, prefix := range linuxSMARTVirtualPrefixes {
 		if strings.HasPrefix(lowerName, prefix) {
@@ -1011,6 +1017,9 @@ func listBlockDevicesLinuxFromLSBLK(ctx context.Context, diskExclude []string) (
 func linuxSMARTSkipReason(device lsblkDevice) string {
 	if !strings.EqualFold(strings.TrimSpace(device.Type), "disk") {
 		return "not a whole disk"
+	}
+	if fsfilters.IsEMMCHardwarePartition(device.Name) {
+		return "eMMC hardware partition"
 	}
 
 	name := strings.ToLower(strings.TrimSpace(device.Name))
@@ -2188,17 +2197,7 @@ func enrichSATADeviceStatisticsEndurance(ctx context.Context, smartctlPath strin
 	return current
 }
 
-func hasATASSDWearAttribute(table []struct {
-	ID     int    `json:"id"`
-	Name   string `json:"name"`
-	Value  int    `json:"value"`
-	Worst  int    `json:"worst"`
-	Thresh int    `json:"thresh"`
-	Raw    struct {
-		Value  int64  `json:"value"`
-		String string `json:"string"`
-	} `json:"raw"`
-}) bool {
+func hasATASSDWearAttribute(table []ataSMARTAttributeJSON) bool {
 	for _, attr := range table {
 		switch attr.ID {
 		case 177, 202, 231, 233:
@@ -2380,10 +2379,29 @@ func parseSMARTTextOutput(text string, target smartctlTarget) (*DiskSMART, error
 	default:
 		result.Collection.Temperature = diskinventory.Unsupported("smartctl_text", "device did not expose a temperature reading")
 	}
-	if result.Health == "UNKNOWN" && result.Temperature == 0 && !result.Standby {
+	result.Attributes = parseSMARTTextAttributes(text, result.Model)
+	if result.Health == "UNKNOWN" && result.Temperature == 0 && result.Attributes == nil && !result.Standby {
 		return nil, errSMARTDataUnavailable
 	}
 	return result, nil
+}
+
+// parseSMARTTextAttributes reads the ATA attribute table that smartctl builds
+// without JSON support (6.x, as on Synology DSM) only print as text.
+func parseSMARTTextAttributes(text, model string) *SMARTAttributes {
+	var data smartctlJSON
+	data.ModelName = model
+	for _, line := range strings.Split(text, "\n") {
+		matches := smartTextAttributeRowRE.FindStringSubmatch(strings.TrimRight(line, " \r"))
+		if matches == nil {
+			continue
+		}
+		var row ataSMARTAttributeJSON
+		row.ID, _ = strconv.Atoi(matches[1])
+		row.Raw.String = matches[2]
+		data.ATASmartAttributes.Table = append(data.ATASmartAttributes.Table, row)
+	}
+	return parseSMARTAttributes(&data, "sata")
 }
 
 func applySMARTTextFallback(result *DiskSMART, fallback smartTextFallback) {

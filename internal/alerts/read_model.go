@@ -424,6 +424,10 @@ func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
 	normalizeOwnedAlertForOutput(&exported)
 	// Keep the existing legacy resource backfill on the exported ID.
 	normalizeOwnedAlertForOutput(&exported)
+	return resolvedAlertModel(&exported, entry.ResolvedTime)
+}
+
+func resolvedAlertModel(exported *Alert, resolvedTime time.Time) models.ResolvedAlert {
 	return models.ResolvedAlert{
 		Alert: models.Alert{
 			ID:              exported.ID,
@@ -443,8 +447,27 @@ func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
 			Metadata:        cloneMetadata(exported.Metadata),
 			Resolution:      modelAlertResolution(exported.Resolution),
 		},
-		ResolvedTime: entry.ResolvedTime,
+		ResolvedTime: resolvedTime,
 	}
+}
+
+// ClosedAlertsSince returns the saved history's alerts that are no longer open
+// and had any activity since the given time, newest first. It reaches as far
+// back as alert history does, where GetRecentlyResolved keeps a few minutes.
+// A closed entry's LastSeen is the time it closed.
+func (m *Manager) ClosedAlertsSince(since time.Time) []models.ResolvedAlert {
+	if m == nil {
+		return nil
+	}
+	history := m.GetAlertHistorySince(since, 0)
+	closed := make([]models.ResolvedAlert, 0, len(history))
+	for i := range history {
+		if m.HasActiveAlertOccurrence(history[i].ID, history[i].StartTime) {
+			continue
+		}
+		closed = append(closed, resolvedAlertModel(&history[i], history[i].LastSeen))
+	}
+	return closed
 }
 
 // modelAlertResolution projects a non-recovery close into the state model, so
@@ -506,29 +529,6 @@ func (m *Manager) GetAlertHistorySince(since time.Time, limit int) []Alert {
 		return projected
 	}
 	return m.applyCurrentNodeDisplayNames(canonicalizeAlertHistoryForOutput(m.historyManager.GetHistory(since, limit)))
-}
-
-// FindAlertHistory returns the newest history entries that match, up to limit.
-// It checks every entry before the limit applies, so older matches are found,
-// and copies only the entries it returns. A zero since covers all history.
-// match sees the entry as it would be returned and must not change it.
-func (m *Manager) FindAlertHistory(since time.Time, limit int, match func(Alert) bool) []Alert {
-	if store := m.eventLogStore(); store != nil && m.eventHistoryAuthoritative.Load() {
-		if projected, err := m.projectedHistory(store, since, limit, match); err == nil {
-			return m.applyCurrentNodeDisplayNames(projected)
-		}
-	}
-	return m.applyCurrentNodeDisplayNames(canonicalizeAlertHistoryForOutput(m.historyManager.findHistory(since, limit, match)))
-}
-
-// historyAlertMatches checks a stored entry against its output form. It
-// normalizes a shallow copy, which writes scalar fields only.
-func historyAlertMatches(alert Alert, match func(Alert) bool) bool {
-	if match == nil {
-		return true
-	}
-	normalizeOwnedAlertForOutput(&alert)
-	return match(alert)
 }
 
 func (m *Manager) applyCurrentNodeDisplayNames(alerts []Alert) []Alert {

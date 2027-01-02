@@ -61,7 +61,7 @@ func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, ad
 		// the periodic check; other credentials get no new checks.
 		var recheck <-chan time.Time
 		if revalidate != nil || sessionAllowed != nil {
-			ticker := time.NewTicker(15 * time.Second)
+			ticker := time.NewTicker(streamAuthorityRecheckInterval)
 			defer ticker.Stop()
 			recheck = ticker.C
 		}

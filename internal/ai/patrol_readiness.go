@@ -30,6 +30,7 @@ const (
 	PatrolFailureCauseMalformedToolHistory       PatrolFailureCause = "malformed_tool_history"
 	PatrolFailureCauseModelUnavailable           PatrolFailureCause = "model_unavailable"
 	PatrolFailureCauseContextWindowTooSmall      PatrolFailureCause = "context_window_too_small"
+	PatrolFailureCauseOutputLimitReached         PatrolFailureCause = "output_limit_reached"
 	PatrolFailureCauseContextQualityFailed       PatrolFailureCause = "context_quality_failed"
 	PatrolFailureCauseLatencyUnsuitable          PatrolFailureCause = "latency_unsuitable"
 	PatrolFailureCauseProviderBilling            PatrolFailureCause = "provider_billing"

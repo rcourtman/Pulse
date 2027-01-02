@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Run the real main/CLI dispatch inside the compiled test executable, before
@@ -87,7 +89,7 @@ func TestCollectorTokenReaderInstallerIngress(t *testing.T) {
 				reader := filepath.Join(directory, "reader")
 				adapter := "#!/usr/bin/env bash\nset -eu\nprintf 'invoked\\n' >> \"$READER_EVENTS\"\n" +
 					"exec \"$READER_TEST_BINARY\" -test.run='^TestCollectorLifecycleTokenReaderProcess$' -- \"$@\"\n"
-				if err := os.WriteFile(reader, []byte(adapter), 0755); err != nil {
+				if err := execfile.Write(reader, []byte(adapter), 0755); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.Chmod(reader, 0755); err != nil {

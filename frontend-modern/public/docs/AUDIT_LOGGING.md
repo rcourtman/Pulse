@@ -71,6 +71,10 @@ Pulse automatically captures the following events:
 | `patrol_changes_stopped` | All Patrol changes stopped | No action starts until somebody allows it again |
 | `patrol_changes_allowed` | Patrol changes allowed again, or an attempt that failed | Actions may start again |
 | `patrol_round_check_accepted` | A problem Patrol found on its rounds marked as fine, or that mark removed | Accept a Patrol check on a resource |
+| `agent_profile_created` | Agent profile created | profile_id=... version=1 |
+| `agent_profile_updated` | Agent profile changed | profile_id=... version=3 |
+| `agent_profile_rolled_back` | Agent profile restored to an earlier version | profile_id=... from_version=3 to_version=1 |
+| `agent_profile_deleted` | Agent profile deleted | profile_id=... |
 | `agent_profile_assigned` | Agent profile assignments | Profile `production` assigned to agent |
 | `agent_profile_unassigned` | Agent profile removals | Profile removed from agent |
 | `role_created` | Custom RBAC role created | Created role `ops-viewer` |

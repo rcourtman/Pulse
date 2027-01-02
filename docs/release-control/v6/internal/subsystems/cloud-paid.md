@@ -751,6 +751,10 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     filesystem, tenant data, Docker runtime store, and Docker build-cache
     thresholds are part of the Cloud paid readiness contract rather than an
     operator-only cleanup script.
+    A repeated checkout event for a tenant left `provisioning` or `failed` with
+    no recorded container must take that tenant's lifecycle lease, clear the
+    leftovers and provision again. It must return an error while the lease is
+    busy, and must keep a held tenant or one with a recorded container.
     The same cloud audit contract must fail on stale proof/canary account rows
     and paid hosted entitlements whose tenant rows are missing, because either
     residue can recreate or mask hosted runtime state after a cleanup.
@@ -819,6 +823,10 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     copied rather than the size the archive declares for itself, and a restore
     that fails partway must clear the license, control-plane, and tenant state
     it wrote instead of leaving a partial provider identity behind.
+    Verification must refuse every archive entry that restore would refuse,
+    because replace deletes live state before extraction. The links a client
+    runtime leaves when it moves its files into `orgs/default` are restored
+    only when they stay inside that client's own directory.
 14. `internal/cloudcp/provider_msp_recovery.go` shared with `deployment-installability`: provider-hosted MSP failed-workspace recovery is both a cloud-paid license/account/runtime continuity boundary and a deployment-installability recovery artifact boundary.
     Provider-hosted MSP recovery must require the signed provider MSP license
     source by default, preserve the client workspace boundary, refuse to start
@@ -853,10 +861,6 @@ renewals, manual issue, and legacy exchange flows are part of that same
 cloud-paid continuity boundary as well. Those flows must resolve grandfathered
 recurring continuity from explicit active pre-cutover state, not from bare
 legacy plan IDs, stale historical tokens, or issue timestamps alone.
-The canonical operator preview for that cutover now lives in
-`pulse-pro/scripts/grandfathered_recurring_cutover_preview.py`, and it must use
-the same active-at-snapshot rule as the live server before anyone sets
-`PULSE_LICENSE_GRANDFATHERED_RECURRING_SNAPSHOT_AT`.
 The retired server-side checkout funnel analytics, alerting, digest
 generation, and admin summary payloads are no longer part of the active v6
 proof floor. `pulse-pro:license-server/v6_checkout.go` may accept legacy
@@ -1054,6 +1058,10 @@ responsive shell appear to ignore an operator.
    statuses such as `trialing`. Raw Stripe status mapping remains limited to
    webhook/provisioner ingress; stored-row reads must use the licensing-owned
    stored-state parser so active trials do not fail closed during lease refresh.
+   A failed invoice moves an account to `past_due` only when it belongs to the
+   account's tracked subscription. One-off invoices and invoices for another
+   subscription change nothing, and the stored subscription and price IDs are
+   never blanked by an invoice that omits them.
 3. Add or change control-plane plan storage through `internal/cloudcp/registry/models.go` and `internal/cloudcp/registry/registry.go`
 4. Add or change MSP account-scoped workspace provisioning entry handlers through `internal/cloudcp/account/tenant_handlers.go`
 5. Add or change public cloud self-serve signup price configuration,
@@ -1182,6 +1190,10 @@ responsive shell appear to ignore an operator.
    for an email that is not a current member: stored tenant contact email must
    not restore a removed member, and access returns only through an accepted
    invitation.
+   Accepting an invitation at sign-in must first admit the person to the
+   account's existing workspaces, which check their own member list. When a
+   workspace cannot be updated the invitation stays pending for the next
+   sign-in, and the sign-in itself still succeeds.
    That same portal boundary also owns the signed-in shell shape: hosted
    arrivals default to `Workspaces`, self-hosted-only arrivals default to
    `Billing`, and the shell destinations are limited to `Workspaces`,
@@ -1938,6 +1950,11 @@ the existing one-workspace ceiling. Paused and incomplete/unknown Stripe events
 are stored as suspended/expired, not mislabeled as payment grace. Historical
 past_due rows cannot be retrospectively classified by this repair.
 
+Payment grace is one 14-day window for each missed payment. Enforcement cancels
+access but keeps the grace start, so a later `past_due` or `unpaid` report for
+the same subscription stays canceled. Payment, or a different subscription,
+clears it.
+
 Missing Stripe billing is local authority only for an explicitly configured
 MSP policy and an MSP account with a recognized MSP plan and unexpired provider
 licence/grace. A default plan string alone is not that policy. The real HTTP
@@ -2054,6 +2071,10 @@ the scoped installation credential for automatic recovery; other authorization
 or transport failures retain the last signed grant and surface non-secret
 synchronization health through `/api/license/status`. The global operator feed
 remains Relay-only. Real external Stripe-to-runtime proof remains release-gated.
+
+The first grant refresh after a start is timed from `last_refreshed_at`, not from
+process start, and runs within seconds when it is overdue. Proof:
+`TestGrantRefreshAfterRestartHonoursLastRefresh`.
 
 Hosted handoff target paths are normalized by the shared host-local redirect
 validator at token minting, exchange, and provider-proof boundaries. Absolute,

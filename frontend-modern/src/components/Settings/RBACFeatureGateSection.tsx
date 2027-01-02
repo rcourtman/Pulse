@@ -7,7 +7,7 @@ interface RBACFeatureGateSectionProps {
 }
 
 export const RBACFeatureGateSection: Component<RBACFeatureGateSectionProps> = (props) => (
-  <div class="bg-surface-alt p-4 sm:p-6 transition-colors border-b border-border-subtle">
+  <div class="bg-surface-alt p-4 sm:p-6 transition-colors border-b border-border">
     <FeatureGateSection
       title={props.gate.featureGateCopy().title}
       body={props.gate.featureGateCopy().body}

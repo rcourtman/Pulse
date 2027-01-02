@@ -87,6 +87,11 @@ func findingsToRecords(findings map[string]*Finding) map[string]*config.AIFindin
 			NoticeSeverity:         string(f.Notice.Severity),
 			NoticeOwed:             f.Notice.Owed,
 			NoticeAt:               f.Notice.At,
+
+			Impact:                     f.Impact,
+			PreviousResolvedFixSummary: f.PreviousResolvedFixSummary,
+			CapacityForecast:           (*config.CapacityForecastRecord)(f.CapacityForecast),
+			ObjectiveContext:           f.ObjectiveContext,
 		}
 	}
 	return records
@@ -149,6 +154,11 @@ func recordsToFindings(records map[string]*config.AIFindingRecord) map[string]*F
 			RegressionCount:        r.RegressionCount,
 			LastRegressionAt:       r.LastRegressionAt,
 			Notice:                 FindingNotice{Severity: FindingSeverity(r.NoticeSeverity), Owed: r.NoticeOwed, At: r.NoticeAt},
+
+			Impact:                     r.Impact,
+			PreviousResolvedFixSummary: r.PreviousResolvedFixSummary,
+			CapacityForecast:           (*CapacityForecast)(r.CapacityForecast),
+			ObjectiveContext:           r.ObjectiveContext,
 		}
 	}
 	return findings

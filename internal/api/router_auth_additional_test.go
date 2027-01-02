@@ -23,6 +23,9 @@ func newAuthRouter(t *testing.T) *Router {
 	// router test to have initialized the process-wide stores.
 	InitSessionStore(dir)
 	InitCSRFStore(dir)
+	// Requests from httptest all come from this address, and the sign-in limit
+	// of ten a minute is shared by the whole package.
+	authLimiter.Reset("192.0.2.1")
 	t.Cleanup(func() {
 		resetSessionStoreForTests()
 		resetCSRFStoreForTests()
@@ -201,6 +204,12 @@ func TestHandleChangePassword_InvalidatesSessionsDocker(t *testing.T) {
 	TrackUserSession("admin", sessA)
 	TrackUserSession("admin", sessB)
 
+	recovery := generateSessionToken()
+	store.CreateRecoverySession(recovery, time.Hour, "browser", "127.0.0.1", "recovery")
+	if store.GetSession(recovery) == nil {
+		t.Fatal("recovery session must exist before password change")
+	}
+
 	// Generate CSRF tokens tied to the sessions.
 	csrfA := generateCSRFToken(sessA)
 	csrfB := generateCSRFToken(sessB)
@@ -223,6 +232,9 @@ func TestHandleChangePassword_InvalidatesSessionsDocker(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("password change failed: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if store.GetSession(recovery) != nil {
+		t.Error("recovery session must end when the password changes")
 	}
 
 	// Sessions must be invalidated.
@@ -272,6 +284,12 @@ func TestHandleChangePassword_InvalidatesSessionsNonDocker(t *testing.T) {
 	store.CreateSession(sess, time.Hour, "browser", "10.0.0.1", "admin")
 	TrackUserSession("admin", sess)
 
+	recovery := generateSessionToken()
+	store.CreateRecoverySession(recovery, time.Hour, "browser", "127.0.0.1", "recovery")
+	if store.GetSession(recovery) == nil {
+		t.Fatal("recovery session must exist before password change")
+	}
+
 	csrf := generateCSRFToken(sess)
 
 	// Sanity: session and CSRF token are valid before password change.
@@ -293,6 +311,9 @@ func TestHandleChangePassword_InvalidatesSessionsNonDocker(t *testing.T) {
 		t.Fatalf("password change failed: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
+	if store.GetSession(recovery) != nil {
+		t.Error("recovery session must end when the password changes")
+	}
 	if ValidateSession(sess) {
 		t.Error("session must be invalid after password change")
 	}

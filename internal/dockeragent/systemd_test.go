@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func writeSystemctl(t *testing.T, script string) string {
@@ -15,7 +17,7 @@ func writeSystemctl(t *testing.T, script string) string {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "systemctl")
 	content := "#!/bin/sh\n" + script + "\n"
-	if err := os.WriteFile(path, []byte(content), 0755); err != nil {
+	if err := execfile.Write(path, []byte(content), 0755); err != nil {
 		t.Fatalf("write systemctl: %v", err)
 	}
 

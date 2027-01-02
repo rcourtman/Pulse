@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "01d053b6ce34485c13ee1bbe5aeeaa6aec642111",
+  "verified_at": "2027-01-01T17:23:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "924e8a9fb6eb65bc6f2c10c720fa13337f740fc31217865b521594c823aa0523"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Embedded production builds of the parent and of this tree, each on a small PULSE_MOCK_MODE estate; the same script ran against both. Live alert counts in the navigation differ between runs.",
+    "GitHub unreachable (no outbound network), at 1440 light, 390 light and 390 dark. Parent: 'Could not confirm update status', 'Not checked yet', 'Could not check for updates.' This tree: 'Could not confirm update status' and 'Pulse could not get the release list. Check that the Pulse server can reach api.github.com, then try again.'",
+    "Local release server returning HTML instead of a release list, at both widths: this tree says the list could not be read and that the Pulse log has the details.",
+    "Local release server answering 500 with an address in its body, at both widths: the address does not reach the page.",
+    "Good check at both widths: 'Up to date' and 'Checked 0s ago' in both trees. A failed check after it keeps 'Checked 0s ago' and 'Showing the last successful result.' beside the reason.",
+    "No page errors and no horizontal overflow in any of the 11 captures per tree. GitHub rate limiting could not be reproduced offline and is covered by a Go test."
+  ],
+  "interactions": [
+    "Signed in, opened Settings > Updates, focused Check Now and pressed Enter for every check; touch context at 390."
+  ]
+}

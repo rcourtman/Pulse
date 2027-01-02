@@ -392,6 +392,11 @@ func (m *Monitor) clearDockerProbeFailure(ct models.Container) {
 	}
 }
 
+// dockerEmptyInventoryGrace is how long an LXC that had Docker containers must
+// keep reporting none before Pulse believes it. It stays well inside the
+// report lease, so the host never goes offline while Pulse waits.
+const dockerEmptyInventoryGrace = 30 * time.Second
+
 // pruneDockerProbeFailures removes failure entries for containers that have
 // not been probed in a long time (guests that were removed while failing),
 // along with expired in-flight claims and stale node breaker entries.
@@ -411,6 +416,11 @@ func (m *Monitor) pruneDockerProbeFailures() {
 	for key, at := range m.dockerProbesInFlight {
 		if time.Since(at) > proxmoxGuestDockerProbeFailurePruneAfter {
 			delete(m.dockerProbesInFlight, key)
+		}
+	}
+	for id, since := range m.dockerEmptyInventorySince {
+		if time.Since(since) > proxmoxGuestDockerProbeFailurePruneAfter {
+			delete(m.dockerEmptyInventorySince, id)
 		}
 	}
 }
@@ -757,9 +767,10 @@ func (m *Monitor) CollectProxmoxGuestDockerInventory(ctx context.Context, contai
 			// row for that host on every connected WebSocket client
 			// until the next successful poll restores it. A host that
 			// genuinely has no containers still applies on first sight,
-			// and a host transitioning to zero containers will catch
-			// up as soon as we hit the existing offline grace window.
-			if len(report.Containers) == 0 && m.dockerHostHasContainers(report.Agent.ID) {
+			// and one that lost its last container applies once it has
+			// kept reporting none for dockerEmptyInventoryGrace.
+			lostContainers := len(report.Containers) == 0 && m.dockerHostHasContainers(report.Agent.ID)
+			if m.awaitDockerContainersReturn(report.Agent.ID, lostContainers) {
 				log.Debug().
 					Str("container", container.Name).
 					Int("vmid", container.VMID).
@@ -928,6 +939,27 @@ func (m *Monitor) dockerHostHasContainers(agentID string) bool {
 		}
 	}
 	return false
+}
+
+// awaitDockerContainersReturn reports whether a report that lost all of its
+// host's containers is still too recent to believe.
+func (m *Monitor) awaitDockerContainersReturn(agentID string, lostContainers bool) bool {
+	now := time.Now()
+	m.dockerProbeFailureMu.Lock()
+	defer m.dockerProbeFailureMu.Unlock()
+	if !lostContainers {
+		delete(m.dockerEmptyInventorySince, agentID)
+		return false
+	}
+	since, waiting := m.dockerEmptyInventorySince[agentID]
+	if !waiting {
+		if m.dockerEmptyInventorySince == nil {
+			m.dockerEmptyInventorySince = make(map[string]time.Time)
+		}
+		since = now
+		m.dockerEmptyInventorySince[agentID] = since
+	}
+	return now.Sub(since) < dockerEmptyInventoryGrace
 }
 
 // AgentDockerChecker implements DockerChecker using the agent execution system.
