@@ -67,7 +67,7 @@ describe('installing and rolling back Pulse from Settings', () => {
   it('is offered to an administrator', async () => {
     syncSessionPresentationPolicy({ requiresAuth: true, settingsCapabilities: admin });
     renderUpdates();
-    expect(await screen.findByRole('button', { name: 'Roll back' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: /^Roll back/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Install Update' })).toBeEnabled();
   });
 
@@ -93,7 +93,7 @@ describe('installing and rolling back Pulse from Settings', () => {
     syncSessionPresentationPolicy(status);
     renderUpdates();
     expect(await screen.findByText('Succeeded')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Roll back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Roll back/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Install Update' })).toBeNull();
   });
 });

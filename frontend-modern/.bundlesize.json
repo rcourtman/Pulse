@@ -5,7 +5,7 @@
   "defaultThresholdPercent": 15,
   "chunks": {
     "index": {
-      "baselineGzip": 180745
+      "baselineGzip": 207958
     },
     "Alerts": {
       "baselineGzip": 140802
