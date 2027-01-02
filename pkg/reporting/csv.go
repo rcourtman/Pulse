@@ -169,7 +169,7 @@ func (g *CSVGenerator) writeData(w *csv.Writer, data *ReportData) error {
 
 	// Write data rows
 	for _, ts := range timestamps {
-		t := time.Unix(ts, 0)
+		t := time.Unix(ts, 0).In(data.Start.Location())
 		row := []string{t.Format(time.RFC3339)}
 
 		for _, metricName := range metricNames {
@@ -342,7 +342,7 @@ func (g *CSVGenerator) GenerateMulti(data *MultiReportData) ([]byte, error) {
 
 	// Write data rows
 	for _, row := range allRows {
-		t := time.Unix(row.timestamp, 0)
+		t := time.Unix(row.timestamp, 0).In(data.Start.Location())
 		csvRow := []string{t.Format(time.RFC3339), spreadsheetText(row.resourceName), spreadsheetText(row.resourceType), spreadsheetText(row.resourceID)}
 		for _, metricName := range metricNames {
 			if val, ok := row.values[metricName]; ok {

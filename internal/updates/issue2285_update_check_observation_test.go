@@ -3,6 +3,8 @@ package updates
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -206,5 +208,28 @@ func TestIssue2285UpdateCheckErrorOutcomeClassification(t *testing.T) {
 	tagged := withUpdateCheckOutcome(UpdateCheckOutcomeNetworkError, context.DeadlineExceeded)
 	if tagged.Error() != context.DeadlineExceeded.Error() {
 		t.Fatalf("tagged error message = %q, want the wrapped message unchanged", tagged.Error())
+	}
+}
+
+func TestUpdateCheckFailureMessageNamesTheCauseWithoutTheError(t *testing.T) {
+	const private = "http://10.1.2.3:8080 said hunter2"
+	for _, tc := range []struct {
+		name, want string
+		err        error
+	}{
+		{"network", "api.github.com", withUpdateCheckOutcome(UpdateCheckOutcomeNetworkError, errors.New(private))},
+		{"rate limit", "rate limit", fmt.Errorf("fresh update check unavailable: %w: %s", errGitHubRateLimited, private)},
+		{"unreadable", "could not read the release list", withUpdateCheckOutcome(UpdateCheckOutcomeMetadataError, errors.New(private))},
+		{"other", "Pulse log", errors.New(private)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := UpdateCheckFailureMessage(tc.err)
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("message %q does not contain %q", got, tc.want)
+			}
+			if strings.Contains(got, "10.1.2.3") || strings.Contains(got, "hunter2") {
+				t.Errorf("message exposes the underlying error: %q", got)
+			}
+		})
 	}
 }
