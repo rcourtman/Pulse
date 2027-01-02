@@ -4030,7 +4030,6 @@
         "pulse-pro:relay-server/main.go",
         "pulse-pro:relay-server/registry.go",
         "pulse-pro:relay-server/revocation_feed.go",
-        "pulse-pro:scripts/grandfathered_recurring_cutover_preview.py",
         "pulse-pro:scripts/validate_stripe_catalog.py"
       ],
       "verification": {
@@ -4873,15 +4872,13 @@
             "match_files": [
               "pulse-pro:license-server/grandfathering.go",
               "pulse-pro:license-server/main.go",
-              "pulse-pro:license-server/v6_handlers.go",
-              "pulse-pro:scripts/grandfathered_recurring_cutover_preview.py"
+              "pulse-pro:license-server/v6_handlers.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
               "pulse-pro:license-server/grandfathering_test.go",
-              "pulse-pro:license-server/main_test.go",
-              "pulse-pro:scripts/tests/test_grandfathered_recurring_cutover_preview.py"
+              "pulse-pro:license-server/main_test.go"
             ]
           },
           {
