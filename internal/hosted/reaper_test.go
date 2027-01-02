@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -432,5 +433,31 @@ func TestReaperScanClampsRetentionOverflow(t *testing.T) {
 	}
 	if deleter.calls != 0 {
 		t.Fatalf("expected no delete calls in dry-run mode, got %d", deleter.calls)
+	}
+}
+
+func TestReaperScanReportsActiveTenants(t *testing.T) {
+	resetHostedMetricsForTest(t)
+
+	requestedAt := time.Now()
+	lister := &mockOrgLister{orgs: []*models.Organization{
+		{ID: "default"},
+		{ID: "org-a", Status: models.OrgStatusActive},
+		{ID: "org-b"},
+		{ID: "org-suspended", Status: models.OrgStatusSuspended},
+		{ID: "org-leaving", Status: models.OrgStatusPendingDeletion, DeletionRequestedAt: &requestedAt, RetentionDays: 30},
+	}}
+	r := NewReaper(lister, &mockOrgDeleter{}, time.Hour, true)
+
+	r.ScanOnce()
+	if got := testutil.ToFloat64(GetHostedMetrics().activeTenants); got != 2 {
+		t.Fatalf("active tenants = %v, want 2", got)
+	}
+
+	// A failed listing says nothing about the count, so the last one stands.
+	lister.err = errors.New("unreadable")
+	r.ScanOnce()
+	if got := testutil.ToFloat64(GetHostedMetrics().activeTenants); got != 2 {
+		t.Fatalf("active tenants after a failed listing = %v, want 2", got)
 	}
 }

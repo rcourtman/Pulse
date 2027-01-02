@@ -129,6 +129,8 @@ func (r *Reaper) scan() []ReapResult {
 		return nil
 	}
 
+	GetHostedMetrics().SetActiveTenants(float64(countActiveTenants(orgs)))
+
 	now := r.now()
 	results := make([]ReapResult, 0)
 
@@ -231,6 +233,19 @@ func (r *Reaper) scan() []ReapResult {
 	}
 
 	return results
+}
+
+func countActiveTenants(orgs []*models.Organization) int {
+	active := 0
+	for _, org := range orgs {
+		if org == nil || org.ID == "default" || !isValidOrganizationID(org.ID) {
+			continue
+		}
+		if models.NormalizeOrgStatus(org.Status) == models.OrgStatusActive {
+			active++
+		}
+	}
+	return active
 }
 
 func normalizeReaperScanInterval(scanInterval time.Duration) time.Duration {
