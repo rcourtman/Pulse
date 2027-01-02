@@ -10,7 +10,9 @@ import (
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
-func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind proxmoxGuestKind, operation string, facts agentexec.ProxmoxGuestLifecycleResultPayload, output string, agentVerification *unified.ActionVerificationResult, independentBefore, independentAfter *proxmoxGuestPostconditionObservation, independentEvaluation agentexec.PostconditionEvaluation, actionStartedAt, agentReceivedAt time.Time, requireIndependent bool) (*unified.ExecutionResult, error) {
+// agentFinishedAt is what the age of the agent's own reading is judged by. It is
+// the time of receipt, unless the answer was stored and read back later.
+func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind proxmoxGuestKind, operation string, facts agentexec.ProxmoxGuestLifecycleResultPayload, output string, agentVerification *unified.ActionVerificationResult, independentBefore, independentAfter *proxmoxGuestPostconditionObservation, independentEvaluation agentexec.PostconditionEvaluation, actionStartedAt, agentReceivedAt, agentFinishedAt time.Time, requireIndependent bool) (*unified.ExecutionResult, error) {
 	exitCode := 0
 	if !facts.MutationCompleted {
 		exitCode = 1
@@ -32,7 +34,7 @@ func proxmoxGuestExecutionResult(actionID, resourceID, agentID string, kind prox
 		execution.Summary = strings.TrimSpace(firstNonEmpty(facts.Error, output, executionSummary))
 		verification = unified.ActionVerificationTruth{Status: unified.ActionVerificationNotAttempted, EvidenceClass: unified.ActionEvidenceNone}
 		legacy.ErrorMessage = execution.Summary
-	} else if agentVerification != nil && agentVerification.Ran && !freshProxmoxAgentReadback(agentVerification.RanAt, agentReceivedAt) {
+	} else if agentVerification != nil && agentVerification.Ran && !freshProxmoxAgentReadback(agentVerification.RanAt, agentFinishedAt) {
 		verification.ReasonCode = "stale_agent_readback"
 		verification.Summary = "The executing agent readback had missing, stale, or excessively skewed timestamps."
 	} else if agentVerification != nil && agentVerification.Ran {

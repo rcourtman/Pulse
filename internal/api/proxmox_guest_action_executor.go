@@ -160,27 +160,142 @@ func (e proxmoxGuestActionExecutor) ExecuteAction(ctx context.Context, record un
 	if err := agentexec.ValidateProxmoxGuestLifecycleResultForRequest(request, *result); err != nil {
 		return nil, fmt.Errorf("invalid typed Proxmox guest lifecycle result: %w", err)
 	}
-	succeeded := result.MutationCompleted
-	output := ""
-	if result.ReadbackRan {
-		output = "status: " + result.After.Status
-	}
-	agentVerification := &unified.ActionVerificationResult{Ran: false}
-	// Completing the mutation and observing its postcondition are separate
-	// facts. A status-only read cannot establish that a reboot occurred.
-	if succeeded && result.ReadbackRan && operation != "reboot" {
-		evaluation, _ := agentexec.EvaluateCapabilityPostcondition(proxmoxPostconditionCapability(kind, operation), nil,
-			proxmoxGuestPostconditionValues(kind, result.After.Status, 0), actionStartedAt)
-		agentVerification = &unified.ActionVerificationResult{
-			Ran: evaluation.Conclusive, Command: proxmoxGuestStatusCommand(kind, vmid), Output: output,
-			Success: evaluation.Matched, RanAt: result.After.ObservedAt, Note: result.Error,
-		}
-	}
+	output, agentVerification := proxmoxGuestAgentReadback(*result, kind, actionStartedAt)
 	independentAfter, independentEvaluation := e.observeProxmoxGuestPostcondition(ctx, record.Request.ResourceID, resource, kind, operation, independentBefore, actionStartedAt)
 	// A start a collector's command session ran is confirmed by Pulse's own
 	// Proxmox check and by nothing else. The agent that ran it holds a general
 	// credential, so its word that the guest is running is evidence, not proof.
-	return proxmoxGuestExecutionResult(record.ID, record.Request.ResourceID, agentID, kind, operation, *result, output, agentVerification, independentBefore, independentAfter, independentEvaluation, actionStartedAt, agentReceivedAt, !route.runner)
+	return proxmoxGuestExecutionResult(record.ID, record.Request.ResourceID, agentID, kind, operation, *result, output, agentVerification, independentBefore, independentAfter, independentEvaluation, actionStartedAt, agentReceivedAt, agentReceivedAt, !route.runner)
+}
+
+// ReconcileActionDispatch asks the agent how an action ended whose connection
+// was lost before the answer arrived. It never sends the action again.
+//
+// The attempt does not say whether the node's runner or its collector carried
+// the action, so the collector's rule applies: the agent's word is evidence,
+// and only Pulse's own Proxmox check confirms the guest's state.
+func (e proxmoxGuestActionExecutor) ReconcileActionDispatch(ctx context.Context, record unified.ActionAuditRecord, attempt unified.ActionDispatchAttempt) (*unified.ExecutionResult, unified.ActionDispatchReceipt, bool, error) {
+	querier, ok := e.agents.(operationReceiptQuerier)
+	if !ok {
+		return nil, unified.ActionDispatchReceipt{}, false, nil
+	}
+	identity := operationreceipt.Identity{AttemptID: attempt.ID, ActionID: attempt.ActionID, OperationKind: attempt.OperationKind, OperationVersion: attempt.OperationVersion, RequestDigest: attempt.RequestDigest, AgentID: attempt.AgentID}
+	query, err := querier.QueryAgentOperation(agentCommandContext(ctx), attempt.AgentID, identity)
+	if err != nil {
+		return nil, unified.ActionDispatchReceipt{}, false, err
+	}
+	receivedAt := time.Now().UTC()
+	if query.Status != operationreceipt.QueryFoundTerminal && !strandedActionDispatchClassifiable(query.Status) {
+		return nil, unified.ActionDispatchReceipt{}, false, nil
+	}
+	if err := agentexec.ValidateOperationQueryResultForIdentity(query, identity, receivedAt); err != nil {
+		return nil, unified.ActionDispatchReceipt{}, false, err
+	}
+	if query.Status != operationreceipt.QueryFoundTerminal {
+		result, receipt, stranded := strandedActionDispatch(query, record, attempt, receivedAt)
+		return result, receipt, stranded, nil
+	}
+	facts, err := agentexec.DecodeProxmoxGuestLifecycleResultPayload(query.Record.Result)
+	if err != nil {
+		return nil, unified.ActionDispatchReceipt{}, false, err
+	}
+	if err := proxmoxGuestResultMatchesAttempt(facts, attempt); err != nil {
+		return nil, unified.ActionDispatchReceipt{}, false, err
+	}
+
+	kind := proxmoxGuestKind(facts.GuestKind)
+	startedAt := attempt.UpdatedAt
+	var observed *proxmoxGuestPostconditionObservation
+	var evaluation agentexec.PostconditionEvaluation
+	if facts.MutationCompleted {
+		observed, evaluation = e.confirmRecoveredProxmoxGuest(ctx, record.Request.ResourceID, facts, startedAt)
+		// The request that sent this action may still be running and checking
+		// the guest. It has the better evidence, so let it finish first.
+		if observed == nil && receivedAt.Before(startedAt.Add(proxmoxGuestDispatchWindow(kind, facts.Operation))) {
+			return nil, unified.ActionDispatchReceipt{}, false, nil
+		}
+	}
+	output, readback := proxmoxGuestAgentReadback(facts, kind, startedAt)
+	result, err := proxmoxGuestExecutionResult(record.ID, record.Request.ResourceID, attempt.AgentID, kind, facts.Operation, facts, output, readback, nil, observed, evaluation, startedAt, receivedAt, query.Record.TerminalAt, true)
+	if err != nil {
+		return nil, unified.ActionDispatchReceipt{}, false, err
+	}
+	return result, unified.ActionDispatchReceipt{AttemptID: attempt.ID, ActionID: record.ID, TransportRequestID: attempt.ID, ReceivedAt: receivedAt}, true, nil
+}
+
+// proxmoxGuestResultMatchesAttempt checks that the guest a stored result names
+// is the one the attempt was bound to. The digest covers the guest's kind, its
+// VMID and the state expected before the action, which was one of two.
+func proxmoxGuestResultMatchesAttempt(facts agentexec.ProxmoxGuestLifecycleResultPayload, attempt unified.ActionDispatchAttempt) error {
+	for _, status := range []string{"running", "stopped"} {
+		request := agentexec.ProxmoxGuestLifecyclePayload{RequestID: attempt.ID, ActionID: attempt.ActionID, Operation: attempt.OperationKind, GuestKind: facts.GuestKind, VMID: facts.VMID, ExpectedStatus: status}
+		if err := agentexec.BindProxmoxGuestLifecyclePayload(&request); err != nil {
+			return err
+		}
+		if request.RequestDigest == attempt.RequestDigest {
+			return agentexec.ValidateProxmoxGuestLifecycleResultForRequest(request, facts)
+		}
+	}
+	return fmt.Errorf("stored Proxmox guest result names another guest than the action")
+}
+
+// confirmRecoveredProxmoxGuest reads the guest once and returns the reading only
+// when it shows the state the action asked for. Any other reading proves
+// nothing this late: the guest may have been changed again since.
+func (e proxmoxGuestActionExecutor) confirmRecoveredProxmoxGuest(ctx context.Context, resourceID string, facts agentexec.ProxmoxGuestLifecycleResultPayload, startedAt time.Time) (*proxmoxGuestPostconditionObservation, agentexec.PostconditionEvaluation) {
+	if e.observer == nil || e.resources == nil {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	registry, err := e.resources.buildRegistry(GetOrgID(ctx))
+	if err != nil {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	resource, ok := registry.Get(resourceID)
+	if !ok || resource == nil || resource.Proxmox == nil || resource.Proxmox.VMID != facts.VMID {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	kind, _, err := proxmoxGuestKindAndHandler(*resource)
+	if err != nil || string(kind) != facts.GuestKind {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	observation, err := e.observer.ObserveProxmoxGuest(ctx, resourceID, resource.Proxmox.Instance, resource.Proxmox.NodeName, resource.Proxmox.VMID, kind)
+	if err != nil || !validProxmoxGuestObservation(*resource, kind, observation) {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	evaluation, _ := agentexec.EvaluateCapabilityPostcondition(proxmoxPostconditionCapability(kind, facts.Operation), nil, proxmoxGuestPostconditionValues(kind, observation.Snapshot.Status, observation.Snapshot.Uptime), startedAt)
+	if !evaluation.Conclusive || !evaluation.Matched {
+		return nil, agentexec.PostconditionEvaluation{}
+	}
+	return &observation, evaluation
+}
+
+// proxmoxGuestDispatchWindow is the longest ExecuteAction can take: the agent's
+// own limit, then Pulse's check of the guest, and some time to hand over.
+func proxmoxGuestDispatchWindow(kind proxmoxGuestKind, operation string) time.Duration {
+	check := 2 * time.Minute
+	if postcondition, ok := agentexec.LookupCapabilityPostcondition(proxmoxPostconditionCapability(kind, operation)); ok && postcondition.Window > 0 {
+		check = postcondition.Window
+	}
+	return time.Duration(proxmoxGuestLifecycleTimeout(operation))*time.Second + check + time.Minute
+}
+
+// proxmoxGuestAgentReadback is what the agent itself saw after the action.
+// Completing the mutation and observing its postcondition are separate facts.
+// A status-only read cannot establish that a reboot occurred.
+func proxmoxGuestAgentReadback(facts agentexec.ProxmoxGuestLifecycleResultPayload, kind proxmoxGuestKind, startedAt time.Time) (string, *unified.ActionVerificationResult) {
+	output := ""
+	if facts.ReadbackRan {
+		output = "status: " + facts.After.Status
+	}
+	if !facts.MutationCompleted || !facts.ReadbackRan || facts.Operation == "reboot" {
+		return output, &unified.ActionVerificationResult{Ran: false}
+	}
+	evaluation, _ := agentexec.EvaluateCapabilityPostcondition(proxmoxPostconditionCapability(kind, facts.Operation), nil,
+		proxmoxGuestPostconditionValues(kind, facts.After.Status, 0), startedAt)
+	return output, &unified.ActionVerificationResult{
+		Ran: evaluation.Conclusive, Command: proxmoxGuestStatusCommand(kind, facts.VMID), Output: output,
+		Success: evaluation.Matched, RanAt: facts.After.ObservedAt, Note: facts.Error,
+	}
 }
 
 func proxmoxGuestLifecycleRequest(attemptID, actionID, kind, operation string, resource unified.Resource) (agentexec.ProxmoxGuestLifecyclePayload, error) {
