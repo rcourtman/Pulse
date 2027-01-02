@@ -309,6 +309,8 @@ func (a *Agent) TypedComposeUpdatePreflight(ctx context.Context, req agentexec.D
 }
 
 func (a *Agent) TypedComposeUpdate(ctx context.Context, req agentexec.DockerContainerUpdatePayload) (agentexec.DockerContainerUpdateOutcome, error) {
+	a.imageUseMu.RLock()
+	defer a.imageUseMu.RUnlock()
 	plan, err := a.reviewComposeService(ctx, req)
 	if err != nil {
 		return agentexec.DockerContainerUpdateOutcome{}, err

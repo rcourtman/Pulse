@@ -7555,6 +7555,10 @@ The agent transport catalogue now classifies wire roles independently from
 mutation identity. `docker_container_lifecycle` is the typed mutation request
 for the existing `resource.docker.container-lifecycle` capability and may be
 sent only after committed action-lifecycle authority.
+`docker_image_remove` is the typed mutation request for
+`resource.docker.image-remove`. It is not available to Assistant, Patrol or MCP:
+their capability lists leave it out, and planning refuses it for any actor that
+is not a signed-in person. Its result message is non-admitting.
 `proxmox_guest_lifecycle` is classified by the corresponding
 `transport.agent.proxmox-guest-lifecycle` entry and may carry only the existing
 `resource.proxmox.guest-lifecycle` durable authority; its result message is

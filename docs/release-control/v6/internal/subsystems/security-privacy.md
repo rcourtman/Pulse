@@ -3100,6 +3100,10 @@ refusal. The codes are fixed shapes validated by `IsActionRefusalReasonCode`;
 registry and daemon error text stays in the bounded result error the server
 already receives, and telemetry exports only the existing category counts.
 
+Image removal follows the same rule. The request carries an image ID and the
+reviewed tag, and the result carries facts, a bounded code and a fixed error
+sentence. Docker's own error text stays in the agent log.
+
 ### Token revocation preserves its saved inventory position
 
 Closing the existing revoke confirmation does not make its trigger a durable

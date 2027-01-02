@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "0a0068eb3b120a74a0e1d0da418533cd5f2de0d9",
+  "verified_at": "2027-01-01T20:55:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/actionPresentation.ts",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/docker/dockerImagePresentation.ts",
+    "frontend-modern/src/features/docker/useDockerImageRemoval.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/actionPresentation.ts": "980c07248f54bb9e2fa3e608114f0d03a17ef2eb776b3793ccfcf3d7aa3b5602",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "fb977fc8e14bc827894f6cdafffb423fbb353a737b53d242d4ba4826aad843ac",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "d73a63db7485e65f2aba2c53ea390efaef827ab90b58fedc4cfac1d0b807c55b",
+    "frontend-modern/src/features/docker/dockerImagePresentation.ts": "8b07e2583ea35f04f9f3862650fd244a658d0c256d86cdf0672f7bf01b06b90e",
+    "frontend-modern/src/features/docker/useDockerImageRemoval.tsx": "bc95c3ef07db005e16b7079f2e4dc29f8e992fb6cec55623eb687dbd933a2468"
+  },
+  "routes": [
+    "/docker/images"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Real Docker 29.10.2 and a real agent with commands enabled, 8 images: a remove button only on the 4 unused images with one tag. None on images used by created containers, on the image of an update's backup container, or on an image with two tags. Row height is the same with and without the button.",
+    "390px: the list has no extra column and does not overflow, and the button is in the row's details.",
+    "Review dialog in light and dark at 1440px and in light at 390px: names the image, its short ID, the host and the space as up to.",
+    "Same host with a monitoring-only agent: no remove button."
+  ],
+  "interactions": [
+    "Opened a review and closed it: the image stayed on the host.",
+    "Created a container from the image after the review opened, then confirmed: refused, and the image stayed.",
+    "Moved the reviewed tag to another image after the review opened, then confirmed: refused, and the other image stayed.",
+    "Removed an unused image: the dialog showed a verified result, the row went away, Docker no longer had the image, and the row stayed away after the next reports.",
+    "Opened the row details at 390px and started the review from there."
+  ]
+}

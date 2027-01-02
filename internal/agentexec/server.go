@@ -99,6 +99,7 @@ type Server struct {
 	pendingProxmoxGuestLifecycles      map[string]chan ProxmoxGuestLifecycleResultPayload
 	pendingDockerContainerLifecycles   map[string]chan DockerContainerLifecycleResultPayload
 	pendingDockerContainerUpdates      map[string]chan DockerContainerUpdateResultPayload
+	pendingDockerImageRemovals         map[string]chan DockerImageRemoveResultPayload
 	pendingDockerContainerObservations map[string]chan DockerContainerObservationResultPayload
 	pendingActionPreflights            map[string]chan ActionPreflightResultPayload
 	pendingProxmoxAPIProxies           map[string]chan ProxmoxAPIProxyResultPayload
@@ -267,6 +268,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		pendingProxmoxGuestLifecycles:      make(map[string]chan ProxmoxGuestLifecycleResultPayload),
 		pendingDockerContainerLifecycles:   make(map[string]chan DockerContainerLifecycleResultPayload),
 		pendingDockerContainerUpdates:      make(map[string]chan DockerContainerUpdateResultPayload),
+		pendingDockerImageRemovals:         make(map[string]chan DockerImageRemoveResultPayload),
 		pendingDockerContainerObservations: make(map[string]chan DockerContainerObservationResultPayload),
 		pendingProxmoxAPIProxies:           make(map[string]chan ProxmoxAPIProxyResultPayload),
 		pendingActionPreflights:            make(map[string]chan ActionPreflightResultPayload),
@@ -894,6 +896,41 @@ func (s *Server) matchesPendingDockerUpdateOperationForSession(authorityKey, age
 	s.mu.RUnlock()
 	actual := operationreceipt.Identity{AttemptID: result.RequestID, ActionID: result.ActionID, OperationKind: result.Operation, OperationVersion: result.OperationVersion, RequestDigest: result.RequestDigest, AgentID: strings.TrimSpace(agentID)}
 	return ok && expected.identity == actual && expected.subjectID == strings.ToLower(strings.TrimSpace(result.ContainerID))
+}
+
+func (s *Server) matchesPendingDockerImageRemovalForSession(authorityKey, agentID string, result DockerImageRemoveResultPayload) bool {
+	s.mu.RLock()
+	expected, ok := s.pendingHostOperations[pendingRequestKey(authorityKey, result.RequestID)]
+	s.mu.RUnlock()
+	return ok && expected.identity.AgentID == strings.TrimSpace(agentID) &&
+		DockerImageRemoveResultMatchesIdentity(expected.identity, result) && expected.subjectID == result.ImageID
+}
+
+// deliverDockerImageRemoveResult hands a result to the request that waits for it
+// on this session and drops any other.
+func (s *Server) deliverDockerImageRemoveResult(ac *agentConn, payload json.RawMessage) {
+	logger := log.With().Str("agent_id", ac.agent.AgentID).Logger()
+	result, err := DecodeDockerImageRemoveResultPayload(payload)
+	if err != nil {
+		logger.Warn().Err(err).Msg("Dropping invalid docker image remove result")
+		return
+	}
+	authorityKey := connectionAuthorityKey(ac)
+	if !s.matchesPendingDockerImageRemovalForSession(authorityKey, ac.agent.AgentID, result) {
+		logger.Warn().Str("request_id", result.RequestID).Msg("Dropping uncorrelated docker image remove result")
+		return
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	waiting, ok := s.pendingDockerImageRemovals[pendingRequestKey(authorityKey, result.RequestID)]
+	if !ok || !s.activeConnectionLocked(ac) {
+		return
+	}
+	select {
+	case waiting <- result:
+	default:
+		logger.Warn().Str("request_id", result.RequestID).Msg("Docker image remove result channel full, dropping")
+	}
 }
 
 func (s *Server) matchesPendingProxmoxGuestOperationForSession(authorityKey, agentID string, result ProxmoxGuestLifecycleResultPayload) bool {
@@ -1558,6 +1595,8 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 			OperationReceiptVersion:  reg.OperationReceiptVersion,
 			ActionPreflightVersion:   reg.ActionPreflightVersion,
 			DockerObservationVersion: reg.DockerObservationVersion,
+
+			DockerImageRemovalVersion: reg.DockerImageRemovalVersion,
 		},
 		admission:             admission,
 		sessionKey:            agentSessionKey(admission.OrganizationID, admission.AgentID),
@@ -2031,6 +2070,9 @@ func (s *Server) readLoop(ac *agentConn) {
 				}
 			}
 			s.mu.RUnlock()
+
+		case MsgTypeDockerImageRemoveResult:
+			s.deliverDockerImageRemoveResult(ac, msg.Payload)
 
 		case MsgTypeOperationQueryResult:
 			result, decodeErr := operationreceipt.DecodeQueryResult(msg.Payload)
@@ -2769,6 +2811,30 @@ func (s *Server) ExecuteDockerContainerLifecycle(ctx context.Context, agentID st
 		})
 }
 
+// ExecuteDockerImageRemove dispatches the removal of one image, bound to its
+// immutable ID. The agent repeats every safety check right before it deletes.
+func (s *Server) ExecuteDockerImageRemove(ctx context.Context, agentID string, req DockerImageRemovePayload) (*DockerImageRemoveResultPayload, error) {
+	if s == nil {
+		return nil, fmt.Errorf("agent execution server is unavailable")
+	}
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return nil, fmt.Errorf("agent id is required")
+	}
+	if err := BindDockerImageRemovePayload(&req); err != nil {
+		return nil, err
+	}
+	if err := ValidateDockerImageRemovePayload(&req); err != nil {
+		return nil, err
+	}
+	identity := DockerImageRemoveOperationIdentity(agentID, req)
+	return dispatchTypedDockerContainerOperation(ctx, s, agentID, req.RequestID, req.Timeout, identity, req.ImageID,
+		MsgTypeDockerImageRemove, req, s.pendingDockerImageRemovals, "docker image remove",
+		func(result DockerImageRemoveResultPayload) error {
+			return ValidateDockerImageRemoveResultForRequest(req, result)
+		})
+}
+
 // ExecuteProxmoxGuestLifecycle dispatches one closed Proxmox guest action to
 // an action-runner session. The wire contract contains only guest kind, fixed
 // lifecycle verb, numeric VMID, and request-bound before state.
@@ -2828,6 +2894,9 @@ func dispatchTypedDockerContainerOperation[Res any](
 		if !proxmoxGuestLifecycleSessionAllows(ac, request.Operation) || (ActionRunnerSessionRequired(ctx) && !isTypedActionRunner(ac)) {
 			return nil, fmt.Errorf("Proxmox guest lifecycle requires a typed action-runner session")
 		}
+	}
+	if msgType == MsgTypeDockerImageRemove && ac.agent.DockerImageRemovalVersion != DockerImageRemovalProtocolVersion {
+		return nil, fmt.Errorf("agent does not support removing docker images")
 	}
 
 	respCh := make(chan Res, 1)
@@ -2935,6 +3004,19 @@ func (s *Server) AgentOperationReceiptVersionForOrganization(organizationID, age
 		return 0
 	}
 	return connection.agent.OperationReceiptVersion
+}
+
+// DockerImageRemovalVersionForOrganization reports whether the live session can
+// remove a Docker image. It is zero for an agent that predates the protocol.
+func (s *Server) DockerImageRemovalVersionForOrganization(organizationID, agentID string) int {
+	if s == nil {
+		return 0
+	}
+	connection, ok := s.connectionForOrganization(organizationID, agentID)
+	if !ok {
+		return 0
+	}
+	return connection.agent.DockerImageRemovalVersion
 }
 
 // QueryAgentOperation reconciles a committed attempt without mutation or resend.

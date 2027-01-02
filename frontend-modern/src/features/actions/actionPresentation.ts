@@ -19,10 +19,12 @@ export const formatActionName = (value: string): string =>
       ? 'Check for operating system updates'
       : value === 'clean_package_cache'
         ? 'Clear downloaded package data'
-        : value
-            .replace(/[._-]+/g, ' ')
-            .trim()
-            .replace(/\b\w/g, (letter) => letter.toUpperCase());
+        : value === 'remove_image'
+          ? 'Remove Docker image'
+          : value
+              .replace(/[._-]+/g, ' ')
+              .trim()
+              .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const getActionOriginSurface = (origin?: ActionAuditOrigin): string =>
   origin?.surface.trim().toLowerCase() ?? '';
@@ -194,6 +196,7 @@ const CANONICAL_RESOURCE_KINDS: Record<string, string> = {
 
 const RESOURCE_TYPE_LABELS: Record<string, string> = {
   'app-container': 'App container',
+  'docker-image': 'Docker image',
   agent: 'Host agent',
   container: 'Container',
   lxc: 'Proxmox container',

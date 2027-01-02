@@ -154,7 +154,8 @@ func setAgentHeaders(req *http.Request, token string) {
 
 // Agent collects Docker / Podman metrics and posts them to Pulse.
 type Agent struct {
-	activeUpdates      sync.Map // container IDs being replaced or recovered
+	activeUpdates      sync.Map     // container IDs being replaced or recovered
+	imageUseMu         sync.RWMutex // read-held by container updates, write-held by image removal
 	leftoversChecked   atomic.Bool
 	filesystemObserver filesystemprobe.Observer
 	// Optional native-read seam for collection boundary tests. Production uses

@@ -77,7 +77,7 @@ func (p Planner) PlanWithPolicyFactors(req unified.ActionRequest, resource unifi
 	}
 
 	capability, ok := findCapability(resource.Capabilities, req.CapabilityName)
-	if !ok {
+	if !ok || (unified.ActionRequiresPerson(req.CapabilityName) && req.Actor.Kind != unified.ActionActorUser) {
 		return unified.ActionPlan{}, ErrCapabilityNotFound
 	}
 	if err := validateParams(req.Params, capability.Params); err != nil {

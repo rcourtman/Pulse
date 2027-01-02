@@ -134,6 +134,13 @@ func ValidateActionPreflightPayload(payload *ActionPreflightPayload) error {
 		}
 		typedRequestID = payload.DockerUpdate.RequestID
 	}
+	if payload.DockerImage != nil {
+		count++
+		if err := ValidateDockerImageRemovePayload(payload.DockerImage); err != nil {
+			return err
+		}
+		typedRequestID = payload.DockerImage.RequestID
+	}
 	if count != 1 {
 		return fmt.Errorf("action preflight requires exactly one typed operation")
 	}
@@ -153,6 +160,8 @@ func ActionPreflightBinding(payload ActionPreflightPayload) (operation string, v
 		return payload.DockerLifecycle.Operation, payload.DockerLifecycle.OperationVersion, payload.DockerLifecycle.RequestDigest
 	case payload.DockerUpdate != nil:
 		return payload.DockerUpdate.Operation, payload.DockerUpdate.OperationVersion, payload.DockerUpdate.RequestDigest
+	case payload.DockerImage != nil:
+		return payload.DockerImage.Operation, payload.DockerImage.OperationVersion, payload.DockerImage.RequestDigest
 	default:
 		return "", 0, ""
 	}

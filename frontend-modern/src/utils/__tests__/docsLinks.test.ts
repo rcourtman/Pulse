@@ -423,6 +423,14 @@ describe('docsLinks', () => {
     );
   });
 
+  it('documents image removal as an action only a signed-in person can start', () => {
+    const api = shippedGuide('API.md');
+    expect(api).toContain(
+      'Removing a Docker image\n(`remove_image`) needs a signed-in person: a token cannot plan, approve or\nexecute it',
+    );
+    expect(shippedGuide('DOCKER.md')).toContain('Patrol, Pulse\nAssistant and API tokens cannot.');
+  });
+
   it('separates server removal from persistent-data erasure', () => {
     const installation = installGuide();
     const removal = installation.split('## 🗑️ Uninstall')[1];

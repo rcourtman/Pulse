@@ -350,6 +350,8 @@ const (
 	msgTypeDockerContainerUpdateResult    messageType = "docker_container_update_result"
 	msgTypeDockerContainerObserve         messageType = "docker_container_observe"
 	msgTypeDockerContainerObserveResult   messageType = "docker_container_observe_result"
+	msgTypeDockerImageRemove              messageType = "docker_image_remove"
+	msgTypeDockerImageRemoveResult        messageType = "docker_image_remove_result"
 	msgTypeActionPreflight                messageType = "action_preflight"
 	msgTypeActionPreflightResult          messageType = "action_preflight_result"
 	msgTypeOperationQuery                 messageType = "agent_operation_query"
@@ -382,6 +384,9 @@ type registerPayload struct {
 	ActionPreflightVersion   int      `json:"action_preflight_version,omitempty"`
 	DockerObservationVersion int      `json:"docker_observation_version,omitempty"`
 	GuestExecGuardVersion    int      `json:"guest_exec_guard_version,omitempty"`
+
+	// See agentexec.DockerImageRemovalProtocolVersion.
+	DockerImageRemovalVersion int `json:"docker_image_removal_version,omitempty"`
 
 	// Reported by a collector only. See agentexec.ProxmoxGuestStartProtocolVersion.
 	ProxmoxGuestStartVersion     int    `json:"proxmox_guest_start_version,omitempty"`
@@ -824,6 +829,8 @@ func (c *CommandClient) sendRegistration(conn *websocket.Conn) error {
 		DockerObservationVersion: agentexec.DockerContainerObservationProtocolVersion,
 		GuestExecGuardVersion:    c.guestExecGuardVersion(),
 
+		DockerImageRemovalVersion: c.dockerImageRemovalVersion(),
+
 		ProxmoxGuestStartVersion:     capabilities.ProxmoxGuestStartVersion,
 		ProxmoxGuestStartUnavailable: capabilities.ProxmoxGuestStartUnavailable,
 		HostPackageUpdateVersion:     capabilities.HostPackageUpdateVersion,
@@ -1118,6 +1125,16 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 				c.handleDockerContainerLifecycle(ctx, conn, payload)
 			})
 
+		case msgTypeDockerImageRemove:
+			payload, err := agentexec.DecodeDockerImageRemovePayload(msg.Payload)
+			if err != nil {
+				c.logger.Warn().Err(err).Msg("Dropping invalid docker image remove request")
+				continue
+			}
+			c.launchCancellableRequest(conn, payload.RequestID, payload.Operation, func() {
+				c.handleDockerImageRemove(ctx, conn, payload)
+			})
+
 		case msgTypeOperationQuery:
 			query, err := operationreceipt.DecodeQuery(msg.Payload)
 			if err != nil {
@@ -1217,6 +1234,8 @@ func (c *CommandClient) handleActionPreflight(ctx context.Context, conn *websock
 		result.Feasible, result.ReasonCode = c.preflightDockerLifecycle(preflightCtx, *payload.DockerLifecycle)
 	case payload.DockerUpdate != nil:
 		result.Feasible, result.ReasonCode = c.preflightDockerUpdate(preflightCtx, *payload.DockerUpdate)
+	case payload.DockerImage != nil:
+		result.Feasible, result.ReasonCode = c.preflightDockerImageRemove(preflightCtx, *payload.DockerImage)
 	default:
 		result.ReasonCode = agentexec.ActionRefusalContractInvalid
 	}
@@ -1630,6 +1649,16 @@ func hostOperationReceiptConfig() operationreceipt.Config {
 				return err
 			}
 			if result.RequestID != identity.AttemptID || result.ActionID != identity.ActionID || result.Operation != identity.OperationKind || result.OperationVersion != identity.OperationVersion || result.RequestDigest != identity.RequestDigest {
+				return operationreceipt.ErrBindingConflict
+			}
+			return nil
+		}},
+		agentexec.DockerImageRemoveReceiptKind: {agentexec.DockerImageRemoveReceiptVersion: func(identity operationreceipt.Identity, payload json.RawMessage) error {
+			result, err := agentexec.DecodeDockerImageRemoveResultPayload(payload)
+			if err != nil {
+				return err
+			}
+			if !agentexec.DockerImageRemoveResultMatchesIdentity(identity, result) {
 				return operationreceipt.ErrBindingConflict
 			}
 			return nil

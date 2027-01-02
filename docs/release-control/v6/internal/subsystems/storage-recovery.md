@@ -5563,6 +5563,13 @@ Patrol's catalog `reads` fact, set in `internal/api/patrol_action_broker.go`,
 reads existing resource state and writes nothing. It opens no storage,
 backup or recovery path.
 
+### Docker image removal touches no storage or recovery data
+
+`internal/api/docker_image_action_executor.go` removes one unused Docker image
+after a person confirms it. It touches no volume, container, backup or recovery
+point, and it offers no rollback: its result says to pull or build the image
+again. Storage and recovery views read nothing from it.
+
 ### Commands-off refusal reasons open no storage or recovery path
 
 The `internal/api` action executors now report `host_commands_disabled` apart

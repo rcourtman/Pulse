@@ -32,6 +32,14 @@ const imageIdentityTokens = (image: Resource): Set<string> =>
       .filter((value): value is string => value.length > 0),
   );
 
+// The same image can be on several hosts, and a container uses only the copy on
+// its own host.
+const onOtherHost = (container: Resource, image: Resource): boolean => {
+  const containerHost = trimmed(container.docker?.hostSourceId);
+  const imageHost = trimmed(image.docker?.hostSourceId);
+  return containerHost !== '' && imageHost !== '' && containerHost !== imageHost;
+};
+
 const containerUsesImage = (container: Resource, tokens: ReadonlySet<string>): boolean =>
   [container.docker?.image, container.docker?.imageId]
     .map(trimmed)
@@ -73,7 +81,9 @@ export function getDockerImageOperationalPresentation(
   containers: readonly Resource[] = [],
 ): DockerImageOperationalPresentation {
   const tokens = imageIdentityTokens(image);
-  const consumers = containers.filter((container) => containerUsesImage(container, tokens));
+  const consumers = containers.filter(
+    (container) => !onOtherHost(container, image) && containerUsesImage(container, tokens),
+  );
   const reportedCount = Math.max(0, image.docker?.imageContainers ?? 0);
   const consumerCount = Math.max(reportedCount, consumers.length);
   const updateStates = [image, ...consumers]

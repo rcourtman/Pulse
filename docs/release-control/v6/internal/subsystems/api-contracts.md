@@ -13773,6 +13773,17 @@ field set do not change; before them a current agent's failed pull counted as
 of how the container was set up. They count as `target_changed`, as they did
 under `target_precondition_failed`, and their reason says what to do instead of
 asking for a new plan.
+The image removal codes fill the same counters: `docker_image_in_use`,
+`docker_image_several_names` and `docker_image_has_children` count as
+`target_changed`, `docker_image_kept_for_rollback` and `docker_update_running`
+as `prerequisite`.
+
+`remove_image` uses the existing plan, decision and execute routes, and a person
+must make each call. The lifecycle service refuses a plan, an approval or a run
+by an API token, a service or a policy, and
+`GET /api/agent/resource-capabilities/{id}` does not list the capability.
+`dockerImageActionExecutor` reports success only when the agent read back that
+the image is gone.
 
 Schema v10 adds `pulse_intelligence_patrol_blocked_cause`: the fixed machine
 cause code (for example `provider_not_configured`) exported only while an

@@ -263,6 +263,11 @@ var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
 	"cleanup_inventory_changed":           {},
 	"image_unchanged":                     {},
 	"docker_unnamed_volume":               {},
+	"docker_image_in_use":                 {},
+	"docker_image_kept_for_rollback":      {},
+	"docker_image_several_names":          {},
+	"docker_image_has_children":           {},
+	"docker_update_running":               {},
 	"docker_removed_on_stop":              {},
 	"target_inspection_unavailable":       {},
 	"package_manager_busy":                {},
@@ -448,12 +453,14 @@ func pulseIntelligenceApprovedActionRefusalCategory(reason string) string {
 	case "action_dry_run_only", "action_execution_unavailable", "agent_capability_unavailable":
 		return "capability"
 	case "target_state_changed", "target_precondition_failed", "package_inventory_changed", "cleanup_inventory_changed",
-		"image_unchanged", "docker_unnamed_volume", "docker_removed_on_stop":
+		"image_unchanged", "docker_unnamed_volume", "docker_removed_on_stop",
+		"docker_image_in_use", "docker_image_several_names", "docker_image_has_children":
 		return "target_changed"
 	case "target_inspection_unavailable", "package_manager_busy", "package_index_refresh_failed",
 		"package_index_refresh_dns_failed", "package_index_refresh_unreachable", "package_index_refresh_rejected", "package_index_refresh_untrusted", "package_index_refresh_disk_full",
 		"package_preflight_failed", "package_preflight_timed_out", "package_manager_unhealthy", "cleanup_preflight_failed",
-		"image_pull_failed", "container_stop_failed", "container_rename_failed":
+		"image_pull_failed", "container_stop_failed", "container_rename_failed",
+		"docker_image_kept_for_rollback", "docker_update_running":
 		return "prerequisite"
 	case "action_contract_invalid":
 		return "contract"

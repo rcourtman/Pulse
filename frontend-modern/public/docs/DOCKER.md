@@ -931,6 +931,38 @@ Pulse can start, stop, and restart Docker / Podman containers directly from the 
 - Actions are unavailable while the host's Docker inventory is stale or the agent is disconnected.
 - In read-only or demo sessions, container start, stop, and restart controls are hidden in the resource detail drawer and replaced with `—` (`"Container actions are disabled in read-only mode"`) in the Docker table.
 
+## Remove an unused image
+
+Old images stay on a host after an update and take up space. Under
+**Docker → Images**, an image that no container uses has a **Remove image**
+button, in its row and in its details. Filter by **Unused** to find them.
+
+Pulse shows the image, the host and the space first, and removes nothing until
+you confirm. The space is **up to** the shown size, because images share layers
+and a shared layer stays. Pulse cannot undo a removal. To use the image again,
+pull it or build it again.
+
+Right before it removes the image, the agent checks it again on the host. It
+removes only the exact image you saw, and never by force. It leaves the image in
+place when:
+
+- any container uses it, including a stopped one
+- Pulse keeps it to undo a recent container update. This usually ends within 30
+  minutes of the update
+- a container update is running on the host
+- its tag moved to another image since you looked
+
+Pulse never removes containers, volumes or the build cache here, and it does not
+remove images on its own. Only a signed-in person can use this. Patrol, Pulse
+Assistant and API tokens cannot.
+
+The button needs the same [agent setup](#requirements-1) as starting and stopping
+containers, and an agent version that supports it. There is no button for:
+
+- an image with more than one tag. Docker removes those only by force or one
+  name at a time. Use `docker image rm <name>` on the host
+- Podman hosts
+
 ---
 
 ## 🛠️ Troubleshooting

@@ -437,6 +437,8 @@ func (a *Agent) handleUpdateContainerCommand(ctx context.Context, target TargetC
 //
 // The progressFn callback is called at each step to report progress to Pulse.
 func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID string, progressFn func(step string)) ContainerUpdateResult {
+	a.imageUseMu.RLock()
+	defer a.imageUseMu.RUnlock()
 	updateCtx, cancel := context.WithTimeout(ctx, dockerUpdateOverallTimeout)
 	defer cancel()
 	ctx = updateCtx

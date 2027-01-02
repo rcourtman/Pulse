@@ -97,7 +97,7 @@ func advertisedCapabilityNames(resource unifiedresources.Resource) []string {
 // action lifecycle applies when it plans.
 func advertisedActionName(resource unifiedresources.Resource, action string) (string, bool) {
 	action = strings.ToLower(strings.TrimSpace(action))
-	if action == "" {
+	if action == "" || unifiedresources.ActionRequiresPerson(action) {
 		return "", false
 	}
 	if _, found := actionplanner.FindCapability(resource.Capabilities, action); found {

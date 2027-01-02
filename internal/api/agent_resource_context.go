@@ -759,9 +759,7 @@ func (h *AgentContextHandler) HandleResourceCapabilities(w http.ResponseWriter, 
 	// always a JSON array, never null. A resource advertising nothing is a
 	// valid, actionable answer (the signal to skip plan_action).
 	capabilities := []unified.ResourceCapability{}
-	if len(resource.Capabilities) > 0 {
-		capabilities = append(capabilities, resource.Capabilities...)
-	}
+	capabilities = append(capabilities, unified.AutomationCapabilities(resource.Capabilities)...)
 
 	bundle := AgentResourceCapabilities{
 		ResourceID:   resourceID,

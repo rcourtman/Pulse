@@ -220,7 +220,7 @@ func allowedActionRunnerMessage(message messageType) bool {
 	case msgTypePong,
 		msgTypeHostStorageCleanup, msgTypeHostUpdate, msgTypeProxmoxGuestLifecycle,
 		msgTypeDockerContainerLifecycle, msgTypeDockerContainerUpdate,
-		msgTypeDockerContainerObserve, msgTypeActionPreflight,
+		msgTypeDockerContainerObserve, msgTypeDockerImageRemove, msgTypeActionPreflight,
 		msgTypeOperationQuery, msgTypeCancelCmd:
 		return true
 	default:

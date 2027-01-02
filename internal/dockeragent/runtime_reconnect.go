@@ -172,6 +172,10 @@ func (s *swappableDockerClient) ConfigList(ctx context.Context, options dockerCo
 	return s.get().ConfigList(ctx, options)
 }
 
+func (s *swappableDockerClient) ImageRemove(ctx context.Context, imageID string) error {
+	return s.get().ImageRemove(ctx, imageID)
+}
+
 func (s *swappableDockerClient) ImageInspectWithRaw(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
 	return s.get().ImageInspectWithRaw(ctx, imageID)
 }

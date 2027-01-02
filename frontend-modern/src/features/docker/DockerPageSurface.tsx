@@ -312,6 +312,7 @@ export function DockerPageSurface() {
                 <DockerImagesTable
                   resources={model().images}
                   relatedContainers={model().containers}
+                  onImageRemovalSettled={refreshDockerResources}
                   emptyIcon={dockerIcon()}
                   emptyTitle="No images"
                   emptyDescription="Images appear here when a Docker or Podman host reports local image inventory."

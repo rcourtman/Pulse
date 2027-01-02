@@ -160,6 +160,7 @@ const (
 	agentLookupIdentity
 	agentLookupReceiptVersion
 	agentLookupActionRunner
+	agentLookupImageRemovalVersion
 )
 
 type agentLookupKey struct {
@@ -473,6 +474,9 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 		readiness.Reason = "This container keeps data in a volume without a name, and a replacement would start with an empty one. Update it with the tool that created it, such as Docker Compose, or give the volume a name first."
 	case agentexec.ActionRefusalDockerRemovedOnStop:
 		readiness.Reason = "This container is set to be deleted when it stops, so Pulse could not bring it back if the update failed. Update it by starting it again from the new image."
+	case agentexec.ActionRefusalDockerImageInUse, agentexec.ActionRefusalDockerImageKeptForRollback, agentexec.ActionRefusalDockerImageSeveralNames,
+		agentexec.ActionRefusalDockerImageHasChildren, agentexec.ActionRefusalDockerUpdateRunning:
+		readiness.Reason = dockerImageRefusalReason(readiness.ReasonCode)
 	case agentexec.ActionRefusalPackageManagerBusy:
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
 	case agentexec.ActionRefusalPackageInstallNotStarted:
