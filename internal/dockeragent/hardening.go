@@ -34,9 +34,12 @@ const (
 	// stats. Summary changes invalidate the entry immediately; this ceiling
 	// bounds staleness for out-of-band network changes (#1729).
 	dockerInactiveInspectRefreshInterval = 15 * time.Minute
-	dockerSwarmListCallTimeout           = 20 * time.Second
-	dockerCleanupCallTimeout             = 15 * time.Second
-	dockerUpdateCallTimeout              = 2 * time.Minute
+	// dockerLocalImageRefreshInterval bounds how long the digests read from an
+	// image are reused. A change seen in the image list ends it sooner.
+	dockerLocalImageRefreshInterval = 15 * time.Minute
+	dockerSwarmListCallTimeout      = 20 * time.Second
+	dockerCleanupCallTimeout        = 15 * time.Second
+	dockerUpdateCallTimeout         = 2 * time.Minute
 	// dockerImagePullTimeout bounds the image download inside an update. A
 	// multi-gigabyte image on a slow link outlasts the per-call timeout, and
 	// a cut-off pull must fail the update rather than recreate the container

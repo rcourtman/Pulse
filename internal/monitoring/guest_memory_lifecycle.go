@@ -28,6 +28,7 @@ func (m *Monitor) clearGuestMemoryCache(instanceName, node string, vmid int) {
 	m.rrdCacheMu.Lock()
 	m.invalidateGuestMemoryFetchLocked(key)
 	delete(m.vmAgentMemCache, key)
+	delete(m.guestAgentUncertain, key)
 	m.rrdCacheMu.Unlock()
 }
 
@@ -58,6 +59,11 @@ func (m *Monitor) retireGuestMemoryCache(instanceName string) {
 	for key := range m.vmFSInfoCache {
 		if guestMemoryCacheBelongsToInstance(key, instanceName) {
 			delete(m.vmFSInfoCache, key)
+		}
+	}
+	for key := range m.guestAgentUncertain {
+		if guestMemoryCacheBelongsToInstance(key, instanceName) {
+			delete(m.guestAgentUncertain, key)
 		}
 	}
 }

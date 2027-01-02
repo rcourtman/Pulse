@@ -174,6 +174,12 @@ func (m *Manager) interruptGuestMetricRuns(guestID, saveReason string) {
 	m.interruptGuestFilesystemMetricRuns(guestID)
 }
 
+// InterruptUnreachableGuestMetricRuns does the same for a guest whose server
+// does not answer. The guest's open alerts stay as they are.
+func (m *Manager) InterruptUnreachableGuestMetricRuns(guestID string) {
+	m.interruptGuestMetricRuns(guestID, "guest-unreachable")
+}
+
 // Failed/expired guest disk inventory can be empty. Interrupt the tracked
 // identities, not only rows still present in the retained display snapshot.
 // Match the same logical guest across node moves; do not resolve its alerts

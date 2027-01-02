@@ -139,26 +139,10 @@ export const ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP =
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP =
   'PagerDuty Events API v2 requires your Integration Key as routing_key.';
 export const ALERT_WEBHOOK_CANCEL_LABEL = 'Cancel';
-const ALERT_WEBHOOK_TEST_LABEL = 'Test';
-const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
-const ALERT_WEBHOOK_TESTING_ASCII_LABEL = 'Testing...';
 export const ALERT_WEBHOOK_TEST_FAILURE = 'Failed to send test webhook';
-const ALERT_WEBHOOKS_SECTION_TITLE = 'Webhooks';
-const ALERT_WEBHOOKS_SECTION_DESCRIPTION =
-  'Discord, Telegram, Slack, Teams, ntfy, Gotify, Pushover, PagerDuty or any HTTP endpoint.';
-const ALERT_WEBHOOK_ADD_SUCCESS = 'Webhook added successfully';
-const ALERT_WEBHOOK_ADD_FAILURE = 'Failed to add webhook';
-const ALERT_WEBHOOK_UPDATE_SUCCESS = 'Webhook updated successfully';
-const ALERT_WEBHOOK_UPDATE_FAILURE = 'Failed to update webhook';
-const ALERT_WEBHOOK_DELETE_SUCCESS = 'Webhook deleted successfully';
-const ALERT_WEBHOOK_DELETE_FAILURE = 'Failed to delete webhook';
 export const ALERT_WEBHOOK_ADD_LABEL = 'Add Webhook';
 export const ALERT_WEBHOOK_EDIT_LABEL = 'Edit';
 export const ALERT_WEBHOOK_DELETE_LABEL = 'Delete';
-const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
-const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
-const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
-const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
 export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable a webhook to test it.';
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
@@ -194,6 +178,58 @@ function isTeamsWorkflowHost(hostname: string): boolean {
 function isTeamsConnectorHost(hostname: string): boolean {
   return hostname.endsWith('.webhook.office.com');
 }
+
+type KnownWebhookServiceEntry = readonly [
+  service: AlertWebhookService,
+  matches: (host: string, lowerPath: string) => boolean,
+  message: string,
+];
+
+const KNOWN_WEBHOOK_SERVICES: readonly KnownWebhookServiceEntry[] = [
+  [
+    'discord',
+    (host, path) =>
+      ALERT_WEBHOOK_DISCORD_HOSTS.has(host) &&
+      /^\/api\/(?:v\d+\/)?webhooks\//.test(path) &&
+      !/\/(?:slack|github)\/*$/.test(path),
+    'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
+  ],
+  [
+    'slack',
+    (host, path) => host === 'hooks.slack.com' && path.startsWith('/services/'),
+    'This looks like a Slack webhook URL. Switch Service Type to Slack so Pulse formats Block Kit payloads and enforces Slack limits.',
+  ],
+  [
+    'telegram',
+    (host, path) => host === 'api.telegram.org' && path.startsWith('/bot'),
+    'This looks like a Telegram Bot API URL. Switch Service Type to Telegram so Pulse formats HTML messages, extracts chat_id, and splits long batches.',
+  ],
+  [
+    'pushover',
+    (host) => host === 'api.pushover.net',
+    'This looks like a Pushover Messages API URL. Switch Service Type to Pushover so Pulse includes token/user fields and enforces Pushover limits.',
+  ],
+  [
+    'pagerduty',
+    (host) => host === 'events.pagerduty.com',
+    'This looks like a PagerDuty Events API v2 URL. Switch Service Type to PagerDuty so Pulse formats trigger/resolve events and deduplication keys.',
+  ],
+  [
+    'ntfy',
+    (host) => host === 'ntfy.sh',
+    'This looks like an ntfy.sh URL. Switch Service Type to ntfy so Pulse sends plain-text alerts with Title, Priority, and Tags headers.',
+  ],
+  [
+    'teams-adaptive',
+    (host) => isTeamsWorkflowHost(host),
+    'This looks like a Microsoft Teams Workflows URL. Switch Service Type to Teams (Adaptive) so Pulse sends an Adaptive Card payload.',
+  ],
+  [
+    'teams-adaptive',
+    (host) => isTeamsConnectorHost(host),
+    'This looks like a Microsoft Teams webhook URL. Switch Service Type to Teams (Adaptive) for Adaptive Cards, or Microsoft Teams for legacy MessageCard.',
+  ],
+];
 
 function replaceUrlPath(
   rawUrl: string,
@@ -464,6 +500,16 @@ export function getAlertWebhookUrlIssue(
         };
       }
       const segments = normalizedPath.split('/').filter(Boolean);
+      if (/^botbot\d+:/i.test(segments[0])) {
+        const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+          rawPath.replace(/^\/botbot(?=\d+:)/i, '/bot'),
+        );
+        return {
+          message:
+            'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+          ...(suggestedUrl ? { actionLabel: 'Remove duplicate "bot"', suggestedUrl } : {}),
+        };
+      }
       if (segments.length >= 2 && segments[segments.length - 1].toLowerCase() === 'getupdates') {
         const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
           rawPath.replace(/\/getupdates\/*$/i, '/sendMessage'),
@@ -510,12 +556,66 @@ export function getAlertWebhookUrlIssue(
   if (
     normalizedService === 'discord' &&
     !trimmed.includes('{{') &&
-    ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) &&
-    parsed.pathname.toLowerCase().startsWith('/channels/')
+    ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost)
   ) {
+    const lowerPath = parsed.pathname.toLowerCase();
+    if (lowerPath.startsWith('/channels/')) {
+      return {
+        message:
+          'This is a Discord channel link, not a webhook URL. Copy the webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+      };
+    }
+    const compatMatch = /^\/api\/(?:v\d+\/)?webhooks\/.+\/(slack|github)\/*$/i.exec(
+      parsed.pathname,
+    );
+    if (compatMatch) {
+      const suffix = compatMatch[1].toLowerCase();
+      const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+        rawPath.replace(/\/(?:slack|github)\/*$/i, ''),
+      );
+      return {
+        message: `Discord webhook URLs ending in /${suffix} reject Pulse’s Discord embed payloads. Remove /${suffix}.`,
+        ...(suggestedUrl ? { actionLabel: `Remove /${suffix}`, suggestedUrl } : {}),
+      };
+    }
+    if (!/^\/api\/(?:v\d+\/)?webhooks\/[^/]+/i.test(parsed.pathname)) {
+      return {
+        message:
+          'Enter a Discord webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+      };
+    }
+  }
+
+  if (
+    normalizedService === 'slack' &&
+    !trimmed.includes('{{') &&
+    (bareHost === 'slack.com' || bareHost.endsWith('.slack.com'))
+  ) {
+    if (bareHost !== 'hooks.slack.com') {
+      return {
+        message:
+          'This is a Slack workspace or channel link, not an Incoming Webhook URL. Copy the webhook URL from Slack Apps → Incoming Webhooks (https://hooks.slack.com/services/...).',
+      };
+    }
+    if (!/^\/services\/[^/]+/i.test(parsed.pathname)) {
+      return {
+        message: 'Slack Incoming Webhook URLs must use https://hooks.slack.com/services/....',
+      };
+    }
+  }
+
+  if (
+    normalizedService === 'gotify' &&
+    !trimmed.includes('{{') &&
+    /\/message\/message(?:\/|$)/i.test(parsed.pathname)
+  ) {
+    const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+      rawPath.replace(/(?:\/message){2,}(?=\/|$)/i, '/message'),
+    );
     return {
       message:
-        'This is a Discord channel link, not a webhook URL. Copy the webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+        'Gotify webhook URL repeats /message in the path (/message/message). Use a single /message endpoint.',
+      ...(suggestedUrl ? { actionLabel: 'Remove duplicate "/message"', suggestedUrl } : {}),
     };
   }
 
@@ -577,73 +677,6 @@ export function getAlertWebhookUrlNotice(
   const bareHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const lowerPath = parsed.pathname.toLowerCase();
 
-  if (normalizedService === 'generic' && !payloadTemplate.trim()) {
-    if (ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) && lowerPath.startsWith('/api/webhooks/')) {
-      return {
-        message:
-          'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
-        actionLabel: 'Switch to Discord',
-        suggestedService: 'discord',
-      };
-    }
-    if (bareHost === 'hooks.slack.com' && lowerPath.startsWith('/services/')) {
-      return {
-        message:
-          'This looks like a Slack webhook URL. Switch Service Type to Slack so Pulse formats Block Kit payloads and enforces Slack limits.',
-        actionLabel: 'Switch to Slack',
-        suggestedService: 'slack',
-      };
-    }
-    if (bareHost === 'api.telegram.org' && lowerPath.startsWith('/bot')) {
-      return {
-        message:
-          'This looks like a Telegram Bot API URL. Switch Service Type to Telegram so Pulse formats HTML messages, extracts chat_id, and splits long batches.',
-        actionLabel: 'Switch to Telegram',
-        suggestedService: 'telegram',
-      };
-    }
-    if (bareHost === 'api.pushover.net') {
-      return {
-        message:
-          'This looks like a Pushover Messages API URL. Switch Service Type to Pushover so Pulse includes token/user fields and enforces Pushover limits.',
-        actionLabel: 'Switch to Pushover',
-        suggestedService: 'pushover',
-      };
-    }
-    if (bareHost === 'events.pagerduty.com') {
-      return {
-        message:
-          'This looks like a PagerDuty Events API v2 URL. Switch Service Type to PagerDuty so Pulse formats trigger/resolve events and deduplication keys.',
-        actionLabel: 'Switch to PagerDuty',
-        suggestedService: 'pagerduty',
-      };
-    }
-    if (bareHost === 'ntfy.sh') {
-      return {
-        message:
-          'This looks like an ntfy.sh URL. Switch Service Type to ntfy so Pulse sends plain-text alerts with Title, Priority, and Tags headers.',
-        actionLabel: 'Switch to ntfy',
-        suggestedService: 'ntfy',
-      };
-    }
-    if (isTeamsWorkflowHost(bareHost)) {
-      return {
-        message:
-          'This looks like a Microsoft Teams Workflows URL. Switch Service Type to Teams (Adaptive) so Pulse sends an Adaptive Card payload.',
-        actionLabel: 'Switch to Teams (Adaptive)',
-        suggestedService: 'teams-adaptive',
-      };
-    }
-    if (isTeamsConnectorHost(bareHost)) {
-      return {
-        message:
-          'This looks like a Microsoft Teams webhook URL. Switch Service Type to Teams (Adaptive) for Adaptive Cards, or Microsoft Teams for legacy MessageCard.',
-        actionLabel: 'Switch to Teams (Adaptive)',
-        suggestedService: 'teams-adaptive',
-      };
-    }
-  }
-
   if (normalizedService === 'teams' && isTeamsWorkflowHost(bareHost)) {
     return {
       message:
@@ -651,6 +684,23 @@ export function getAlertWebhookUrlNotice(
       actionLabel: 'Switch to Teams (Adaptive)',
       suggestedService: 'teams-adaptive',
     };
+  }
+
+  const matchedService = KNOWN_WEBHOOK_SERVICES.find(([, matches]) => matches(bareHost, lowerPath));
+  if (matchedService) {
+    const [suggestedService, , message] = matchedService;
+    const allowMatch =
+      normalizedService === 'generic'
+        ? !payloadTemplate.trim()
+        : suggestedService !== normalizedService &&
+          !(normalizedService === 'teams' && isTeamsConnectorHost(bareHost));
+    if (allowMatch) {
+      return {
+        message,
+        actionLabel: `Switch to ${getAlertWebhookServiceLabel(suggestedService)}`,
+        suggestedService,
+      };
+    }
   }
 
   if (normalizedService === 'gotify') {
@@ -876,17 +926,12 @@ export function getAlertWebhookHeadersNotice(
   return null;
 }
 
-export function getAlertWebhookDeleteConfirmPrompt(name: string) {
-  const label = name.trim() || 'this webhook';
-  return `Delete "${label}"?`;
-}
+export const getAlertWebhookDeleteConfirmPrompt = (name: string) =>
+  `Delete "${name.trim() || 'this webhook'}"?`;
 
 export function getAlertWebhookMissingRequiredMessage(missingLabels: readonly string[]) {
   const items = missingLabels.map((item) => item.trim()).filter(Boolean);
-  if (items.length === 0) return '';
-  if (items.length === 1) return `Enter ${items[0]} to save or test.`;
-  if (items.length === 2) return `Enter ${items[0]} and ${items[1]} to save or test.`;
-  return `Enter ${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]} to save or test.`;
+  return items.length ? `Enter ${formatHumanList(items)} to save or test.` : '';
 }
 
 export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) {
@@ -897,61 +942,41 @@ export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) 
   }));
 }
 
-function getServicePresentation(service: string): AlertWebhookServicePresentation | undefined {
-  return ALERT_WEBHOOK_SERVICE_PRESENTATION[service.trim().toLowerCase() as AlertWebhookService];
-}
+const getServicePresentation = (service: string): AlertWebhookServicePresentation | undefined =>
+  ALERT_WEBHOOK_SERVICE_PRESENTATION[service.trim().toLowerCase() as AlertWebhookService];
 
-function getAlertWebhookServiceLabel(service: string) {
-  return getServicePresentation(service)?.label || service;
-}
+export const getAlertWebhookServiceLabel = (service: string) =>
+  getServicePresentation(service)?.label || service;
 
-export function getAlertWebhookServiceLabelFromTemplates(
+const getTemplateOrPresentation = (service: string, templates: AlertWebhookTemplate[] = []) =>
+  templates.find((item) => item.service === service) ?? getServicePresentation(service);
+
+export const getAlertWebhookServiceLabelFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template?.label?.trim()) {
-    return template.label.trim();
-  }
-  return getAlertWebhookServiceLabel(service);
-}
+) =>
+  templates.find((item) => item.service === service)?.label?.trim() ||
+  getAlertWebhookServiceLabel(service);
 
-export function getAlertWebhookMentionPlaceholderFromTemplates(
+export const getAlertWebhookMentionPlaceholderFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return template.mentionPlaceholder?.trim() || ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
-  }
-  return (
-    getServicePresentation(service)?.mentionPlaceholder ||
-    ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER
-  );
-}
+) =>
+  getTemplateOrPresentation(service, templates)?.mentionPlaceholder?.trim() ||
+  ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
 
-export function getAlertWebhookMentionHelpFromTemplates(
+export const getAlertWebhookMentionHelpFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return template.mentionHelp?.trim() || '';
-  }
-  return getServicePresentation(service)?.mentionHelp || '';
-}
+) => getTemplateOrPresentation(service, templates)?.mentionHelp?.trim() || '';
 
-export function hasAlertWebhookMentionSupportFromTemplates(
+export const hasAlertWebhookMentionSupportFromTemplates = (
   service: string,
   templates: AlertWebhookTemplate[] = [],
-) {
-  const template = templates.find((item) => item.service === service);
-  if (template) {
-    return Boolean(template.mentionPlaceholder?.trim() || template.mentionHelp?.trim());
-  }
-  const fallback = getServicePresentation(service);
-  return Boolean(fallback?.mentionPlaceholder || fallback?.mentionHelp);
-}
+) => {
+  const entry = getTemplateOrPresentation(service, templates);
+  return Boolean(entry?.mentionPlaceholder?.trim() || entry?.mentionHelp?.trim());
+};
 
 export function getAlertWebhookCustomFieldPresets(service: string) {
   return ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS[service.trim().toLowerCase()];
@@ -1037,55 +1062,23 @@ export function normalizeAlertWebhookCustomFields(
   return normalized;
 }
 
-export function getAlertWebhookSummaryLabel(enabledCount: number, totalCount: number) {
-  return `${enabledCount} of ${totalCount} webhooks enabled`;
-}
-
-export function getAlertWebhookToggleAllLabel(enabled: boolean) {
-  return enabled ? ALERT_WEBHOOK_ENABLE_ALL_LABEL : ALERT_WEBHOOK_DISABLE_ALL_LABEL;
-}
-
-export function getAlertWebhookToggleLabel(enabled: boolean) {
-  return enabled ? ALERT_WEBHOOK_ENABLED_LABEL : ALERT_WEBHOOK_DISABLED_LABEL;
-}
-
-export function getAlertWebhookTestLabel(isTesting: boolean, ascii = false) {
-  if (!isTesting) {
-    return ALERT_WEBHOOK_TEST_LABEL;
-  }
-  return ascii ? ALERT_WEBHOOK_TESTING_ASCII_LABEL : ALERT_WEBHOOK_TESTING_LABEL;
-}
-
-export function getAlertWebhookTestFailure() {
-  return ALERT_WEBHOOK_TEST_FAILURE;
-}
-
-export function getAlertWebhooksSectionTitle() {
-  return ALERT_WEBHOOKS_SECTION_TITLE;
-}
-
-export function getAlertWebhooksSectionDescription() {
-  return ALERT_WEBHOOKS_SECTION_DESCRIPTION;
-}
-
-export function getAlertWebhookMutationSuccess(action: 'add' | 'update' | 'delete') {
-  switch (action) {
-    case 'add':
-      return ALERT_WEBHOOK_ADD_SUCCESS;
-    case 'update':
-      return ALERT_WEBHOOK_UPDATE_SUCCESS;
-    default:
-      return ALERT_WEBHOOK_DELETE_SUCCESS;
-  }
-}
-
-export function getAlertWebhookMutationFailure(action: 'add' | 'update' | 'delete') {
-  switch (action) {
-    case 'add':
-      return ALERT_WEBHOOK_ADD_FAILURE;
-    case 'update':
-      return ALERT_WEBHOOK_UPDATE_FAILURE;
-    default:
-      return ALERT_WEBHOOK_DELETE_FAILURE;
-  }
-}
+export const getAlertWebhookSummaryLabel = (enabledCount: number, totalCount: number) =>
+  `${enabledCount} of ${totalCount} webhooks enabled`;
+export const getAlertWebhookToggleAllLabel = (enabled: boolean) =>
+  enabled ? 'Enable All' : 'Disable All';
+export const getAlertWebhookToggleLabel = (enabled: boolean) => (enabled ? 'Enabled' : 'Disabled');
+export const getAlertWebhookTestLabel = (isTesting: boolean, ascii = false) =>
+  !isTesting ? 'Test' : ascii ? 'Testing...' : 'Testing…';
+export const getAlertWebhookTestFailure = () => ALERT_WEBHOOK_TEST_FAILURE;
+export const getAlertWebhooksSectionTitle = () => 'Webhooks';
+export const getAlertWebhooksSectionDescription = () =>
+  'Discord, Telegram, Slack, Teams, ntfy, Gotify, Pushover, PagerDuty or any HTTP endpoint.';
+const WEBHOOK_MUTATION_LABELS = {
+  add: ['Webhook added successfully', 'Failed to add webhook'],
+  update: ['Webhook updated successfully', 'Failed to update webhook'],
+  delete: ['Webhook deleted successfully', 'Failed to delete webhook'],
+} as const;
+export const getAlertWebhookMutationSuccess = (action: 'add' | 'update' | 'delete') =>
+  WEBHOOK_MUTATION_LABELS[action][0];
+export const getAlertWebhookMutationFailure = (action: 'add' | 'update' | 'delete') =>
+  WEBHOOK_MUTATION_LABELS[action][1];

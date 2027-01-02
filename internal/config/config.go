@@ -820,6 +820,12 @@ func ResolveRuntimeDataDir(explicitPath string) string {
 	return utils.ResolveDataDirWithDefault(explicitPath, defaultDataDir)
 }
 
+// ConfiguredRuntimeDataDir returns the runtime data directory as the operator
+// named it, without following a link.
+func ConfiguredRuntimeDataDir() string {
+	return utils.ConfiguredDataDir(defaultDataDir)
+}
+
 // parsePollingIntervalEnv reads an environment variable that represents a polling
 // interval (accepts Go duration strings like "30s" or plain integer seconds),
 // validates that it meets a minimum, and returns the parsed duration. Returns

@@ -211,6 +211,7 @@ func (u *updateActivator) Stage(ctx context.Context, request UpdateStageRequest)
 	if err := u.validateDirectory(u.stagingDir); err != nil {
 		return UpdateStageResult{}, invalidArtifact("update staging root is invalid")
 	}
+	u.removeAbandonedFiles(request.ArtifactID)
 	destination := filepath.Join(u.stagingDir, request.ArtifactID)
 	if err := u.installStagedArtifact(destination, artifact, signature); err != nil {
 		return UpdateStageResult{}, &ProviderError{Code: ErrorInternal, Message: "promote quarantined artifact into root staging"}
@@ -593,6 +594,9 @@ func (u *updateActivator) removeStagedArtifact(artifactID string) error {
 	for _, name := range []string{"pulse-agent", "pulse-agent.sig"} {
 		path := filepath.Join(destination, name)
 		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // An earlier cleanup was cut short after removing it.
+		}
 		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return errors.New("unsafe staged artifact cleanup target")
 		}
@@ -604,6 +608,38 @@ func (u *updateActivator) removeStagedArtifact(artifactID string) error {
 		return err
 	}
 	return syncDirectory(u.stagingDir)
+}
+
+// removeAbandonedFiles deletes the binaries of earlier attempts that were never
+// activated, or that a killed helper left half written. Each attempt has a new
+// identity, so nothing else would ever remove them.
+func (u *updateActivator) removeAbandonedFiles(artifactID string) {
+	keep := ""
+	if state, err := u.readState(); err == nil {
+		if state.Action == "preparing" || state.Action == "pending" {
+			keep = artifactIDFromActivation(state.ActivationID)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	entries, _ := os.ReadDir(u.stagingDir)
+	for _, entry := range entries {
+		name := entry.Name()
+		switch {
+		case name == artifactID || name == keep:
+		case strings.HasPrefix(name, ".pulse-agent-stage-"):
+			_ = os.RemoveAll(filepath.Join(u.stagingDir, name))
+		default:
+			_ = u.removeStagedArtifact(name)
+		}
+	}
+	targetDir := filepath.Dir(u.targetPath)
+	entries, _ = os.ReadDir(targetDir)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".pulse-agent-lkg-") || strings.HasPrefix(entry.Name(), ".pulse-agent-active-") {
+			_ = os.Remove(filepath.Join(targetDir, entry.Name()))
+		}
+	}
 }
 
 func (u *updateActivator) validateDirectory(path string) error {

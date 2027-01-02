@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/reporting"
@@ -191,17 +192,56 @@ func findReportSubjectResource(req *reporting.MetricReportRequest, snapshot repo
 	return nil
 }
 
-// attachReportAlerts adds the subject's open alerts and the alerts resolved
-// inside the report window, keeping each alert's resolution.
+// loadClosedAlerts adds the alerts that closed since the window opened to the
+// recently resolved ones, which the alert engine keeps for only a few minutes.
+// Without the saved history a weekly or monthly report would leave out nearly
+// every alert that fired and cleared during its period.
+func (s *reportingEnrichmentSnapshot) loadClosedAlerts(since time.Time) {
+	if s.alertManager == nil || mock.IsMockEnabled() {
+		return
+	}
+	// An alert keeps its ID each time it fires, so its start time tells one
+	// firing from another.
+	type firing struct {
+		id    string
+		start int64
+	}
+	seen := make(map[firing]struct{}, len(s.ActiveAlerts)+len(s.RecentlyResolved))
+	for _, alert := range s.ActiveAlerts {
+		seen[firing{alert.ID, alert.StartTime.UnixNano()}] = struct{}{}
+	}
+	for _, resolved := range s.RecentlyResolved {
+		seen[firing{resolved.ID, resolved.StartTime.UnixNano()}] = struct{}{}
+	}
+	for _, closed := range s.alertManager.ClosedAlertsSince(since) {
+		key := firing{closed.ID, closed.StartTime.UnixNano()}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		s.RecentlyResolved = append(s.RecentlyResolved, closed)
+	}
+}
+
+// attachReportAlerts adds the alerts in the subject's scope.
 func attachReportAlerts(req *reporting.MetricReportRequest, snapshot reportingEnrichmentSnapshot, scope reportAlertScope, start, end time.Time) {
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return scope.matchesAlert(alert, snapshot.Resources)
+	})
+}
+
+// attachMatchingReportAlerts adds the matching alerts that were open at any
+// moment of the report window, keeping each alert's resolution. An alert that
+// started after the window belongs to a later report, and one that closed after
+// it is still listed with the time it closed.
+func attachMatchingReportAlerts(req *reporting.MetricReportRequest, snapshot reportingEnrichmentSnapshot, start, end time.Time, matches func(models.Alert) bool) {
 	for _, alert := range snapshot.ActiveAlerts {
-		if scope.matchesAlert(alert, snapshot.Resources) {
+		if !alert.StartTime.After(end) && matches(alert) {
 			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
 		}
 	}
 	for _, resolved := range snapshot.RecentlyResolved {
-		if scope.matchesAlert(resolved.Alert, snapshot.Resources) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
+		if !resolved.StartTime.After(end) && resolved.ResolvedTime.After(start) && matches(resolved.Alert) {
 			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
 		}
 	}

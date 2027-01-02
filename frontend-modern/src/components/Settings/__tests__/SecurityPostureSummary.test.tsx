@@ -81,4 +81,27 @@ describe('SecurityPostureSummary', () => {
     expect(screen.getByText('55%')).toBeInTheDocument();
     expect(screen.getByText('Request not classified as private')).toBeInTheDocument();
   });
+
+  it('describes disabled export protection as Unprotected even when unprotectedExportAllowed is omitted', () => {
+    render(() => (
+      <SecurityPostureSummary
+        status={{
+          hasAuthentication: false,
+          apiTokenConfigured: false,
+          exportProtected: false,
+          hasHTTPS: false,
+          hasAuditLogging: false,
+          requiresAuth: false,
+          publicAccess: true,
+          isPrivateNetwork: false,
+          clientIP: '100.64.0.5',
+        }}
+      />
+    ));
+
+    expect(screen.getByText('Export protection')).toBeInTheDocument();
+    expect(screen.getByText('Unprotected')).toBeInTheDocument();
+    expect(screen.queryByText('Token + passphrase required')).toBeNull();
+    expect(screen.getAllByText('Disabled').length).toBeGreaterThan(0);
+  });
 });

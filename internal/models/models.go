@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -586,6 +587,10 @@ type Host struct {
 	// UnraidUnavailable records that this report's Unraid section is missing
 	// because the agent could not read it. Not persisted or served.
 	UnraidUnavailable bool `json:"-"`
+
+	// NetworkDisks names the network-attached drives this report's agent left
+	// out of SMART collection. Not persisted or served.
+	NetworkDisks []string `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -2854,6 +2859,9 @@ type Storage struct {
 	LastSeen  time.Time `json:"lastSeen,omitzero"` // when the owning poller last delivered this entry; zero = never seen
 	ZFSPool   *ZFSPool  `json:"zfsPool,omitempty"` // ZFS pool details if this is ZFS storage
 	ZFSUnread bool      `json:"-"`                 // the node's ZFS pools could not be read, so ZFSPool says nothing about their health
+	// CephSource is the CephCluster.Source of a Ceph pool, empty for any other
+	// storage. An agent's pool has a hostname in Instance, not a connection.
+	CephSource string `json:"-"`
 }
 
 func CephPoolStorageID(instanceName, poolName string) string {
@@ -2930,6 +2938,8 @@ func StorageFromCephPool(cluster CephCluster, pool CephPool) Storage {
 		Enabled:  true,
 		Active:   true,
 		LastSeen: cluster.LastUpdated,
+
+		CephSource: normalizeCephClusterSource(cluster.Source, cluster.Instance, ""),
 	}
 }
 
@@ -3143,8 +3153,11 @@ type PhysicalDisk struct {
 	// host agent's SMART row describes, so the PVE disk poller pairs neither
 	// that row nor an earlier poll's record, which held its readings, with
 	// it. Internal poll evidence, set by the same merge.
-	AgentSMARTSplit bool      `json:"-"`
-	LastChecked     time.Time `json:"lastChecked"`
+	AgentSMARTSplit bool `json:"-"`
+	// WearoutSpent marks a Wearout of 0 as a proven reading. Type alone stops
+	// proving it once an agent's link type (sata, sas) replaces ssd.
+	WearoutSpent bool      `json:"-"`
+	LastChecked  time.Time `json:"lastChecked"`
 }
 
 // PBSInstance represents a Proxmox Backup Server instance
@@ -5899,6 +5912,36 @@ func (s *State) GetHosts() []Host {
 	defer s.mu.RUnlock()
 
 	return cloneHosts(s.Hosts)
+}
+
+// AppendHostIdentities appends one record per generic host to dst, in the same
+// order as GetHosts, carrying only what agent identity resolution compares:
+// ID, hostname, machine and token IDs, report IP, network interfaces, last report
+// time and interval, and any identity conflict. Every other field is zero.
+// Accepting a report compares it with every other host, so copying each host's
+// disks, sensors and guests there made one report cost the whole fleet (#2199).
+// The interfaces and conflict are shared with the state, which replaces them
+// rather than changing them in place. Callers must only read them.
+func (s *State) AppendHostIdentities(dst []Host) []Host {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	dst = slices.Grow(dst, len(s.Hosts))
+	for i := range s.Hosts {
+		host := &s.Hosts[i]
+		dst = append(dst, Host{
+			ID:                host.ID,
+			Hostname:          host.Hostname,
+			MachineID:         host.MachineID,
+			TokenID:           host.TokenID,
+			ReportIP:          host.ReportIP,
+			NetworkInterfaces: host.NetworkInterfaces,
+			LastSeen:          host.LastSeen,
+			IntervalSeconds:   host.IntervalSeconds,
+			IdentityConflict:  host.IdentityConflict,
+		})
+	}
+	return dst
 }
 
 // RemoveHost removes a host by ID and returns the removed entry.

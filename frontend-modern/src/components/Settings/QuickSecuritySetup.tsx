@@ -1,4 +1,4 @@
-import { Component, createSignal, Show, onCleanup } from 'solid-js';
+import { Component, For, createSignal, Show, onCleanup } from 'solid-js';
 import { showSuccess, showError } from '@/utils/toast';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
@@ -15,6 +15,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import { formField, labelClass, controlClass, formHelpText } from '@/components/shared/Form';
 import AlertTriangle from 'lucide-solid/icons/alert-triangle';
+import Zap from 'lucide-solid/icons/zap';
 
 interface SecurityCredentials {
   username: string;
@@ -31,9 +32,43 @@ interface QuickSecuritySetupProps {
   onPendingChange: (pending: boolean) => void;
 }
 
+const PASSWORD_CHARSET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
+
+const randomString = (bytesLen: number, mapByte: (b: number) => string): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytesLen)), mapByte).join('');
+
+// 64-char alphabet divides 256 evenly (no modulo bias); 24-byte (48-hex) token avoids 64-char hash detection.
+const generatePassword = () => randomString(16, (b) => PASSWORD_CHARSET[b & 63]);
+const generateToken = () => randomString(24, (b) => b.toString(16).padStart(2, '0'));
+
+const CredentialInput: Component<{
+  id: string;
+  label: string;
+  type?: string;
+  autoComplete: string;
+  placeholder: string;
+  value: string;
+  onInput: (value: string) => void;
+  class?: string;
+}> = (props) => (
+  <div class={formField}>
+    <label for={props.id} class={labelClass()}>
+      {props.label}
+    </label>
+    <input
+      id={props.id}
+      type={props.type ?? 'password'}
+      autocomplete={props.autoComplete}
+      value={props.value}
+      onInput={(e) => props.onInput(e.currentTarget.value)}
+      class={controlClass(props.class)}
+      placeholder={props.placeholder}
+    />
+  </div>
+);
+
 export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) => {
-  const mode = props.mode ?? 'initial';
-  const isRotation = mode === 'rotate';
+  const isRotation = (props.mode ?? 'initial') === 'rotate';
   const [isSettingUp, setIsSettingUp] = createSignal(false);
   const [credentials, setCredentials] = createSignal<SecurityCredentials | null>(null);
   const [outcome, setOutcome] = createSignal<'confirmed' | 'unconfirmed' | null>(null);
@@ -43,6 +78,7 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
   const [customUsername, setCustomUsername] = createSignal(props.defaultUsername ?? 'admin');
   const [customPassword, setCustomPassword] = createSignal('');
   const [confirmPassword, setConfirmPassword] = createSignal('');
+  const [setupToken, setSetupToken] = createSignal('');
   const [confirmingRotation, setConfirmingRotation] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const owner = props.owner;
@@ -51,12 +87,18 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
   let controller: AbortController | undefined;
   let attempted: SecurityCredentials | null = null;
   let disposed = false;
+
   const isCurrent = () =>
     !disposed &&
     props.owner === owner &&
     (getOrgID() || 'default') === org &&
     getApiToken() === credentialAtAdmission;
   const controlsDisabled = () => props.disabled || isSettingUp();
+  const clearDraftSecrets = () => {
+    setCustomPassword('');
+    setConfirmPassword('');
+    setSetupToken('');
+  };
 
   onCleanup(() => {
     disposed = true;
@@ -65,79 +107,57 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
     attempted = null;
     credentialAtAdmission = null;
     setCredentials(null);
-    setCustomPassword('');
-    setConfirmPassword('');
+    clearDraftSecrets();
     props.onPendingChange(false);
     if (copiedTimer) clearTimeout(copiedTimer);
   });
-
-  const generatePassword = (length: number = 16): string => {
-    // Avoid special chars that could cause issues with URLs or shell commands
-    const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
-    let password = '';
-    const array = new Uint8Array(length);
-    crypto.getRandomValues(array);
-    for (let i = 0; i < length; i++) {
-      password += charset[array[i] % charset.length];
-    }
-    return password;
-  };
-
-  const generateToken = (): string => {
-    // Generate 24 bytes (48 hex chars) to avoid hash detection issue with 64-char tokens
-    const array = new Uint8Array(24);
-    crypto.getRandomValues(array);
-    return Array.from(array, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  };
 
   const handleCopy = async (text: string, type: 'username' | 'password' | 'token') => {
     const issued = credentials();
     if (!isCurrent() || props.disabled || !issued) return;
     const success = await copyToClipboard(text);
     if (!isCurrent() || props.disabled || credentials() !== issued) return;
-    if (success) {
-      setCopied(type);
-      if (copiedTimer) clearTimeout(copiedTimer);
-      copiedTimer = setTimeout(() => {
-        if (isCurrent() && credentials() === issued) setCopied(null);
-      }, 2000);
-    } else {
+    if (!success) {
       showError('Failed to copy to clipboard');
+      return;
     }
+    setCopied(type);
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      if (isCurrent() && credentials() === issued) setCopied(null);
+    }, 2000);
+  };
+
+  const validationError = () => {
+    if (!isRotation && !setupToken().trim()) return 'Bootstrap setup token is required';
+    if (!useCustomPassword()) return '';
+    if (!customUsername().trim()) return 'Username is required';
+    if (customPassword().length < 12) return 'Password must be at least 12 characters';
+    if (customPassword() !== confirmPassword()) return 'Passwords do not match';
+    return '';
   };
 
   const canSubmit = () => {
     if (!isCurrent() || controlsDisabled() || credentials()) return false;
-    setError('');
-    if (useCustomPassword()) {
-      if (customPassword().length < 12) {
-        setError('Password must be at least 12 characters');
-        return false;
-      }
-      if (customPassword() !== confirmPassword()) {
-        setError('Passwords do not match');
-        return false;
-      }
-    }
-    return true;
+    const msg = validationError();
+    setError(msg);
+    return !msg;
   };
 
   const handleSubmit = () => {
-    if (!isRotation) {
-      void setupSecurity();
-      return;
-    }
-    if (canSubmit()) setConfirmingRotation(true);
+    if (!isRotation) void setupSecurity();
+    else if (canSubmit()) setConfirmingRotation(true);
   };
 
   const setupSecurity = async () => {
     setConfirmingRotation(false);
     if (!canSubmit()) return;
 
+    const bootstrapToken = !isRotation ? setupToken().trim() : '';
     const request = new AbortController();
     controller = request;
     attempted = {
-      username: customUsername(),
+      username: useCustomPassword() ? customUsername().trim() : (props.defaultUsername ?? 'admin'),
       password: useCustomPassword() ? customPassword() : generatePassword(),
       apiToken: generateToken(),
     };
@@ -146,11 +166,18 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
     try {
       const response = await apiFetch('/api/security/quick-setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(bootstrapToken ? { 'X-Setup-Token': bootstrapToken } : {}),
+        },
         expectedOrgID: org,
         signal: request.signal,
         retry: false,
-        body: JSON.stringify({ ...attempted, force: isRotation }),
+        body: JSON.stringify({
+          ...attempted,
+          force: isRotation,
+          ...(bootstrapToken ? { setupToken: bootstrapToken } : {}),
+        }),
       });
       if (!isCurrent()) return;
       if (!response.ok) {
@@ -176,8 +203,7 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
 
       setCredentials(attempted);
       setOutcome('confirmed');
-      setCustomPassword('');
-      setConfirmPassword('');
+      clearDraftSecrets();
       // The server has replaced the old API tokens and established a session.
       // Drop only this reader's obsolete token, not its selected organisation.
       clearApiToken();
@@ -190,8 +216,7 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
       // neither claim success nor generate replacements with a blind retry.
       setCredentials(attempted);
       setOutcome('unconfirmed');
-      setCustomPassword('');
-      setConfirmPassword('');
+      clearDraftSecrets();
     } finally {
       if (controller === request) {
         controller = undefined;
@@ -205,10 +230,13 @@ export const QuickSecuritySetup: Component<QuickSecuritySetupProps> = (props) =>
   const downloadCredentials = () => {
     const saved = credentials();
     if (!isCurrent() || props.disabled || !saved) return;
-
+    const status =
+      outcome() === 'confirmed'
+        ? 'Confirmed active'
+        : 'Unconfirmed - check sign-in and token before relying on them';
     const content = `Pulse Admin Credentials ${isRotation ? '(Rotated)' : ''}
 Generated: ${new Date().toISOString()}
-Status: ${outcome() === 'confirmed' ? 'Confirmed active' : 'Unconfirmed - check sign-in and token before relying on them'}
+Status: ${status}
 
 Basic Authentication:
 Username: ${saved.username}
@@ -222,9 +250,7 @@ Important:
 - Use the API token for export/import operations
 - Use the administrator username/password for local sign-in
 `;
-
-    const blob = new Blob([content], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `pulse-credentials-${Date.now()}.txt`;
@@ -232,27 +258,41 @@ Important:
     URL.revokeObjectURL(url);
   };
 
+  const summaryItems = [
+    isRotation ? 'Generate a new secure password' : 'Generate secure random password',
+    isRotation ? 'Replace the stored admin password' : 'Enable basic authentication',
+    isRotation ? 'Replace all API tokens (full access)' : 'Replace any API tokens (full access)',
+    'Enable audit logging',
+  ];
+
+  const revealFields = (saved: SecurityCredentials) =>
+    [
+      ['username', 'Username', 'username', saved.username, '[overflow-wrap:anywhere]'],
+      ['password', 'Password', 'password', saved.password, 'break-all'],
+      ['token', 'API token', 'API token', saved.apiToken ?? '', 'break-all'],
+    ] as const;
+
+  const modeButtonClass = (active: boolean) =>
+    `px-3 py-1 text-xs rounded-md border whitespace-nowrap transition-colors ${
+      active
+        ? 'border-blue-600 bg-blue-600 text-white'
+        : 'border-border bg-surface text-base-content hover:bg-surface-hover'
+    }`;
+
   return (
-    <div class="bg-surface rounded-md border border-border p-6">
+    <div class="bg-surface rounded-md border border-border p-4 sm:p-6">
       <Show when={!credentials()}>
-        <div class="space-y-4">
+        <form
+          noValidate
+          class="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSubmit();
+          }}
+        >
           <div class="flex items-start space-x-3">
-            <div class="shrink-0">
-              <svg
-                class="h-6 w-6 text-blue-600 dark:text-blue-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M13 10V3L4 14h7v7l9-11h-7z"
-                />
-              </svg>
-            </div>
-            <div class="flex-1">
+            <Zap class="h-6 w-6 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <div class="min-w-0 flex-1">
               <SectionHeader
                 title={isRotation ? 'Generate new admin credentials' : 'Quick security setup'}
                 description={
@@ -265,139 +305,132 @@ Important:
                 descriptionClass="text-xs! text-muted"
               />
               <ul class="mt-2 space-y-1 text-xs text-muted">
-                <li class="flex items-center">
-                  <span class="text-emerald-400 mr-2">✓</span>
-                  {isRotation
-                    ? 'Generate a new secure password'
-                    : 'Generate secure random password'}
-                </li>
-                <li class="flex items-center">
-                  <span class="text-emerald-400 mr-2">✓</span>
-                  {isRotation ? 'Replace the stored admin password' : 'Enable basic authentication'}
-                </li>
-                <li class="flex items-center">
-                  <span class="text-emerald-400 mr-2">✓</span>
-                  {isRotation
-                    ? 'Replace all API tokens (full access)'
-                    : 'Replace any API tokens (full access)'}
-                </li>
-                <li class="flex items-center">
-                  <span class="text-emerald-400 mr-2">✓</span>
-                  Enable audit logging
-                </li>
+                <For each={summaryItems}>
+                  {(item) => (
+                    <li class="flex items-center">
+                      <span class="text-emerald-400 mr-2" aria-hidden="true">
+                        ✓
+                      </span>
+                      {item}
+                    </li>
+                  )}
+                </For>
               </ul>
             </div>
           </div>
 
           <fieldset disabled={controlsDisabled()} class="min-w-0 bg-page rounded-md p-3 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class={labelClass()}>Password Setup</span>
-              <div class="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setUseCustomPassword(false)}
-                  class={`px-3 py-1 text-xs rounded-md transition-colors ${
-                    !useCustomPassword()
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-surface-hover text-base-content hover:bg-surface-hover'
-                  }`}
-                >
-                  Auto-Generate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUseCustomPassword(true)}
-                  class={`px-3 py-1 text-xs rounded-md transition-colors ${
-                    useCustomPassword()
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-surface-hover text-base-content hover:bg-surface-hover'
-                  }`}
-                >
-                  Custom
-                </button>
-              </div>
-            </div>
-
-            <Show when={useCustomPassword()}>
-              <div class="space-y-2">
-                <div class={formField}>
-                  <label for="quick-security-username" class={labelClass()}>
-                    Username
-                  </label>
-                  <input
-                    id="quick-security-username"
-                    type="text"
-                    value={customUsername()}
-                    onInput={(e) => setCustomUsername(e.currentTarget.value)}
-                    class={controlClass()}
-                    placeholder="admin"
-                  />
-                </div>
-                <div class={formField}>
-                  <label for="quick-security-password" class={labelClass()}>
-                    Password (min 12 characters)
-                  </label>
-                  <input
-                    id="quick-security-password"
-                    type="password"
-                    value={customPassword()}
-                    onInput={(e) => setCustomPassword(e.currentTarget.value)}
-                    class={controlClass()}
-                    placeholder="Enter password"
-                  />
-                </div>
-                <div class={formField}>
-                  <label for="quick-security-confirm-password" class={labelClass()}>
-                    Confirm password
-                  </label>
-                  <input
-                    id="quick-security-confirm-password"
-                    type="password"
-                    value={confirmPassword()}
-                    onInput={(e) => setConfirmPassword(e.currentTarget.value)}
-                    class={controlClass()}
-                    placeholder="Confirm password"
-                  />
-                </div>
+            <Show when={!isRotation}>
+              <div class="space-y-1.5">
+                <CredentialInput
+                  id="quick-security-setup-token"
+                  label="Bootstrap setup token"
+                  autoComplete="off"
+                  placeholder="Paste token from pulse bootstrap-token"
+                  value={setupToken()}
+                  onInput={setSetupToken}
+                  class="font-mono"
+                />
+                <p class={formHelpText}>
+                  Retrieve it on the host with <code class="font-mono">pulse bootstrap-token</code>{' '}
+                  (Docker:{' '}
+                  <code class="font-mono">
+                    docker exec &lt;container&gt; /app/pulse bootstrap-token
+                  </code>
+                  ).
+                </p>
               </div>
             </Show>
 
-            <Show when={!useCustomPassword()}>
-              <p class={formHelpText}>A secure 16-character password will be generated for you</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class={labelClass()}>Password Setup</span>
+              <div class="flex items-center gap-2">
+                <For
+                  each={
+                    [
+                      [false, 'Auto-Generate'],
+                      [true, 'Custom'],
+                    ] as const
+                  }
+                >
+                  {([custom, label]) => (
+                    <button
+                      type="button"
+                      aria-pressed={useCustomPassword() === custom}
+                      onClick={() => setUseCustomPassword(custom)}
+                      class={modeButtonClass(useCustomPassword() === custom)}
+                    >
+                      {label}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+
+            <Show
+              when={useCustomPassword()}
+              fallback={
+                <p class={formHelpText}>A secure 16-character password will be generated for you</p>
+              }
+            >
+              <div class="space-y-2">
+                <CredentialInput
+                  id="quick-security-username"
+                  label="Username"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="admin"
+                  value={customUsername()}
+                  onInput={setCustomUsername}
+                />
+                <CredentialInput
+                  id="quick-security-password"
+                  label="Password (min 12 characters)"
+                  autoComplete="new-password"
+                  placeholder="Enter password"
+                  value={customPassword()}
+                  onInput={setCustomPassword}
+                />
+                <CredentialInput
+                  id="quick-security-confirm-password"
+                  label="Confirm password"
+                  autoComplete="new-password"
+                  placeholder="Confirm password"
+                  value={confirmPassword()}
+                  onInput={setConfirmPassword}
+                />
+              </div>
             </Show>
           </fieldset>
 
-          <div class="bg-yellow-50 dark:bg-yellow-900/25 border border-yellow-200 dark:border-yellow-800 rounded-md p-3">
-            <div class="flex">
-              <AlertTriangle class="h-5 w-5 text-yellow-600 dark:text-yellow-400 mr-2 shrink-0" />
-              <div class="text-xs text-yellow-700 dark:text-yellow-300">
-                <p class="font-semibold">Important:</p>
-                <p>
-                  {useCustomPassword()
-                    ? 'Your password will be hashed before storage'
-                    : 'Credentials will be shown only once. Save them immediately!'}
-                </p>
-                <Show when={isRotation}>
-                  <p class="mt-1">
-                    Active immediately. Update agents and automation with the new token.
-                  </p>
-                </Show>
-              </div>
-            </div>
-          </div>
+          <InlineNotice tone="warning" icon={<AlertTriangle aria-hidden="true" />}>
+            <p class="font-semibold text-xs">Important:</p>
+            <p class="text-xs">
+              {useCustomPassword()
+                ? 'Your password will be hashed before storage'
+                : 'Credentials will be shown only once. Save them immediately!'}
+            </p>
+            <Show when={isRotation}>
+              <p class="mt-1 text-xs">
+                Active immediately. Update agents and automation with the new token.
+              </p>
+            </Show>
+          </InlineNotice>
 
-          <div class="flex items-center gap-3">
+          <div class="space-y-2">
             <Show when={error()}>
-              <p role="alert" class="min-w-0 flex-1 text-xs text-red-600 dark:text-red-400">
+              <p
+                role="alert"
+                class="text-xs text-red-600 dark:text-red-400 whitespace-pre-line break-words"
+              >
                 {error()}
               </p>
             </Show>
-            <button
-              type="button"
-              onClick={handleSubmit}
+            <Button
+              type="submit"
+              variant="primary"
               disabled={controlsDisabled()}
-              classList={{ 'w-full': !error(), 'shrink-0': !!error() }}
-              class="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              class="w-full py-2"
             >
               {isSettingUp() ? (
                 <span class="flex items-center justify-center">
@@ -409,138 +442,115 @@ Important:
               ) : (
                 'Enable Security Now'
               )}
-            </button>
+            </Button>
           </div>
-        </div>
+        </form>
       </Show>
 
       <Show when={credentials()}>
-        <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <SectionHeader
-              title={
-                outcome() === 'unconfirmed'
-                  ? 'Credential change unconfirmed'
-                  : isRotation
-                    ? 'Admin credentials generated'
-                    : 'Security enabled successfully'
-              }
-              size="md"
-              class="flex-1"
-              titleClass="text-base-content"
-            />
-            <button
-              type="button"
-              onClick={downloadCredentials}
-              disabled={props.disabled}
-              class="px-3 py-1 text-xs bg-green-600 text-white rounded-sm hover:bg-green-700 transition-colors"
-            >
-              Download credentials
-            </button>
-          </div>
-
-          <InlineNotice tone={outcome() === 'unconfirmed' ? 'warning' : 'success'} role="status">
-            <p class="font-semibold">Save these credentials now - they won't be shown again!</p>
-          </InlineNotice>
-
-          <div class="space-y-3">
-            <div class="bg-page rounded-md p-3">
-              <span class={labelClass('text-xs')}>Username</span>
-              <div class="mt-1 flex items-center gap-2">
-                <code class="flex-1 font-mono text-sm bg-surface px-3 py-2 rounded-sm border border-border">
-                  {credentials()!.username}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(credentials()!.username, 'username')}
-                  disabled={props.disabled}
-                  class="px-3 py-2 text-xs bg-slate-600 text-white rounded-sm hover:bg-slate-700 transition-colors"
-                >
-                  {copied() === 'username' ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
+        {(saved) => (
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <SectionHeader
+                title={
+                  outcome() === 'unconfirmed'
+                    ? 'Credential change unconfirmed'
+                    : isRotation
+                      ? 'Admin credentials generated'
+                      : 'Security enabled successfully'
+                }
+                size="md"
+                class="min-w-0 flex-1"
+                titleClass="text-base-content"
+              />
+              <button
+                type="button"
+                onClick={downloadCredentials}
+                disabled={props.disabled}
+                class="shrink-0 px-3 py-1.5 text-xs bg-green-600 text-white rounded-sm hover:bg-green-700 disabled:opacity-50 transition-colors"
+              >
+                Download credentials
+              </button>
             </div>
 
-            <div class="bg-page rounded-md p-3">
-              <span class={labelClass('text-xs')}>Password</span>
-              <div class="mt-1 flex items-center gap-2">
-                <code class="flex-1 font-mono text-sm bg-surface px-3 py-2 rounded-sm border border-border break-all">
-                  {credentials()!.password}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(credentials()!.password, 'password')}
-                  disabled={props.disabled}
-                  class="px-3 py-2 text-xs bg-slate-600 text-white rounded-sm hover:bg-slate-700 transition-colors"
-                >
-                  {copied() === 'password' ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
+            <InlineNotice tone={outcome() === 'unconfirmed' ? 'warning' : 'success'} role="status">
+              <p class="font-semibold">Save these credentials now - they won't be shown again!</p>
+            </InlineNotice>
+
+            <div class="space-y-3">
+              <For each={revealFields(saved())}>
+                {([type, label, copyTarget, value, wrap]) => (
+                  <div class="bg-page rounded-md p-3">
+                    <span class={labelClass('text-xs')}>{label}</span>
+                    <div class="mt-1 flex items-center gap-2">
+                      <code
+                        class={`min-w-0 flex-1 font-mono text-sm text-base-content bg-surface px-3 py-2 rounded-sm border border-border ${wrap}`}
+                      >
+                        {value}
+                      </code>
+                      <button
+                        type="button"
+                        aria-label={copied() === type ? `${label} copied` : `Copy ${copyTarget}`}
+                        onClick={() => handleCopy(value, type)}
+                        disabled={props.disabled}
+                        class="shrink-0 px-3 py-2 text-xs bg-slate-600 text-white rounded-sm hover:bg-slate-700 disabled:opacity-50 transition-colors"
+                      >
+                        {copied() === type ? 'Copied!' : 'Copy'}
+                      </button>
+                    </div>
+                    <Show when={type === 'token'}>
+                      <p class={formHelpText + ' mt-2'}>
+                        Use this token with the X-API-Token header for automation.
+                      </p>
+                      <p class="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                        This token is only shown once. Save it now.
+                      </p>
+                    </Show>
+                  </div>
+                )}
+              </For>
             </div>
 
-            <div class="bg-page rounded-md p-3">
-              <span class={labelClass('text-xs')}>API token</span>
-              <div class="mt-1 flex items-center gap-2">
-                <code class="flex-1 font-mono text-sm bg-surface px-3 py-2 rounded-sm border border-border break-all">
-                  {credentials()!.apiToken}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(credentials()!.apiToken!, 'token')}
-                  disabled={props.disabled}
-                  class="px-3 py-2 text-xs bg-slate-600 text-white rounded-sm hover:bg-slate-700 transition-colors"
-                >
-                  {copied() === 'token' ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-              <p class={formHelpText + ' mt-2'}>
-                Use this token with the X-API-Token header for automation.
-              </p>
-              <p class="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
-                This token is only shown once. Save it now.
-              </p>
+            <InlineNotice tone={outcome() === 'unconfirmed' ? 'warning' : 'success'}>
+              <Show
+                when={outcome() === 'unconfirmed'}
+                fallback={
+                  <>
+                    <p class="font-semibold">Credentials are active now</p>
+                    <p class="text-xs">
+                      No restart is needed. Use the new token for agents and automation.
+                    </p>
+                  </>
+                }
+              >
+                <p class="font-semibold">The password or token may have changed.</p>
+                <p class="text-xs">
+                  Check sign-in in a separate window and verify the token before relying on these
+                  credentials. Do not repeat the change until you have checked the result.
+                </p>
+              </Show>
+            </InlineNotice>
+
+            <div class="flex justify-end">
+              <Button
+                variant="primary"
+                disabled={props.disabled}
+                class="w-full sm:w-auto px-4 py-2"
+                onClick={() => {
+                  if (!isCurrent() || props.disabled) return;
+                  const confirmed = outcome() === 'confirmed';
+                  setCredentials(null);
+                  props.onConfigured?.();
+                  if (confirmed) window.location.reload();
+                }}
+              >
+                {outcome() === 'unconfirmed'
+                  ? "Close - I've Saved These Credentials"
+                  : "Done - I've Saved My Credentials"}
+              </Button>
             </div>
           </div>
-
-          <InlineNotice tone={outcome() === 'unconfirmed' ? 'warning' : 'success'}>
-            <Show
-              when={outcome() === 'unconfirmed'}
-              fallback={
-                <>
-                  <p class="font-semibold">Credentials are active now</p>
-                  <p class="text-xs">
-                    No restart is needed. Use the new token for agents and automation.
-                  </p>
-                </>
-              }
-            >
-              <p class="font-semibold">The password or token may have changed.</p>
-              <p class="text-xs">
-                Check sign-in in a separate window and verify the token before relying on these
-                credentials. Do not repeat the change until you have checked the result.
-              </p>
-            </Show>
-          </InlineNotice>
-
-          <div class="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                if (!isCurrent() || props.disabled) return;
-                const confirmed = outcome() === 'confirmed';
-                setCredentials(null);
-                props.onConfigured?.();
-                if (confirmed) window.location.reload();
-              }}
-              disabled={props.disabled}
-              class="px-4 py-2 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors"
-            >
-              {outcome() === 'unconfirmed'
-                ? "Close - I've Saved These Credentials"
-                : "Done - I've Saved My Credentials"}
-            </button>
-          </div>
-        </div>
+        )}
       </Show>
 
       <Dialog

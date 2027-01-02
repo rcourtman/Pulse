@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -616,7 +617,7 @@ func (m *Manager) CheckForUpdatesWithOptions(ctx context.Context, options Update
 				LatestVersion:  currentInfo.Version,
 				DownloadURL:    "",
 				IsPrerelease:   currentVer.IsPrerelease(),
-				Warning:        "Update check temporarily unavailable because GitHub rate limit was reached. Try again in a few minutes.",
+				Warning:        gitHubRateLimitMessage,
 			}
 			m.publishCheckStatus(statusTicket, "idle", 0, "GitHub rate limit reached during update check")
 			return info, nil
@@ -1097,7 +1098,12 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		runErr = applyErr
 		// The server binary is replaced last and in one step, so the version
 		// that is running is still the installed one and needs no restore.
+		m.discardUnusedBackup(ctx, eventID, backupPath)
 		return runErr
+	}
+	// Only now: a failed attempt must not push out an earlier version's backup.
+	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
+		log.Warn().Err(err).Msg("Failed to prune retained update backups after installing an update")
 	}
 
 	// Keep operation admission and the install-directory flock closed through
@@ -2191,7 +2197,7 @@ func (m *Manager) installedServerPaths() (binaryPath, lockDir string) {
 // createBackup creates a backup of the current installation. The backup only
 // gets its final name once it is complete, so an attempt that is stopped or
 // runs out of space can neither be offered for rollback nor push an older
-// usable backup out of retention.
+// usable backup out of retention. The caller prunes once the update is installed.
 func (m *Manager) createBackup(ctx context.Context) (string, error) {
 	timestamp := time.Now().Format(updateBackupTimestampLayout)
 	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
@@ -2279,11 +2285,25 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("finish backup %q: %w", backupDir, err)
 	}
 
-	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
-		log.Warn().Err(err).Msg("Failed to prune retained update backups after creating a new backup")
-	}
-
 	return backupDir, nil
+}
+
+// discardUnusedBackup removes the backup of an update that was not installed.
+// It holds the version that still runs, and repeated attempts would otherwise
+// push the backups of earlier versions out of retention. The attempt can have
+// replaced agent scripts; while those cannot be put back, the backup stays.
+func (m *Manager) discardUnusedBackup(ctx context.Context, eventID, backupDir string) {
+	if err := restoreAgentScripts(backupDir, utils.GetInstallDir()); err != nil {
+		log.Warn().Err(err).Str("backup", backupDir).Msg("Keeping the backup of an update that was not installed, because its agent scripts could not be put back")
+		return
+	}
+	if err := os.RemoveAll(backupDir); err != nil {
+		log.Warn().Err(err).Str("backup", backupDir).Msg("Failed to remove the backup of an update that was not installed")
+		return
+	}
+	m.updateHistoryEntry(ctx, eventID, func(entry *UpdateHistoryEntry) {
+		entry.BackupPath = ""
+	})
 }
 
 // ensureApplyTargetIsNewer rejects update targets at or below the running
@@ -2511,12 +2531,16 @@ func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version str
 
 // restoreBackup replaces the installed server, which is at leavingVersion, with
 // the one in backupDir, which is at restoredVersion.
-func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion string) error {
+func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion string) (err error) {
 	pulseDir := utils.GetInstallDir()
 
-	// Restore directories
-	dirsToRestore := []string{"data", "config"}
-	for _, dir := range dirsToRestore {
+	// Restore directories. Everything is copied before the first one is
+	// touched, and each replaced directory is kept until the server itself is
+	// restored: the running version stays installed when a rollback fails, so
+	// it must get all of its own files back.
+	type stagedDir struct{ name, dest, staged, previous string }
+	var dirs []stagedDir
+	for _, dir := range []string{"data", "config"} {
 		src := filepath.Join(backupDir, dir)
 		dest := filepath.Join(pulseDir, dir)
 
@@ -2524,35 +2548,47 @@ func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion strin
 			log.Info().Str("dir", dest).Msg("Keeping current Pulse data; only the program is restored")
 			continue
 		}
-		if _, err := os.Stat(src); err == nil {
-			// Copy everything before the existing directory is touched
-			staged := dest + updateStagedFileSuffix
-			if err := os.RemoveAll(staged); err != nil {
-				return fmt.Errorf("failed to clear staged %s: %w", dir, err)
+		if _, err := os.Stat(src); err != nil {
+			continue
+		}
+		staged := dest + updateStagedFileSuffix
+		if err := os.RemoveAll(staged); err != nil {
+			return fmt.Errorf("failed to clear staged %s: %w", dir, err)
+		}
+		defer os.RemoveAll(staged)
+		if err := m.copyDirSafe(src, staged); err != nil {
+			return fmt.Errorf("failed to restore %s: %w", dir, err)
+		}
+		dirs = append(dirs, stagedDir{name: dir, dest: dest, staged: staged, previous: dest + ".old"})
+	}
+	var undo []func()
+	defer func() {
+		if err != nil {
+			for _, putBack := range slices.Backward(undo) {
+				putBack()
 			}
-			if err := m.copyDirSafe(src, staged); err != nil {
-				_ = os.RemoveAll(staged)
-				return fmt.Errorf("failed to restore %s: %w", dir, err)
+		}
+	}()
+	for _, dir := range dirs {
+		// Move the existing directory aside instead of emptying it first:
+		// a separate mount cannot be moved, and must keep its files.
+		if err := os.RemoveAll(dir.previous); err != nil {
+			return fmt.Errorf("failed to clear previous %s: %w", dir.name, err)
+		}
+		if err := os.Rename(dir.dest, dir.previous); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to replace existing %s: %w", dir.name, err)
+		}
+		undo = append(undo, func() {
+			err := os.RemoveAll(dir.dest)
+			if err == nil {
+				err = os.Rename(dir.previous, dir.dest)
 			}
-			// Move the existing directory aside instead of emptying it first:
-			// a separate mount cannot be moved, and must keep its files.
-			previous := dest + ".old"
-			if err := os.RemoveAll(previous); err != nil {
-				_ = os.RemoveAll(staged)
-				return fmt.Errorf("failed to clear previous %s: %w", dir, err)
+			if err != nil && !os.IsNotExist(err) {
+				log.Error().Err(err).Str("path", dir.dest).Str("saved", dir.previous).Msg("Failed to put back directory after a failed restore")
 			}
-			if err := os.Rename(dest, previous); err != nil && !os.IsNotExist(err) {
-				_ = os.RemoveAll(staged)
-				return fmt.Errorf("failed to replace existing %s: %w", dir, err)
-			}
-			if err := os.Rename(staged, dest); err != nil {
-				_ = os.Rename(previous, dest)
-				_ = os.RemoveAll(staged)
-				return fmt.Errorf("failed to restore %s: %w", dir, err)
-			}
-			if err := os.RemoveAll(previous); err != nil {
-				log.Warn().Err(err).Str("path", previous).Msg("Failed to remove replaced directory")
-			}
+		})
+		if err := os.Rename(dir.staged, dir.dest); err != nil {
+			return fmt.Errorf("failed to restore %s: %w", dir.name, err)
 		}
 	}
 
@@ -2574,6 +2610,11 @@ func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion strin
 	}
 	syncDirectory(filepath.Dir(binaryPath))
 	log.Info().Str("binary", binaryPath).Msg("Restored pulse binary")
+	for _, dir := range dirs {
+		if err := os.RemoveAll(dir.previous); err != nil {
+			log.Warn().Err(err).Str("path", dir.previous).Msg("Failed to remove replaced directory")
+		}
+	}
 
 	// Restore VERSION file if it exists in backup
 	versionSrc := filepath.Join(backupDir, "VERSION")

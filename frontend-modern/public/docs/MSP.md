@@ -398,8 +398,9 @@ How the proxy stays minimal and safe:
   non-`/api2/json/` paths are rejected locally before touching the API.
 - **Local credential and TLS pinning:** The Proxmox API token stays on the
   client host (`0600` local token store) and local TLS verification pins the
-  host's own `/etc/pve/local/pve-ssl.pem` or `/etc/proxmox-backup/proxy.pem`
-  certificate fingerprint.
+  host's own `/etc/pve/local/pveproxy-ssl.pem` (custom or ACME certificate),
+  `/etc/pve/local/pve-ssl.pem` or `/etc/proxmox-backup/proxy.pem` certificate
+  fingerprint.
 - **Zero overlapping-subnet conflict:** Because polling travels through each
   client's outbound agent (`proxyAgentId` on the node record), two clients with
   identical `192.168.1.x` LANs require no NAT mapping or VPN tunnel.

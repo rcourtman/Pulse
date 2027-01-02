@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,10 @@ const (
 	maxCommandOutputSize = 1024 * 1024
 	outputTruncatedMsg   = "\n... (output truncated)"
 )
+
+// qm stops waiting for a guest command after this long and returns only its PID
+// unless it is given a longer timeout.
+const qmGuestExecDefaultTimeoutSeconds = 30
 
 // How long Wait may block on inherited stdout/stderr pipes after the command
 // exits or is killed. Package var so tests can shorten it.
@@ -151,6 +156,8 @@ type CommandClient struct {
 	// Set before Run; nonpositive values keep the production default. Keep
 	// test cadences on the client, not in a global read by old session loops.
 	pingInterval time.Duration
+	// readTimeout replaces defaultCommandReadTimeout when positive.
+	readTimeout time.Duration
 
 	// In-flight command and durable typed-operation requests by request ID, so
 	// a server-issued cancel_command can abort the local execution context
@@ -583,12 +590,14 @@ func (c *CommandClient) connectAndHandle(ctx context.Context) error {
 	defer c.clearCancellableRequests(conn)
 
 	defer func() {
-		c.connMu.Lock()
-		c.conn = nil
-		c.connMu.Unlock()
+		// Close first: a writer stuck on a dead connection holds connMu until
+		// the close fails its write.
 		if closeErr := conn.Close(); closeErr != nil && !errors.Is(closeErr, net.ErrClosed) {
 			c.logger.Debug().Err(closeErr).Msg("Failed to close websocket connection")
 		}
+		c.connMu.Lock()
+		c.conn = nil
+		c.connMu.Unlock()
 	}()
 
 	cancelCloseDone := make(chan struct{})
@@ -919,6 +928,19 @@ func (c *CommandClient) retireIfNeverAdmitted() bool {
 
 const defaultCommandPingInterval = 30 * time.Second
 
+// defaultCommandReadTimeout is how long a session may stay silent. Pulse answers
+// every keepalive ping, so three missed answers mean the connection is dead even
+// when no error arrives, as after a firewall or NAT drops it.
+const defaultCommandReadTimeout = 3 * defaultCommandPingInterval
+
+func (c *CommandClient) extendReadDeadline(conn *websocket.Conn) error {
+	timeout := c.readTimeout
+	if timeout <= 0 {
+		timeout = defaultCommandReadTimeout
+	}
+	return conn.SetReadDeadline(time.Now().Add(timeout))
+}
+
 func (c *CommandClient) pingLoop(ctx context.Context, conn *websocket.Conn, done chan struct{}) {
 	interval := c.pingInterval
 	if interval <= 0 {
@@ -1000,6 +1022,13 @@ func (c *CommandClient) inflightCancellableRequest(conn *websocket.Conn, request
 }
 
 func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn) error {
+	answerPing := conn.PingHandler()
+	conn.SetPingHandler(func(data string) error {
+		if err := c.extendReadDeadline(conn); err != nil {
+			return err
+		}
+		return answerPing(data)
+	})
 	for {
 		select {
 		case <-ctx.Done():
@@ -1007,6 +1036,9 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 		default:
 		}
 
+		if err := c.extendReadDeadline(conn); err != nil {
+			return fmt.Errorf("set read deadline: %w", err)
+		}
 		var msg wsMessage
 		if err := conn.ReadJSON(&msg); err != nil {
 			return fmt.Errorf("read message: %w", err)
@@ -1572,6 +1604,12 @@ func sanitizeDockerLifecycleError(value string) string {
 func sanitizeHostUpdateReceipt(result agentexec.HostUpdateResultPayload) agentexec.HostUpdateResultPayload {
 	result.Before.Packages, result.After.Packages = nil, nil
 	result.Before.Error, result.After.Error = "", ""
+	// The regular report carries these. An older agent or server doesn't know
+	// them, and refuses its whole receipt store or the result over one.
+	for _, snapshot := range []*agentexec.HostPackageUpdateSnapshot{&result.Before, &result.After} {
+		snapshot.StaleLists, snapshot.NeedsRepair = false, false
+		snapshot.OSName, snapshot.OSVersion = "", ""
+	}
 	if result.Error != "" {
 		result.Error = "typed host update did not complete"
 	}
@@ -2032,7 +2070,12 @@ func (c *CommandClient) executeCommand(ctx context.Context, payload executeComma
 	if guard != nil {
 		// No host-shell or PATH interpretation of the owning VM/CLI. The
 		// guest shell still receives the original, policy-approved command.
-		cmd = execCommandContext(cmdCtx, localGuestExecQM, "guest", "exec", vmid, "--", "sh", "-c", payload.Command)
+		args := []string{"guest", "exec", vmid}
+		if payload.Timeout > qmGuestExecDefaultTimeoutSeconds {
+			args = append(args, "--timeout", strconv.Itoa(payload.Timeout))
+		}
+		args = append(args, "--", "sh", "-c", payload.Command)
+		cmd = execCommandContext(cmdCtx, localGuestExecQM, args...)
 	} else if runtime.GOOS == "windows" {
 		cmd = execCommandContext(cmdCtx, "cmd", "/C", command)
 	} else {

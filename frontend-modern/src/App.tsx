@@ -85,7 +85,6 @@ import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import { AppBootstrapStatus } from '@/components/AppBootstrapStatus';
 import { readSSOReturnError } from '@/components/SSOReturnError';
 import { featureReleaseRoute } from '@/components/FeatureRelease';
-import { getFeatureAvailability } from '@/utils/featureReleases';
 import { hasEstateViews } from '@/features/infrastructureMap/EstateViewTabs';
 import { ESTATE_VIEW_PATHS, chosenEstateView } from '@/features/infrastructureMap/estateView';
 
@@ -138,21 +137,20 @@ const InfrastructureMapRoute = featureReleaseRoute(
   InfrastructureMapPage,
   NotFoundPage,
 );
-const SummaryRoute = featureReleaseRoute(
+/** Summary shows the map as one of its two views. Without Summary the map is a page of its own. */
+export const EstateRoute = featureReleaseRoute(
   'summary',
   lazy(() => import('./pages/Summary')),
-  NotFoundPage,
+  () => {
+    const location = useLocation();
+    const onMap = () => location.pathname.replace(/\/+$/, '') === INFRASTRUCTURE_MAP_PATH;
+    return (
+      <Show when={onMap()} fallback={<NotFoundPage />}>
+        <InfrastructureMapRoute />
+      </Show>
+    );
+  },
 );
-/** Summary shows the map as one of its two views. Without Summary the map is a page of its own. */
-const EstateRoute = () => {
-  const location = useLocation();
-  const onMap = () => location.pathname.replace(/\/+$/, '') === INFRASTRUCTURE_MAP_PATH;
-  return (
-    <Show when={onMap() && getFeatureAvailability('summary') === 'off'} fallback={<SummaryRoute />}>
-      <InfrastructureMapRoute />
-    </Show>
-  );
-};
 const FirstSystemRoute = featureReleaseRoute(
   'simpleStart',
   lazy(() => import('./pages/FirstSystem')),

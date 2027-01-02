@@ -136,3 +136,125 @@ func TestNotificationQueueRestartResumesOnlyEligibleJobs(t *testing.T) {
 		t.Fatalf("second restart exposed %d jobs for replay", len(pending))
 	}
 }
+
+func TestInterruptedSendKeepsItsOriginalAttempt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	open := func() *NotificationQueue {
+		t.Helper()
+		q, err := NewNotificationQueue(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := q.Stop(); err != nil {
+				t.Error(err)
+			}
+		})
+		return q
+	}
+	q := open()
+	start := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, id := range []string{"interrupted", "accepted", "known", "waiting", "damaged"} {
+		job := notificationDeliveryJob{
+			Type: "webhook",
+			WebhookConfig: &WebhookConfig{
+				ID: "local-" + id, Service: "generic", URL: "http://127.0.0.1/message",
+			},
+		}
+		cfg, err := configJSONForNotificationDeliveryJob(job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := &QueuedNotification{
+			ID: id, Type: job.Type, DestinationID: notificationDestinationIDForJob(job),
+			Config: cfg,
+			Alerts: []*alerts.Alert{{ID: id + "-one", StartTime: start}, {ID: id + "-two", StartTime: start}},
+		}
+		if err := q.Enqueue(n); err != nil {
+			t.Fatal(err)
+		}
+		if id == "waiting" {
+			continue
+		}
+		if claimed, err := q.claimPendingForDelivery(n); err != nil || !claimed {
+			t.Fatalf("claim %s: %t, %v", id, claimed, err)
+		}
+		switch id {
+		case "interrupted":
+			if _, err := q.db.Exec("UPDATE notification_queue SET last_attempt = ? WHERE id = ?", start.Unix(), id); err != nil {
+				t.Fatal(err)
+			}
+		case "accepted":
+			// The provider replied, but final local settlement hasn't run.
+			if err := q.acknowledgeProvider(n, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		case "known":
+			// The status write failed, but we did retain the response.
+			if err := q.RecordAudit(n, false, "HTTP 403 Forbidden"); err != nil {
+				t.Fatal(err)
+			}
+		case "damaged":
+			if _, err := q.db.Exec("UPDATE notification_queue SET alerts = 'broken' WHERE id = ?", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	restart := func() {
+		t.Helper()
+		if err := q.Stop(); err != nil {
+			t.Fatal(err)
+		}
+		q = open()
+	}
+	checkHistory := func(sent bool) {
+		t.Helper()
+		history, err := q.GetDeliveryLog(time.Time{}, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 3
+		followUp := ""
+		if sent {
+			want++
+			followUp = "sent"
+		}
+		if len(history) != want {
+			t.Fatalf("want %d recorded attempts, got %+v", want, history)
+		}
+		var seen bool
+		for _, row := range history {
+			if row.NotificationID != "interrupted" || row.Attempts != 1 {
+				continue
+			}
+			if seen || row.Success || row.Outcome != DeliveryOutcomeRetry || row.FollowUp != followUp ||
+				row.ErrorMessage != "Pulse restarted before it could confirm delivery." ||
+				row.FailureClass != string(NotificationFailureUnknown) || row.ConnectionIssue != "" ||
+				row.DestinationID != "webhook:local-interrupted" || !row.Timestamp.Equal(start) ||
+				len(row.AlertIDs) != 2 || row.AlertIDs[0] != "interrupted-one" || row.AlertIDs[1] != "interrupted-two" {
+				t.Fatalf("wrong interrupted attempt: %+v", row)
+			}
+			seen = true
+		}
+		if !seen {
+			t.Fatal("missing interrupted attempt")
+		}
+	}
+	restart()
+	checkHistory(false)
+	restart()
+	checkHistory(false)
+	row, err := q.reloadPending("interrupted")
+	if err != nil || row == nil || row.Attempts != 1 {
+		t.Fatalf("restart changed the retry: %+v, %v", row, err)
+	}
+	if claimed, err := q.claimPendingForDelivery(row); err != nil || !claimed || row.Attempts != 2 {
+		t.Fatalf("retry: %+v, %v", row, err)
+	}
+	if err := q.acknowledgeProvider(row, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	checkHistory(true)
+}

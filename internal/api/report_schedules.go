@@ -27,6 +27,10 @@ const (
 	reportScheduleTickInterval         = time.Minute
 	reportScheduleMissedRunGrace       = 24 * time.Hour
 	reportScheduleMaxAttempts          = 3
+	// reportScheduleStartupDelay lets connections and agents report in after a
+	// restart. A report due while Pulse was down would otherwise run against an
+	// empty inventory, fail, and not be made again until its next date.
+	reportScheduleStartupDelay = 3 * time.Minute
 )
 
 type reportScheduleListResponse struct {
@@ -539,7 +543,7 @@ func (h *ReportingHandlers) validateReportScheduleScope(ctx context.Context, sco
 		return err
 	}
 	if len(scope.Tags) > 0 {
-		if _, err := h.resolveReportScheduleResources(ctx, GetOrgID(ctx), scope); err != nil {
+		if _, _, err := h.resolveReportScheduleResources(ctx, GetOrgID(ctx), scope); err != nil {
 			return err
 		}
 	}
@@ -565,9 +569,10 @@ func validateReportScheduleScopeFields(scope config.ReportScheduleScope) error {
 	return nil
 }
 
-func (h *ReportingHandlers) resolveReportScheduleResources(ctx context.Context, orgID string, scope config.ReportScheduleScope) ([]multiReportResourceEntry, error) {
+func (h *ReportingHandlers) resolveReportScheduleResources(ctx context.Context, orgID string, scope config.ReportScheduleScope) ([]multiReportResourceEntry, []config.ReportScheduleResource, error) {
 	definition := performanceReportDefinition()
 	entries := make([]multiReportResourceEntry, 0, len(scope.Resources))
+	var missing []config.ReportScheduleResource
 	seen := map[string]struct{}{}
 	appendEntry := func(resourceType, resourceID string) error {
 		resourceType, err := normalizeReportResourceType(resourceType)
@@ -587,15 +592,16 @@ func (h *ReportingHandlers) resolveReportScheduleResources(ctx context.Context, 
 	// inventory.
 	snapshot, ok := h.getReportingEnrichmentSnapshot(ctx, orgID)
 	if !ok {
-		return nil, reportScheduleValidationError{code: "scope_unavailable", message: "Schedule scope cannot be resolved until resource inventory is available"}
+		return nil, nil, reportScheduleValidationError{code: "scope_unavailable", message: "Schedule scope cannot be resolved until resource inventory is available"}
 	}
 	for _, res := range scope.Resources {
 		if _, err := normalizeReportResourceType(res.ResourceType); err != nil {
-			return nil, reportScheduleValidationError{code: "invalid_resource_type", message: err.Error()}
+			return nil, nil, reportScheduleValidationError{code: "invalid_resource_type", message: err.Error()}
 		}
 		if !reportSubjectInInventory(res.ResourceID, snapshot) {
 			// A resource removed since the schedule was saved, or never
 			// part of this organization, is left out of the report.
+			missing = append(missing, res)
 			log.Warn().
 				Str("org_id", orgID).
 				Str("resource_id", res.ResourceID).
@@ -603,7 +609,7 @@ func (h *ReportingHandlers) resolveReportScheduleResources(ctx context.Context, 
 			continue
 		}
 		if err := appendEntry(res.ResourceType, res.ResourceID); err != nil {
-			return nil, reportScheduleValidationError{code: "invalid_resource_type", message: err.Error()}
+			return nil, nil, reportScheduleValidationError{code: "invalid_resource_type", message: err.Error()}
 		}
 	}
 
@@ -626,12 +632,12 @@ func (h *ReportingHandlers) resolveReportScheduleResources(ctx context.Context, 
 		}
 	}
 	if len(entries) == 0 {
-		return nil, reportScheduleValidationError{code: "empty_scope", message: "Schedule scope did not match any reportable resources"}
+		return nil, nil, reportScheduleValidationError{code: "empty_scope", message: "Schedule scope did not match any reportable resources"}
 	}
 	if len(entries) > definition.MultiResourceMax {
-		return nil, reportScheduleValidationError{code: "too_many_resources", message: fmt.Sprintf("Maximum %d resources allowed", definition.MultiResourceMax)}
+		return nil, nil, reportScheduleValidationError{code: "too_many_resources", message: fmt.Sprintf("Maximum %d resources allowed", definition.MultiResourceMax)}
 	}
-	return entries, nil
+	return entries, missing, nil
 }
 
 func resourceHasAnyReportScheduleTag(resource unifiedresources.Resource, tags map[string]struct{}) bool {
@@ -641,6 +647,16 @@ func resourceHasAnyReportScheduleTag(resource unifiedresources.Resource, tags ma
 		}
 	}
 	return false
+}
+
+// reportingActivityDataState is the data state counted for a generated report.
+// Only the backup health report has one; a resource report's names resources
+// that were left out.
+func reportingActivityDataState(kind string, report generatedMultiReport) string {
+	if kind != config.ReportScheduleKindBackupHealth {
+		return ""
+	}
+	return report.DataState
 }
 
 type reportScheduleRunResult struct {
@@ -681,7 +697,7 @@ func (h *ReportingHandlers) runReportSchedule(ctx context.Context, persistence *
 	if err != nil {
 		return result, markReportScheduleFailed(schedule, now, err)
 	}
-	h.recordReportingActivity(config.ReportingActivityEvent{At: now, Kind: schedule.Kind, Event: "generated", DataState: report.DataState})
+	h.recordReportingActivity(config.ReportingActivityEvent{At: now, Kind: schedule.Kind, Event: "generated", DataState: reportingActivityDataState(schedule.Kind, report)})
 	result.usagePeriod = reportingActivityPeriod(schedule, report.Start, report.End, now)
 
 	path, err := saveGeneratedReport(persistence, schedule, report)
@@ -726,7 +742,11 @@ func (h *ReportingHandlers) generateScheduledFileReport(ctx context.Context, sch
 		}
 		return generateVMInventoryReport(snapshot, now)
 	}
-	resources, err := h.resolveReportScheduleResources(ctx, orgID, schedule.Scope)
+	resources, missing, err := h.resolveReportScheduleResources(ctx, orgID, schedule.Scope)
+	if err != nil {
+		return generatedMultiReport{}, err
+	}
+	location, err := reportScheduleLocation(schedule.Cadence.Timezone)
 	if err != nil {
 		return generatedMultiReport{}, err
 	}
@@ -738,10 +758,38 @@ func (h *ReportingHandlers) generateScheduledFileReport(ctx context.Context, sch
 	if err != nil {
 		return generatedMultiReport{}, err
 	}
-	return h.generateMultiReportFromBody(ctx, multiReportRequestBody{
+	report, err := h.generateMultiReportFromBody(ctx, multiReportRequestBody{
 		Resources: resources, Format: schedule.Format,
 		Start: start.UTC().Format(time.RFC3339), End: end.UTC().Format(time.RFC3339), Title: schedule.Name,
+		location: location,
 	}, now)
+	if err == nil && len(missing) > 0 {
+		report.DataState = "partial"
+		report.DataMessage = missingReportResourcesMessage(missing)
+	}
+	return report, err
+}
+
+// missingReportResourcesMessage names the scheduled resources a report left
+// out, up to three of them.
+func missingReportResourcesMessage(missing []config.ReportScheduleResource) string {
+	const named = 3
+	names := make([]string, 0, named)
+	for _, resource := range missing {
+		if len(names) == named {
+			break
+		}
+		name := strings.TrimSpace(resource.Name)
+		if name == "" {
+			name = resource.ResourceID
+		}
+		names = append(names, name)
+	}
+	list := strings.Join(names, ", ")
+	if extra := len(missing) - len(names); extra > 0 {
+		list += fmt.Sprintf(" and %d more", extra)
+	}
+	return fmt.Sprintf("Left out because Pulse no longer has them: %s. Edit the schedule to choose its resources again.", list)
 }
 
 func markReportScheduleFailed(schedule config.ReportSchedule, now time.Time, err error) config.ReportSchedule {
@@ -750,6 +798,22 @@ func markReportScheduleFailed(schedule config.ReportSchedule, now time.Time, err
 	schedule.LastRunAt = &now
 	schedule.UpdatedAt = now
 	schedule.RetryAt = nil
+	return schedule
+}
+
+// markReportScheduleMissed records a report that was due too long ago to run
+// by itself. It keeps the report's window, so Retry makes the missed report.
+func markReportScheduleMissed(schedule config.ReportSchedule, occurrence time.Time) config.ReportSchedule {
+	due := occurrence
+	if location, err := reportScheduleLocation(schedule.Cadence.Timezone); err == nil {
+		due = occurrence.In(location)
+	}
+	schedule.LastRunStatus = config.ReportScheduleLastRunFailed
+	schedule.LastDeliveryStatus = ""
+	schedule.LastError = fmt.Sprintf("The report due on %s was missed, most likely because Pulse was not running. Choose Retry to make it now.", due.Format("2 January 2006 at 15:04 MST"))
+	schedule.RunWindowEnd = &occurrence
+	schedule.RunManual = false
+	schedule.RunAttempts = 0
 	return schedule
 }
 
@@ -1097,6 +1161,11 @@ func (h *ReportingHandlers) RunReportScheduleScheduler(ctx context.Context) {
 	if h == nil {
 		return
 	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(reportScheduleStartupDelay):
+	}
 	h.runDueReportSchedules(ctx, time.Now().UTC())
 	ticker := time.NewTicker(reportScheduleTickInterval)
 	defer ticker.Stop()
@@ -1211,6 +1280,9 @@ func (h *ReportingHandlers) runDueReportSchedulesForOrg(ctx context.Context, org
 			continue
 		}
 		if now.Sub(occurrence) > reportScheduleMissedRunGrace {
+			if schedule.LastOccurrenceKey != "" {
+				schedule = markReportScheduleMissed(schedule, occurrence)
+			}
 			schedule.LastOccurrenceKey = key
 			if next, err := nextReportScheduleRunAt(schedule, now); err == nil {
 				schedule.NextRunAt = &next

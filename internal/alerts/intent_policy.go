@@ -147,7 +147,32 @@ func (m *Manager) SetResourceIntentIdentityResolver(resolver ResourceIntentIdent
 	}
 	m.mu.Lock()
 	m.resourceIntentResolver = resolver
+	m.resourceIntentAwaited = false
 	m.mu.Unlock()
+}
+
+// AwaitResourceIntentIdentityResolver tells the manager that a resolver will
+// be installed after the saved configuration is loaded. Until then a restored
+// metric alert whose override may be stored under the resource's registry ID
+// is kept, rather than resolved against the global limits.
+func (m *Manager) AwaitResourceIntentIdentityResolver() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.resourceIntentAwaited = m.resourceIntentResolver == nil
+	m.mu.Unlock()
+}
+
+// overrideIdentityPendingNoLock reports whether a stored override could still
+// turn out to belong to resourceID once the resolver is installed. Callers
+// must hold m.mu.
+func (m *Manager) overrideIdentityPendingNoLock(resourceID string) bool {
+	if !m.resourceIntentAwaited || len(m.config.Overrides) == 0 {
+		return false
+	}
+	_, exact := m.config.Overrides[resourceID]
+	return !exact
 }
 
 // LoadIntentPolicies installs a persisted policy document without changing its

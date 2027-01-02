@@ -888,11 +888,17 @@ func isAgentControlPlanePath(requestPath string) bool {
 	}
 	switch requestPath {
 	case "/api/agent/ws",
+		// A Proxmox agent registers its node and relays Pulse's read-only API
+		// requests. Both routes check the agent's own token.
+		"/api/agent/proxmox-proxy/ws",
+		"/api/auto-register",
 		"/api/agent/version",
 		"/api/server/info",
 		"/install.sh",
 		"/install.ps1",
-		"/download/pulse-agent":
+		"/download/pulse-agent",
+		"/download/pulse-agent-helper",
+		"/download/pulse-agent-runner":
 		return true
 	default:
 		return false
@@ -956,7 +962,7 @@ func ShouldAutoImport() bool {
 		return false
 	}
 
-	if err := checkAutoImportDestination(config.ResolveRuntimeDataDir("")); err != nil {
+	if err := checkAutoImportDestination(config.ConfiguredRuntimeDataDir()); err != nil {
 		log.Warn().Err(err).Msg("Startup auto-import skipped; destination state is retained")
 		return false
 	}
@@ -1064,7 +1070,8 @@ func PerformAutoImport() error {
 		return fmt.Errorf("no config data provided")
 	}
 
-	configPath := config.ResolveRuntimeDataDir("")
+	// A linked data directory is refused here, so the named path is the real one.
+	configPath := config.ConfiguredRuntimeDataDir()
 	// Do not rely on an earlier ShouldAutoImport result or a caller using it.
 	// This is a pre-write recheck, not a lock against another Pulse process;
 	// provisioning still requires an isolated destination.

@@ -862,7 +862,7 @@ class SecurityDocsTest(unittest.TestCase):
             "`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`",
             "`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS",
             "`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS",
-            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+            "Split-port agent ingest carries `/api/agent/proxmox-proxy/ws` as well",
         ):
             with self.subTest(doc="docs/AGENT_SECURITY.md", phrase=phrase):
                 self.assertIn(phrase, agent_sec)
@@ -899,8 +899,8 @@ class SecurityDocsTest(unittest.TestCase):
             '"proxmox-pve-proxy.json"',
             '"proxmox-pbs-proxy.json"',
             '0o600',
-            'certPath = "/etc/pve/local/pve-ssl.pem"',
-            'certPath = "/etc/proxmox-backup/proxy.pem"',
+            '"/etc/pve/local/pveproxy-ssl.pem", "/etc/pve/local/pve-ssl.pem"',
+            '"/etc/proxmox-backup/proxy.pem"',
         ):
             with self.subTest(file="internal/hostagent/proxmox_proxy.go", marker=marker):
                 self.assertIn(marker, hostagent_proxy)
@@ -916,7 +916,7 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertIn("HandleUpdateRuntimeBranding", reg_router)
         server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
         self.assertIn('case "/api/agent/ws",', server_go)
-        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+        self.assertIn('"/api/agent/proxmox-proxy/ws"', server_go)
 
     def test_security_review_and_auth_packet_cover_proxmox_proxy_branding_redaction_and_sqlite_bounds(self):
         review_doc = ROOT / "docs/SECURITY_REVIEW.md"

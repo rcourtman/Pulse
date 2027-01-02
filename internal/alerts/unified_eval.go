@@ -59,6 +59,7 @@ type UnifiedResourceInput struct {
 	Temperature *UnifiedResourceMetric
 
 	StorageAliases []string // Durable policy lookup identities for storage alerts.
+	CephSource     string   // What a Ceph pool was read through, see models.Storage.
 	// DiskType is a physical disk's type ("nvme", "sas", "sata"). It picks
 	// the disk temperature threshold of a TrueNAS disk.
 	DiskType string
@@ -172,6 +173,9 @@ func isUnifiedModernPlatformAlertType(typeKey string) bool {
 // alert is about. Metric alerts put a display label such as "vSphere VM" in
 // resourceType, so consumers that link or name the owning platform read this.
 const alertPlatformTypeKey = "platformType"
+
+// alertCephSourceKey carries models.Storage.CephSource on a Ceph pool alert.
+const alertCephSourceKey = "cephSource"
 
 // unifiedAlertPlatformType returns the canonical platform id for a unified
 // alert type key, or "" when the key does not name one.
@@ -297,7 +301,7 @@ func (m *Manager) evaluateUnifiedMetrics(input *UnifiedResourceInput, thresholds
 
 	opts = metricOptionsWithTags(opts, input.Tags)
 	platformType := unifiedAlertPlatformType(input.Type)
-	if len(input.StorageAliases) > 0 || platformType != "" {
+	if len(input.StorageAliases) > 0 || input.CephSource != "" || platformType != "" {
 		merged := metricOptions{}
 		if opts != nil {
 			merged = *opts
@@ -308,6 +312,9 @@ func (m *Manager) evaluateUnifiedMetrics(input *UnifiedResourceInput, thresholds
 		}
 		if len(input.StorageAliases) > 0 {
 			metadata[storagePolicyAliasesKey] = append([]string(nil), input.StorageAliases...)
+		}
+		if input.CephSource != "" {
+			metadata[alertCephSourceKey] = input.CephSource
 		}
 		if platformType != "" {
 			metadata[alertPlatformTypeKey] = platformType

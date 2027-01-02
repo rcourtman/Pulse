@@ -967,6 +967,9 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 	switch {
 	case trend.span < patrolWatchHistoryMin:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol needs a day of history before it can predict."}
+	case !trend.filling && where != "" && used-overall >= 1:
+		// The history is of another filesystem, or of all of them together.
+		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol can't predict when that fills, because Pulse keeps no history of it."}
 	case !trend.filling:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + " and not filling up."}
 	case trend.daysToFull > float64(spec.Days):
@@ -1057,6 +1060,17 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, fu
 	if resource.Agent != nil && len(resource.Agent.Disks) > 0 {
 		disks = resource.Agent.Disks
 	}
+	if percent, fullest, ok = patrolFullestFilesystem(disks); ok {
+		return percent, fullest, true
+	}
+	percent, ok = patrolResourceMetricValue(resource, "disk_percent")
+	// Proxmox reports 0 for a VM whose disks it cannot look inside.
+	return percent, fullest, ok && percent > 0
+}
+
+// patrolFullestFilesystem returns the fullest one and how full it is. It reports
+// false when none can be read.
+func patrolFullestFilesystem(disks []unifiedresources.DiskInfo) (percent float64, fullest unifiedresources.DiskInfo, ok bool) {
 	for _, disk := range disks {
 		if disk.Total <= 0 || disk.Used < 0 || disk.Used > disk.Total {
 			continue
@@ -1071,12 +1085,7 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, fu
 			percent, fullest, ok = used, disk, true
 		}
 	}
-	if ok {
-		return percent, fullest, true
-	}
-	percent, ok = patrolResourceMetricValue(resource, "disk_percent")
-	// Proxmox reports 0 for a VM whose disks it cannot look inside.
-	return percent, fullest, ok && percent > 0
+	return percent, fullest, ok
 }
 
 func formatPatrolWatchDays(days float64) string {

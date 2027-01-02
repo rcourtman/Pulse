@@ -330,15 +330,13 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	for _, r := range builtInRoles {
-		// Check if role already exists
-		var count int
-		err := tx.QueryRow("SELECT COUNT(*) FROM rbac_roles WHERE id = ?", r.id).Scan(&count)
-		if err != nil {
-			return err
-		}
+	existing, err := builtInRoleIDs(tx)
+	if err != nil {
+		return err
+	}
 
-		if count > 0 {
+	for _, r := range builtInRoles {
+		if existing[r.id] {
 			continue // Role already exists
 		}
 
@@ -364,6 +362,26 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 	}
 
 	return tx.Commit()
+}
+
+// builtInRoleIDs returns which built-in roles are already saved.
+func builtInRoleIDs(tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.Query("SELECT id FROM rbac_roles WHERE id IN (?, ?, ?, ?)",
+		RoleAdmin, RoleOperator, RoleViewer, RoleAuditor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make(map[string]bool, 4)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
 }
 
 // Close closes the database connection.
@@ -962,10 +980,10 @@ func (m *SQLiteManager) replaceUserRoles(username string, roleIDs []string, byUs
 		return err
 	}
 
-	// Insert new assignments
+	// Insert new assignments. A role named twice is still one assignment.
 	for _, roleID := range roleIDs {
 		_, err = tx.Exec(`
-			INSERT INTO rbac_user_assignments (username, role_id, updated_at)
+			INSERT OR IGNORE INTO rbac_user_assignments (username, role_id, updated_at)
 			VALUES (?, ?, ?)
 		`, username, roleID, now)
 		if err != nil {
@@ -1252,7 +1270,12 @@ func (m *SQLiteManager) GetUserPermissionsWithError(username string) ([]Permissi
 			return nil, err
 		}
 		for _, perm := range perms {
-			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect()
+			// An unconditional grant is a different rule from a conditional one.
+			conditions, err := json.Marshal(perm.Conditions)
+			if err != nil {
+				return nil, err
+			}
+			key := perm.Action + ":" + perm.Resource + ":" + perm.GetEffect() + ":" + string(conditions)
 			permMap[key] = perm
 		}
 	}
@@ -1308,13 +1331,13 @@ func (m *SQLiteManager) collectInheritedPermissions(roleID string, visited map[s
 // checkCircularInheritanceUnsafe checks if setting parentID on roleID would create a cycle.
 // Must be called with lock held.
 func (m *SQLiteManager) checkCircularInheritanceUnsafe(roleID, parentID string) error {
-	const maxDepth = 10
 	visited := make(map[string]bool)
 	visited[roleID] = true // The role we're updating
 
-	// Walk up the parent chain from parentID
+	// Walk up the parent chain from parentID. The visited set ends
+	// the walk, so a cycle of any length is found.
 	current := parentID
-	for depth := 0; depth < maxDepth && current != ""; depth++ {
+	for current != "" {
 		if visited[current] {
 			return fmt.Errorf("%w: %s -> %s creates a cycle", ErrRoleInheritsSelf, roleID, parentID)
 		}
