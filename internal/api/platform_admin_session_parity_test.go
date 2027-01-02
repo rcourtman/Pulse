@@ -24,6 +24,9 @@ func platformAdminSession(t *testing.T, user string) *http.Cookie {
 func platformAdminConfig(t *testing.T, adminUser string) *config.Config {
 	t.Helper()
 	dir := t.TempDir()
+	// Signing a session in must not depend on a store an earlier test left.
+	InitSessionStore(dir)
+	t.Cleanup(func() { releaseProcessAuthStores(dir) })
 	cfg := &config.Config{DataPath: dir, ConfigPath: dir}
 	if adminUser != "" {
 		hashed, err := auth.HashPassword("platform-admin-password")

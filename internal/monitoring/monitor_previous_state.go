@@ -570,8 +570,11 @@ func previousNodeFromView(node *unifiedresources.NodeView) models.Node {
 		DisplayName:       node.Name(),
 		Instance:          node.Instance(),
 		Host:              node.HostURL(),
+		GuestURL:          node.GuestURL(),
 		Status:            string(node.Status()),
 		Type:              "node",
+		CPU:               proxmoxRatioFromPercent(node.CPUPercent()),
+		CPUInfo:           node.CPUInfo(),
 		Uptime:            node.Uptime(),
 		IsClusterMember:   node.IsClusterMember(),
 		ClusterName:       node.ClusterName(),
@@ -590,5 +593,16 @@ func previousNodeFromView(node *unifiedresources.NodeView) models.Node {
 			Total: node.MemoryTotal(),
 			Usage: node.MemoryPercent(), // Both the view and the poller use percentage points.
 		},
+		Disk: models.Disk{
+			Used:  node.DiskUsed(),
+			Total: node.DiskTotal(),
+			Free:  maxInt64(0, node.DiskTotal()-node.DiskUsed()),
+			Usage: node.DiskPercent(),
+		},
+		TemperatureMonitoringEnabled: node.TemperatureMonitoringEnabled(),
+		PendingUpdates:               node.PendingUpdates(),
+		PendingUpdatesCheckedAt:      node.PendingUpdatesCheckedAt(),
+		PendingUpdatesStatus:         node.PendingUpdatesStatus(),
+		PendingUpdatesReason:         node.PendingUpdatesReason(),
 	}
 }

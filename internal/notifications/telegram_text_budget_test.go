@@ -225,7 +225,7 @@ func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
 	url, received := telegramSizeReceiver(t, "")
 	m, hook := telegramSizeManager(t, t.TempDir(), url)
 	m.SetNotifyOnResolve(true)
-	m.SetGroupingConfig(true, 3, false, false)
+	m.SetGroupingConfig(true, 3600, false, false)
 	var batch []*alerts.Alert
 	start := time.Now().Add(-time.Minute)
 	for _, id := range []string{"alpha-recovered", "beta-recovered", "gamma-recovered"} {
@@ -252,6 +252,7 @@ func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
 	early, err := q.GetPending(10)
 	require.NoError(t, err)
 	require.Empty(t, early)
+	endResolvedGroupWindows(t, q)
 	awaitTelegramSizeQueue(t, q, 6, 0, 0)
 	requests := received()
 	for _, a := range batch {

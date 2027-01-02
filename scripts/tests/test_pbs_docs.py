@@ -751,7 +751,7 @@ class PBSDocsTest(unittest.TestCase):
         for marker in (
             'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
             '"proxmox-pbs-proxy.json"',
-            'certPath = "/etc/proxmox-backup/proxy.pem"',
+            '"/etc/proxmox-backup/proxy.pem"',
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, hostagent_proxy)

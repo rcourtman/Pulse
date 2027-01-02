@@ -23,15 +23,16 @@ const (
 	// template calls may run, in bytes. It is far larger, because grouping
 	// alerts takes a loop inside a loop.
 	maxWebhookTemplateSteps = 512 << 20
-	// maxWebhookTemplateTime stops loops whose passes are costly for their size,
-	// such as comparing long strings. It is checked on every pass.
-	maxWebhookTemplateTime = 5 * time.Second
 
 	// webhookTemplateStepFunc is added after parsing, so templates cannot name it.
 	webhookTemplateStepFunc = "templateStep"
 	// webhookTemplateLayoutFunc is the same, for the layouts given to a time.
 	webhookTemplateLayoutFunc = "templateLayout"
 )
+
+// maxWebhookTemplateTime stops loops whose passes are costly for their size,
+// such as comparing long strings. It is checked on every pass.
+var maxWebhookTemplateTime = 5 * time.Second
 
 var (
 	errWebhookRenderTooLarge    = errors.New("rendered output is larger than 1 MiB")

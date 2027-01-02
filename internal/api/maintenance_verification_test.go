@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/maintenancesentinel"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -292,5 +295,86 @@ func TestMaintenanceVerification_RerunReturns503WhenSentinelNil(t *testing.T) {
 	h.HandleRerun(rec, req)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 when sentinel disabled, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// A window is saved under the registry's canonical ID, while metric history and
+// alerts are keyed by the source's own ID. The report has to bridge the two.
+func TestMaintenanceVerification_UsesHistoryAndAlertsOfInventoriedResources(t *testing.T) {
+	const guestID, nodeID = "pve1:node1:101", "pve1-node1"
+	for _, tc := range []struct {
+		name       string
+		resource   unified.ResourceType
+		record     func(*monitoring.MetricsHistory, string, float64, time.Time)
+		alertRef   string
+		wantStatus unified.LoopReportStatus
+	}{
+		{
+			name: "healthy guest", resource: unified.ResourceTypeVM, wantStatus: unified.LoopReportStatusHealthy,
+			record: func(h *monitoring.MetricsHistory, metric string, v float64, at time.Time) {
+				h.AddGuestMetric(guestID, metric, v, at)
+			},
+		},
+		{
+			name: "healthy node", resource: unified.ResourceTypeAgent, wantStatus: unified.LoopReportStatusHealthy,
+			record: func(h *monitoring.MetricsHistory, metric string, v float64, at time.Time) {
+				h.AddNodeMetric(nodeID, metric, v, at)
+			},
+		},
+		{name: "guest alert", resource: unified.ResourceTypeVM, alertRef: guestID, wantStatus: unified.LoopReportStatusFailedVerification},
+		{name: "guest filesystem alert", resource: unified.ResourceTypeVM, alertRef: guestID + "-disk-root", wantStatus: unified.LoopReportStatusFailedVerification},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now().UTC()
+			monitor, state, history := newTestMonitor(t)
+			state.UpdateNodesForInstance("pve1", []models.Node{{ID: nodeID, Name: "node1", Instance: "pve1", Status: "online", LastSeen: now}})
+			state.UpdateVMsForInstance("pve1", []models.VM{{
+				ID: guestID, VMID: 101, Name: "db-01", Node: "node1", Instance: "pve1", Status: "running", Type: "qemu", LastSeen: now,
+			}})
+			adapter := unified.NewMonitorAdapter(nil)
+			adapter.PopulateFromSnapshot(state.GetSnapshot())
+			manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
+			t.Cleanup(manager.Stop)
+			manager.SetResourceIntentIdentityResolver(adapter.ResolveCanonicalResourceID)
+			setUnexportedField(t, monitor, "alertManager", manager)
+
+			rh := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
+			rh.SetStateProvider(resourceUnifiedSeedProvider{snapshot: state.GetSnapshot(), resources: adapter.GetAll()})
+			router := &Router{monitor: monitor, resourceHandlers: rh}
+
+			var canonicalID string
+			for _, resource := range adapter.GetAll() {
+				if resource.Type == tc.resource {
+					canonicalID = resource.ID
+				}
+			}
+			if canonicalID == "" {
+				t.Fatalf("no %s in the inventory", tc.resource)
+			}
+			if tc.record != nil {
+				for _, age := range []time.Duration{3 * time.Minute, 2 * time.Minute, time.Minute} {
+					tc.record(history, "cpu", 20, now.Add(-age))
+					tc.record(history, "memory", 40, now.Add(-age))
+				}
+			}
+			if tc.alertRef != "" {
+				setUnexportedField(t, manager, "activeAlerts", map[string]*alerts.Alert{
+					"a1": {ID: "a1", Type: "cpu", Level: alerts.AlertLevelCritical, ResourceID: tc.alertRef, StartTime: now, LastSeen: now},
+				})
+			}
+			store, err := rh.getStore("default")
+			if err != nil {
+				t.Fatalf("get store: %v", err)
+			}
+			seedMaintenanceWindow(t, store, canonicalID, now.Add(-time.Hour), now.Add(-10*time.Minute))
+
+			report, err := router.buildMaintenanceVerificationSentinel().EvaluateOnce(context.Background(), "default", canonicalID)
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if report.Status != tc.wantStatus {
+				t.Fatalf("%s status = %q (%s), want %q", canonicalID, report.Status, report.Recommendation, tc.wantStatus)
+			}
+		})
 	}
 }

@@ -39,6 +39,7 @@ func (a *CostPersistenceAdapter) SaveUsageHistory(events []cost.UsageEvent) erro
 			TargetType:               e.TargetType,
 			TargetID:                 e.TargetID,
 			FindingID:                e.FindingID,
+			SessionID:                e.SessionID,
 		}
 	}
 	return a.config.SaveAIUsageHistory(records)
@@ -71,6 +72,7 @@ func (a *CostPersistenceAdapter) LoadUsageHistory() ([]cost.UsageEvent, error) {
 			TargetType:               r.TargetType,
 			TargetID:                 r.TargetID,
 			FindingID:                r.FindingID,
+			SessionID:                r.SessionID,
 		}
 	}
 	return events, nil

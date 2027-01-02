@@ -1774,6 +1774,31 @@ func (s *Store) BackfillHistoricalProxmoxPBSGuestIdentity(ctx context.Context) e
 	return nil
 }
 
+// expiredPointsSQL selects points past retention. It takes the cutoff four
+// times.
+//
+// A backup the server still lists stays, whatever its age. Polling writes only
+// changed points, so one deleted here would not return until a restart. A
+// complete read of its connection within retention vouches for the row, because
+// it also removes the rows it no longer lists. A partial read removes nothing,
+// so there the row itself must have been written within retention.
+const expiredPointsSQL = `
+	COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
+	AND NOT (
+		(id LIKE 'pve-backup:%' OR id LIKE 'pbs-backup:%')
+		AND (
+			(provider, COALESCE(provider_scope, '')) IN (
+				SELECT provider, scope FROM protection_provider_observations
+				WHERE observed_at_ms >= ? AND history_completeness = 'complete'
+			)
+			OR (updated_at_ms >= ? AND (provider, COALESCE(provider_scope, '')) IN (
+				SELECT provider, scope FROM protection_provider_observations
+				WHERE observed_at_ms >= ?
+			))
+		)
+	)
+`
+
 func (s *Store) maybePrune(ctx context.Context) {
 	if s == nil || s.db == nil || s.retention <= 0 {
 		return
@@ -1799,7 +1824,7 @@ func (s *Store) maybePrune(ctx context.Context) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT subject_key
 		FROM recovery_points
-		WHERE COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
+		WHERE `+expiredPointsSQL+`
 		  AND subject_key IS NOT NULL AND TRIM(subject_key) != ''
 		UNION
 		SELECT DISTINCT rp.subject_key
@@ -1809,7 +1834,7 @@ func (s *Store) maybePrune(ctx context.Context) {
 		 AND observation.scope = rp.provider_scope
 		WHERE observation.observed_at_ms < ?
 		  AND rp.subject_key IS NOT NULL AND TRIM(rp.subject_key) != ''
-	`, cutoffMs, cutoffMs)
+	`, cutoffMs, cutoffMs, cutoffMs, cutoffMs, cutoffMs)
 	if err == nil {
 		for rows.Next() {
 			var key string
@@ -1833,8 +1858,8 @@ func (s *Store) maybePrune(ctx context.Context) {
 	}
 	if _, err = s.db.ExecContext(ctx, `
 		DELETE FROM recovery_points
-		WHERE COALESCE(completed_at_ms, started_at_ms, updated_at_ms) < ?
-	`, cutoffMs); err != nil {
+		WHERE `+expiredPointsSQL+`
+	`, cutoffMs, cutoffMs, cutoffMs, cutoffMs); err != nil {
 		return
 	}
 	if _, err = s.db.ExecContext(ctx, `

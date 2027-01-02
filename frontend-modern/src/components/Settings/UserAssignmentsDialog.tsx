@@ -191,7 +191,7 @@ export const UserAssignmentsDialog: Component<UserAssignmentsDialogProps> = (pro
               </div>
             </div>
 
-            <div class="space-y-4 pt-4 border-t border-border-subtle">
+            <div class="space-y-4 pt-4 border-t border-border">
               <div class="flex items-center gap-2">
                 <h4
                   id={permissionsTitleID}
@@ -211,7 +211,7 @@ export const UserAssignmentsDialog: Component<UserAssignmentsDialogProps> = (pro
                 aria-labelledby={permissionsTitleID}
                 aria-busy={props.loadingPermissions}
                 tabIndex={-1}
-                class="bg-surface-hover rounded-md p-4 border border-border-subtle focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                class="bg-surface-hover rounded-md p-4 border border-border focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
               >
                 <Show when={!props.loadingPermissions && props.permissionsError}>
                   {(message) => (

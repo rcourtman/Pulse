@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Pure transaction models must not add wall time to their simulated sleeps.
@@ -699,7 +701,7 @@ func TestInstalledBinaryIsPulseProGuard(t *testing.T) {
 				t.Fatalf("mkdir bin: %v", err)
 			}
 			stub := "#!/bin/bash\necho \"" + tc.versionLine + "\"\n"
-			if err := os.WriteFile(filepath.Join(binDir, "pulse"), []byte(stub), 0o755); err != nil {
+			if err := execfile.Write(filepath.Join(binDir, "pulse"), []byte(stub), 0o755); err != nil {
 				t.Fatalf("write pulse stub: %v", err)
 			}
 

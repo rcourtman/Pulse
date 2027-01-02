@@ -1,4 +1,4 @@
-import { lazy } from 'solid-js';
+import { lazy } from '@/utils/lazyView';
 
 export const SETTINGS_PANEL_REGISTRY_LOADERS = {
   AvailabilitySettingsPanel: lazy(() =>

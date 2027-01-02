@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "675fb16fa7b05117b5cf88c317b5ae33228accfe",
+  "verified_at": "2027-01-01T22:16:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/ErrorBoundary.tsx",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryLoaders.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx",
+    "frontend-modern/src/pages/Docs.tsx",
+    "frontend-modern/src/stores/updates.ts",
+    "frontend-modern/src/useAppRuntimeState.ts",
+    "frontend-modern/src/utils/lazyView.ts",
+    "frontend-modern/src/utils/retryDroppedRead.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "aee66ab6353a32535356bb143bbc8c44d1961388effef54674d6272c8cc2e6c3",
+    "frontend-modern/src/AppLayout.tsx": "c67f189e36a65425fa6887a53eb8ab5e8c4e7d4b01b68ca6974e128f2dd6d8fe",
+    "frontend-modern/src/components/ErrorBoundary.tsx": "7ff2887f3d61f4e22efce2eb6220fc20cdc1d2e773e36db273d6aa9fb10025f2",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryLoaders.ts": "e65469021df8b9599e67abc563ff9e664f56513bdd3f6b5a88eff3bb78a6ac25",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "72eaea022125a6db4022e417b0c2cc243458dd285a05f9a9bd9663ed75401ebf",
+    "frontend-modern/src/pages/Docs.tsx": "2c393b3db71fae9f921c2f7f7de6322819402cd3b5d4645d67978d867ea32200",
+    "frontend-modern/src/stores/updates.ts": "daf85c014b5d5570cb79874c8bd2118e4cbce7759a778d15ce91b57238f7376e",
+    "frontend-modern/src/useAppRuntimeState.ts": "a635ac6fbcab43e61a2178b49070fb46b087362e44fd5295ebca5667f304db41",
+    "frontend-modern/src/utils/lazyView.ts": "acb6a87c51c8bb2e444d1072fcef330035a0d4a6152331420bc8f378c1060e8c",
+    "frontend-modern/src/utils/retryDroppedRead.ts": "34207e34620a9e0e38a45e59877632a9adeb88087cd1ce099563ad60253add49"
+  },
+  "routes": [
+    "/summary",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/patrol",
+    "/alerts/overview",
+    "/settings",
+    "/settings/system-updates",
+    "/software-updates",
+    "/docs"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source in the Go server with simulated data, Chromium, signed in and signed out.",
+    "Every route settled with no open request within 2 seconds, showed its content and had no horizontal overflow at either width.",
+    "Signed-out documentation left its loading message."
+  ],
+  "interactions": [
+    "Signed in and opened each route at both widths.",
+    "Dropped the first session status request, then the first state summary request: Summary opened after the app asked again.",
+    "Dropped the Settings page file while moving from Summary: the page was downloaded again and opened."
+  ]
+}

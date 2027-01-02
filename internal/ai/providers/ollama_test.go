@@ -460,3 +460,262 @@ func TestOllamaClient_InspectModel_ReturnsRuntimeDiagnostics(t *testing.T) {
 	assert.Equal(t, []string{"completion", "tools"}, diagnostics.Capabilities)
 	assert.Contains(t, diagnostics.Fingerprint, "sha256:")
 }
+
+func TestOllamaClient_ChatStream_StalledChunkTimesOutAndHonorsStreamIdleTimeout(t *testing.T) {
+	t.Run("default chunk timeout aborts stalled stream", func(t *testing.T) {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"first"},"done":false}` + "\n"))
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+		defer func() {
+			close(release)
+			server.Close()
+		}()
+
+		client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 40*time.Millisecond)
+		var content string
+		var doneCalled bool
+		started := time.Now()
+		err := client.ChatStream(context.Background(), ChatRequest{
+			Messages: []Message{{Role: "user", Content: "Hi"}},
+		}, func(event StreamEvent) {
+			switch event.Type {
+			case "content":
+				content += event.Data.(ContentEvent).Text
+			case "done":
+				doneCalled = true
+			}
+		})
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "stream chunk timed out")
+		assert.Less(t, time.Since(started), 300*time.Millisecond)
+		assert.Equal(t, "first", content)
+		assert.False(t, doneCalled)
+	})
+
+	t.Run("StreamIdleTimeout extends inter-chunk wait within request timeout", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			w.WriteHeader(http.StatusOK)
+			flusher := w.(http.Flusher)
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"first"},"done":false}` + "\n"))
+			flusher.Flush()
+			time.Sleep(45 * time.Millisecond)
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":" second"},"done":true,"done_reason":"stop","prompt_eval_count":4,"eval_count":2}`))
+			flusher.Flush()
+		}))
+		defer server.Close()
+
+		client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", time.Second)
+		client.streamChunkTimeout = 15 * time.Millisecond
+
+		var content string
+		var done DoneEvent
+		err := client.ChatStream(context.Background(), ChatRequest{
+			Messages:          []Message{{Role: "user", Content: "Hi"}},
+			StreamIdleTimeout: 150 * time.Millisecond,
+		}, func(event StreamEvent) {
+			switch event.Type {
+			case "content":
+				content += event.Data.(ContentEvent).Text
+			case "done":
+				done = event.Data.(DoneEvent)
+			}
+		})
+
+		require.NoError(t, err)
+		assert.Equal(t, "first second", content)
+		assert.Equal(t, "qwen3:8b", done.Model)
+		assert.Equal(t, 4, done.InputTokens)
+		assert.Equal(t, 2, done.OutputTokens)
+	})
+
+	t.Run("context cancellation interrupts stalled stream promptly", func(t *testing.T) {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"first"},"done":false}` + "\n"))
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+		defer func() {
+			close(release)
+			server.Close()
+		}()
+
+		client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 5*time.Second)
+		ctx, cancel := context.WithCancel(context.Background())
+		started := time.Now()
+		err := client.ChatStream(ctx, ChatRequest{
+			Messages:          []Message{{Role: "user", Content: "Hi"}},
+			StreamIdleTimeout: 5 * time.Second,
+		}, func(event StreamEvent) {
+			if event.Type == "content" {
+				cancel()
+			}
+		})
+
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Less(t, time.Since(started), 300*time.Millisecond)
+	})
+}
+
+func TestOllamaClient_MultiTurnToolCallIdentityAndToolName(t *testing.T) {
+	messages := []Message{
+		{Role: "user", Content: "Check nodes and storage"},
+		{
+			Role: "assistant",
+			ToolCalls: []ToolCall{
+				{ID: "call_nodes_1", Name: "pulse_query", Input: map[string]interface{}{"resource": "nodes"}},
+				{ID: "call_storage_2", Name: "pulse_storage", Input: map[string]interface{}{"pool": "tank"}},
+			},
+		},
+		{Role: "user", ToolResult: &ToolResult{ToolUseID: "call_nodes_1", Content: `{"nodes":2}`}},
+		{Role: "user", ToolResult: &ToolResult{ToolUseID: "call_storage_2", Content: `{"pool":"tank","used":85}`}},
+	}
+
+	assertPayload := func(t *testing.T, raw map[string]any) {
+		t.Helper()
+		rawMessages, ok := raw["messages"].([]any)
+		require.True(t, ok)
+		require.Len(t, rawMessages, 4)
+
+		assistant := rawMessages[1].(map[string]any)
+		toolCalls := assistant["tool_calls"].([]any)
+		require.Len(t, toolCalls, 2)
+		assert.Equal(t, "call_nodes_1", toolCalls[0].(map[string]any)["id"])
+		assert.Equal(t, "call_storage_2", toolCalls[1].(map[string]any)["id"])
+
+		tool1 := rawMessages[2].(map[string]any)
+		assert.Equal(t, "tool", tool1["role"])
+		assert.Equal(t, "pulse_query", tool1["tool_name"])
+		tool2 := rawMessages[3].(map[string]any)
+		assert.Equal(t, "tool", tool2["role"])
+		assert.Equal(t, "pulse_storage", tool2["tool_name"])
+	}
+
+	t.Run("chat", func(t *testing.T) {
+		var captured map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&captured))
+			_ = json.NewEncoder(w).Encode(ollamaResponse{
+				Model:   "qwen3:8b",
+				Message: ollamaMessageResp{Role: "assistant", Content: "ok"},
+			})
+		}))
+		defer server.Close()
+
+		client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 0)
+		_, err := client.Chat(context.Background(), ChatRequest{Messages: messages})
+		require.NoError(t, err)
+		assertPayload(t, captured)
+	})
+
+	t.Run("stream", func(t *testing.T) {
+		var captured map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&captured))
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}` + "\n"))
+		}))
+		defer server.Close()
+
+		client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 0)
+		err := client.ChatStream(context.Background(), ChatRequest{Messages: messages}, nil)
+		require.NoError(t, err)
+		assertPayload(t, captured)
+	})
+}
+
+func TestOllamaClient_SyntheticToolCallIDsAreUniqueAcrossTurns(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req ollamaRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		if req.Stream {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","tool_calls":[{"function":{"name":"pulse_query","arguments":{"a":1}}},{"function":{"name":"pulse_query","arguments":{"a":2}}}]},"done":false}` + "\n"))
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","done":true,"done_reason":"stop"}` + "\n"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(ollamaResponse{
+			Model: "qwen3:8b",
+			Message: ollamaMessageResp{
+				Role: "assistant",
+				ToolCalls: []ollamaToolCall{
+					{Function: ollamaFunctionCall{Name: "pulse_query", Arguments: map[string]interface{}{"a": 1}}},
+					{Function: ollamaFunctionCall{Name: "pulse_query", Arguments: map[string]interface{}{"a": 2}}},
+				},
+			},
+			Done: true,
+		})
+	}))
+	defer server.Close()
+
+	client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 0)
+	seen := make(map[string]struct{})
+
+	for turn := 0; turn < 2; turn++ {
+		var done DoneEvent
+		err := client.ChatStream(context.Background(), ChatRequest{
+			Messages: []Message{{Role: "user", Content: "check"}},
+		}, func(event StreamEvent) {
+			if event.Type == "done" {
+				done = event.Data.(DoneEvent)
+			}
+		})
+		require.NoError(t, err)
+		require.Len(t, done.ToolCalls, 2)
+		for _, tc := range done.ToolCalls {
+			assert.NotContains(t, seen, tc.ID, "synthetic streaming tool call ID collided across calls/turns")
+			seen[tc.ID] = struct{}{}
+		}
+
+		resp, err := client.Chat(context.Background(), ChatRequest{
+			Messages: []Message{{Role: "user", Content: "check"}},
+		})
+		require.NoError(t, err)
+		require.Len(t, resp.ToolCalls, 2)
+		for _, tc := range resp.ToolCalls {
+			assert.NotContains(t, seen, tc.ID, "synthetic non-streaming tool call ID collided across calls/turns")
+			seen[tc.ID] = struct{}{}
+		}
+	}
+}
+
+func TestOllamaClient_Chat_ReportsEmbeddedErrorPayload(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"error":"llama runner process has terminated"}`))
+	}))
+	defer server.Close()
+
+	client := newTestOllamaClient(t, "qwen3:8b", server.URL, "", "", 0)
+	_, err := client.Chat(context.Background(), ChatRequest{
+		Messages: []Message{{Role: "user", Content: "Hi"}},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "llama runner process has terminated")
+}
+
+func TestOllamaModelAvailable_RegistryHostPortIsNotTag(t *testing.T) {
+	available := []ModelInfo{{ID: "registry.local:5000/qwen3:latest", Name: "registry.local:5000/qwen3:latest"}}
+	assert.True(t, ollamaModelAvailable("registry.local:5000/qwen3", available))
+	assert.True(t, ollamaModelAvailable("registry.local:5000/qwen3:latest", available))
+	assert.False(t, ollamaModelAvailable("registry.local:5000/qwen3:8b", available))
+}

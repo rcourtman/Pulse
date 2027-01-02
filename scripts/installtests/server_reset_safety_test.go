@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // This exercises reset_pulse from the actual sourced installer. All systemctl
@@ -320,7 +322,7 @@ elif [[ "$action" == start ]]; then
 else exit 2
 fi
 `
-	if err := os.WriteFile(filepath.Join(binDir, "systemctl"), []byte(mock), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "systemctl"), []byte(mock), 0700); err != nil {
 		t.Fatal(err)
 	}
 	installer := os.Getenv("PULSE_TEST_ROOT_INSTALLER")

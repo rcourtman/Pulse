@@ -11,11 +11,18 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
+
+var ollamaToolCallSeq atomic.Uint64
+
+func nextOllamaToolCallID(name string) string {
+	return fmt.Sprintf("ollama_%s_%d", name, ollamaToolCallSeq.Add(1))
+}
 
 const defaultOllamaBaseURL = "http://localhost:11434"
 
@@ -27,13 +34,15 @@ var ollamaOutboundHTTPOptions = securityutil.RestrictedOutboundHTTPOptions{
 
 // OllamaClient implements the Provider interface for Ollama's local API
 type OllamaClient struct {
-	model        string
-	baseURL      string
-	username     string
-	password     string
-	keepAlive    string
-	client       *http.Client // For non-streaming requests (has overall timeout)
-	streamClient *http.Client // For streaming requests (no overall timeout — relies on context)
+	model                   string
+	baseURL                 string
+	username                string
+	password                string
+	keepAlive               string
+	client                  *http.Client // For non-streaming requests (has overall timeout)
+	streamClient            *http.Client // For streaming requests (no overall timeout — relies on context and chunk timeouts)
+	streamFirstChunkTimeout time.Duration
+	streamChunkTimeout      time.Duration
 }
 
 // NewOllamaClient creates a new Ollama API client
@@ -58,13 +67,15 @@ func NewOllamaClientWithKeepAlive(model, baseURL, username, password, keepAlive 
 		timeout = 300 * time.Second // Default 5 minutes
 	}
 	return &OllamaClient{
-		model:        model,
-		baseURL:      normalizedBaseURL,
-		username:     username,
-		password:     password,
-		keepAlive:    normalizedKeepAlive,
-		client:       newOllamaHTTPClient(timeout, false),
-		streamClient: newOllamaHTTPClient(timeout, true),
+		model:                   model,
+		baseURL:                 normalizedBaseURL,
+		username:                username,
+		password:                password,
+		keepAlive:               normalizedKeepAlive,
+		client:                  newOllamaHTTPClient(timeout, false),
+		streamClient:            newOllamaHTTPClient(timeout, true),
+		streamFirstChunkTimeout: timeout,
+		streamChunkTimeout:      boundedOpenAIStreamChunkTimeout(timeout),
 	}, nil
 }
 
@@ -168,6 +179,7 @@ type ollamaMessage struct {
 	Content   string           `json:"content"`
 	Thinking  string           `json:"thinking,omitempty"`   // Prior-turn reasoning for assistant messages
 	ToolCalls []ollamaToolCall `json:"tool_calls,omitempty"` // For assistant messages with tool calls
+	ToolName  string           `json:"tool_name,omitempty"`  // Tool name for role "tool" results
 }
 
 type ollamaToolCall struct {
@@ -228,8 +240,11 @@ func ollamaOptionsForRequest(req ChatRequest) *ollamaOptions {
 	return options
 }
 
-// ollamaResponse is the response from the Ollama API
+// ollamaResponse is a non-streaming response or single NDJSON stream chunk from Ollama.
 type ollamaResponse struct {
+	// Error is how Ollama reports a failure after the 200 status was sent, for
+	// example when the model runner is killed for lack of memory.
+	Error           string            `json:"error,omitempty"`
 	Model           string            `json:"model"`
 	CreatedAt       string            `json:"created_at"`
 	Message         ollamaMessageResp `json:"message"`
@@ -249,77 +264,60 @@ type ollamaMessageResp struct {
 	ToolCalls []ollamaToolCall `json:"tool_calls,omitempty"`
 }
 
-// Chat sends a chat request to the Ollama API
-func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
-	// Convert messages to Ollama format
+func (c *OllamaClient) buildChatHTTPRequest(ctx context.Context, req ChatRequest, stream bool) (*http.Request, string, error) {
 	messages := make([]ollamaMessage, 0, len(req.Messages)+1)
-
-	// Add system message if provided
 	if req.System != "" {
-		messages = append(messages, ollamaMessage{
-			Role:    "system",
-			Content: req.System,
-		})
+		messages = append(messages, ollamaMessage{Role: "system", Content: req.System})
 	}
 
+	toolNameByID := make(map[string]string)
 	for _, m := range req.Messages {
 		msg := ollamaMessage{
 			Role:     m.Role,
 			Content:  m.Content,
 			Thinking: m.ReasoningContent,
 		}
-		// Include tool calls for assistant messages (for multi-turn with tool use)
-		if len(m.ToolCalls) > 0 {
-			for _, tc := range m.ToolCalls {
-				msg.ToolCalls = append(msg.ToolCalls, ollamaToolCall{
-					Function: ollamaFunctionCall{
-						Name:      tc.Name,
-						Arguments: tc.Input,
-					},
-				})
+		for _, tc := range m.ToolCalls {
+			if tc.ID != "" && tc.Name != "" {
+				toolNameByID[tc.ID] = tc.Name
 			}
+			msg.ToolCalls = append(msg.ToolCalls, ollamaToolCall{
+				ID: tc.ID,
+				Function: ollamaFunctionCall{
+					Name:      tc.Name,
+					Arguments: tc.Input,
+				},
+			})
 		}
-		// Handle tool results - Ollama expects role "tool" with content
 		if m.ToolResult != nil {
 			msg.Role = "tool"
 			msg.Content = m.ToolResult.Content
+			msg.ToolName = toolNameByID[m.ToolResult.ToolUseID]
 		}
 		messages = append(messages, msg)
 	}
 
-	// Use provided model or fall back to client default
-	model := req.Model
-	// Strip "ollama:" prefix if present - callers may pass the full "provider:model" string
-	if strings.HasPrefix(model, "ollama:") {
-		model = strings.TrimPrefix(model, "ollama:")
+	model := normalizeOllamaModelRef(req.Model)
+	if model == "" {
+		model = normalizeOllamaModelRef(c.model)
 	}
 	if model == "" {
-		model = c.model
-	}
-	if model == "" {
-		return nil, fmt.Errorf("no model specified")
+		return nil, "", fmt.Errorf("no model specified")
 	}
 
 	ollamaReq := ollamaRequest{
 		Model:     model,
 		Messages:  messages,
-		Stream:    false, // Non-streaming for now
+		Stream:    stream,
 		Think:     ollamaThinkingForRequest(model, req.ReasoningEffort),
+		Options:   ollamaOptionsForRequest(req),
 		KeepAlive: ollamaKeepAliveRequestValue(c.keepAlive),
 	}
 
-	// Convert tools to Ollama format
-	// Note: Ollama doesn't support tool_choice like Anthropic/OpenAI
-	// We handle ToolChoiceNone by not adding tools, but can't force tool use
-	shouldAddTools := len(req.Tools) > 0
-	if req.ToolChoice != nil && req.ToolChoice.Type == ToolChoiceNone {
-		shouldAddTools = false
-	}
-
-	if shouldAddTools {
+	// Ollama does not support tool_choice; omit tools on ToolChoiceNone.
+	if len(req.Tools) > 0 && (req.ToolChoice == nil || req.ToolChoice.Type != ToolChoiceNone) {
 		ollamaReq.Tools = make([]ollamaTool, 0, len(req.Tools))
 		for _, t := range req.Tools {
-			// Skip non-function tools (like web_search which Ollama doesn't support)
 			if t.Type != "" && t.Type != "function" {
 				continue
 			}
@@ -334,21 +332,26 @@ func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 		}
 	}
 
-	ollamaReq.Options = ollamaOptionsForRequest(req)
-
 	body, err := json.Marshal(ollamaReq)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, "", fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	chatURL := c.baseURL + "/api/chat"
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", chatURL, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/chat", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, "", fmt.Errorf("failed to create request: %w", err)
 	}
-
 	httpReq.Header.Set("Content-Type", "application/json")
 	c.applyAuth(httpReq)
+	return httpReq, model, nil
+}
+
+// Chat sends a chat request to the Ollama API
+func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
+	httpReq, _, err := c.buildChatHTTPRequest(ctx, req, false)
+	if err != nil {
+		return nil, err
+	}
 
 	resp, err := c.client.Do(httpReq)
 	if err != nil {
@@ -360,7 +363,6 @@ func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
-
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("API error (%d): %s", resp.StatusCode, string(respBody))
 	}
@@ -369,8 +371,10 @@ func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 	if err := json.Unmarshal(respBody, &ollamaResp); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
+	if ollamaResp.Error != "" {
+		return nil, fmt.Errorf("Ollama stopped during the reply: %s", ollamaResp.Error)
+	}
 
-	// Build response with tool calls if present
 	chatResp := &ChatResponse{
 		Content:          ollamaResp.Message.Content,
 		ReasoningContent: ollamaResp.Message.Thinking,
@@ -379,15 +383,12 @@ func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 		InputTokens:      ollamaResp.PromptEvalCount,
 		OutputTokens:     ollamaResp.EvalCount,
 	}
-
-	// Convert Ollama tool calls to our format
 	if len(ollamaResp.Message.ToolCalls) > 0 {
-		chatResp.StopReason = "tool_use" // Signal that we need to execute tools
+		chatResp.StopReason = "tool_use"
 		for _, tc := range ollamaResp.Message.ToolCalls {
-			// Use Ollama's ID if provided, otherwise generate one
 			toolCallID := tc.ID
 			if toolCallID == "" {
-				toolCallID = fmt.Sprintf("ollama_%s_%d", tc.Function.Name, time.Now().UnixNano())
+				toolCallID = nextOllamaToolCallID(tc.Function.Name)
 			}
 			chatResp.ToolCalls = append(chatResp.ToolCalls, ToolCall{
 				ID:    toolCallID,
@@ -396,7 +397,6 @@ func (c *OllamaClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 			})
 		}
 	}
-
 	return chatResp, nil
 }
 
@@ -408,118 +408,18 @@ func (c *OllamaClient) SupportsThinking(model string) bool {
 	return true
 }
 
-// ollamaStreamResponse is a single chunk from the Ollama streaming API
-type ollamaStreamResponse struct {
-	// Error is how Ollama reports a failure after the 200 status was sent, for
-	// example when the model runner is killed for lack of memory.
-	Error           string            `json:"error,omitempty"`
-	Model           string            `json:"model"`
-	CreatedAt       string            `json:"created_at"`
-	Message         ollamaMessageResp `json:"message"`
-	Done            bool              `json:"done"`
-	DoneReason      string            `json:"done_reason,omitempty"`
-	TotalDuration   int64             `json:"total_duration,omitempty"`
-	LoadDuration    int64             `json:"load_duration,omitempty"`
-	PromptEvalCount int               `json:"prompt_eval_count,omitempty"`
-	EvalCount       int               `json:"eval_count,omitempty"`
-}
-
 // ChatStream sends a chat request and streams the response via callback
 func (c *OllamaClient) ChatStream(ctx context.Context, req ChatRequest, callback StreamCallback) error {
-	// Convert messages to Ollama format (same as Chat)
-	messages := make([]ollamaMessage, 0, len(req.Messages)+1)
-
-	if req.System != "" {
-		messages = append(messages, ollamaMessage{
-			Role:    "system",
-			Content: req.System,
-		})
+	if callback == nil {
+		callback = func(StreamEvent) {}
 	}
-
-	for _, m := range req.Messages {
-		msg := ollamaMessage{
-			Role:     m.Role,
-			Content:  m.Content,
-			Thinking: m.ReasoningContent,
-		}
-		if len(m.ToolCalls) > 0 {
-			for _, tc := range m.ToolCalls {
-				msg.ToolCalls = append(msg.ToolCalls, ollamaToolCall{
-					Function: ollamaFunctionCall{
-						Name:      tc.Name,
-						Arguments: tc.Input,
-					},
-				})
-			}
-		}
-		if m.ToolResult != nil {
-			msg.Role = "tool"
-			msg.Content = m.ToolResult.Content
-		}
-		messages = append(messages, msg)
-	}
-
-	model := req.Model
-	if strings.HasPrefix(model, "ollama:") {
-		model = strings.TrimPrefix(model, "ollama:")
-	}
-	if model == "" {
-		model = c.model
-	}
-	if model == "" {
-		return fmt.Errorf("no model specified")
-	}
-
-	ollamaReq := ollamaRequest{
-		Model:     model,
-		Messages:  messages,
-		Stream:    true, // Enable streaming
-		Think:     ollamaThinkingForRequest(model, req.ReasoningEffort),
-		KeepAlive: ollamaKeepAliveRequestValue(c.keepAlive),
-	}
-
-	// Handle tools with tool_choice support (same as non-streaming)
-	shouldAddTools := len(req.Tools) > 0
-	if req.ToolChoice != nil && req.ToolChoice.Type == ToolChoiceNone {
-		shouldAddTools = false
-	}
-
-	if shouldAddTools {
-		ollamaReq.Tools = make([]ollamaTool, 0, len(req.Tools))
-		for _, t := range req.Tools {
-			if t.Type != "" && t.Type != "function" {
-				continue
-			}
-			ollamaReq.Tools = append(ollamaReq.Tools, ollamaTool{
-				Type: "function",
-				Function: ollamaToolFunction{
-					Name:        t.Name,
-					Description: t.Description,
-					Parameters:  t.InputSchema,
-				},
-			})
-		}
-	}
-
-	ollamaReq.Options = ollamaOptionsForRequest(req)
-
-	body, err := json.Marshal(ollamaReq)
+	httpReq, requestedModel, err := c.buildChatHTTPRequest(ctx, req, true)
 	if err != nil {
-		return fmt.Errorf("failed to marshal request: %w", err)
+		return err
 	}
 
-	chatURL := c.baseURL + "/api/chat"
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", chatURL, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	c.applyAuth(httpReq)
-
-	// Use streamClient which has no overall timeout — http.Client.Timeout
-	// includes response body reading time, which kills slow streaming responses.
-	// Context cancellation (from the agentic loop) handles timeouts instead.
+	// streamClient has no overall timeout — http.Client.Timeout kills slow
+	// streaming replies. Context cancellation and per-chunk idle timeouts bound it.
 	resp, err := c.streamClient.Do(httpReq)
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
@@ -537,93 +437,111 @@ func (c *OllamaClient) ChatStream(ctx context.Context, req ChatRequest, callback
 		return fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Parse NDJSON stream (newline-delimited JSON, not SSE)
-	decoder := json.NewDecoder(resp.Body)
 	var toolCalls []ToolCall
 	var inputTokens, outputTokens int
 	var doneReason string
+	responseModel := requestedModel
 	completed := false
 
-	for {
-		var chunk ollamaStreamResponse
-		if err := decoder.Decode(&chunk); err != nil {
-			if err == io.EOF {
-				break
-			}
+	processLine := func(line []byte) error {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			return nil
+		}
+		var chunk ollamaResponse
+		if err := json.Unmarshal(line, &chunk); err != nil {
 			return fmt.Errorf("stream decode error: %w", err)
 		}
 		if chunk.Error != "" {
 			return fmt.Errorf("Ollama stopped during the reply: %s", chunk.Error)
 		}
-
-		// Reasoning tokens arrive in message.thinking before any content for
-		// thinking models (e.g. qwen3); surface them live instead of dead air.
+		if chunk.Model != "" {
+			responseModel = chunk.Model
+		}
 		if chunk.Message.Thinking != "" {
-			callback(StreamEvent{
-				Type: "thinking",
-				Data: ThinkingEvent{Text: chunk.Message.Thinking},
-			})
+			callback(StreamEvent{Type: "thinking", Data: ThinkingEvent{Text: chunk.Message.Thinking}})
 		}
-
-		// Regular content
 		if chunk.Message.Content != "" {
-			callback(StreamEvent{
-				Type: "content",
-				Data: ContentEvent{Text: chunk.Message.Content},
-			})
+			callback(StreamEvent{Type: "content", Data: ContentEvent{Text: chunk.Message.Content}})
 		}
-
-		// Tool calls
 		for _, tc := range chunk.Message.ToolCalls {
 			toolCallID := tc.ID
 			if toolCallID == "" {
-				toolCallID = fmt.Sprintf("ollama_%s_%d", tc.Function.Name, len(toolCalls))
+				toolCallID = nextOllamaToolCallID(tc.Function.Name)
 			}
 			callback(StreamEvent{
 				Type: "tool_start",
-				Data: ToolStartEvent{
-					ID:    toolCallID,
-					Name:  tc.Function.Name,
-					Input: tc.Function.Arguments,
-				},
+				Data: ToolStartEvent{ID: toolCallID, Name: tc.Function.Name, Input: tc.Function.Arguments},
 			})
-			toolCalls = append(toolCalls, ToolCall{
-				ID:    toolCallID,
-				Name:  tc.Function.Name,
-				Input: tc.Function.Arguments,
-			})
+			toolCalls = append(toolCalls, ToolCall{ID: toolCallID, Name: tc.Function.Name, Input: tc.Function.Arguments})
 		}
-
 		if chunk.Done {
 			inputTokens = chunk.PromptEvalCount
 			outputTokens = chunk.EvalCount
 			doneReason = chunk.DoneReason
 			completed = true
-			break
+		}
+		return nil
+	}
+
+	// Parse NDJSON stream with first-chunk startup budget (for cold local model
+	// loads) and bounded inter-chunk idle timeout honoring req.StreamIdleTimeout.
+	buf := make([]byte, 32*1024)
+	var pending []byte
+	receivedFirstChunk := false
+	laterChunkTimeout := streamChunkTimeoutForRequest(c.streamChunkTimeout, c.streamFirstChunkTimeout, req.StreamIdleTimeout)
+	for !completed {
+		timeout := laterChunkTimeout
+		if !receivedFirstChunk {
+			timeout = c.streamFirstChunkTimeout
+		}
+		n, readErr := readOpenAIStreamChunk(ctx, resp.Body, buf, timeout)
+		if n > 0 {
+			receivedFirstChunk = true
+			pending = append(pending, buf[:n]...)
+			for !completed {
+				line, rest, found := bytes.Cut(pending, []byte{'\n'})
+				if !found {
+					break
+				}
+				pending = rest
+				if err := processLine(line); err != nil {
+					return err
+				}
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				break
+			}
+			return fmt.Errorf("stream read error: %w", readErr)
+		}
+	}
+	if !completed && len(pending) > 0 {
+		if err := processLine(pending); err != nil {
+			return err
 		}
 	}
 	if !completed {
 		return errStreamIncomplete
 	}
 
-	// Send done event
 	stopReason := doneReason
 	if len(toolCalls) > 0 {
 		stopReason = "tool_use"
 	} else if stopReason == "" || stopReason == "stop" {
 		stopReason = "end_turn"
 	}
-
 	callback(StreamEvent{
 		Type: "done",
 		Data: DoneEvent{
+			Model:        responseModel,
 			StopReason:   stopReason,
 			ToolCalls:    toolCalls,
 			InputTokens:  inputTokens,
 			OutputTokens: outputTokens,
 		},
 	})
-
 	return nil
 }
 
@@ -646,6 +564,7 @@ func (c *OllamaClient) TestConnection(ctx context.Context) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("Ollama returned status %d", resp.StatusCode)
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 
 	models, err := c.ListModels(ctx)
 	if err != nil {
@@ -771,7 +690,7 @@ func splitOllamaModelRef(model string) (string, string) {
 		return "", ""
 	}
 	idx := strings.LastIndex(model, ":")
-	if idx == -1 {
+	if idx == -1 || idx < strings.LastIndex(model, "/") {
 		return model, ""
 	}
 	return model[:idx], model[idx+1:]

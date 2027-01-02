@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Exercise the actual sourced installer entrypoints. systemctl is an on-disk
@@ -234,7 +236,7 @@ elif [[ "$action" != daemon-reload ]]; then
     exit 2
 fi
 `
-	if err := os.WriteFile(filepath.Join(binDir, "systemctl"), []byte(mock), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(binDir, "systemctl"), []byte(mock), 0700); err != nil {
 		t.Fatal(err)
 	}
 	installer := os.Getenv("PULSE_TEST_ROOT_INSTALLER")

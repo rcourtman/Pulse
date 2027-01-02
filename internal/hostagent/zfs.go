@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -248,6 +249,10 @@ func normalizeZFSMemberKeys(raw string) []string {
 	return out
 }
 
+// zfsLetteredDiskRe matches disks named by letter, where trailing digits are a
+// partition. FreeBSD numbers its disks instead, so ada1 is a whole disk.
+var zfsLetteredDiskRe = regexp.MustCompile(`^(?:sd|hd|vd|xvd)[a-z]+$`)
+
 func stripZFSPartitionSuffix(name string) string {
 	if name == "" {
 		return ""
@@ -278,11 +283,8 @@ func stripZFSPartitionSuffix(name string) string {
 		return name
 	}
 	prefix := name[:i]
-	for j := 0; j < len(prefix); j++ {
-		c := prefix[j]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
-			return name
-		}
+	if !zfsLetteredDiskRe.MatchString(prefix) {
+		return name
 	}
 	return prefix
 }

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Exercise the copied recipes against a synthetic TLS peer, not a customer's
@@ -169,7 +171,7 @@ func newMSPProbeLab(t *testing.T, redirect bool) *mspProbeLab {
 		t.Fatal(err)
 	}
 	wrapper := "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$MSP_ARGV\"\nexec \"$MSP_CURL\" \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return lab

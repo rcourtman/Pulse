@@ -504,6 +504,8 @@ func Run(ctx context.Context, version string) (runErr error) {
 	router.SetMonitor(reloadableMonitor.GetMonitor())
 	// Wire multi-tenant monitor to resource handlers for tenant-aware state
 	router.SetMultiTenantMonitor(reloadableMonitor.GetMultiTenantMonitor())
+	// A reload can also complete later, with no caller waiting for it.
+	reloadableMonitor.SetRecoveredHook(refreshRouterAfterMonitorReload)
 
 	// Start AI patrol service for background infrastructure monitoring
 	router.StartPatrol(ctx)
@@ -888,11 +890,17 @@ func isAgentControlPlanePath(requestPath string) bool {
 	}
 	switch requestPath {
 	case "/api/agent/ws",
+		// A Proxmox agent registers its node and relays Pulse's read-only API
+		// requests. Both routes check the agent's own token.
+		"/api/agent/proxmox-proxy/ws",
+		"/api/auto-register",
 		"/api/agent/version",
 		"/api/server/info",
 		"/install.sh",
 		"/install.ps1",
-		"/download/pulse-agent":
+		"/download/pulse-agent",
+		"/download/pulse-agent-helper",
+		"/download/pulse-agent-runner":
 		return true
 	default:
 		return false

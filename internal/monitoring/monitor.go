@@ -403,6 +403,18 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 	updated := make([]models.PhysicalDisk, len(disks))
 	copy(updated, disks)
 
+	// Between full disk polls the disks carry their last reading. One taken
+	// from these sensor lists is replaced by a newer one; a reading from
+	// another source is left alone.
+	refreshed := make([]bool, len(updated))
+	refreshable := func(i int, sources ...string) bool {
+		if refreshed[i] {
+			return false
+		}
+		return updated[i].Temperature == 0 ||
+			(updated[i].Collection != nil && slices.Contains(sources, updated[i].Collection.Temperature.Source))
+	}
+
 	// Process SMART temperatures first (preferred method)
 	for i := range updated {
 		smartTemps, ok := smartTempsByNode[updated[i].Node]
@@ -424,6 +436,7 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 					strings.EqualFold(candidate.WWN, updated[i].WWN)
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Str("wwn", updated[i].WWN).
@@ -433,12 +446,14 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 
 		// Fall back to serial number match (case-insensitive)
-		if diskinventory.IsUsableHardwareID(updated[i].Serial) && updated[i].Temperature == 0 {
+		if diskinventory.IsUsableHardwareID(updated[i].Serial) &&
+			refreshable(i, proxmoxNodeSMARTTemperatureSource, proxmoxNodeNVMeTemperatureSource) {
 			if temp := uniqueDiskTemperatureMatch(smartTemps, func(candidate models.DiskTemp) bool {
 				return diskinventory.IsUsableHardwareID(candidate.Serial) &&
 					strings.EqualFold(candidate.Serial, updated[i].Serial)
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Str("serial", updated[i].Serial).
@@ -448,13 +463,14 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 
 		// Last resort: match by device path (normalized)
-		if updated[i].Temperature == 0 {
+		if refreshable(i, proxmoxNodeSMARTTemperatureSource, proxmoxNodeNVMeTemperatureSource) {
 			normalizedDevPath := normalizeSMARTDeviceIdentifier(updated[i].DevPath)
 			if temp := uniqueDiskTemperatureMatch(smartTemps, func(candidate models.DiskTemp) bool {
 				normalizedTempDev := normalizeSMARTDeviceIdentifier(candidate.Device)
 				return normalizedTempDev != "" && normalizedTempDev == normalizedDevPath
 			}); temp != nil && temp.Temperature > 0 && !temp.StandbySkipped {
 				setPhysicalDiskTemperature(&updated[i], temp.Temperature, proxmoxNodeSMARTTemperatureSource)
+				refreshed[i] = true
 				log.Debug().
 					Str("disk", updated[i].DevPath).
 					Int("temp", temp.Temperature).
@@ -463,10 +479,12 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		}
 	}
 
-	// Process legacy NVMe temperatures for disks that didn't get SMART data
+	// Process legacy NVMe temperatures for disks that didn't get SMART data.
+	// That list is only ordered, so a disk's place in it counts every NVMe
+	// disk of the node, including those SMART already covered.
 	disksByNode := make(map[string][]int)
 	for i := range updated {
-		if strings.EqualFold(updated[i].Type, "nvme") && updated[i].Temperature == 0 {
+		if strings.EqualFold(updated[i].Type, "nvme") {
 			disksByNode[updated[i].Node] = append(disksByNode[updated[i].Node], i)
 		}
 	}
@@ -484,6 +502,9 @@ func mergeNVMeTempsIntoDisks(disks []models.PhysicalDisk, nodes []models.Node) [
 		for idx, diskIdx := range diskIndexes {
 			if idx >= len(temps) {
 				break
+			}
+			if !refreshable(diskIdx, proxmoxNodeNVMeTemperatureSource) {
+				continue
 			}
 
 			tempVal := temps[idx].Temp
@@ -1549,6 +1570,9 @@ type Monitor struct {
 	// dispatch to it, because the node itself (not one guest) is the likely
 	// problem — e.g. pct exec crawling under NFS flapping.
 	dockerNodeProbeFailures map[string]*dockerProbeFailureState
+	// When each Docker host inside an LXC, by agent ID, first reported no
+	// containers after having some. Cleared by any other report.
+	dockerEmptyInventorySince map[string]time.Time
 	// Nodes already logged as having no agent proven to run on them, so a skip
 	// that repeats every poll logs once.
 	dockerNodesWithoutProvenAgent map[string]struct{}

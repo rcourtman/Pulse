@@ -88,7 +88,9 @@ func (e *PolicyEvaluator) filterMatching(permissions []Permission, action, resou
 
 	for _, perm := range permissions {
 		// Check action match
-		if !MatchesAction(perm.Action, action) {
+		// The Roles editor offers "*". As a deny it covers every action.
+		deniesAll := perm.Action == "*" && perm.GetEffect() == EffectDeny
+		if !deniesAll && !MatchesAction(perm.Action, action) {
 			continue
 		}
 

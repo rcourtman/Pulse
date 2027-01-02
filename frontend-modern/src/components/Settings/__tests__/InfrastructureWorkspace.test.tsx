@@ -500,7 +500,8 @@ describe('InfrastructureWorkspace', () => {
     ];
     renderWorkspace();
 
-    const banner = await screen.findByText('Queue status could not be read: Server error.');
+    fireEvent.click(await screen.findByRole('button', { name: /^Degraded: show details/ }));
+    const banner = screen.getByText('Queue status could not be read: Server error.').parentElement!;
     expect(banner.getAttribute('class')).toContain('bg-amber-50');
     expect(banner.getAttribute('class')).not.toContain('bg-rose-50');
     expect(screen.getAllByText('Degraded').length).toBeGreaterThan(0);
@@ -538,7 +539,8 @@ describe('InfrastructureWorkspace', () => {
     ];
     renderWorkspace();
 
-    const banner = await screen.findByText('Connection refused.');
+    fireEvent.click(await screen.findByRole('button', { name: /^Unreachable: show details/ }));
+    const banner = screen.getByText('Connection refused.').parentElement!;
     expect(banner.getAttribute('class')).toContain('bg-rose-50');
   });
 
@@ -952,8 +954,8 @@ describe('InfrastructureWorkspace', () => {
       expect(screen.queryByRole('columnheader', { name: 'System' })).not.toBeInTheDocument(),
     );
     expect(screen.getByText('Proxmox VE')).toBeInTheDocument();
-    expect(screen.getByText('zeus')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    const listed = screen.getByText('zeus').closest<HTMLElement>('article')!;
+    expect(within(listed).getByText('Active')).toBeInTheDocument();
   });
 
   it('forwards an unavailable ledger and its read-only retry instead of onboarding', async () => {

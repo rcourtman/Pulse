@@ -3,8 +3,11 @@ package stripe
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/entitlements"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
@@ -80,7 +83,55 @@ func (p *Provisioner) updateUnprovisionedCheckoutBilling(sub Subscription) error
 	}
 	current.StripeSubscriptionID = strings.TrimSpace(sub.ID)
 	current.PlanVersion = canonicalizeProvisionedPlanVersion(plan)
-	current.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	applyStripeAccountGraceWindow(current, MapSubscriptionStatus(sub.Status), time.Now().UTC())
+	current.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	return p.registry.UpdateStripeAccount(current)
+}
+
+// abandonedCheckoutTenant reports whether a checkout stopped before handing the
+// customer a workspace. Checkout records the container only on completion, so a
+// row with one has been worked on since and its data must be kept, as must one
+// an operator is holding.
+func abandonedCheckoutTenant(tenant *registry.Tenant) bool {
+	if tenant == nil || tenant.ManualHold || strings.TrimSpace(tenant.ContainerID) != "" {
+		return false
+	}
+	return tenant.State == registry.TenantStateProvisioning || tenant.State == registry.TenantStateFailed
+}
+
+// discardAbandonedCheckout removes what an interrupted checkout left behind, so
+// that Stripe's retry can provision from the start. The checkout holds the
+// tenant's lifecycle lease throughout: taking it proves no other checkout is
+// still running, and a busy lease is an error that makes Stripe try again.
+// finished is true when the tenant turned out to be provisioned after all.
+func (p *Provisioner) discardAbandonedCheckout(ctx context.Context, tenantID string) (finished bool, err error) {
+	ctx, lease, err := p.registry.AcquireRuntimeLifecycle(ctx, tenantID)
+	if err != nil {
+		return false, err
+	}
+	defer lease.Close()
+	tenant, err := p.registry.Get(tenantID)
+	if err != nil {
+		return false, err
+	}
+	if tenant == nil {
+		return false, nil
+	}
+	if !abandonedCheckoutTenant(tenant) {
+		return true, nil
+	}
+	log.Warn().
+		Str("tenant_id", tenant.ID).
+		Str("state", string(tenant.State)).
+		Msg("Earlier checkout was interrupted; clearing it and provisioning again")
+	if p.docker != nil {
+		if err := p.docker.RemoveTenantRuntime(ctx, tenant.ID); err != nil {
+			return false, err
+		}
+	}
+	// The row goes last, so a failure here is found and retried.
+	if err := os.RemoveAll(p.tenantDataDir(tenant.ID)); err != nil {
+		return false, fmt.Errorf("remove tenant data: %w", err)
+	}
+	return false, p.registry.Delete(tenant.ID)
 }

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,13 @@ const handoffTTL = 60 * time.Second
 // account that already has members and the link's email is not one of them.
 var errAccountMembershipRequired = errors.New("account membership required")
 
+// WorkspaceAccessSyncer gives an account member access to the account's existing
+// workspaces, which authorize requests against their own member list rather than
+// the registry. Implemented by internal/cloudcp/stripe.Provisioner.
+type WorkspaceAccessSyncer interface {
+	SyncWorkspaceAccess(ctx context.Context, accountID, userID string, role registry.MemberRole) error
+}
+
 type adminGenerateMagicLinkRequest struct {
 	Email     string `json:"email"`
 	TenantID  string `json:"tenant_id"`
@@ -45,7 +53,7 @@ type errorResponse struct {
 // HandleMagicLinkVerify returns an http.HandlerFunc that validates a control-plane
 // magic link token, generates a short-lived handoff token, and redirects the user
 // to the tenant container.
-func HandleMagicLinkVerify(svc *Service, reg *registry.TenantRegistry, tenantsDir, baseDomain, portalPath string) http.HandlerFunc {
+func HandleMagicLinkVerify(svc *Service, reg *registry.TenantRegistry, tenantsDir, baseDomain, portalPath string, workspaces ...WorkspaceAccessSyncer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
@@ -89,7 +97,7 @@ func HandleMagicLinkVerify(svc *Service, reg *registry.TenantRegistry, tenantsDi
 			if redirectPath == "" {
 				redirectPath = "/portal"
 			}
-			userID, err := ensurePortalUserAndMembership(reg, token.TenantID, token.Email)
+			userID, err := ensurePortalUserAndMembership(r.Context(), reg, token.TenantID, token.Email, workspaces...)
 			if errors.Is(err, errAccountMembershipRequired) {
 				auditEvent(r, "cp_magic_link_verify", "failure").
 					Str("tenant_id", token.TenantID).
@@ -173,7 +181,7 @@ func HandleMagicLinkVerify(svc *Service, reg *registry.TenantRegistry, tenantsDi
 			return
 		}
 
-		userID, err := ensureAccountUserAndMembership(reg, tenant, token.Email)
+		userID, err := ensureAccountUserAndMembership(r.Context(), reg, tenant, token.Email, workspaces...)
 		if errors.Is(err, errAccountMembershipRequired) {
 			auditEvent(r, "cp_magic_link_verify", "failure").
 				Str("tenant_id", tenant.ID).
@@ -425,7 +433,7 @@ func clearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
-func ensurePortalUserAndMembership(reg *registry.TenantRegistry, tenantID, email string) (string, error) {
+func ensurePortalUserAndMembership(ctx context.Context, reg *registry.TenantRegistry, tenantID, email string, workspaces ...WorkspaceAccessSyncer) (string, error) {
 	if reg == nil {
 		return "", fmt.Errorf("registry unavailable")
 	}
@@ -437,13 +445,13 @@ func ensurePortalUserAndMembership(reg *registry.TenantRegistry, tenantID, email
 			return "", fmt.Errorf("lookup tenant: %w", err)
 		}
 		if tenant != nil {
-			return ensureAccountUserAndMembership(reg, tenant, email)
+			return ensureAccountUserAndMembership(ctx, reg, tenant, email, workspaces...)
 		}
 	}
-	return ensurePortalUser(reg, email)
+	return ensurePortalUser(ctx, reg, email, workspaces...)
 }
 
-func ensurePortalUser(reg *registry.TenantRegistry, email string) (string, error) {
+func ensurePortalUser(ctx context.Context, reg *registry.TenantRegistry, email string, workspaces ...WorkspaceAccessSyncer) (string, error) {
 	if reg == nil {
 		return "", fmt.Errorf("registry unavailable")
 	}
@@ -485,14 +493,45 @@ func ensurePortalUser(reg *registry.TenantRegistry, email string) (string, error
 	if strings.Contains(userID, "@") {
 		return "", fmt.Errorf("resolved user id must be stable")
 	}
-	if err := reg.AcceptInvitationsForUser(email, userID); err != nil {
+	// A workspace that cannot be updated leaves the invitations pending, so the
+	// next sign-in tries again. It must not stop this one: the user may belong
+	// to other accounts.
+	if err := syncInvitedWorkspaceAccess(ctx, reg, email, userID, workspaces...); err != nil {
+		log.Error().Err(err).Str("user_id", userID).Msg("Account invitations left pending: workspace access was not updated")
+	} else if err := reg.AcceptInvitationsForUser(email, userID); err != nil {
 		return "", fmt.Errorf("accept account invitations: %w", err)
 	}
 	_ = reg.UpdateUserLastLogin(userID)
 	return userID, nil
 }
 
-func ensureAccountUserAndMembership(reg *registry.TenantRegistry, tenant *registry.Tenant, email string) (string, error) {
+// syncInvitedWorkspaceAccess admits the user to the existing workspaces of every
+// account whose pending invitation is about to be accepted.
+func syncInvitedWorkspaceAccess(ctx context.Context, reg *registry.TenantRegistry, email, userID string, workspaces ...WorkspaceAccessSyncer) error {
+	if len(workspaces) == 0 || workspaces[0] == nil {
+		return nil
+	}
+	invitations, err := reg.ListInvitationsByEmail(email)
+	if err != nil {
+		return err
+	}
+	for _, invitation := range invitations {
+		membership, err := reg.GetMembership(invitation.AccountID, userID)
+		if err != nil {
+			return fmt.Errorf("lookup membership: %w", err)
+		}
+		if membership != nil {
+			// Accepting keeps the role of an existing membership.
+			continue
+		}
+		if err := workspaces[0].SyncWorkspaceAccess(ctx, invitation.AccountID, userID, invitation.Role); err != nil {
+			return fmt.Errorf("sync workspace access for account %s: %w", invitation.AccountID, err)
+		}
+	}
+	return nil
+}
+
+func ensureAccountUserAndMembership(ctx context.Context, reg *registry.TenantRegistry, tenant *registry.Tenant, email string, workspaces ...WorkspaceAccessSyncer) (string, error) {
 	if reg == nil {
 		return "", fmt.Errorf("registry unavailable")
 	}
@@ -508,7 +547,7 @@ func ensureAccountUserAndMembership(reg *registry.TenantRegistry, tenant *regist
 		return "", fmt.Errorf("email is required")
 	}
 
-	userID, err := ensurePortalUser(reg, email)
+	userID, err := ensurePortalUser(ctx, reg, email, workspaces...)
 	if err != nil {
 		return "", err
 	}

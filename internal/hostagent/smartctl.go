@@ -925,6 +925,9 @@ func listBlockDevicesLinuxFromSysfs(diskExclude []string) ([]string, error) {
 }
 
 func linuxSMARTSkipReasonSysfs(name string) string {
+	if fsfilters.IsEMMCHardwarePartition(name) {
+		return "eMMC hardware partition"
+	}
 	lowerName := strings.ToLower(name)
 	for _, prefix := range linuxSMARTVirtualPrefixes {
 		if strings.HasPrefix(lowerName, prefix) {
@@ -1014,6 +1017,9 @@ func listBlockDevicesLinuxFromLSBLK(ctx context.Context, diskExclude []string) (
 func linuxSMARTSkipReason(device lsblkDevice) string {
 	if !strings.EqualFold(strings.TrimSpace(device.Type), "disk") {
 		return "not a whole disk"
+	}
+	if fsfilters.IsEMMCHardwarePartition(device.Name) {
+		return "eMMC hardware partition"
 	}
 
 	name := strings.ToLower(strings.TrimSpace(device.Name))

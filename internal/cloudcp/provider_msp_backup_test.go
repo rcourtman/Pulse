@@ -335,9 +335,9 @@ func TestProviderMSPBackupRestoreRollsBackPartialRestore(t *testing.T) {
 		TargetDataDir: targetDataDir,
 	})
 	if err == nil {
-		t.Fatal("expected the unsupported entry to fail the restore")
+		t.Fatal("expected the duplicate entry to fail the restore")
 	}
-	if !strings.Contains(err.Error(), "unsupported backup restore entry type") {
+	if !strings.Contains(err.Error(), "create restored file") {
 		t.Fatalf("error = %v", err)
 	}
 	if !strings.Contains(err.Error(), "rolled back") {
@@ -397,9 +397,9 @@ func writeProviderMSPBackupArchiveFailingMidExtract(t *testing.T) string {
 	writeFile(providerMSPBackupControlPlaneDir+"/tenants.db", []byte("restored-before-the-failure"))
 	writeHeader(&tar.Header{Name: providerMSPBackupTenantsDir + "/", Typeflag: tar.TypeDir, Mode: 0o755})
 	writeHeader(&tar.Header{Name: providerMSPBackupTenantsDir + "/t-ACTIVE001/", Typeflag: tar.TypeDir, Mode: 0o755})
-	// Restore only handles regular files and directories, so this aborts the
-	// extraction with tenants.db already written.
-	writeHeader(&tar.Header{Name: providerMSPBackupControlPlaneDir + "/link", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd", Mode: 0o777})
+	// Restore never overwrites a file, so a second copy aborts the extraction
+	// with tenants.db already written.
+	writeFile(providerMSPBackupControlPlaneDir+"/tenants.db", []byte("duplicate"))
 
 	if err := tw.Close(); err != nil {
 		t.Fatalf("close tar: %v", err)

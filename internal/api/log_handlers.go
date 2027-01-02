@@ -76,7 +76,7 @@ func (h *LogHandlers) HandleStreamLogs(w http.ResponseWriter, r *http.Request) {
 	// entries or writing keepalive frames.
 	var recheck <-chan time.Time
 	if revalidate != nil || sessionAllowed != nil {
-		ticker := time.NewTicker(15 * time.Second)
+		ticker := time.NewTicker(streamAuthorityRecheckInterval)
 		defer ticker.Stop()
 		recheck = ticker.C
 	}

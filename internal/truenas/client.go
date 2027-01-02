@@ -3664,8 +3664,8 @@ func parseReportingDiskTemperatures(responses []trueNASReportingGetDataResponse)
 			continue
 		}
 
-		value, ok := extractSingleReportingFloatValue(response)
-		if !ok || value <= 0 {
+		value, ok := extractReportingDiskTemperature(response)
+		if !ok {
 			continue
 		}
 		temperatures[identifier] = int(math.Round(value))
@@ -4021,31 +4021,31 @@ func extractReportingLegendFloatValues(raw any, legends []string) map[string]flo
 	return values
 }
 
-func extractSingleReportingFloatValue(response trueNASReportingGetDataResponse) (float64, bool) {
-	values := extractReportingLegendFloatValues(response.Aggregations.Mean, response.Legend)
-	if len(values) == 0 && len(response.Data) > 0 {
-		values = extractReportingLegendFloatValues(response.Data[len(response.Data)-1], response.Legend)
-	}
+// extractReportingDiskTemperature returns the window's mean, or the last row's
+// reading when the mean holds none. Values outside the range the REST reading
+// accepts are skipped, and rows are never searched for a stray number, because
+// the first one is their time.
+func extractReportingDiskTemperature(response trueNASReportingGetDataResponse) (float64, bool) {
+	plausible := func(value float64) bool { return value > 0 && value < 150 }
 
-	for _, legend := range response.Legend {
-		value, ok := values[legend]
-		if ok && value > 0 {
-			return value, true
+	mean := extractReportingLegendFloatValues(response.Aggregations.Mean, response.Legend)
+	if column := reportingTimeColumn(response.Legend); column >= 0 {
+		delete(mean, response.Legend[column])
+	}
+	var last map[string]float64
+	if len(response.Data) > 0 {
+		_, last, _ = reportingRow(response, len(response.Data)-1)
+	}
+	for _, values := range []map[string]float64{mean, last} {
+		for _, legend := range response.Legend {
+			if value, ok := values[legend]; ok && plausible(value) {
+				return value, true
+			}
 		}
 	}
-	for _, value := range values {
-		if value > 0 {
-			return value, true
-		}
-	}
 
-	for _, raw := range []any{response.Aggregations.Mean, response.Data} {
-		if value, ok := extractFirstReportingFloatValue(raw); ok && value > 0 {
-			return value, true
-		}
-	}
-
-	return 0, false
+	value, ok := extractFirstReportingFloatValue(response.Aggregations.Mean)
+	return value, ok && plausible(value)
 }
 
 func extractFirstReportingFloatValue(raw any) (float64, bool) {

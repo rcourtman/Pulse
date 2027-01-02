@@ -77,3 +77,48 @@ func TestStoreRollupKeepsPaceWithSlowSampling(t *testing.T) {
 		})
 	}
 }
+
+// A clock that ran ahead leaves a rollup checkpoint in the future. Once the
+// clock is corrected, history must keep rolling up before retention removes
+// the raw samples.
+func TestStoreRollupRecoversAfterClockRanAhead(t *testing.T) {
+	cfg := DefaultConfig(t.TempDir())
+	cfg.FlushInterval = time.Hour
+	store, err := NewStore(cfg)
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer store.Close()
+	if err := store.WaitForMaintenance(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Truncate(time.Minute)
+	at := func(offset time.Duration, value float64, tier Tier) WriteMetric {
+		return WriteMetric{ResourceType: "vm", ResourceID: "vm-1", MetricType: "cpu",
+			Value: value, Timestamp: now.Add(offset), Tier: tier}
+	}
+	batch := []WriteMetric{
+		at(-4*time.Hour, 5, TierMinute), // rolled up before the jump
+		at(24*time.Hour, 5, TierMinute), // rolled up while the clock was ahead
+	}
+	for m := 121; m < 180; m++ {
+		batch = append(batch, at(-time.Duration(m)*time.Minute, 10, TierRaw))
+	}
+	store.WriteBatchSync(batch)
+	if err := store.setMetaInt("rollup:raw:minute", now.Add(24*time.Hour).Unix()); err != nil {
+		t.Fatalf("set checkpoint: %v", err)
+	}
+
+	store.runRollup()
+	store.runRollup()
+	store.runRetention()
+
+	points, err := store.Query("vm", "vm-1", "cpu", now.Add(-3*time.Hour), now.Add(-2*time.Hour), 0)
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if len(points) != 59 {
+		t.Fatalf("got %d points of history after the clock was corrected, want 59", len(points))
+	}
+}

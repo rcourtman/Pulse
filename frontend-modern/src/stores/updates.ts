@@ -565,15 +565,18 @@ const clearDismissed = () => {
 const isUpdateVisible = () => updateAvailable() && !isDismissed() && canReadServerUpdates();
 
 // Export store
-// First-run setup has no session, so it cannot check for updates, but it still
-// needs to know which build this is.
-const loadVersionInfo = async (): Promise<void> => {
-  if (versionInfo()) return;
+// First-run setup and a signed-out reader have no session, so they cannot check
+// for updates, but still need to know which build this is. False when Pulse
+// could not say.
+const loadVersionInfo = async (): Promise<boolean> => {
+  if (versionInfo()) return true;
   try {
-    const version = await UpdatesAPI.getVersion();
+    const version = await withTransientRetry('version check', () => UpdatesAPI.getVersion());
     if (!versionInfo()) setVersionInfo(version);
+    return true;
   } catch (error) {
     logger.debug('Version not available yet', error);
+    return false;
   }
 };
 

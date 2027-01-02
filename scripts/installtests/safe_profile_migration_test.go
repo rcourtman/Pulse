@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func safeProfileInspectFunctions(t *testing.T) string {
@@ -656,7 +658,7 @@ func TestTypedHelperProvisionReplacesRunningHelperAfterValidatedUnit(t *testing.
 			t.Parallel()
 			root := t.TempDir()
 			mustMkdirAll(t, filepath.Join(root, "bin"), filepath.Join(root, "systemd"))
-			if err := os.WriteFile(filepath.Join(root, "bin", "pulse-agent"), []byte("fixture"), 0o755); err != nil {
+			if err := execfile.Write(filepath.Join(root, "bin", "pulse-agent"), []byte("fixture"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			script := `
@@ -1011,7 +1013,7 @@ func TestSafeProfileHelperProtocolProbeValidatesFramedHealth(t *testing.T) {
 			fakeBin := filepath.Join(root, "bin")
 			mustMkdirAll(t, fakeBin)
 			runuser := filepath.Join(fakeBin, "runuser")
-			if err := os.WriteFile(runuser, []byte("#!/bin/sh\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n"), 0o755); err != nil {
+			if err := execfile.Write(runuser, []byte("#!/bin/sh\nwhile [ \"$#\" -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			script := `
@@ -1360,7 +1362,7 @@ func mustMkdirAll(t *testing.T, dirs ...string) {
 
 func mustWrite(t *testing.T, path, body string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+	if err := execfile.Write(path, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 }

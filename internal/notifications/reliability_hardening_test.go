@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -312,4 +313,47 @@ func TestSendResolvedWebhookNtfyHandlesNilClientAndCaseInsensitiveHeaders(t *tes
 	require.Equal(t, "node-1-cpu:resolved", gotHeaders.Get("X-Pulse-Event-ID"))
 	require.True(t, strings.HasPrefix(gotHeaders.Get("X-Pulse-Signature"), "v1="))
 	require.Contains(t, gotBody, "Resolved: CPU alert for node-1 has cleared")
+}
+
+// Cleanup removes finished notifications after 7 days and ones that were given
+// up on after 30. Anything still to be sent stays, however old.
+func TestPerformCleanupKeepsRowsWithinTheirRetention(t *testing.T) {
+	t.Parallel()
+	q, err := NewNotificationQueue(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Stop() })
+
+	want := map[string]bool{}
+	for _, row := range []struct {
+		status NotificationQueueStatus
+		days   int
+		kept   bool
+	}{
+		{QueueStatusSent, 6, true}, {QueueStatusSent, 8, false},
+		{QueueStatusFailed, 6, true}, {QueueStatusFailed, 8, false},
+		{QueueStatusCancelled, 6, true}, {QueueStatusCancelled, 8, false},
+		{QueueStatusDLQ, 29, true}, {QueueStatusDLQ, 31, false},
+		{QueueStatusPending, 60, true},
+	} {
+		id := fmt.Sprintf("%s-%d", row.status, row.days)
+		want[id] = row.kept
+		at := time.Now().AddDate(0, 0, -row.days).Unix()
+		var completed any = at
+		if row.status == QueueStatusPending {
+			completed = nil
+		}
+		// Far in the future, so the worker does not pick the pending row up.
+		_, err := q.db.Exec(`INSERT INTO notification_queue
+			(id, type, status, config, alerts, attempts, max_attempts, created_at, completed_at, next_retry_at)
+			VALUES (?, 'webhook', ?, '{}', '[]', 1, 3, ?, ?, ?)`, id, row.status, at, completed, time.Now().Add(time.Hour).Unix())
+		require.NoError(t, err)
+	}
+
+	q.performCleanup()
+
+	for id, kept := range want {
+		var count int
+		require.NoError(t, q.db.QueryRow(`SELECT COUNT(*) FROM notification_queue WHERE id = ?`, id).Scan(&count))
+		require.Equal(t, kept, count == 1, "%s kept", id)
+	}
 }

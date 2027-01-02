@@ -350,3 +350,31 @@ func TestGuestExecCanceledLockCheckCannotPublishSuccessfulEvidence(t *testing.T)
 		t.Fatalf("canceled admission was not an explicit safety pause: %#v", got)
 	}
 }
+
+// qm stops waiting after its own 30-second default and returns only a PID, so
+// a longer allowance has to reach it or the command's result is lost.
+func TestGuestExecPassesLongTimeoutToQM(t *testing.T) {
+	for _, tc := range []struct {
+		timeout int
+		want    []string
+	}{
+		{30, []string{"guest", "exec", "105", "--", "sh", "-c", "echo original"}},
+		{300, []string{"guest", "exec", "105", "--timeout", "300", "--", "sh", "-c", "echo original"}},
+	} {
+		c := &CommandClient{guestExecAdmission: newGuestExecGuard(func(context.Context, string) ([]byte, error) {
+			return []byte("name: vm\n"), nil
+		})}
+		var got []string
+		oldExec := execCommandContext
+		execCommandContext = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+			got = args
+			return guestExecTestCommand(t, ctx, "original-result", "")
+		}
+		payload := testApprovedCommandPayload(t, c, executeCommandPayload{RequestID: "long", Command: "echo original", TargetType: "vm", TargetID: "105", Trusted: true, Timeout: tc.timeout})
+		result := c.executeCommand(context.Background(), payload)
+		execCommandContext = oldExec
+		if !result.Success || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("timeout %d: args = %#v, want %#v (result %#v)", tc.timeout, got, tc.want, result)
+		}
+	}
+}

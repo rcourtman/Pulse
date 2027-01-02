@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // The QNAP root filesystem is a small RAM-backed volume rebuilt on every
@@ -112,10 +114,10 @@ func TestRenderedQNAPWatchdogRunsUnifiedStoredRuntimeBinary(t *testing.T) {
 		"echo \"$$\" >> \"" + startsPath + "\"\n" +
 		"trap 'exit 0' INT TERM HUP\n" +
 		"while :; do sleep 1; done\n"
-	if err := os.WriteFile(binaryPath, []byte(agentScript), 0o755); err != nil {
+	if err := execfile.Write(binaryPath, []byte(agentScript), 0o755); err != nil {
 		t.Fatalf("write fake agent: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(mockBinDir, "pkill"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	if err := execfile.Write(filepath.Join(mockBinDir, "pkill"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("write fake pkill: %v", err)
 	}
 

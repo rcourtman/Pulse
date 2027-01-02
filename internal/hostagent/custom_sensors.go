@@ -706,6 +706,9 @@ func executeCustomSensorCommand(ctx context.Context, path string) (string, error
 	command := exec.CommandContext(ctx, path)
 	command.Stdout = &stdout
 	command.WaitDelay = 500 * time.Millisecond
+	// Sensors are usually scripts. Killing only the shell at the timeout would
+	// leave the curl or ssh it waits for running, one more at every interval.
+	configureCommandProcessGroup(command)
 	err := boundedexec.Run(ctx, command)
 	if boundedexec.Unfinished(err) {
 		return "", fmt.Errorf("custom sensor command: %w", err)

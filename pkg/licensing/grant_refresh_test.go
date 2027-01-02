@@ -904,3 +904,76 @@ func TestGenerateFingerprint(t *testing.T) {
 		t.Error("two fingerprints should be different")
 	}
 }
+
+// serveTestGrant answers grant refreshes with a new 72 hour grant.
+func serveTestGrant(t *testing.T, w http.ResponseWriter, licenseID string) {
+	t.Helper()
+	expiresAt := time.Now().Add(72 * time.Hour)
+	json.NewEncoder(w).Encode(RefreshGrantResponse{Grant: GrantEnvelope{
+		JWT: makeTestGrantJWT(t, &GrantClaims{
+			LicenseID: licenseID, Tier: "pro", State: "active",
+			IssuedAt: time.Now().Unix(), ExpiresAt: expiresAt.Unix(),
+		}),
+		JTI:       "grant_refreshed",
+		ExpiresAt: expiresAt.UTC().Format(time.RFC3339),
+	}})
+}
+
+func TestGrantRefreshAfterRestartHonoursLastRefresh(t *testing.T) {
+	setupTestPublicKey(t)
+
+	for _, tc := range []struct {
+		name        string
+		lastRefresh time.Duration
+		grantExpiry time.Duration
+		wantRefresh bool
+	}{
+		{"overdue", 7*time.Hour + 30*time.Minute, 64 * time.Hour, true},
+		{"expired", 20 * 24 * time.Hour, -17 * 24 * time.Hour, true},
+		{"recent", time.Hour, 71 * time.Hour, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			refreshed := make(chan struct{}, 10)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				serveTestGrant(t, w, "lic_restart")
+				refreshed <- struct{}{}
+			}))
+			defer server.Close()
+
+			svc := NewService()
+			svc.SetLicenseServerClient(NewLicenseServerClient(server.URL))
+			lastRefresh := time.Now().Add(-tc.lastRefresh)
+			if err := svc.RestoreActivation(&ActivationState{
+				InstallationID:    "inst_restart",
+				InstallationToken: "pit_live_restart",
+				LicenseID:         "lic_restart",
+				GrantJWT: makeTestGrantJWT(t, &GrantClaims{
+					LicenseID: "lic_restart", Tier: "pro", State: "active",
+					IssuedAt: lastRefresh.Unix(), ExpiresAt: time.Now().Add(tc.grantExpiry).Unix(),
+				}),
+				GrantJTI:        "grant_old",
+				GrantExpiresAt:  time.Now().Add(tc.grantExpiry).Unix(),
+				LastRefreshedAt: lastRefresh.Unix(),
+			}); err != nil {
+				t.Fatalf("RestoreActivation: %v", err)
+			}
+			svc.StartGrantRefresh(context.Background())
+			defer svc.StopGrantRefresh()
+
+			wait := 10 * time.Second
+			if !tc.wantRefresh {
+				wait = 300 * time.Millisecond
+			}
+			select {
+			case <-refreshed:
+				if !tc.wantRefresh {
+					t.Fatal("refreshed a grant that was not due")
+				}
+			case <-time.After(wait):
+				if tc.wantRefresh {
+					t.Fatal("overdue grant was not refreshed after restart")
+				}
+			}
+		})
+	}
+}
