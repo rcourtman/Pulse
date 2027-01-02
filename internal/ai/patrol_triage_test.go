@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -189,7 +190,7 @@ func TestTriageBackupChecks(t *testing.T) {
 		},
 	}
 
-	flags := triageBackupChecksState(state, nil)
+	flags := triageBackupChecks(patrolGuestInventoryRows(state, nil, nil))
 	if len(flags) != 2 {
 		t.Fatalf("expected 2 backup flags, got %d", len(flags))
 	}
@@ -246,7 +247,7 @@ func TestTriageBackupChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T
 		},
 	}
 
-	flags := triageBackupChecksState(state, nil)
+	flags := triageBackupChecks(patrolGuestInventoryRows(state, nil, nil))
 	if len(flags) != 2 {
 		t.Fatalf("expected 2 backup flags from readState, got %d", len(flags))
 	}
@@ -1204,4 +1205,50 @@ func triageFilterFlags(flags []TriageFlag, predicate func(TriageFlag) bool) []Tr
 		}
 	}
 	return filtered
+}
+
+// The metrics history and the learned baselines are kept under a guest's source
+// ID and in percent, while Patrol reads the inventory by canonical ID.
+func TestTriageComparesGuestWithItsOwnBaseline(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	observation := models.MemoryObservation{State: "current", Source: "guest-agent-meminfo", ObservedAt: now}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Nodes: []models.Node{{ID: "lab-pve1", Name: "pve1", Instance: "lab", Status: "online", CPU: 0.2, Memory: models.Memory{Usage: 50, Total: 100, Used: 50}, LastSeen: now}},
+		VMs: []models.VM{{
+			ID: "lab:pve1:101", VMID: 101, Name: "plex", Node: "pve1", Instance: "lab", Type: "qemu", Status: "running", LastSeen: now, LastBackup: now,
+			CPU: 0.72, Memory: models.Memory{Usage: 40, Total: 100, Used: 40, Observation: observation},
+		}},
+	})
+	if id := registry.VMs()[0].ID(); id == "lab:pve1:101" {
+		t.Fatalf("test needs a canonical ID that differs from the source ID, got %q", id)
+	}
+
+	history := monitoring.NewMetricsHistory(1000, 24*time.Hour)
+	baselines := NewBaselineStore(DefaultBaselineConfig())
+	var points []BaselineMetricPoint
+	for i := range 200 {
+		value := 0.4 + float64(i%3)*0.1
+		points = append(points, BaselineMetricPoint{Value: value, Timestamp: now.Add(-time.Duration(200-i) * 30 * time.Second)})
+	}
+	if err := baselines.Learn("lab:pve1:101", "vm", "cpu", points); err != nil {
+		t.Fatal(err)
+	}
+
+	ps := NewPatrolService(nil, nil)
+	ps.SetBaselineStore(baselines)
+	ps.SetMetricsHistoryProvider(NewMetricsHistoryAdapter(history))
+	result := ps.runDeterministicTriageState(t.Context(), patrolRuntimeState{readState: registry}, nil, nil)
+
+	flag := triageFindFlag(result.Flags, func(f TriageFlag) bool { return f.Category == "anomaly" && f.Metric == "cpu" })
+	if flag == nil {
+		t.Fatalf("transcoding at 72%% against an idle baseline was not noticed: %#v", result.Flags)
+	}
+	if flag.ResourceID != registry.VMs()[0].ID() || flag.ReportID == "" {
+		t.Errorf("anomaly must name the canonical resource: %#v", flag)
+	}
+	if !strings.HasPrefix(flag.Reason, "CPU at 72% vs baseline 0.5%") {
+		t.Errorf("Reason = %q", flag.Reason)
+	}
 }

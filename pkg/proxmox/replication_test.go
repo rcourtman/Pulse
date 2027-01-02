@@ -1076,3 +1076,29 @@ func TestReplicationStatusBindsOutcomeToSourceJob(t *testing.T) {
 		})
 	}
 }
+
+// A login limited to some nodes may not read the job status of the others.
+func TestGetReplicationStatusForNodesAsksOnlyAllowedSources(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api2/json/cluster/replication":
+			fmt.Fprint(w, `{"data":[{"id":"101-0","guest":101,"source":"pve1","target":"pve2"},{"id":"102-0","guest":102,"source":"pve2","target":"pve1"}]}`)
+		case "/api2/json/nodes/pve1/replication/101-0/status":
+			fmt.Fprint(w, `{"data":[{"id":"101-0","fail_count":2}]}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(ClientConfig{Host: server.URL, TokenName: "u@pve!t", TokenValue: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := client.GetReplicationStatusForNodes(context.Background(), func(node string) bool { return node == "pve1" })
+	if err != nil || len(jobs) != 2 || jobs[0].FailCount != 2 {
+		t.Fatalf("jobs = %+v, err = %v", jobs, err)
+	}
+}

@@ -896,6 +896,13 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
 
   // ---- Hosts, and what runs on them ----
+  // The Map marks a host by its worst disk. One that went silent still has to
+  // say so here, or its last readings pass for live ones.
+  const hostHealth = (host: MapHost): MapHealth => {
+    const resource = byId.get(host.id);
+    const own = resource && resolveMapHealth(resource, Boolean(map.liveSamplesExpired));
+    return own && toneOf(own) === 'quiet' ? own : host.health;
+  };
   const isOff = (id: string, tone: SummaryTone): boolean => {
     const status = byId.get(id)?.status;
     return tone === 'off' || status === 'offline' || status === 'stopped';
@@ -956,7 +963,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       : [guest, ...containers];
   };
   const toHost = (host: MapHost, platform: string): SummaryHost => {
-    const tone = toneOfThing(host.id, host.health);
+    const tone = toneOfThing(host.id, hostHealth(host));
     const hostOff = isOff(host.id, tone);
     // What needs you first, then what runs, by name. A guest's containers stay
     // with it.
@@ -1042,9 +1049,15 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       href: hrefFor(resource),
     });
   };
+  /** By size and by how much of it is used: two disks are often the same size. */
+  const isSameDisk = (pool: MapPool, total: number, used: number): boolean =>
+    pool.totalBytes !== undefined &&
+    pool.usedBytes !== undefined &&
+    Math.abs(pool.totalBytes - total) < total / 100 &&
+    Math.abs(pool.usedBytes - used) < total / 100;
   const addOwnDisks = (host: MapHost, listedPools: readonly MapPool[]) => {
     const resource = byId.get(host.id);
-    const tone = toneOfThing(host.id, host.health);
+    const tone = toneOfThing(host.id, hostHealth(host));
     if (!resource || tone === 'quiet' || isOff(host.id, tone)) return;
     const alerts = getAlertsForUnifiedResource(resource, activeAlerts, true).filter(
       (alert) => !alert.acknowledged && readingOfAlert(alert.type) === 'disk',
@@ -1055,9 +1068,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       const percent = getFilesystemByteUsagePercent({ total, used, usage });
       if (!mount || percent === null) continue;
       // The same disk can also be storage, which already has a row.
-      if (listedPools.some((pool) => Math.abs((pool.totalBytes ?? 0) - total) < total / 100)) {
-        continue;
-      }
+      if (listedPools.some((pool) => isSameDisk(pool, total, used))) continue;
       const full = alerts.find((alert) => mountOf(alert) === mount);
       const alarm = full && alertTone(full.level);
       pools.push({

@@ -747,6 +747,8 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 		if strings.TrimSpace(updated[i].WWN) == "" && strings.TrimSpace(matched.WWN) != "" {
 			updated[i].WWN = strings.TrimSpace(matched.WWN)
 		}
+		// Decide this while the type still says what Proxmox called the disk.
+		updated[i].WearoutSpent = storagehealth.WearoutSpent(updated[i].WearoutSpent, updated[i].Wearout, updated[i].Type)
 		if shouldPromoteHostAgentDiskType(updated[i].Type, matched.Type) {
 			updated[i].Type = strings.TrimSpace(matched.Type)
 		}
@@ -787,6 +789,7 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 					derivedWearout < updated[i].Wearout ||
 					storagehealth.IsUnreliableProxmoxWearout(updated[i].Model, updated[i].Wearout) {
 					updated[i].Wearout = derivedWearout
+					updated[i].WearoutSpent = derivedWearout == 0
 				}
 			}
 		}
@@ -964,6 +967,7 @@ func physicalDiskFromReadStateView(view *unifiedresources.PhysicalDiskView) mode
 		Size:            view.SizeBytes(),
 		Health:          view.Health(),
 		Wearout:         view.Wearout(),
+		WearoutSpent:    view.WearoutSpent(),
 		Temperature:     view.Temperature(),
 		RPM:             view.RPM(),
 		Used:            view.Used(),
@@ -1423,6 +1427,7 @@ type Monitor struct {
 	pveArchiveWriters              map[string]map[string]pveArchiveWriter // Accepted archive writers by connection and task ID, independent of live task display; guarded by mu.
 	lastPBSBackupPoll              map[string]time.Time                   // Track last PBS backup poll per instance
 	pveBackupInventoryReady        map[string]map[string]bool             // Track PVE guest inventory readiness for backup orphan detection
+	pveIgnoredGuests               map[string]pveIgnoredGuestSet          // Track guests on ignored nodes, whose backups can sit on shared storage
 	pveBackupTemplateSubjects      map[string]map[string]struct{}         // Track template VMIDs excluded from runtime workloads but valid for backups
 	backupPermissionWarnings       map[string]string                      // Track backup permission issues per instance (instance -> warning message)
 	backupAlertEvalMu              sync.Mutex                             // Coalesce global rollup reads and order failure/recovery publication.
@@ -1441,6 +1446,7 @@ type Monitor struct {
 	rrdCacheMu                     sync.RWMutex // Protects short-lived guest memory caches.
 	nodeRRDMemCache                map[string]rrdMemCacheEntry
 	vmAgentMemCache                map[string]agentMemCacheEntry
+	guestAgentUncertain            map[string]guestAgentUncertainCommands
 	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
 	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
 	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
@@ -2258,6 +2264,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 
 	// Load saved configurations
 	if alertConfig, err := m.configPersist.LoadAlertConfig(); err == nil {
+		m.alertManager.AwaitResourceIntentIdentityResolver()
 		m.alertManager.UpdateConfig(*alertConfig)
 		// Apply schedule settings to notification manager
 		m.notificationMgr.SetEnabled(alertConfig.Enabled && alertConfig.ActivationState == alerts.ActivationActive)
@@ -7240,6 +7247,7 @@ func (m *Monitor) syncUnifiedPhysicalDiskMetrics(store ResourceStoreInterface, h
 			Size:            resource.PhysicalDisk.SizeBytes,
 			Health:          resource.PhysicalDisk.Health,
 			Wearout:         resource.PhysicalDisk.Wearout,
+			WearoutSpent:    resource.PhysicalDisk.WearoutSpent,
 			Temperature:     resource.PhysicalDisk.Temperature,
 			RPM:             resource.PhysicalDisk.RPM,
 			Used:            resource.PhysicalDisk.Used,
@@ -7587,7 +7595,7 @@ func (m *Monitor) hostResourceCustomURL(resource unifiedresources.Resource) (str
 		m.dockerMetadataStore != nil {
 		for _, candidate := range candidates {
 			if meta := m.dockerMetadataStore.GetHostMetadata(candidate); meta != nil {
-				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" {
+				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" && !m.metadataKeyOfCloneSource(resource, candidate) {
 					return customURL, true
 				}
 			}
@@ -7598,13 +7606,34 @@ func (m *Monitor) hostResourceCustomURL(resource unifiedresources.Resource) (str
 	if m.hostMetadataStore != nil {
 		for _, candidate := range candidates {
 			if meta := m.hostMetadataStore.Get(candidate); meta != nil {
-				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" {
+				if customURL := strings.TrimSpace(meta.CustomURL); customURL != "" && !m.metadataKeyOfCloneSource(resource, candidate) {
 					return customURL, true
 				}
 			}
 		}
 	}
 	return "", false
+}
+
+// metadataKeyOfCloneSource reports whether a metadata key found through the
+// resource's machine ID is the ID of another live machine. Cloned machines share
+// a machine ID, and the first of them has it as its own ID, so what is saved
+// there belongs to that machine only.
+func (m *Monitor) metadataKeyOfCloneSource(resource unifiedresources.Resource, key string) bool {
+	if m.state == nil || !hostAgentIdentifiersMatch(key, resource.Identity.MachineID) {
+		return false
+	}
+	if agent := resource.Agent; agent != nil && strings.TrimSpace(agent.AgentID) != key {
+		if owner, ok := m.state.GetHost(key); ok && !unifiedresources.HostnamesEquivalent(owner.Hostname, agent.Hostname) {
+			return true
+		}
+	}
+	if docker := resource.Docker; docker != nil && strings.TrimSpace(docker.HostSourceID) != key {
+		if owner, ok := m.GetDockerHost(key); ok && !unifiedresources.HostnamesEquivalent(owner.Hostname, docker.Hostname) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Monitor) dockerAppContainerCustomURL(

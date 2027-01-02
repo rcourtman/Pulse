@@ -3,6 +3,7 @@ package dockeragent
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/containerd/errdefs"
 	containertypes "github.com/moby/moby/api/types/container"
 	systemtypes "github.com/moby/moby/api/types/system"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rs/zerolog"
 )
 
@@ -287,6 +289,62 @@ func TestRecoverInterruptedUpdatesWaitsForAStopUnderWay(t *testing.T) {
 	agent.RecoverInterruptedUpdates(context.Background())
 	if !slices.Equal(calls, []string{"start old"}) || agent.hasUpdateRecord("old") {
 		t.Fatalf("calls = %q, record kept = %v; want the stopped container started again", calls, agent.hasUpdateRecord("old"))
+	}
+}
+
+// Stopping the agent or losing the connection to Pulse cancels an update. When
+// that lands in the stop, the daemon still stops the container afterwards.
+func TestUpdateCutOffDuringTheStopIsRecovered(t *testing.T) {
+	swap(t, &recoveryStopPollInterval, time.Millisecond)
+	for _, tc := range []struct {
+		name       string
+		stopErr    error // nil: the update is cancelled during the stop
+		wantRecord bool
+	}{
+		{"update cancelled", nil, true},
+		{"connection to the daemon lost", io.ErrUnexpectedEOF, true},
+		{"daemon refused", errors.New("cannot kill container: permission denied"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			running, starts := true, 0
+			docker := updatableContainer(func() error {
+				if tc.stopErr != nil {
+					return tc.stopErr
+				}
+				cancel()
+				return ctx.Err()
+			})
+			docker.containerInspectFn = func(context.Context, string) (containertypes.InspectResponse, error) {
+				inspect := baseInspect()
+				inspect.State.Running = running
+				return inspect, nil
+			}
+			docker.containerStartFn = func(context.Context, string, dockerContainerStartOptions) error {
+				running = true
+				starts++
+				return nil
+			}
+			agent := &Agent{cfg: Config{StateDir: t.TempDir()}, logger: zerolog.Nop(), docker: docker}
+			agent.leftoversChecked.Store(true)
+
+			result := agent.updateContainerWithProgress(ctx, "container1", nil)
+			if result.Success || result.RollbackAttempted || result.ReasonCode != agentexec.ActionRefusalContainerStopFailed {
+				t.Fatalf("result = %+v, want a failed stop", result)
+			}
+			if got := agent.hasUpdateRecord(result.ContainerID); got != tc.wantRecord {
+				t.Fatalf("record kept = %v, want %v", got, tc.wantRecord)
+			}
+			if !tc.wantRecord {
+				return
+			}
+			running = false // the daemon finishes the stop
+			agent.RecoverInterruptedUpdates(context.Background())
+			if !running || starts != 1 || agent.hasUpdateRecord(result.ContainerID) {
+				t.Fatalf("running = %v, starts = %d, record kept = %v; want the container started again", running, starts, agent.hasUpdateRecord(result.ContainerID))
+			}
+		})
 	}
 }
 

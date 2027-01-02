@@ -148,3 +148,10 @@ func TestCompanionConfigValidationRedactionAndTokenLifecycle(t *testing.T) {
 	// Stop any background relay client started by PUT
 	router.StopRelay()
 }
+
+func TestCompanionInstanceLabelIsNotCutInsideACharacter(t *testing.T) {
+	got := sanitizeCompanionInstanceLabel("  " + strings.Repeat("a", companionMaxLabelLength-1) + "é site")
+	if want := strings.Repeat("a", companionMaxLabelLength-1); got != want {
+		t.Fatalf("label = %q, want %q", got, want)
+	}
+}

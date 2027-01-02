@@ -723,7 +723,8 @@ grant scheduling access. See [Plans and entitlements](PULSE_PRO.md).
    `Europe/London`. The summary is weekly, covers the last seven days, and is
    sent as HTML and plain text email. It is not a PDF/CSV attachment, a
    resource/tag-filtered report, or a saved disk copy. Missed scheduled runs
-   within 24 hours run automatically, while older missed runs are skipped.
+   within 24 hours run automatically. Older ones are marked **Failed** with the
+   date they were due, and **Retry** sends that summary.
 4. Set **Email recipients** deliberately. Blank uses the existing email
    notification recipients; if none are configured, delivery can fall back
    to the sender address. If neither recipients nor a sender address is
@@ -996,8 +997,17 @@ including IDs without a known vendor prefix, and binds them to the configured
 `Authorization` headers, uses the portable `max_tokens` request field, omits
 optional OpenAI stream extensions on custom endpoints, and does not send
 arbitrary custom HTTP headers (such as gateway-specific routing headers).
-Gateways that require extra request headers or use a non-OpenAI model-listing
-path or response format will fail model discovery and connection testing.
+Gateways that require extra request headers, or that answer the model-list
+request in another format, will fail model discovery and connection testing.
+
+Some gateways serve chat completions but have no model list, and answer that
+request with HTTP 404, 405 or 501. Enter the model ID yourself for these. Pulse
+then tests the connection by asking the selected model for a short reply of at
+most 256 tokens. Your provider may charge for it. The test runs when you choose
+it or check the Patrol model, and also when the provider settings page opens or
+is saved. These requests are not counted in Pulse's AI usage figures. In v6.12.0
+and earlier, the connection test fails for these gateways.
+
 OpenCode is the exception: Pulse sends `opencode.ai` the session ID that its Go
 plan needs, which is a random value. If an endpoint explicitly supports only
 buffered completions, Pulse validates the complete response before projecting

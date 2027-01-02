@@ -74,6 +74,7 @@ export interface PhysicalDiskPresentationData {
   /** The same reasons with their codes and severities, as the API sent them. */
   riskReasonDetails?: ResourceStorageRiskReason[];
   wearout: number;
+  wearoutSpent?: boolean;
   storageRole?: string;
   storageGroup?: string;
   storageState?: string;
@@ -680,6 +681,7 @@ export function extractPhysicalDiskPresentationData(
     size: pd.sizeBytes || 0,
     health: pd.health || 'UNKNOWN',
     wearout: pd.wearout ?? -1,
+    wearoutSpent: pd.wearoutSpent,
     temperature: pd.temperature ?? 0,
     temperatureThresholds: resolveTemperatureThresholds(
       pd.diskType || '',
@@ -1162,15 +1164,19 @@ export function getPhysicalDiskParentLabel(disk: PhysicalDiskPresentationData): 
   return '';
 }
 
-// Mirrors storagehealth.WearoutReported on the backend. Wearout is "% life
+// Mirrors storagehealth.WearoutReported and WearoutSpent on the backend. Wearout is "% life
 // remaining" (100 = new). -1 is the unreported sentinel, and 0 is a real
 // reading only from a device that reports endurance at all, so a 0 from a
-// rotational disk is absent evidence rather than a spent disk.
+// rotational disk is absent evidence rather than a spent disk. An agent's link
+// type (sata, sas) says neither, so the server marks a proven 0 itself.
 export function isPhysicalDiskWearoutReported(disk: PhysicalDiskPresentationData): boolean {
   if (typeof disk.wearout !== 'number') return false;
   if (disk.wearout > 0) return true;
   const normalizedType = (disk.type || '').trim().toLowerCase();
-  return disk.wearout === 0 && (normalizedType === 'nvme' || normalizedType === 'ssd');
+  return (
+    disk.wearout === 0 &&
+    (disk.wearoutSpent === true || normalizedType === 'nvme' || normalizedType === 'ssd')
+  );
 }
 
 export function getPhysicalDiskLifeLabel(disk: PhysicalDiskPresentationData): string {

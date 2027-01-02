@@ -55,6 +55,7 @@ type ProxyResponse struct {
 // HTTPProxy proxies DATA frame payloads to the local Pulse API.
 type HTTPProxy struct {
 	localAddr    string
+	localHandler http.Handler // nil when requests go to localAddr
 	client       *http.Client // for normal request/response proxying
 	streamClient *http.Client // for SSE streaming (no timeout)
 	logger       zerolog.Logger
@@ -89,7 +90,8 @@ func NewHTTPProxyWithLocalHandler(localAddr string, handler http.Handler, logger
 		transport = newHandlerTransport(handler)
 	}
 	return &HTTPProxy{
-		localAddr: localAddr,
+		localAddr:    localAddr,
+		localHandler: handler,
 		client: &http.Client{
 			Timeout:   proxyRequestTimeout,
 			Transport: transport,

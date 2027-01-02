@@ -155,7 +155,7 @@ func TestLocateExtractedPulseBinary(t *testing.T) {
 // buildTarballWithPulseBinary builds a gzipped tarball whose bin/pulse member
 // holds the given bytes, for exercising the pre-install self-test through the
 // full apply pipeline.
-func buildTarballWithPulseBinary(t *testing.T, binary []byte) []byte {
+func buildTarballWithPulseBinary(t *testing.T, binary []byte, scripts ...string) []byte {
 	t.Helper()
 
 	var buf bytes.Buffer
@@ -172,6 +172,14 @@ func buildTarballWithPulseBinary(t *testing.T, binary []byte) []byte {
 	}
 	if _, err := tw.Write(binary); err != nil {
 		t.Fatalf("write tar content: %v", err)
+	}
+	for _, script := range scripts {
+		if err := tw.WriteHeader(&tar.Header{Name: "scripts/" + script, Mode: 0o755, Size: int64(len("new script"))}); err != nil {
+			t.Fatalf("write tar header: %v", err)
+		}
+		if _, err := tw.Write([]byte("new script")); err != nil {
+			t.Fatalf("write tar content: %v", err)
+		}
 	}
 
 	if err := tw.Close(); err != nil {

@@ -11,10 +11,31 @@ func ResolveDataDirWithDefault(explicit string, defaultDir string) string {
 	if dir := strings.TrimSpace(explicit); dir != "" {
 		return dir
 	}
+	return followLinkedDataDir(ConfiguredDataDir(defaultDir))
+}
+
+// ConfiguredDataDir returns the data directory as the operator named it, which
+// may be a link. Use it only to check that path, not to open stores.
+func ConfiguredDataDir(defaultDir string) string {
 	if dir := strings.TrimSpace(os.Getenv("PULSE_DATA_DIR")); dir != "" {
 		return dir
 	}
 	return defaultDir
+}
+
+// followLinkedDataDir returns the directory that a linked data directory leads
+// to. The operator chose the link, often to keep the data on another disk. The
+// key, metrics and other stores refuse to write through a link they did not
+// expect, so they must all be given the real directory.
+func followLinkedDataDir(dir string) string {
+	if info, err := os.Lstat(dir); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		return dir
+	}
+	target, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return dir
+	}
+	return target
 }
 
 // ResolveDataDir returns the canonical Pulse data directory.

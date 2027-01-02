@@ -1716,6 +1716,12 @@ ahead of past attempts. All retains the timeline. The receiver test checks
 both views after a user dismisses the failed delivery warning while Pulse
 is still retrying the original notification.
 
+For a group, keep the first name and the number of additional alerts on
+one line. The name can shorten visually. Expanding the group shows every
+full name, including the first. Single alerts have no disclosure and keep
+their full label. The long-message receiver case checks the count and
+the space the summary takes at all four viewport sizes.
+
 `GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook
 secrets are redacted from error text at the API boundary, the payload names
@@ -2369,7 +2375,8 @@ reporting. `not_checked` means nothing had checked the alert for 24 hours.
 `kubernetes_gone` means the alert's pod or node left its cluster's reports, and
 `kubernetes_cluster_removed` that the cluster was removed from Pulse.
 `container_recreated` means the container was recreated and the new one has the
-same problem under an alert of its own, and `container_stopped` that an alert
+same problem under an alert of its own, or its image could not be checked for an
+update yet, and `container_stopped` that an alert
 about a running container closed because it stopped.
 `no_longer_monitored` means its connection, node or availability check is gone.
 Delivery is unchanged: the close
@@ -3246,10 +3253,14 @@ Proof: `internal/notifications/group_wording_test.go`.
 
 A grouped `{{.Message}}` holds real line breaks, so `jsonString` no longer shows a
 literal `\n`. When a custom template does not render valid JSON,
-`renderWebhookPayloadJSONForService` renders it again with the message already
-escaped, which keeps templates without `jsonString` working and saves an alert
-whose message holds a quote. ntfy is plain text and is left alone. A line break
-in a templated URL still becomes `\n`. The default JSON payload carries
+`renderEscapedCustomTemplate` renders it again with every printed value passed
+through `jsonString`, except where the template does that itself. If that is no
+JSON either, for example because the template inserts raw JSON, only the message
+is escaped. This keeps templates without `jsonString` working and saves an alert
+whose message or name holds a quote. ntfy is plain text and is left alone. A line break
+in a templated URL still becomes `\n`, and `encodeWebhookURLText`
+percent-encodes spaces and whatever else a URL cannot hold, because a receiver
+answers HTTP 400 to a request line with a space in it. The default JSON payload carries
 `event: "alert"` on a firing, beside its unchanged fields, as it already did
 `event: "resolved"` on a recovery. The last-resort test payload for an unknown
 service escapes its values. Proof: `custom_template_message_test.go`.
@@ -3326,3 +3337,14 @@ Proof: `pkg/secretredact/redact_test.go`,
 Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Awkward names reach every service (1 January 2027)
+
+`internal/notifications/awkward_text_test.go` sends quotes, backslashes, line breaks,
+Markdown, HTML, mentions, emoji, control characters and very long text through every
+built-in webhook, custom templates, the default payload, Apprise and email, as single and
+grouped firings, reminders, escalations and recoveries. It checks each body against the
+receiver's own rules. The Mattermost detail table passes names through `tableText`, so a
+pipe or line break stays inside its cell. `fitConnectWisePayload` shortens a ticket
+`summary` longer than ConnectWise's 100 characters; shorter summaries, which ticket rules
+match, are unchanged.

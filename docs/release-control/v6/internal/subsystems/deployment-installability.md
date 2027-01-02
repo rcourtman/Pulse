@@ -1175,8 +1175,10 @@ registry, credential or rebuild fallback. Local compose keeps its pinned seed
 image default. Each job retains its own containers, data and browser sessions.
 
 Before Docker load, the helper verifies the producer job's manifest digest,
-exact checkout/run/attempt, committed seed pin, three fixed image IDs, archive
-size and archive digest. After load it verifies Linux amd64, the producer's
+exact checkout and run, a run attempt no later than its own, committed seed pin,
+three fixed image IDs, archive size and archive digest. Re-running only the
+failed jobs keeps the producer job and its outputs from an earlier attempt, so
+that attempt's bundle is admitted. After load it verifies Linux amd64, the producer's
 image IDs and source revision labels on both built images. A missing, changed,
 foreign or failed bundle stops the job. Failed production stops fan-out and
 fails the final verdict. Every stable shard and agent registration must pass.
@@ -1186,7 +1188,8 @@ there is no login, alternate registry or pull retry.
 
 `scripts/tests/test_e2e_test_images.py` exercises real tar/gzip/hash/filesystem
 production and admission with a Docker command double, exact command arguments,
-source/run/attempt isolation, changed/truncated/oversized/symlink bytes, wrong
+source/run isolation, reuse in a later attempt, refusal of a later or malformed
+attempt, changed/truncated/oversized/symlink bytes, wrong
 platform/revision/image IDs, terminal failures without replay and fail-closed
 workflow fan-out/verdict mutants. This is source and orchestration proof, not
 real Docker execution, hosted artifact transfer or a completed user journey.
@@ -5341,6 +5344,13 @@ highlight that is off until somebody turns it on. It says that the everyday chec
 themselves, that stable releases show them once AI is on and that beta versions can show
 them without AI, because `patrolWithoutAI` can be at another stage in each.
 
+### Unreleased notes: reports in v6.13.0 (1 January 2027)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells Pro users why figures in a report
+can differ from the same report made by an earlier version: peaks, alerts,
+availability and metrics without data. It also says what a missed schedule shows,
+and that due reports wait three minutes after a restart.
+
 ### The Windows token file is limited on every language (24 December 2026)
 
 `scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
@@ -7758,6 +7768,9 @@ telemetry exports only that record at schema v18. An update discovery failure
 that records nothing is a regression, because a failed check never reaches the
 update history and is otherwise invisible in the fleet (#2285). Proof:
 `internal/updates/issue2285_update_check_observation_test.go`.
+`UpdateCheckFailureMessage` turns that same category into the fixed sentence
+the settings page shows. It never includes the error text, which can name a
+private update server or carry a remote response.
 The observation describes installability, not merely version ordering. Positive
 release fixtures must include the exact server archive; a newer release that
 lacks that archive is not offered and records `metadata_error`, rather than
@@ -9770,6 +9783,10 @@ The test transport remains in-memory and does not contact a cluster. Version
 0.37 compatibility is not installed-cluster acceptance or qualification of other
 libraries in a grouped dependency proposal.
 
+On 1 January 2027 the three modules moved from 0.37.2 to 0.37.4. `go.sum` gains
+their six checksum records. No other module, compiler, image or install path
+changes.
+
 ### Node setup and artifact action refresh (14 October 2026)
 
 Workflow consumers pin `actions/setup-node` to
@@ -10140,8 +10157,15 @@ stdlib JSON tests (`TestBroadcastDirectJSONEncodersMatchStdlib`,
 `TestClient_GetNodeStatus_PreservesTypeError`) and stalling the other 14
 updates. Keeping `k8s.io/*` in `go-kubernetes` lets those coupled modules move
 with a governed Go toolchain upgrade when `GO_BUILD_INPUTS` advances, while
-leaving `go-minor-patch` free to land Go 1.26.12-compatible updates. This is
-review isolation, not a pin or ignore: `go-security` still covers `k8s.io/*`.
+leaving `go-minor-patch` free to land Go 1.26.12-compatible updates.
+
+Isolation alone left Dependabot PR #7194 proposing v0.38.0 again after changes
+to `go.mod` or `.github/dependabot.yml` on `main`. Its seven revisions from 26
+December to 1 January all failed, and each ran the full native agent suite. Kubernetes minor version updates are
+therefore ignored while `go.mod` is below Go 1.27. Patch updates stay in
+`go-kubernetes`, and `go-security` still covers `k8s.io/*`. The change that moves
+`go.mod` to Go 1.27 must remove the ignore; the configuration test fails until it
+does.
 
 `scripts/tests/test_dependabot_config.py`, run by `scripts/tests/run.sh`, checks
 the disjoint groups against the SQLite/libc and Prometheus combination seen in
@@ -10946,6 +10970,11 @@ Proof: `WhatsNewCard.test.tsx`, `featureIntroductions.test.ts` and `newFeatures.
 Retention considers a folder only when its name is the managed prefix followed by the
 updater's own timestamp. Other `backup-…` folders in the data directory belong to the user.
 Proof: `TestPruneRetainedUpdateBackupsLeavesUserFoldersAlone`.
+
+Retention prunes after an update is installed, not after its snapshot is made. An update
+that fails while installing puts its agent scripts back and removes its own snapshot, so
+repeated failures cannot delete snapshots of earlier versions. The snapshot stays when the
+scripts cannot be put back. Proof: `TestApplyUpdateThatCannotInstallKeepsEarlierBackups`.
 
 ## Release-body updater ownership (30 September 2026)
 

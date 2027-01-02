@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "45c8624498c1230a1a24c5b57a06765846fc06c4",
+  "verified_at": "2027-01-01T22:41:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx",
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "7e0e2fbae1656a3d35516169ab18d88332dc832e831d28090ecb7d5016f9daca",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "6e886ddeb1c1740afd8ac5311a3c025f2963ef9ad7e0ee3f8ec10404a84a0d17",
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx": "433a8b0c9817f3ad3e3c1d6461e67ac312674470e64f963ccf163f07fceb74f6",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "899ee991a2a106d20dce97bf217ae36a77851bb609dce068a870407947320b41",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "ef29d9be55ca0234ddbc1bf99e54874af8ddd637c48e463ecf31c018e7a1e46a",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "fe1337ae7cca5b17d8c324505109db2ae1a25eff534346f710f86374004c5dc8",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts": "433997aa3d8fbcb69a86e6634c12244f9468695a1846c18f2dbce9c886c2956e",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "052d42010b853a301b483620ea12abb26a7fc3e7da81de3c6c4317289b1f878a",
+    "frontend-modern/src/features/summary/summaryModel.ts": "7185a1e4022bf3d782ea4dac98973ae41326931874bb1ca9304c98255c3b034a",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "5d6d8704a41b3afcd1c4022f938f138006cecd0b3f6392c9630317fdbccff89b",
+    "frontend-modern/src/types/resource.ts": "d5cc2f19b971b21612c2a782569a9322e76d7d7e72a0f0ee656da59aa183e9bf"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/map",
+    "/summary",
+    "/settings/system-updates",
+    "/proxmox/storage",
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build against the mock server, light theme, signed in as admin",
+    "Threshold row open with an edited CPU limit, and the same row after an alert switch closed it",
+    "Map while the version request never answers: blank for ten seconds, then the map",
+    "Updates with an installed version that can be rolled back (history answered by the test), for an administrator and for a session without write permission",
+    "Summary and Map in the development build, where Summary is on",
+    "Proxmox and TrueNAS storage pages with mock data. Mock data has no spent SATA SSD, so that label is covered by unit tests only"
+  ],
+  "interactions": [
+    "Opened a host row on the thresholds page, typed a CPU limit, switched its offline alerts off and pressed Save Changes: the request held both the new limit and the switch",
+    "Opened the Map with the version request held open and waited for it to appear",
+    "Loaded Updates twice: Roll back shown with permission, hidden without it. Install Update was not shown by the mock server in either case and is covered by unit tests",
+    "Opened Summary, Map and both storage pages and watched for page errors: none"
+  ]
+}

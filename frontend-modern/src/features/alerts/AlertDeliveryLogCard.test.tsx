@@ -206,7 +206,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('Failed, retries stopped')).toBeInTheDocument();
     expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.getByText(/Sent doesn’t guarantee arrival/)).toBeVisible();
-    expect(screen.getByText('vm-offline-101 +1 more')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'vm-offline-101 +1 more' })).toBeInTheDocument();
     expect(screen.getByText(/Authentication failure/)).toBeInTheDocument();
     expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
   });
@@ -1087,8 +1087,9 @@ describe('AlertDeliveryLogCard', () => {
 
     fireEvent.click(batchToggle);
     expect(batchToggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('vm-offline-101')).toBeInTheDocument();
-    expect(screen.getByText('vm-offline-102')).toBeInTheDocument();
+    const members = document.getElementById(batchToggle.getAttribute('aria-controls') ?? '');
+    expect(members).toHaveTextContent('vm-offline-101');
+    expect(members).toHaveTextContent('vm-offline-102');
   });
 
   it('filters mixed delivery activity by outcome and recovers inline when a refresh empties the filter', () => {

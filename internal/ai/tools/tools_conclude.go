@@ -91,6 +91,17 @@ func (e *PulseToolExecutor) InvestigationConcluded() bool {
 	return e != nil && e.proposalCapture.Conclusion() != nil
 }
 
+// InvestigationDecisionRecorded reports whether this run persisted an accepted proposal or recorded a conclusion.
+func (e *PulseToolExecutor) InvestigationDecisionRecorded() bool {
+	if e == nil || e.proposalCapture == nil {
+		return false
+	}
+	c := e.proposalCapture
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.proposal != nil || c.conclusion != nil
+}
+
 // registerConcludeTool registers the investigation-only conclusion capture.
 // The registry policy rejects it outside the Patrol investigation profile,
 // and it is offered only when the request-local capture exists.
@@ -100,8 +111,8 @@ func (e *PulseToolExecutor) registerConcludeTool() {
 			Name: agentcapabilities.PatrolConcludeInvestigationToolName,
 			Description: `Record this investigation's conclusion. Call it once, when the evidence supports a conclusion, then write the final summary. Choose exactly one outcome:
 - resolved: the evidence shows the finding's condition no longer holds.
-- cannot_fix: the problem is real, but no advertised capability can remediate it.
-- needs_attention: a person must act or decide; the reason says what they should do.
+- cannot_fix: the problem is real, but no advertised capability can remediate it (set reason and handoff_reason: unsupported_remediation, missing_evidence, or human_decision).
+- needs_attention: a person must act or decide; set reason to what they should do and handoff_reason to human_decision, missing_evidence, or unsupported_remediation.
 
 If you proposed an action, its planning result is the investigation outcome and this call is optional. Side-effect-free: it records the conclusion for this run only and plans, approves or executes nothing.`,
 			InputSchema: InputSchema{
