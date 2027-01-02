@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -913,4 +914,33 @@ func TestUpdateHistoryIDDependencyContract(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, id, entry.EventID)
 	}
+}
+
+func TestUpdateHistoryKeepsEveryEntryBesideAVeryLongOne(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	h, err := NewUpdateHistory(dir)
+	require.NoError(t, err)
+	details := strings.Repeat("compose output ", 10_000)
+	for _, entry := range []UpdateHistoryEntry{
+		{EventID: "first", Action: "update", Status: StatusSuccess},
+		{EventID: "long", Action: "update", Status: StatusFailed, Error: &UpdateError{Message: "failed", Details: details}},
+		{EventID: "last", Action: "update", Status: StatusSuccess},
+	} {
+		_, err := h.CreateEntry(context.Background(), entry)
+		require.NoError(t, err)
+	}
+
+	reopened, err := NewUpdateHistory(dir)
+	require.NoError(t, err)
+	// Changing one entry writes the file again from what was read.
+	require.NoError(t, reopened.UpdateEntry(context.Background(), "last", func(e *UpdateHistoryEntry) error {
+		e.Notes = "checked"
+		return nil
+	}))
+	again, err := NewUpdateHistory(dir)
+	require.NoError(t, err)
+	entries := again.ListEntries(HistoryFilter{})
+	require.Len(t, entries, 3)
+	require.Equal(t, details, entries[1].Error.Details)
 }
