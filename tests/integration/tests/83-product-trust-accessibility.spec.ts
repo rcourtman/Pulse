@@ -113,6 +113,21 @@ for (const theme of ["light", "dark"] as const) {
         await expect(installer).toBeHidden();
         await expect(installAgent).toBeFocused();
 
+        if ((page.viewportSize()?.width ?? 1280) < 820) {
+          // On a phone the agent's own update is inside its opened row.
+          const system = page
+            .getByRole("region", {
+              name: /^(Linux|macOS|Windows|FreeBSD|Pulse Agent hosts)$/,
+            })
+            .first()
+            .getByRole("article")
+            .first()
+            .getByRole("button")
+            .first();
+          await system.click();
+          await expect(system).toHaveAttribute("aria-expanded", "true");
+          expect(await scanForWcagViolations(page)).toEqual([]);
+        }
         await page
           .getByRole("button", {
             name: /^(Agent update|\d+ (agent )?updates): open Agent Doctor for /,

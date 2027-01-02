@@ -35,3 +35,39 @@ func TestInstallDirFollowsTheService(t *testing.T) {
 		})
 	}
 }
+
+func TestDataDirFollowsALink(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "pulse")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink not supported on this platform: %v", err)
+	}
+	t.Setenv("PULSE_DATA_DIR", link)
+	if got := GetDataDir(); got != target {
+		t.Errorf("linked PULSE_DATA_DIR = %q, want %q", got, target)
+	}
+	t.Setenv("PULSE_DATA_DIR", "")
+	if got := ResolveDataDirWithDefault("", link); got != target {
+		t.Errorf("linked default = %q, want %q", got, target)
+	}
+	// A path the caller names itself is left to the caller's own checks.
+	if got := ResolveDataDir(link); got != link {
+		t.Errorf("explicit path = %q, want %q", got, link)
+	}
+	missing := filepath.Join(target, "missing")
+	t.Setenv("PULSE_DATA_DIR", missing)
+	if got := GetDataDir(); got != missing {
+		t.Errorf("missing directory = %q, want %q", got, missing)
+	}
+	dangling := filepath.Join(t.TempDir(), "dangling")
+	if err := os.Symlink(missing, dangling); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PULSE_DATA_DIR", dangling)
+	if got := GetDataDir(); got != dangling {
+		t.Errorf("dangling link = %q, want it unchanged", got)
+	}
+}

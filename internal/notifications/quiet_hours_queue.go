@@ -568,6 +568,14 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	defer nq.mu.Unlock()
 	destination := flightDestination(notif.Type, notif.Config)
 	reason := "The same alert fired again before this recovery was sent"
+	waited := notif.Attempts > 0 || notif.Method == quietHoursReplayMethod || (notif.LastError != nil && *notif.LastError == webhookRateHoldMessage)
+	if !waited {
+		// A retry of a failed message counts attempts from zero again, but the
+		// audit keeps the failed ones.
+		if err := nq.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM notification_audit WHERE notification_id = ?)`, notif.ID).Scan(&waited); err != nil {
+			return false, fmt.Errorf("read earlier recovery attempts: %w", err)
+		}
+	}
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
 		if alert != nil && !alert.StartTime.IsZero() {
@@ -587,7 +595,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 				reason = "A later message says the same"
 				continue
 			}
-			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && (notif.LastError == nil || *notif.LastError != webhookRateHoldMessage) && alert.QuietHoursReplayAfter(time.Time{}) == nil {
+			if !waited && alert.QuietHoursReplayAfter(time.Time{}) == nil {
 				kept = append(kept, alert) // It did not wait.
 				continue
 			}

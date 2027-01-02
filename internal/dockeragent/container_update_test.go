@@ -463,7 +463,7 @@ func TestUpdateContainer_CleanupError(t *testing.T) {
 }
 
 func TestHandleUpdateContainerCommand(t *testing.T) {
-	t.Parallel()
+	swap(t, &sleepFn, func(time.Duration) {})
 	logger := zerolog.Nop()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

@@ -179,6 +179,11 @@ func TestProviderMSPProductionStartup(t *testing.T) {
 					return startupCommand(t, dockerEnv, dir, "docker", append(append([]string{}, prefix...), args...)...)
 				}
 				t.Cleanup(func() {
+					if t.Failed() {
+						// Tells a slow container engine from a daemon that did not exit.
+						t.Log("containers at failure:\n" + startupCommand(t, dockerEnv, dir, "docker", "container", "ls", "-a",
+							"--filter", "label=com.docker.compose.project="+project, "--format", "{{.Names}}: {{.Status}}, created {{.CreatedAt}}"))
+					}
 					compose("down", "--volumes", "--remove-orphans")
 					for _, resource := range []string{"container", "network", "volume"} {
 						args := []string{resource, "ls", "-q", "--filter", "label=com.docker.compose.project=" + project}
@@ -288,7 +293,10 @@ func startupCommand(t *testing.T, env []string, dir, program string, args ...str
 
 func startupRefusal(t *testing.T, env []string, dir, want, program string, args ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// This waits for the daemon to exit by itself. A daemon that keeps running
+	// never does, so the limit only ends that wait. It has to cover a container
+	// engine that needs many seconds to create and start one on a busy disk.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir, cmd.Env = dir, env

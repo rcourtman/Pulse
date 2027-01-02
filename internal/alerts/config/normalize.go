@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"strings"
 	"time"
 
@@ -182,6 +183,35 @@ func NormalizeSnapshotDefaults(config *AlertConfig) {
 	}
 	if config.SnapshotDefaults.CriticalSizeGiB == 0 && config.SnapshotDefaults.WarningSizeGiB > 0 {
 		config.SnapshotDefaults.CriticalSizeGiB = config.SnapshotDefaults.WarningSizeGiB
+	}
+}
+
+// rehomeLegacyHostDiskOverrides moves per-filesystem overrides that v4 and v5
+// stored as "host:<host ID>/disk:<label>" onto "agent:<host ID>/disk:<label>",
+// the key the evaluator and the thresholds page read. The host ID and label are
+// spelled the same in both, so the move needs no live inventory. An override
+// already stored under the current key wins.
+func rehomeLegacyHostDiskOverrides(config *AlertConfig) {
+	var rehomed map[string]ThresholdConfig
+	for id, override := range config.Overrides {
+		rest, ok := strings.CutPrefix(id, "host:")
+		if !ok {
+			continue
+		}
+		if hostID, label, found := strings.Cut(rest, "/disk:"); !found || hostID == "" || label == "" {
+			continue
+		}
+		if rehomed == nil {
+			// The map can be shared with the running configuration.
+			rehomed = maps.Clone(config.Overrides)
+		}
+		delete(rehomed, id)
+		if _, taken := config.Overrides["agent:"+rest]; !taken {
+			rehomed["agent:"+rest] = override
+		}
+	}
+	if rehomed != nil {
+		config.Overrides = rehomed
 	}
 }
 

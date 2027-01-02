@@ -21,6 +21,7 @@ func TestRunUsage(t *testing.T) {
 }
 
 func TestRunHashesPassword(t *testing.T) {
+	t.Setenv("PULSE_TEST_BCRYPT_COST", "4")
 	var out bytes.Buffer
 	code := run([]string{"hashpw", "this-is-a-test-password"}, &out)
 	if code != 0 {
@@ -55,6 +56,7 @@ func TestRunError(t *testing.T) {
 }
 
 func TestMain(t *testing.T) {
+	t.Setenv("PULSE_TEST_BCRYPT_COST", "4")
 	oldOsExit := osExit
 	oldOsArgs := osArgs
 	oldStdout := stdout

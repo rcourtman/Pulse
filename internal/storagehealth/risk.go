@@ -91,7 +91,7 @@ func AssessPhysicalDisk(disk models.PhysicalDisk) Assessment {
 		Model:        disk.Model,
 		Health:       disk.Health,
 		Wearout:      wearout,
-		WearoutKnown: WearoutReported(wearout, disk.Type),
+		WearoutKnown: WearoutReported(wearout, disk.Type) || WearoutSpent(disk.WearoutSpent, wearout, disk.Type),
 	}
 	applySMARTAttributes(&sample, disk.SmartAttributes)
 	return AssessSample(sample)
@@ -254,6 +254,14 @@ func WearoutReported(wearout int, diskType string) bool {
 		return true
 	}
 	return wearout == 0 && isNonRotationalDiskType(diskType)
+}
+
+// WearoutSpent reports whether a wearout of 0 is a proven reading. proven is
+// the disk's recorded marker. A linked host agent can replace a type that says
+// what the disk is (ssd) with one that only names its link (sata, sas), so the
+// marker keeps the evidence the type can no longer give.
+func WearoutSpent(proven bool, wearout int, diskType string) bool {
+	return wearout == 0 && (proven || WearoutReported(wearout, diskType))
 }
 
 func isNonRotationalDiskType(diskType string) bool {

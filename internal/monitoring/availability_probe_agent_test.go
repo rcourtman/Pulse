@@ -3,12 +3,16 @@ package monitoring
 import (
 	"context"
 	"fmt"
+	"net"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -1297,6 +1301,72 @@ func TestProbeAvailabilityResultsFromReportNormalizesOutcomes(t *testing.T) {
 	for _, result := range results[2:] {
 		if result.Outcome != AvailabilityProbeIndeterminate {
 			t.Fatalf("result %+v: unknown outcomes must read as indeterminate", result)
+		}
+	}
+}
+
+func TestAssignedAgentCanRunDNSCheck(t *testing.T) {
+	t.Parallel()
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen udp: %v", err)
+	}
+	started := make(chan struct{})
+	server := &dns.Server{
+		PacketConn:        conn,
+		NotifyStartedFunc: func() { close(started) },
+		Handler: dns.HandlerFunc(func(w dns.ResponseWriter, query *dns.Msg) {
+			reply := new(dns.Msg)
+			reply.SetRcode(query, dns.RcodeNameError)
+			if query.Question[0].Name == "nas.example." {
+				reply.SetReply(query)
+				reply.Answer = []dns.RR{&dns.A{
+					Hdr: dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+					A:   net.IPv4(192, 0, 2, 10),
+				}}
+			}
+			_ = w.WriteMsg(reply)
+		}),
+	}
+	go func() { _ = server.ActivateAndServe() }()
+	<-started
+	t.Cleanup(func() { _ = server.Shutdown() })
+
+	for _, test := range []struct {
+		query       string
+		outcome     AvailabilityProbeOutcome
+		failureCode string
+	}{
+		{query: "nas.example", outcome: AvailabilityProbeReachable},
+		{query: "missing.example", outcome: AvailabilityProbeUnreachable, failureCode: "dns_rcode_nxdomain"},
+	} {
+		monitor := newProbeAgentTestMonitor(t, config.AvailabilityTarget{
+			ID:           "resolver",
+			Name:         "Resolver",
+			TargetKind:   config.AvailabilityTargetService,
+			Address:      "127.0.0.1",
+			Protocol:     config.AvailabilityProbeDNS,
+			Port:         conn.LocalAddr().(*net.UDPAddr).Port,
+			DNS:          &config.AvailabilityDNSConfig{QueryName: test.query, RecordType: "A", ExpectedValue: "192.0.2.10"},
+			Enabled:      true,
+			ProbeAgentID: "agent-1",
+		})
+		monitor.SetLicenseChecker(licenseWithExternalProbe(true))
+
+		assigned, err := hostagent.AvailabilityTargetsFromSetting(monitor.GetHostAgentConfig("agent-1").Settings["availabilityTargets"])
+		if err != nil || len(assigned) != 1 {
+			t.Fatalf("assigned targets = %+v, err = %v, want one", assigned, err)
+		}
+		result, probeErr := availabilityprobe.DetailedResult(context.Background(), assigned[0])
+		if result.Outcome != test.outcome || result.Application == nil {
+			t.Fatalf("%s: agent probe = %+v, err = %v, want an answered %s check", test.query, result, probeErr, test.outcome)
+		}
+		reported := applicationResultFromReport(agentshost.AvailabilityProbeResult{
+			ApplicationOutcome:     string(result.Application.Outcome),
+			ApplicationFailureCode: result.Application.FailureCode,
+		})
+		if reported == nil || reported.FailureCode != test.failureCode {
+			t.Fatalf("%s: reported result = %+v, want failure code %q", test.query, reported, test.failureCode)
 		}
 	}
 }

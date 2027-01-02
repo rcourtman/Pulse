@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func TestReleaseLdflagsServerIncludesCanonicalBuildMetadata(t *testing.T) {
@@ -162,7 +163,7 @@ func TestReleaseLdflagsRequiresNonemptyGrammar(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(scripts, "release_ldflags.sh")
-	if err := os.WriteFile(path, recipe, 0700); err != nil {
+	if err := execfile.Write(path, recipe, 0700); err != nil {
 		t.Fatal(err)
 	}
 	grammar := filepath.Join(grammarDir, "version-pattern.txt")

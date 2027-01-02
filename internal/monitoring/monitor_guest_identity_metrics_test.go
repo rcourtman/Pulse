@@ -149,3 +149,96 @@ func TestReconcilePVENodeInventoryStampsClusterIDAndGuardsChange(t *testing.T) {
 		t.Fatalf("expected cluster-id mismatch guard to retain pve1/cid-lab-1, got %+v", guarded)
 	}
 }
+
+// migratedGuestChartMonitor has VM 100 live on pve2 of a two-node cluster, with
+// an empty in-memory history as after a restart, so charts read the store.
+func migratedGuestChartMonitor(t *testing.T, now time.Time) *Monitor {
+	t.Helper()
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Nodes: []models.Node{
+			{ID: "homelab-pve1", Name: "pve1", Instance: "homelab", ClusterName: "homelab", IsClusterMember: true, Status: "online", LastSeen: now},
+			{ID: "homelab-pve2", Name: "pve2", Instance: "homelab", ClusterName: "homelab", IsClusterMember: true, Status: "online", LastSeen: now},
+		},
+		VMs: []models.VM{
+			{ID: "homelab:pve2:100", VMID: 100, GuestUID: "uid-same-guest", Name: "app-vm", Node: "pve2", Instance: "homelab", Status: "running", LastSeen: now},
+		},
+	})
+	monitor := newChartFallbackTestMonitor(t)
+	monitor.resourceStore = unifiedresources.NewMonitorAdapter(registry)
+	return monitor
+}
+
+func hourlyCPUPoints(now time.Time, oldest, newest int) []MetricPoint {
+	points := make([]MetricPoint, 0, oldest-newest+1)
+	for hour := oldest; hour >= newest; hour-- {
+		points = append(points, MetricPoint{Value: float64(hour), Timestamp: now.Add(-time.Duration(hour)*time.Hour - time.Minute)})
+	}
+	return points
+}
+
+// guestChartReaders runs both the workloads-table batch reader and the
+// single-guest reader over the same stored history.
+func guestChartReaders(monitor *Monitor) map[string]func() []MetricPoint {
+	const id = "homelab:pve2:100"
+	return map[string]func() []MetricPoint{
+		"batch": func() []MetricPoint {
+			return monitor.GetGuestMetricsForChartBatch("vm", []GuestChartRequest{{InMemoryKey: id, SQLResourceID: id}}, 24*time.Hour, "cpu")[id]["cpu"]
+		},
+		"single": func() []MetricPoint {
+			return monitor.GetGuestMetricsForChart(id, "vm", id, 24*time.Hour, "cpu")["cpu"]
+		},
+	}
+}
+
+func TestGuestChartsKeepBothSidesOfMigrationOnEveryRead(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	monitor := migratedGuestChartMonitor(t, now)
+	writeRawMetricBatch(t, monitor.metricsStore, "vm", "homelab:pve1:100", "cpu", hourlyCPUPoints(now, 22, 3))
+	writeRawMetricBatch(t, monitor.metricsStore, "vm", "homelab:pve2:100", "cpu", hourlyCPUPoints(now, 2, 0))
+
+	for name, read := range guestChartReaders(monitor) {
+		t.Run(name, func(t *testing.T) {
+			for i := 0; i < 50; i++ {
+				if cpu := read(); len(cpu) != 23 || cpu[0].Value != 22 || cpu[len(cpu)-1].Value != 0 {
+					t.Fatalf("read %d: got %d points (%+v), want all 23 from both nodes", i, len(cpu), cpu)
+				}
+			}
+		})
+	}
+}
+
+func TestGuestChartsLeaveOutOldNodeHistoryFromBeforeTheRange(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	monitor := migratedGuestChartMonitor(t, now)
+	writeRawMetricBatch(t, monitor.metricsStore, "vm", "homelab:pve1:100", "cpu", hourlyCPUPoints(now, 96, 72))
+	writeRawMetricBatch(t, monitor.metricsStore, "vm", "homelab:pve2:100", "cpu", hourlyCPUPoints(now, 22, 0))
+
+	for name, read := range guestChartReaders(monitor) {
+		t.Run(name, func(t *testing.T) {
+			cpu := read()
+			if len(cpu) != 23 || cpu[0].Value != 22 {
+				t.Fatalf("got %d points starting %s ago, want the 23 inside the 24h range", len(cpu), now.Sub(cpu[0].Timestamp))
+			}
+		})
+	}
+}
+
+// Old readings remain the fallback for a guest with nothing inside the range,
+// whichever node they were stored under.
+func TestGuestChartsFallBackToOldNodeHistoryWhenRangeIsEmpty(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	monitor := migratedGuestChartMonitor(t, now)
+	writeRawMetricBatch(t, monitor.metricsStore, "vm", "homelab:pve1:100", "cpu", hourlyCPUPoints(now, 96, 72))
+
+	for name, read := range guestChartReaders(monitor) {
+		t.Run(name, func(t *testing.T) {
+			if cpu := read(); len(cpu) != 25 {
+				t.Fatalf("got %d points, want the 25 older ones", len(cpu))
+			}
+		})
+	}
+}

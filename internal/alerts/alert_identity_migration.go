@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,6 +69,8 @@ func PlanAlertIdentityMigration(config AlertConfig, resources []unifiedresources
 	MigrateDockerContainerOverrideKeys(&working, resources)
 	plan.Deferred = append(plan.Deferred, migrateGuestOverrideKeys(&working, resources)...)
 	plan.Deferred = append(plan.Deferred, migrateStorageOverrideKeys(&working, resources)...)
+	// Last, so that a row saved since under a current key is in place and wins.
+	plan.Deferred = append(plan.Deferred, migrateClusterConnectionOverrideKeys(&working, resources)...)
 	working.IdentitySchemaVersion = CurrentAlertIdentitySchemaVersion
 
 	for key := range original {
@@ -163,6 +166,10 @@ func migrateGuestOverrideKeys(config *AlertConfig, resources []unifiedresources.
 			resource.ID,
 			strings.Join([]string{ident.instance, ident.node, vmid}, ":"),
 			legacyGuestStableOverrideKey(ident.instance, ident.vmid),
+			// The key depends on whether the guest's node is named like its
+			// connection, so moving onto or off that node changes it.
+			stableGuestOverrideKey(ident.instance, ident.vmid),
+			strings.Join([]string{ident.instance, ident.instance, vmid}, ":"),
 		}
 		if ident.instance != ident.node {
 			aliases = append(aliases, legacyClusterGuestOverrideKey(ident.instance, ident.node, ident.vmid))
@@ -173,6 +180,76 @@ func migrateGuestOverrideKeys(config *AlertConfig, resources []unifiedresources.
 		}
 	}
 	return applyOverrideAliasClaims(config, claims, true)
+}
+
+// migrateClusterConnectionOverrideKeys moves overrides that v4 stored under the
+// name of a cluster's connection. Nodes and shared storage of a cluster have
+// since been identified by the cluster's name:
+//
+//	{connection}-{node}            -> {cluster}-{node}
+//	{connection}-{node}-{storage}  -> {cluster}-cluster-{storage}
+//
+// An ID that something live still uses is never treated as an old spelling.
+// The thresholds page stores a node's override under its registry ID, and the
+// evaluator prefers the source ID, so moving an old row there would hide that
+// newer choice. The old row is dropped instead.
+func migrateClusterConnectionOverrideKeys(config *AlertConfig, resources []unifiedresources.Resource) []AlertIdentityMigrationDeferred {
+	claims := newOverrideAliasClaims()
+	live := make(map[string]struct{})
+	superseded := make(map[string]struct{})
+	connections := make(map[string][]string)
+	for _, resource := range resources {
+		if resource.Proxmox == nil {
+			continue
+		}
+		target := strings.TrimSpace(resource.Proxmox.SourceID)
+		live[target] = struct{}{}
+		connection, cluster := strings.TrimSpace(resource.Proxmox.Instance), strings.TrimSpace(resource.Proxmox.ClusterName)
+		node := strings.TrimSpace(resource.Proxmox.NodeName)
+		if unifiedresources.CanonicalResourceType(resource.Type) != unifiedresources.ResourceTypeAgent ||
+			connection == "" || cluster == "" || node == "" || connection == cluster {
+			continue
+		}
+		claims.add(connection+"-"+node, target)
+		if _, newer := config.Overrides[strings.TrimSpace(resource.ID)]; newer {
+			superseded[target] = struct{}{}
+		}
+		if !slices.Contains(connections[cluster], connection) {
+			connections[cluster] = append(connections[cluster], connection)
+		}
+	}
+	for _, resource := range resources {
+		if unifiedresources.CanonicalResourceType(resource.Type) != unifiedresources.ResourceTypeStorage ||
+			resource.Proxmox == nil || resource.Storage == nil || !resource.Storage.Shared {
+			continue
+		}
+		name := strings.TrimSpace(resource.Name)
+		if name == "" {
+			continue
+		}
+		for _, connection := range connections[strings.TrimSpace(resource.Proxmox.Instance)] {
+			for _, node := range resource.Storage.Nodes {
+				prefix := strings.TrimSpace(node)
+				if prefix == "" {
+					continue
+				}
+				if prefix != connection {
+					prefix = connection + "-" + prefix
+				}
+				claims.add(prefix+"-"+name, resource.Proxmox.SourceID)
+			}
+		}
+	}
+	for id := range live {
+		delete(claims.targets, id)
+		delete(claims.ambiguous, id)
+	}
+	for alias, target := range claims.targets {
+		if _, newer := superseded[target]; newer {
+			delete(config.Overrides, alias)
+		}
+	}
+	return applyOverrideAliasClaims(config, claims, false)
 }
 
 func migrateStorageOverrideKeys(config *AlertConfig, resources []unifiedresources.Resource) []AlertIdentityMigrationDeferred {

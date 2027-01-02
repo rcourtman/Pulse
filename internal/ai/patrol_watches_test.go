@@ -544,3 +544,30 @@ func TestPatrolLeavesAnUnclearInstructionForEverythingToAModel(t *testing.T) {
 		}
 	}
 }
+
+// Pulse keeps history of a machine's main filesystem, not of each one.
+func TestPatrolWatchPredictsOnlyTheFilesystemItHasHistoryOf(t *testing.T) {
+	for name, tc := range map[string]struct {
+		perDay  float64
+		want    PatrolWatchState
+		summary string
+	}{
+		"main one is level": {0, PatrolWatchOK, "85% full on /data. Patrol can't predict when that fills, because Pulse keeps no history of it."},
+		"main one fills":    {8, PatrolWatchTripped, "60% full on /. At this rate it fills in about 5 days."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newWatchHarness(t)
+			h.resource.Type = unifiedresources.ResourceTypeAgent
+			h.resource.Metrics.Disk.Percent = 60
+			h.resource.Agent = &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{
+				{Mountpoint: "/", Total: 100, Used: 60, Usage: 60}, {Mountpoint: "/data", Total: 100, Used: 85, Usage: 85},
+			}}
+			h.patrol.SetWatchHistory(func(string, time.Duration) []MetricPoint { return diskHistory(h.now, 6, 60-6*tc.perDay, tc.perDay) })
+			objective := h.watch("Tell me if the disk will fill up within 7 days")
+			h.check(objective)
+			if reading := h.check(objective); reading.State != tc.want || reading.Summary != tc.summary {
+				t.Fatalf("got %+v, want %s %q", reading, tc.want, tc.summary)
+			}
+		})
+	}
+}

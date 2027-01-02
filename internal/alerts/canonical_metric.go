@@ -562,7 +562,7 @@ func alertspecsMetricTriggered(spec *alertspecs.MetricThresholdSpec, observed fl
 
 // metricAlertClassificationKeys name what a metric alert is about and which
 // platform owns it. They describe the resource, not the reading.
-var metricAlertClassificationKeys = []string{"resourceType", alertPlatformTypeKey}
+var metricAlertClassificationKeys = []string{"resourceType", alertPlatformTypeKey, alertCephSourceKey}
 
 // refreshMetricAlertClassification copies the producer's current
 // classification onto an open alert and reports whether anything changed.

@@ -11,9 +11,10 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Cold non-race compilation of ./cmd/pulse-agent takes ~250 CPU-seconds
@@ -92,21 +93,10 @@ func newLifecycleBinaryFixture(name string, build func(string) error) func(strin
 	}
 }
 
-// A parallel test that forks while this copy is open for writing hands the
-// write descriptor to its child until that child execs. Running the copy in
-// that window fails with ETXTBSY ("text file busy"), as the installer renderer
-// did on main in Build and Test job 144754496953. Holding ForkLock keeps every
-// fork in this test process out of the open-write-close sequence.
+// Parallel tests fork while this copy is written and then run. The installer
+// renderer failed that way on main in Build and Test job 144754496953.
 func writeExecutableOutsideFork(path string, payload []byte) error {
-	return writeFileOutsideFork(path, payload, 0755)
-}
-
-// writeFileOutsideFork is writeExecutableOutsideFork for fixtures that need a
-// specific mode, such as an owner-only or deliberately non-executable helper.
-func writeFileOutsideFork(path string, payload []byte, mode os.FileMode) error {
-	syscall.ForkLock.Lock()
-	defer syscall.ForkLock.Unlock()
-	return os.WriteFile(path, payload, mode)
+	return execfile.Write(path, payload, 0755)
 }
 
 func TestLifecycleBinaryFixtureBuildsOnceWithIndependentCopies(t *testing.T) {
@@ -124,7 +114,7 @@ func checkLifecycleBinaryCopies(t *testing.T, name string) {
 	fixture := newLifecycleBinaryFixture(name, func(binary string) error {
 		builds.Add(1)
 		buildDir = filepath.Dir(binary)
-		return os.WriteFile(binary, payload, 0755)
+		return execfile.Write(binary, payload, 0755)
 	})
 	const callers = 8
 	dirs := make([]string, callers)
@@ -156,7 +146,7 @@ func checkLifecycleBinaryCopies(t *testing.T, name string) {
 			t.Fatalf("copy %d is not executable: %v", i, err)
 		}
 	}
-	if err := os.WriteFile(paths[0], []byte("replaced by one test"), 0755); err != nil {
+	if err := execfile.Write(paths[0], []byte("replaced by one test"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(paths[1]); err != nil {
@@ -186,7 +176,7 @@ func TestLifecycleBinaryFixtureCopiesRunWhileOtherTestsFork(t *testing.T) {
 		t.Skip("uses a shell-script executable")
 	}
 	fixture := newLifecycleBinaryFixture("fixture-exec", func(binary string) error {
-		return os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0755)
+		return execfile.Write(binary, []byte("#!/bin/sh\nexit 0\n"), 0755)
 	})
 	const workers, rounds = 8, 100
 	errs := make(chan error, workers)
@@ -222,7 +212,7 @@ func TestLifecycleBinaryFixtureKeepsBuildFailures(t *testing.T) {
 	fixture := newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
 		builds++
 		buildDir = filepath.Dir(binary)
-		if err := os.WriteFile(binary, []byte("partial"), 0755); err != nil {
+		if err := execfile.Write(binary, []byte("partial"), 0755); err != nil {
 			return err
 		}
 		return wantErr
@@ -250,7 +240,7 @@ func TestLifecycleBinaryFixtureRejectsMissingOrEmptyOutput(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		fixture := newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
 			if empty {
-				return os.WriteFile(binary, nil, 0755)
+				return execfile.Write(binary, nil, 0755)
 			}
 			return nil
 		})
@@ -265,7 +255,7 @@ func TestLifecycleBinaryFixtureKeepsCopyFailuresLocal(t *testing.T) {
 	builds := 0
 	fixture := newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
 		builds++
-		return os.WriteFile(binary, []byte("complete"), 0755)
+		return execfile.Write(binary, []byte("complete"), 0755)
 	})
 	if path, err := fixture(filepath.Join(t.TempDir(), "absent")); path != "" || err == nil {
 		t.Fatalf("failed copy accepted: path=%q err=%v", path, err)

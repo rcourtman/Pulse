@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Execute the actual reference recipes against synthetic peers only. In
@@ -279,12 +281,12 @@ func TestPulseAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 			if mode == "editor failure" {
 				editor += "exit 7\n"
 			}
-			if err := os.WriteFile(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
 				t.Fatal(err)
 			}
 			if strings.HasSuffix(mode, " failure") && mode != "editor failure" {
 				name := strings.TrimSuffix(mode, " failure")
-				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 7\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 7\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -369,11 +371,11 @@ func TestPulseAPIGuidanceHelperStopsBeforeCurlOnUnsafeFilesOrPreparation(t *test
 				}
 			}
 			called := filepath.Join(home, "curl-called")
-			if err := os.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf started > \"$API_CALLED\"\n"), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf started > \"$API_CALLED\"\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			if strings.HasSuffix(mode, " failure") {
-				if err := os.WriteFile(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 7\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 7\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -434,7 +436,7 @@ func TestPulseAPIGuidanceCopiedRequestsKeepResponsesPrivateAndOneShot(t *testing
 					t.Fatal("curl is required to verify copied API requests")
 				}
 				wrapper := "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$API_ARGV\"\nexec \"$API_CURL\" \"$@\"\n"
-				if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(home, ".curlrc"), []byte("insecure\nlocation\ntrace = "+trace+"\n"), 0600); err != nil {
@@ -513,7 +515,7 @@ func TestPulseAPIGuidanceCopiedRequestsKeepResponsesPrivateAndOneShot(t *testing
 						"[ \"$(stat -c %a \"$1\")\" = 600 ] || exit 8\n" +
 						"[ ! -s \"$1\" ] || exit 9\n" +
 						"printf '%s' \"$API_BODY\" > \"$1\"\n"
-					if err := os.WriteFile(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
+					if err := execfile.Write(filepath.Join(bin, "vi"), []byte(editor), 0700); err != nil {
 						t.Fatal(err)
 					}
 					extra = append(extra, "API_BODY="+body)
@@ -603,7 +605,7 @@ func TestPulseAPIGuidanceMissingNodeInputStopsBeforeCurl(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := filepath.Join(home, "curl-called")
-	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf started > \"$API_CALLED\"\n"), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf started > \"$API_CALLED\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range calls {
@@ -681,7 +683,7 @@ func TestPulseAPIGuidanceTimedOutPOSTIsNotRepeated(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "api-header"), []byte("X-API-Token: "+token+"\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(timedOutAPIPOSTFixture), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "curl"), []byte(timedOutAPIPOSTFixture), 0700); err != nil {
 				t.Fatal(err)
 			}
 			const endpoint = "/api/actions/act_.../execute"

@@ -22,6 +22,7 @@ import {
   stripLeadingTitle,
 } from '@/features/docs/docMarkdown';
 import { docAssetUrlForPath, docRouteForPath, normalizeDocPath } from '@/features/docs/docRoutes';
+import { updateStore } from '@/stores/updates';
 import { getFeatureGuideAvailability } from '@/utils/featureReleases';
 
 const DOCS_INDEX_PATH = 'README';
@@ -227,28 +228,23 @@ export default function Docs() {
     setTocOpenMobile(false);
   });
   // The guide of a feature this build does not show is not part of what it
-  // ships. Until the build has said what it is, nothing is asked for and
-  // nothing is claimed: the page waits, as it does for any guide loading.
+  // ships. Until the build has said what it is, the guide is not asked for and
+  // nothing is claimed. The app asks the build only for a signed-in reader, so
+  // the page asks too: a signed-out one would otherwise wait for good.
   const request = createMemo(
-    () => {
-      const availability = getFeatureGuideAvailability(docPath());
-      return availability === 'pending'
-        ? null
-        : { docPath: docPath(), available: availability === 'on' };
-    },
+    () => ({ docPath: docPath(), availability: getFeatureGuideAvailability(docPath()) }),
     undefined,
-    {
-      equals: (a, b) =>
-        a === b ||
-        (a !== null && b !== null && a.docPath === b.docPath && a.available === b.available),
-    },
+    { equals: (a, b) => a.docPath === b.docPath && a.availability === b.availability },
   );
-  const [document, { refetch }] = createResource(request, (asked) =>
-    asked.available
-      ? fetchDoc(asked.docPath)
-      : Promise.reject(new DocLoadError('missing', asked.docPath)),
-  );
-  const waiting = () => request() === null || document.loading;
+  const [document, { refetch }] = createResource(request, async (asked) => {
+    if (asked.availability === 'on') return fetchDoc(asked.docPath);
+    if (asked.availability === 'off') throw new DocLoadError('missing', asked.docPath);
+    // The build's answer changes the request above, which replaces this read.
+    if (!(await updateStore.loadVersionInfo()))
+      throw new DocLoadError('unavailable', asked.docPath);
+    return '';
+  });
+  const waiting = () => document.loading;
 
   // Keep a failed guide's retry control mounted while that same read is in
   // flight, but never present its error as a different guide loads.

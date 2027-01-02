@@ -194,3 +194,47 @@ func TestDiskTemperaturesKeepBareGraphNames(t *testing.T) {
 	assertDiskTemperatures(t, client, []string{"sda"}, map[string]int{"sda": 36})
 	assertCalls(t, appliance, "reporting.get_data")
 }
+
+func TestDiskTemperaturesSkipDisksWithoutAReading(t *testing.T) {
+	// A disk that reports nothing still has rows, and each starts with its time.
+	for name, tc := range map[string]struct {
+		reading any
+		mean    func(end int64, value any) any
+	}{
+		"null":                    {nil, func(_ int64, value any) any { return map[string]any{"temperature_value": value} }},
+		"zero":                    {0.0, func(_ int64, value any) any { return map[string]any{"temperature_value": value} }},
+		"null mean beside a time": {nil, func(end int64, value any) any { return []any{end - 90, value} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
+				for {
+					var request trueNASRPCRequest
+					if conn.ReadJSON(&request) != nil {
+						return
+					}
+					switch request.Method {
+					case "auth.login_with_api_key":
+						writeRPCResult(t, conn, request.ID, true)
+					case "reporting.netdata_graphs":
+						writeRPCResult(t, conn, request.ID, []any{map[string]any{"name": "disktemp", "identifiers": []string{"sda", "sdb"}}})
+					default:
+						end := time.Now().Unix()
+						graph := func(disk string, value any) map[string]any {
+							return map[string]any{
+								"name": "disktemp", "identifier": disk,
+								"legend":       []string{"time", "temperature_value"},
+								"data":         [][]any{{end - 120, value}, {end - 60, value}},
+								"aggregations": map[string]any{"mean": tc.mean(end, value)},
+							}
+						}
+						writeRPCResult(t, conn, request.ID, []any{graph("sda", tc.reading), graph("sdb", 36.0)})
+					}
+				}
+			})
+			t.Cleanup(server.Close)
+			client := mustClientForServer(t, server.URL, ClientConfig{APIKey: "fixture-key"})
+			t.Cleanup(client.Close)
+			assertDiskTemperatures(t, client, []string{"sda", "sdb"}, map[string]int{"sdb": 36})
+		})
+	}
+}

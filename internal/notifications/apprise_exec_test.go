@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 const appriseOutputBlockBytes = 32 * 1024
@@ -101,7 +102,7 @@ func appriseOutputProcessFixture(t *testing.T, blocks, exit int) string {
 	t.Setenv("PULSE_APPRISE_OUTPUT_ARGS", "")
 	t.Setenv("PULSE_APPRISE_OUTPUT_STDIN", "")
 	launcher := "#!/bin/sh\nexec \"$PULSE_APPRISE_OUTPUT_BINARY\" -test.run=^TestAppriseOutputProcessHelper$ -- \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "apprise"), []byte(launcher), 0700); err != nil {
+	if err := execfile.Write(filepath.Join(dir, "apprise"), []byte(launcher), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return ready

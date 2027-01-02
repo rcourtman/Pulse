@@ -2630,50 +2630,83 @@ func HostsShareResolvedIdentity(existingHost, candidateHost string) bool {
 	return hostsShareResolvedIdentity(existingHost, candidateHost)
 }
 
-// disambiguateNodeName ensures a node name is unique by appending the host IP if needed.
-// This handles cases where multiple Proxmox hosts have the same hostname (e.g., "px1" on different networks).
-// Returns the original name if unique, or "name (ip)" if duplicates exist.
+// disambiguateNodeName returns the name a new connection should be saved under.
+// Live state, clients, metrics and alerts are keyed by connection name, so two
+// Proxmox hosts with the same hostname (Issue #891) must not share one.
 func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, nodeType string) string {
 	cfg := h.getConfig(ctx)
 	return disambiguateNodeNameInSlices(cfg.PVEInstances, cfg.PBSInstances, name, host, nodeType)
 }
 
 func disambiguateNodeNameInSlices(pveInstances []config.PVEInstance, pbsInstances []config.PBSInstance, name, host, nodeType string) string {
-	if name == "" {
+	switch nodeType {
+	case "pve":
+		return uniqueConnectionName(name, host, pveConnectionNames(pveInstances))
+	case "pbs":
+		return uniqueConnectionName(name, host, pbsConnectionNames(pbsInstances))
+	}
+	return name
+}
+
+type connectionName struct{ name, host string }
+
+func pveConnectionNames(instances []config.PVEInstance) []connectionName {
+	names := make([]connectionName, len(instances))
+	for i := range instances {
+		names[i] = connectionName{instances[i].Name, instances[i].Host}
+	}
+	return names
+}
+
+func pbsConnectionNames(instances []config.PBSInstance) []connectionName {
+	names := make([]connectionName, len(instances))
+	for i := range instances {
+		names[i] = connectionName{instances[i].Name, instances[i].Host}
+	}
+	return names
+}
+
+func pmgConnectionNames(instances []config.PMGInstance) []connectionName {
+	names := make([]connectionName, len(instances))
+	for i := range instances {
+		names[i] = connectionName{instances[i].Name, instances[i].Host}
+	}
+	return names
+}
+
+// uniqueConnectionName returns name if no other host has it, else name with the
+// host's address, then with the port too (sites behind one gateway differ only
+// there), then with a number.
+func uniqueConnectionName(name, host string, existing []connectionName) string {
+	// The connection at this address is the same host registering again. It must
+	// keep the name it already has.
+	existing = slices.DeleteFunc(slices.Clone(existing), func(other connectionName) bool { return other.host == host })
+	if name == "" || !connectionNameTaken(name, existing) {
 		return name
 	}
-
-	// Check if any existing node has the same name
-	hasDuplicate := false
-	if nodeType == "pve" {
-		for _, node := range pveInstances {
-			if strings.EqualFold(node.Name, name) && node.Host != host {
-				hasDuplicate = true
-				break
-			}
-		}
-	} else if nodeType == "pbs" {
-		for _, node := range pbsInstances {
-			if strings.EqualFold(node.Name, name) && node.Host != host {
-				hasDuplicate = true
-				break
-			}
+	candidates := []string{fmt.Sprintf("%s (%s)", name, host[:min(15, len(host))])}
+	if parsed, err := url.Parse(host); err == nil && parsed.Host != "" {
+		candidates = []string{
+			fmt.Sprintf("%s (%s)", name, parsed.Hostname()),
+			fmt.Sprintf("%s (%s)", name, parsed.Host),
 		}
 	}
-
-	if !hasDuplicate {
-		return name
+	for _, candidate := range candidates {
+		if !connectionNameTaken(candidate, existing) {
+			return candidate
+		}
 	}
-
-	// Extract IP/hostname from host URL for disambiguation
-	parsed, err := url.Parse(host)
-	if err != nil || parsed.Host == "" {
-		// Fallback: use a short hash of the host
-		return fmt.Sprintf("%s (%s)", name, host[:min(15, len(host))])
+	for n := 2; ; n++ {
+		if candidate := fmt.Sprintf("%s %d", candidates[0], n); !connectionNameTaken(candidate, existing) {
+			return candidate
+		}
 	}
+}
 
-	hostname := parsed.Hostname()
-	return fmt.Sprintf("%s (%s)", name, hostname)
+func connectionNameTaken(name string, existing []connectionName) bool {
+	return slices.ContainsFunc(existing, func(other connectionName) bool {
+		return strings.EqualFold(strings.TrimSpace(other.name), strings.TrimSpace(name))
+	})
 }
 
 // HandleAddNode adds a new node

@@ -5049,6 +5049,7 @@ func (rr *ResourceRegistry) mergeInto(existing *Resource, incoming Resource, sou
 			}
 			if previous.Wearout >= 0 {
 				existing.PhysicalDisk.Wearout = previous.Wearout
+				existing.PhysicalDisk.WearoutSpent = physicalDiskWearoutSpent(previous)
 			}
 			if previous.SMART != nil {
 				existing.PhysicalDisk.SMART = cloneSMARTMeta(previous.SMART)
@@ -5708,6 +5709,8 @@ func mergePhysicalDiskData(existing *PhysicalDiskMeta, incoming *PhysicalDiskMet
 	}
 
 	merged := *existing
+	// The incoming type may name only the link, so decide this from the old one.
+	merged.WearoutSpent = physicalDiskWearoutSpent(existing)
 	if shouldReplacePhysicalDiskDevPath(merged.DevPath, incoming.DevPath) {
 		merged.DevPath = incoming.DevPath
 	}
@@ -5740,6 +5743,7 @@ func mergePhysicalDiskData(existing *PhysicalDiskMeta, incoming *PhysicalDiskMet
 	}
 	if incoming.Wearout >= 0 && (merged.Wearout < 0 || incoming.SMART != nil || merged.SMART == nil) {
 		merged.Wearout = incoming.Wearout
+		merged.WearoutSpent = physicalDiskWearoutSpent(incoming)
 	}
 	if incoming.Temperature > 0 && (merged.Temperature == 0 || incoming.SMART != nil || merged.SMART == nil) {
 		merged.Temperature = incoming.Temperature

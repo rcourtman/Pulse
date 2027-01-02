@@ -854,3 +854,76 @@ func TestGuestMetadataStore_WaitOnNilStoreAndIdleStoreReturnTrue(t *testing.T) {
 		t.Fatal("idle store must report drained")
 	}
 }
+
+// v5 kept a record per node a guest had run on, usually with only its name.
+// After an upgrade, a later move must keep the URL and notes in both cases:
+// to a node with such a leftover, and to a node the guest never ran on.
+func TestGuestMetadataStore_NameOnlyLeftoversDoNotHideOperatorFields(t *testing.T) {
+	for _, destination := range []string{"pve1", "pve5"} {
+		for attempt := 0; attempt < 20; attempt++ {
+			store := NewGuestMetadataStore(t.TempDir(), nil)
+			for _, node := range []string{"pve1", "pve2", "pve4"} {
+				if err := store.Set("lab:"+node+":110", &GuestMetadata{Tags: []string{}, LastKnownName: "web1", LastKnownType: "qemu"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := store.Set("lab:pve3:110", &GuestMetadata{CustomURL: "https://web1.lan", Notes: []string{"mine"}}); err != nil {
+				t.Fatal(err)
+			}
+			// The same VMID in another cluster is another guest.
+			if err := store.Set("lab-2:pve3:110", &GuestMetadata{CustomURL: "https://other.lan"}); err != nil {
+				t.Fatal(err)
+			}
+
+			id := "lab:" + destination + ":110"
+			store.GetWithLegacyMigration(id, "lab", destination, 110)
+			got := store.Get(id)
+			if got == nil || got.CustomURL != "https://web1.lan" || len(got.Notes) != 1 {
+				t.Fatalf("after move to %s: metadata = %+v, want the operator's URL and note", destination, got)
+			}
+			if other := store.Get("lab-2:pve3:110"); other == nil || other.CustomURL != "https://other.lan" {
+				t.Fatalf("other cluster's metadata changed: %+v", other)
+			}
+		}
+	}
+}
+
+// Clearing a guest's link and notes in v6 is a choice too. What v5 left under
+// another node must not come back with the next poll.
+func TestGuestMetadataStore_ClearedFieldsStayClearedBesideLeftovers(t *testing.T) {
+	const id = "lab:pve1:110"
+	for name, clear := range map[string]func(*GuestMetadataStore) error{
+		"emptied": func(s *GuestMetadataStore) error {
+			return s.Set(id, &GuestMetadata{Tags: []string{}, LastKnownName: "web1", LastKnownType: "qemu"})
+		},
+		"deleted": func(s *GuestMetadataStore) error { return s.Delete(id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			store := NewGuestMetadataStore(dir, nil)
+			for key, url := range map[string]string{
+				id: "https://current.lan", "lab:pve3:110": "https://old.lan", "lab-pve4-110": "https://older.lan",
+				"lab:pve3:111": "https://neighbour.lan",
+			} {
+				if err := store.Set(key, &GuestMetadata{CustomURL: url}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := store.GetWithLegacyMigration(id, "lab", "pve1", 110); got.CustomURL != "https://current.lan" {
+				t.Fatalf("leftover replaced the current link: %+v", got)
+			}
+			if err := clear(store); err != nil {
+				t.Fatal(err)
+			}
+			for start := 1; start <= 2; start++ {
+				if got := store.GetWithLegacyMigration(id, "lab", "pve1", 110); got != nil && got.CustomURL != "" {
+					t.Fatalf("start %d: cleared link came back: %+v", start, got)
+				}
+				store = NewGuestMetadataStore(dir, nil)
+			}
+			if got := store.Get("lab:pve3:111"); got == nil || got.CustomURL != "https://neighbour.lan" {
+				t.Fatalf("another guest's link was removed: %+v", got)
+			}
+		})
+	}
+}

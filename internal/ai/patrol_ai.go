@@ -27,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
@@ -604,6 +605,11 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 	var objectiveContext *aicontracts.PatrolObjectiveContext
 	if scope != nil {
 		objectiveContext = clonePatrolObjectiveContext(scope.ObjectiveContext)
+	}
+	// Before anything is compared by resource ID, follow resources whose ID
+	// has changed since their findings were filed.
+	if snap.unifiedResourceProvider != nil {
+		p.findings.adoptResourceIDs(supersededResourceIDs(snap.unifiedResourceProvider.GetAll()))
 	}
 	adapter := newPatrolFindingCreatorAdapterState(p, snap, objectiveContext)
 	if scope != nil {
@@ -1838,7 +1844,13 @@ type patrolGuestInventoryRow struct {
 	// backupsUnseen marks a guest of a platform whose backups Pulse does not
 	// read, so an empty lastBackup is not evidence that it was never backed up.
 	backupsUnseen bool
-	reachable     string
+	// backupsExcluded says that somebody left it out of the backup checks.
+	backupsExcluded bool
+	reachable       string
+	// fullest is how full the fullest filesystem is, and fullestWhere names it.
+	// disk is of all of them together, and can hide a full one.
+	fullest      float64
+	fullestWhere string
 }
 
 type patrolPBSDatastoreRow struct {
@@ -1909,6 +1921,7 @@ type patrolPhysicalDiskRow struct {
 	devPath, model           string
 	health, status           string
 	wearout                  int
+	wearoutSpent             bool
 	// temperature.Collected is the only temperature Patrol may judge as
 	// heat; a retained last-known value is shown as context.
 	temperature       tools.DiskTemperature
@@ -1986,6 +1999,40 @@ func patrolNodeInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool)
 	return scopedNodes
 }
 
+// withBackupHistory adds what the recovery history knows to these guests: a
+// good backup that Pulse can't list right now, as after a restart while the
+// backup server is away, and that somebody left a guest out of the checks.
+func (p *PatrolService) withBackupHistory(guests []patrolGuestInventoryRow) []patrolGuestInventoryRow {
+	var ids []string
+	for _, guest := range guests {
+		if !guest.backupsUnseen {
+			ids = append(ids, guest.id)
+		}
+	}
+	postures, _ := p.readBackupPostures(ids)
+	for i := range guests {
+		posture, found := postures[guests[i].id]
+		if !found {
+			continue
+		}
+		guests[i].backupsExcluded = posture.State == recoverymodel.ProtectionStateExcluded
+		if good := posture.LastSuccessfulPointAt; good != nil && good.After(guests[i].lastBackup) {
+			guests[i].lastBackup = *good
+		}
+	}
+	return guests
+}
+
+// patrolFullestGuestFilesystem names the fullest of a guest's filesystems when it
+// has several.
+func patrolFullestGuestFilesystem(disks []unifiedresources.DiskInfo) (percent float64, where string) {
+	percent, disk, ok := patrolFullestFilesystem(disks)
+	if !ok || len(disks) < 2 {
+		return 0, ""
+	}
+	return percent, strings.TrimPrefix(patrolDiskLocation(disk), " on ")
+}
+
 func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool, guestIntel map[string]*GuestIntelligence) []patrolGuestInventoryRow {
 	rs := snap.readState
 	if rs != nil {
@@ -1997,6 +2044,7 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			gi := guestIntel[vmv.ID()]
 			observation, hasMemory := vmv.MemoryObservation()
 			_, hasProxmox := vmv.SourceStatus(unifiedresources.SourceProxmox)
+			fullest, where := patrolFullestGuestFilesystem(vmv.Disks())
 			guests = append(guests, patrolGuestInventoryRow{
 				id:            vmv.ID(),
 				metricsID:     vmv.SourceID(),
@@ -2013,6 +2061,8 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 				ip:            patrolFirstIP(vmv.IPAddresses()),
 				lastBackup:    vmv.LastBackup(),
 				backupsUnseen: !hasProxmox && vmv.VMID() == 0,
+				fullest:       fullest,
+				fullestWhere:  where,
 				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
@@ -2023,6 +2073,7 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 			gi := guestIntel[ctv.ID()]
 			observation, hasMemory := ctv.MemoryObservation()
 			_, hasProxmox := ctv.SourceStatus(unifiedresources.SourceProxmox)
+			fullest, where := patrolFullestGuestFilesystem(ctv.Disks())
 			guests = append(guests, patrolGuestInventoryRow{
 				id:            ctv.ID(),
 				metricsID:     ctv.SourceID(),
@@ -2039,6 +2090,8 @@ func patrolGuestInventoryRows(snap patrolRuntimeState, scopedSet map[string]bool
 				ip:            patrolFirstIP(ctv.IPAddresses()),
 				lastBackup:    ctv.LastBackup(),
 				backupsUnseen: !hasProxmox && ctv.VMID() == 0,
+				fullest:       fullest,
+				fullestWhere:  where,
 				reachable:     formatReachable(reachableFromIntel(gi)),
 			})
 		}
@@ -2523,10 +2576,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 			if status == "" {
 				status = "unknown"
 			}
-			health := strings.TrimSpace(r.PhysicalDisk.Health)
-			if health == "" {
-				health = "UNKNOWN"
-			}
+			health := patrolPhysicalDiskHealth(r.PhysicalDisk.Model, r.PhysicalDisk.Health)
 
 			row := patrolPhysicalDiskRow{
 				id:            r.ID,
@@ -2538,7 +2588,8 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				model:         strings.TrimSpace(r.PhysicalDisk.Model),
 				health:        health,
 				status:        status,
-				wearout:       patrolReportedWearout(r.PhysicalDisk.Wearout, r.PhysicalDisk.DiskType),
+				wearout:       patrolReportedWearout(r.PhysicalDisk.Wearout, r.PhysicalDisk.DiskType, r.PhysicalDisk.WearoutSpent),
+				wearoutSpent:  r.PhysicalDisk.WearoutSpent,
 				temperature:   tools.SplitDiskTemperature(r.PhysicalDisk.Temperature, r.PhysicalDisk.Collection),
 				smartEvidence: unifiedPhysicalDiskSMARTIssueParts(r.PhysicalDisk.SMART),
 			}
@@ -2566,10 +2617,7 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 		case "":
 			status = "unknown"
 		}
-		health := strings.TrimSpace(d.Health)
-		if health == "" {
-			health = "UNKNOWN"
-		}
+		health := patrolPhysicalDiskHealth(d.Model, d.Health)
 
 		row := patrolPhysicalDiskRow{
 			id:            d.ID,
@@ -2581,7 +2629,8 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 			model:         strings.TrimSpace(d.Model),
 			health:        health,
 			status:        status,
-			wearout:       patrolReportedWearout(d.Wearout, d.Type),
+			wearout:       patrolReportedWearout(d.Wearout, d.Type, d.WearoutSpent),
+			wearoutSpent:  d.WearoutSpent,
 			temperature:   tools.SplitDiskTemperature(d.Temperature, d.Collection),
 			smartEvidence: modelPhysicalDiskSMARTIssueParts(d.SmartAttributes),
 		}
@@ -2592,11 +2641,25 @@ func patrolPhysicalDiskRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 }
 
 // patrolReportedWearout leaves out the 0 of a disk that doesn't measure wear.
-func patrolReportedWearout(wearout int, diskType string) int {
-	if !storagehealth.WearoutReported(wearout, diskType) {
+func patrolReportedWearout(wearout int, diskType string, spent bool) int {
+	if !storagehealth.WearoutReported(wearout, diskType) && !storagehealth.WearoutSpent(spent, wearout, diskType) {
 		return unifiedresources.WearoutUnreported
 	}
 	return wearout
+}
+
+// patrolPhysicalDiskHealth is a disk's own health verdict. Some models report a
+// failure when nothing is wrong, so theirs counts as unknown, as in alerts.
+func patrolPhysicalDiskHealth(model, reported string) string {
+	health := strings.TrimSpace(reported)
+	switch strings.ToUpper(health) {
+	case "PASSED", "OK":
+		return health
+	}
+	if health == "" || storagehealth.HasKnownFirmwareBug(model) {
+		return "UNKNOWN"
+	}
+	return health
 }
 
 func patrolPhysicalDiskHealthIssue(row patrolPhysicalDiskRow) bool {
@@ -2606,9 +2669,8 @@ func patrolPhysicalDiskHealthIssue(row patrolPhysicalDiskRow) bool {
 		!strings.EqualFold(health, "UNKNOWN") &&
 		!strings.EqualFold(health, "OK")
 	return healthIssue ||
-		((row.wearout > 0 ||
-			(row.wearout == 0 &&
-				(strings.EqualFold(row.diskType, "ssd") || strings.EqualFold(row.diskType, "nvme")))) &&
+		((storagehealth.WearoutReported(row.wearout, row.diskType) ||
+			storagehealth.WearoutSpent(row.wearoutSpent, row.wearout, row.diskType)) &&
 			row.wearout < 20) ||
 		row.temperatureLimits.hot(row.temperature.Collected) ||
 		len(row.smartEvidence) > 0
@@ -2629,6 +2691,7 @@ func modelPhysicalDiskSMARTIssueParts(attrs *models.SMARTAttributes) []string {
 	appendSMARTInt64Issue(&parts, "offline uncorrectable", attrs.OfflineUncorrectable)
 	appendSMARTInt64Issue(&parts, "UDMA CRC errors", attrs.UDMACRCErrors)
 	appendSMARTInt64Issue(&parts, "media errors", attrs.MediaErrors)
+	appendSMARTSpareIssue(&parts, attrs.AvailableSpare)
 	return parts
 }
 
@@ -2643,7 +2706,15 @@ func unifiedPhysicalDiskSMARTIssueParts(attrs *unifiedresources.SMARTMeta) []str
 	appendSMARTInt64Issue(&parts, "offline uncorrectable", attrs.OfflineUncorrectable)
 	appendSMARTInt64Issue(&parts, "UDMA CRC errors", attrs.UDMACRCErrors)
 	appendSMARTInt64Issue(&parts, "media errors", attrs.MediaErrors)
+	appendSMARTSpareIssue(&parts, attrs.AvailableSpare)
 	return parts
+}
+
+// appendSMARTSpareIssue names an NVMe disk's spare blocks once they run low.
+func appendSMARTSpareIssue(parts *[]string, spare *int) {
+	if spare != nil && *spare < storagehealth.DefaultSMARTThresholds().AvailableSpareWarn {
+		*parts = append(*parts, fmt.Sprintf("available spare=%d%%", *spare))
+	}
 }
 
 func appendSMARTInt64Issue(parts *[]string, label string, value *int64) {
@@ -2710,11 +2781,15 @@ func patrolPrecomputeStorageSources(snap patrolRuntimeState, scopedSet map[strin
 
 // seedDiskUse says how full a guest's disk is. Proxmox can't look inside a VM
 // without its guest agent, and 0% would read as an empty disk.
-func seedDiskUse(percent float64) string {
-	if percent <= 0 {
+func seedDiskUse(guest patrolGuestInventoryRow) string {
+	if guest.disk <= 0 {
 		return "unknown"
 	}
-	return fmt.Sprintf("%.0f%%", percent)
+	use := fmt.Sprintf("%.0f%%", guest.disk)
+	if guest.fullestWhere != "" && guest.fullest-guest.disk >= 1 {
+		use += fmt.Sprintf(" (%s %.0f%%)", patrolSummaryInline(guest.fullestWhere), guest.fullest)
+	}
+	return use
 }
 
 // seedPoolUse says how full a pool is. One that isn't active has no size.
@@ -2904,15 +2979,19 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 			sb.WriteString("# Guest Metrics\n")
 			sb.WriteString("| Name | Resource ID | Type | Node | CPU | Mem | Disk | Status | Reachable | Last Backup |\n")
 			sb.WriteString("|------|-------------|------|------|-----|-----|------|--------|-----------|-------------|\n")
-			for _, g := range guests {
+			for _, g := range p.withBackupHistory(guests) {
 				backup := "never"
 				if g.backupsUnseen {
 					backup = "unknown (Pulse does not read this platform's backups)"
+				} else if g.backupsExcluded {
+					backup = "left out of backup checks by the user"
+				} else if g.lastBackup.After(now.Add(patrolBackupClockSkew)) {
+					backup = "dated in the future"
 				} else if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
 				sb.WriteString(seedf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
-					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g.disk), g.status, g.reachable, backup))
+					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g), g.status, g.reachable, backup))
 			}
 			sb.WriteString("\n")
 
@@ -3060,7 +3139,7 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 						sb.WriteString("\n")
 					}
 					sb.WriteString("## Physical Disks\n")
-					sb.WriteString("| Disk | Resource ID | Node | Type | Size | Health | Wear | Temp | Status |\n")
+					sb.WriteString("| Disk | Resource ID | Node | Type | Size | Health | Life left | Temp | Status |\n")
 					sb.WriteString("|------|-------------|------|------|------|--------|------|------|--------|\n")
 					for _, row := range diskRows {
 						diskName := row.devPath
@@ -3365,7 +3444,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 				sb.WriteString(fmt.Sprintf("All %d disks healthy (SMART PASSED/OK).\n", len(diskRows)))
 			}
 		} else {
-			sb.WriteString("| Node | Device | Model | Health | Wearout | Temp | SMART Evidence |\n")
+			sb.WriteString("| Node | Device | Model | Health | Life left | Temp | SMART Evidence |\n")
 			sb.WriteString("|------|--------|-------|--------|---------|------|----------------|\n")
 			for _, row := range diskRows {
 				node := row.node

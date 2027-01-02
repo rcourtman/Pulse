@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -70,7 +71,7 @@ func TestReportPhysicalDiskAlertsFollowRecordedHardware(t *testing.T) {
 			resolved.ID, resolved.Type = identifiers[1], "disk-wearout"
 			snapshot.RecentlyResolved = []models.ResolvedAlert{
 				{Alert: resolved, ResolvedTime: start.Add(time.Hour)},
-				{Alert: resolved, ResolvedTime: start}, // exact boundaries excluded
+				{Alert: resolved, ResolvedTime: start}, // closed as the window opened
 				{Alert: resolved, ResolvedTime: now},
 			}
 			// Even a path-shaped alert on the subject's metrics alias is not
@@ -85,7 +86,7 @@ func TestReportPhysicalDiskAlertsFollowRecordedHardware(t *testing.T) {
 			NewReportingHandlers(nil, nil).enrichReportRequest(context.Background(), "default", &req, snapshot, start, now)
 			wantCount := 0
 			if tc.want {
-				wantCount = 2
+				wantCount = 3 // open, closed inside, closed at the end
 			}
 			if len(req.Alerts) != wantCount {
 				t.Fatalf("alerts = %+v, want %d owned open/in-window rows", req.Alerts, wantCount)
@@ -94,5 +95,34 @@ func TestReportPhysicalDiskAlertsFollowRecordedHardware(t *testing.T) {
 				t.Fatalf("open/resolved state not preserved: %+v", req.Alerts)
 			}
 		})
+	}
+}
+
+func TestReportAlertsAreThoseOpenDuringTheWindow(t *testing.T) {
+	start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, 0)
+	alert := func(id string, at time.Time) models.Alert {
+		return models.Alert{ID: id, ResourceID: "vm-1", StartTime: at}
+	}
+	snapshot := reportingEnrichmentSnapshot{
+		ActiveAlerts: []models.Alert{
+			alert("open during", end.Add(-time.Hour)),
+			alert("started after", end.Add(time.Hour)),
+		},
+		RecentlyResolved: []models.ResolvedAlert{
+			{Alert: alert("closed during", start.Add(time.Hour)), ResolvedTime: start.Add(2 * time.Hour)},
+			{Alert: alert("closed after", end.Add(-time.Hour)), ResolvedTime: end.Add(time.Hour)},
+			{Alert: alert("closed before", start.Add(-2*time.Hour)), ResolvedTime: start.Add(-time.Hour)},
+			{Alert: alert("began after", end.Add(time.Hour)), ResolvedTime: end.Add(2 * time.Hour)},
+		},
+	}
+	var req reporting.MetricReportRequest
+	var matched []string
+	attachMatchingReportAlerts(&req, snapshot, start, end, func(alert models.Alert) bool {
+		matched = append(matched, alert.ID)
+		return true
+	})
+	if len(req.Alerts) != 3 || !slices.Equal(matched, []string{"open during", "closed during", "closed after"}) {
+		t.Fatalf("report lists %v, want the three alerts open during the window", matched)
 	}
 }

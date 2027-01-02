@@ -643,6 +643,9 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 
 	// Generate stable ID
 	id := generateFindingID(input.ResourceID, string(cat), normalizedKey)
+	if a.patrol != nil && a.patrol.findings != nil {
+		id = a.patrol.findings.continuedFindingID(id, input.ResourceID, cat, normalizedKey)
+	}
 	if a.isNewFindingID(id) {
 		return id, true, &tools.PatrolFindingAlreadyReportedError{FindingID: id}
 	}

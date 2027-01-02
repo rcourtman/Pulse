@@ -2,6 +2,8 @@ package vmware
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -27,6 +29,16 @@ type viJSONLocalizedMessage struct {
 	LocalizedMessage string `json:"localizedMessage"`
 	Message          string `json:"message"`
 	Key              string `json:"key"`
+}
+
+// UnmarshalJSON also accepts a bare string: vCenter sends a task's name as one.
+func (m *viJSONLocalizedMessage) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*m = viJSONLocalizedMessage{}
+		return json.Unmarshal(data, &m.LocalizedMessage)
+	}
+	type message viJSONLocalizedMessage
+	return json.Unmarshal(data, (*message)(m))
 }
 
 type viJSONAlarmState struct {
@@ -343,6 +355,8 @@ func (c *Client) enrichInventorySnapshot(
 	return issues, nil
 }
 
+// collectManagedEntitySignals reads one object's status, alarms, tasks and
+// events. When a read fails it returns the error with everything read so far.
 func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessionID, managedType, managedObjectID, perfManagerMoID, eventManagerMoID string, cache *alarmNameCache, allowNotFound bool) (entitySignals, error) {
 	managedObjectID = strings.TrimSpace(managedObjectID)
 	if managedObjectID == "" {
@@ -354,25 +368,22 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	overallStatus, err := c.collectOverallStatus(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.OverallStatus = overallStatus
 	}
 
 	alarms, err := c.collectTriggeredAlarms(ctx, release, sessionID, managedType, managedObjectID, cache)
-	if err != nil {
-		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
-		}
-	} else {
-		signals.Alarms = alarms
+	signals.Alarms = alarms
+	if err != nil && (!allowNotFound || !isVIJSONNotFound(err)) {
+		return signals, err
 	}
 
 	tasks, err := c.collectRecentTasks(ctx, release, sessionID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentTasks = tasks
@@ -381,7 +392,7 @@ func (c *Client) collectManagedEntitySignals(ctx context.Context, release, sessi
 	events, err := c.collectRecentEvents(ctx, release, sessionID, eventManagerMoID, managedType, managedObjectID)
 	if err != nil {
 		if !allowNotFound || !isVIJSONNotFound(err) {
-			return entitySignals{}, err
+			return signals, err
 		}
 	} else {
 		signals.RecentEvents = events
@@ -399,6 +410,8 @@ func (c *Client) collectOverallStatus(ctx context.Context, release, sessionID, m
 	return strings.TrimSpace(status), nil
 }
 
+// collectTriggeredAlarms lists an object's alarms. An alarm whose name cannot
+// be read keeps its ID as the name, and the list is returned with the error.
 func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID, managedType, managedObjectID string, cache *alarmNameCache) ([]InventoryAlarm, error) {
 	var states []viJSONAlarmState
 	path := fmt.Sprintf("/sdk/vim25/%s/%s/%s/triggeredAlarmState", release, managedType, managedObjectID)
@@ -406,14 +419,21 @@ func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID,
 		return nil, err
 	}
 	alarms := make([]InventoryAlarm, 0, len(states))
+	var nameErr error
+	namesUnavailable := false
 	for _, state := range states {
 		alarmID := strings.TrimSpace(state.Alarm.Value)
 		alarmName := alarmID
-		if alarmID != "" {
-			if resolvedName, err := c.resolveAlarmName(ctx, release, sessionID, alarmID, cache); err == nil && resolvedName != "" {
+		if alarmID != "" && !namesUnavailable {
+			resolvedName, err := c.resolveAlarmName(ctx, release, sessionID, alarmID, cache)
+			if err == nil && resolvedName != "" {
 				alarmName = resolvedName
 			} else if err != nil && !isVIJSONNotFound(err) {
-				return nil, err
+				nameErr = err
+				// A refusal covers one alarm. Any other failure would likely
+				// repeat, so do not wait for it once per alarm.
+				var connectionErr *ConnectionError
+				namesUnavailable = !errors.As(err, &connectionErr) || connectionErr.Category != "permission"
 			}
 		}
 		var triggeredAt time.Time
@@ -436,7 +456,7 @@ func (c *Client) collectTriggeredAlarms(ctx context.Context, release, sessionID,
 		}
 		return vmwareSortKey(alarms[i].Alarm, alarms[i].Name) < vmwareSortKey(alarms[j].Alarm, alarms[j].Name)
 	})
-	return alarms, nil
+	return alarms, nameErr
 }
 
 func (c *Client) collectRecentTasks(ctx context.Context, release, sessionID, managedType, managedObjectID string) ([]InventoryTask, error) {

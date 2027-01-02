@@ -53,6 +53,8 @@ const makeContainer = (overrides: Partial<Resource> & Pick<Resource, 'id' | 'nam
 
 afterEach(() => {
   cleanup();
+  // Filters live in the address, so they would carry into the next test.
+  window.history.replaceState(null, '', '/');
 });
 
 describe('DockerApplications', () => {

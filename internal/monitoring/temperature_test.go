@@ -368,3 +368,50 @@ func TestTemperatureCollectorNonTemperatureInputIsNotTypedTemperature(t *testing
 		assert.Empty(t, got.GPU)
 	}
 }
+
+type sshTargetRecorder struct{ targets []string }
+
+func (r *sshTargetRecorder) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	r.targets = append(r.targets, args[len(args)-2])
+	return []byte(`{"coretemp-isa-0000": {"Package id 0": {"temp1_input": 47.0}}}`), nil
+}
+
+func TestCollectTemperatureConnectsToConfiguredHost(t *testing.T) {
+	t.Parallel()
+	for nodeHost, want := range map[string]string{
+		"https://[2001:db8::10]:8006":  "2001:db8::10",
+		"https://[2001:db8::10]/":      "2001:db8::10",
+		"[2001:db8::10]:8006":          "2001:db8::10",
+		"2001:db8::10":                 "2001:db8::10",
+		"https://192.0.2.10:8006":      "192.0.2.10",
+		"https://pve1.example:8006/ui": "pve1.example",
+		"http://pve1.example":          "pve1.example",
+		"pve1:8006":                    "pve1",
+		"pve1/ui":                      "pve1",
+		"pve1":                         "pve1",
+		"":                             "",
+	} {
+		if want == "" {
+			assert.Equal(t, want, extractHostname(nodeHost))
+			continue
+		}
+		dir := t.TempDir()
+		keyPath := dir + "/id_ed25519"
+		require.NoError(t, os.WriteFile(keyPath, []byte("dummy key"), 0o600))
+		tc := NewTemperatureCollectorWithPort("root", keyPath, 22)
+		hostKeys, err := NewKnownHostsManager(dir+"/known_hosts", WithKeyscanFunc(
+			func(_ context.Context, host string, _ int, _ time.Duration) ([]byte, error) {
+				return []byte(host + " ssh-ed25519 AAAA"), nil
+			}))
+		require.NoError(t, err)
+		tc.hostKeys = hostKeys
+		recorder := &sshTargetRecorder{}
+		tc.runner = recorder
+
+		temp, err := tc.CollectTemperature(context.Background(), nodeHost, "pve1")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"root@" + want}, recorder.targets, nodeHost)
+		require.NotNil(t, temp)
+		assert.True(t, temp.Available, nodeHost)
+	}
+}

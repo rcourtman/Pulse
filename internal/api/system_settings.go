@@ -1191,9 +1191,26 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	prevTempEnabled := cfg.TemperatureMonitoringEnabled
 	currentPVEPollingInterval := cfg.PVEPollingInterval
 	prevDiscoveryEnabled := cfg.DiscoveryEnabled
+	publicURLLocked := cfg.EnvOverrides["publicURL"]
+	discoveryEnabledLocked := cfg.EnvOverrides["discoveryEnabled"]
+	discoverySubnetLocked := cfg.EnvOverrides["discoverySubnet"]
 	hideLocalLoginEnvLocked := cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"]
 	proxyAuthConfigured := cfg.ProxyAuthSecret != ""
 	config.Mu.RUnlock()
+
+	// The settings page shows these as locked but resends their saved copies,
+	// which differ from the values in force. Ignore them, so saving another
+	// option does not replace the environment's value in the running server.
+	if publicURLLocked {
+		delete(rawRequest, "publicURL")
+	}
+	if discoveryEnabledLocked {
+		delete(rawRequest, "discoveryEnabled")
+	}
+	if discoverySubnetLocked {
+		delete(rawRequest, "discoverySubnet")
+		updates.DiscoverySubnet = ""
+	}
 
 	// Reject early if telemetryEnabled is locked by env var
 	if telemetryFieldPresent && telemetryEnvLocked {

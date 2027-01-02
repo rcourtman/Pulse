@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -84,7 +85,7 @@ case "$*" in
   *) exit 64 ;;
 esac
 `
-			if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(brew), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "brew"), []byte(brew), 0700); err != nil {
 				t.Fatal(err)
 			}
 			tool := filepath.Join(coreutilsBin, "gtimeout")
@@ -98,7 +99,7 @@ esac
 			case "failed version producer":
 				nativeVersionStreamTool(t, tool, realTimeout, 23)
 			case "non-GNU tool":
-				if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf 'BSD timeout\\n'\n"), 0700); err != nil {
+				if err := execfile.Write(tool, []byte("#!/bin/sh\nprintf 'BSD timeout\\n'\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -160,7 +161,7 @@ esac
 			}
 			cmd = exec.CommandContext(ctx, "bash", "-c", verify.Run)
 			cmd.Env = append(env, "PATH="+bin+":"+os.Getenv("PATH"))
-			if err := os.WriteFile(filepath.Join(bin, "timeout"), []byte("#!/bin/sh\nprintf 'BSD timeout\\n'\n"), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "timeout"), []byte("#!/bin/sh\nprintf 'BSD timeout\\n'\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			if output, err := cmd.CombinedOutput(); err == nil {
