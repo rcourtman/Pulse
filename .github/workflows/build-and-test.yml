@@ -634,7 +634,7 @@ jobs:
           test -d frontend-modern/dist/assets
           python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           go version
-          go build -mod=readonly -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse
           go vet -mod=readonly ./cmd/pulse ./internal/api
           sha256sum "$RUNNER_TEMP/pulse-real-embed"
 
@@ -654,8 +654,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           git diff --quiet HEAD
           python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
-          go build -mod=readonly -ldflags='-X main.Version=v0.0.1' -o "$RUNNER_TEMP/pulse-native-before" ./cmd/pulse
-          go build -mod=readonly -ldflags='-X main.Version=v0.0.2' -o "$RUNNER_TEMP/pulse-native-after" ./cmd/pulse
+          go build -mod=readonly -trimpath -ldflags='-X main.Version=v0.0.1' -o "$RUNNER_TEMP/pulse-native-before" ./cmd/pulse
+          go build -mod=readonly -trimpath -ldflags='-X main.Version=v0.0.2' -o "$RUNNER_TEMP/pulse-native-after" ./cmd/pulse
           sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 \
             GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted GITHUB_REPOSITORY=rcourtman/Pulse \
             EXPECTED_SOURCE_SHA="$EXPECTED_SOURCE_SHA" RUNNER_TEMP="$RUNNER_TEMP" \
@@ -1609,7 +1609,7 @@ jobs:
             printf 'candidate source changes:\n'
             git diff --exit-code
           } > "$proof_dir/metadata.txt"
-          go test ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
+          go test -trimpath ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
           sha256sum "$proof_dir/"*.test >> "$proof_dir/metadata.txt"
 
       # This additional evidence job keeps the ordinary hosted envelope and

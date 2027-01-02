@@ -269,7 +269,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         chart_job = self.workflow["jobs"]["chart-latency-slo"]
         self.assertEqual(chart_job["env"]["GOMAXPROCS"], "2")
         compile_step = next(step for step in chart_job["steps"] if step["name"] == "Compile fixed candidate executable")
-        self.assertIn('go test ./internal/api -run \'^$\' -c -o "$proof_dir/candidate-api.test"', compile_step["run"])
+        self.assertIn('go test -trimpath ./internal/api -run \'^$\' -c -o "$proof_dir/candidate-api.test"', compile_step["run"])
         self.assertNotIn("go test -p 1", compile_step["run"])
 
     def test_incomplete_matrix_or_weakened_result_is_rejected(self) -> None:

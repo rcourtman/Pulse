@@ -338,9 +338,11 @@ compile_tree_binaries() {
   # The linker packs functions at 32-byte boundaries, so any added code can move
   # an unchanged function by half a 64-byte cache line. That alone changed tight
   # loops by 12 to 27%. Start every function of both trees on a line of its own.
+  # Pass -trimpath so baseline (worktree) and candidate (checkout) share main's
+  # GOCACHE objects regardless of checkout directory path.
   # Required backend shards already own go vet, and these ephemeral binaries
   # never need DWARF debug tables (-w matches plain go test).
-  (cd "${tree}" && go test -c -vet=off -o "${bin_dir}/" \
+  (cd "${tree}" && go test -c -trimpath -vet=off -o "${bin_dir}/" \
     "-ldflags=-w -funcalign=64${LAYOUT:+ -randlayout=${LAYOUT}}" "$@")
   for package in "$@"; do
     bin_path="$(compiled_binary_path "${label}" "${package}")"
@@ -397,7 +399,7 @@ list_package_benchmarks() {
         return 1
       fi
     else
-      if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -vet=off -list '^Benchmark' "${package}") > "${out}"; then
+      if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -trimpath -vet=off -list '^Benchmark' "${package}") > "${out}"; then
         echo "Failed to list benchmarks for ${package} (${label})." >&2
         return 1
       fi
@@ -530,14 +532,14 @@ run_tree_benchmarks() {
     cd "${tree}"
     if ((${#UNSPLIT_PACKAGES[@]} > 0)); then
       PULSE_BENCH_LABEL="${label}" PULSE_BENCH_ROUND="${round}" \
-      PULSE_DATA_DIR="${data_dir}" go test "${exec_args[@]}" -vet=off \
+      PULSE_DATA_DIR="${data_dir}" go test "${exec_args[@]}" -trimpath -vet=off \
         -bench=. -benchmem -count="${count}" -run='^$' \
         -benchtime="${benchtime}" -timeout=5m \
         "${UNSPLIT_PACKAGES[@]}"
     fi
     for ((i = 0; i < ${#SPLIT_PACKAGES[@]}; i++)); do
       PULSE_BENCH_LABEL="${label}" PULSE_BENCH_ROUND="${round}" \
-      PULSE_DATA_DIR="${data_dir}" go test "${exec_args[@]}" -vet=off \
+      PULSE_DATA_DIR="${data_dir}" go test "${exec_args[@]}" -trimpath -vet=off \
         -bench="${SPLIT_FILTERS[i]}" -benchmem -count="${count}" -run='^$' \
         -benchtime="${benchtime}" -timeout=5m \
         "${SPLIT_PACKAGES[i]}"
