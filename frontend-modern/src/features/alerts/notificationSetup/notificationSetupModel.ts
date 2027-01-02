@@ -6,6 +6,7 @@ import {
   sessionCanWriteAlertPolicy,
 } from '@/stores/sessionSettingsCapabilities';
 import {
+  getAlertWebhookCustomFieldsIssue,
   getAlertWebhookDefaultUrl,
   getAlertWebhookServiceLabel,
   getAlertWebhookUrlIssue,
@@ -184,6 +185,13 @@ export function webhookSetupIssue(
   }
   if (service.id === 'gotify' && /[?#]/.test(values.server)) {
     return 'Enter only the Gotify server address, without ?token= or a query string.';
+  }
+  if (service.customFields?.length) {
+    const customFieldsIssue = getAlertWebhookCustomFieldsIssue(
+      service.id,
+      service.customFields.map((key) => ({ key, value: values[key] ?? '' })),
+    );
+    if (customFieldsIssue) return customFieldsIssue;
   }
   const url = service.url(values);
   const urlIssue = getAlertWebhookUrlIssue(url, service.id);
