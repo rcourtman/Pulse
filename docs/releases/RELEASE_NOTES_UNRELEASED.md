@@ -203,6 +203,16 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 - **The client list shows paused and suspended clients.** It also counts agents that report, and has **Resume**.
 - **A client goes back to its old version if its upgrade fails.** Earlier versions could leave that client stopped.
 
+### Reports in v6.13.0 (Pro)
+
+- **Peaks in reports over several days may be higher.** They came from hourly or daily averages, so a short spike did not show. They now show the highest and lowest readings.
+- **Reports may list more alerts.** An alert that fired and cleared during the period was left out unless it cleared just before the report was made. Alerts that started after the period no longer appear.
+- **Availability for a past month no longer depends on what happened after it.** A machine that stopped in July could show as down for all of June.
+- **A metric with no data shows a dash, not 0%.**
+- **Scheduled reports print times in the schedule's time zone**, and every PDF names the zone it uses.
+- **A scheduled report missed by more than a day now shows as Failed.** Choose **Retry** to make it. A schedule also says when it left out a machine that Pulse no longer has.
+- **After a restart, Pulse waits three minutes before it makes a report that was due**, so machines have time to reconnect.
+
 ### Alerts that may start in v6.13.0
 
 - **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.

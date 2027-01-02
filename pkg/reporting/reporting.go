@@ -27,6 +27,10 @@ type MetricReportRequest struct {
 	// server watches a single, unnamed estate.
 	ClientName string
 
+	// Location is the time zone the report prints its times in. Nil uses the
+	// server's own.
+	Location *time.Location
+
 	// OrgID is the organization the report is generated for. An engine that
 	// resolves metrics per organization reads only this organization's
 	// metrics store and refuses a request that leaves it empty.
@@ -211,6 +215,10 @@ type MultiReportRequest struct {
 	Branding   ReportBranding
 	// ClientName is the organization named on the cover.
 	ClientName string
+
+	// Location is the time zone the report prints its times in. Nil uses the
+	// server's own. It applies to every resource.
+	Location *time.Location
 
 	// OrgID is the organization the report is generated for. It applies to
 	// every resource in Resources, overriding any OrgID they carry.

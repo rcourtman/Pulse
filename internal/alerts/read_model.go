@@ -424,6 +424,10 @@ func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
 	normalizeOwnedAlertForOutput(&exported)
 	// Keep the existing legacy resource backfill on the exported ID.
 	normalizeOwnedAlertForOutput(&exported)
+	return resolvedAlertModel(&exported, entry.ResolvedTime)
+}
+
+func resolvedAlertModel(exported *Alert, resolvedTime time.Time) models.ResolvedAlert {
 	return models.ResolvedAlert{
 		Alert: models.Alert{
 			ID:              exported.ID,
@@ -443,8 +447,27 @@ func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
 			Metadata:        cloneMetadata(exported.Metadata),
 			Resolution:      modelAlertResolution(exported.Resolution),
 		},
-		ResolvedTime: entry.ResolvedTime,
+		ResolvedTime: resolvedTime,
 	}
+}
+
+// ClosedAlertsSince returns the saved history's alerts that are no longer open
+// and had any activity since the given time, newest first. It reaches as far
+// back as alert history does, where GetRecentlyResolved keeps a few minutes.
+// A closed entry's LastSeen is the time it closed.
+func (m *Manager) ClosedAlertsSince(since time.Time) []models.ResolvedAlert {
+	if m == nil {
+		return nil
+	}
+	history := m.GetAlertHistorySince(since, 0)
+	closed := make([]models.ResolvedAlert, 0, len(history))
+	for i := range history {
+		if m.HasActiveAlertOccurrence(history[i].ID, history[i].StartTime) {
+			continue
+		}
+		closed = append(closed, resolvedAlertModel(&history[i], history[i].LastSeen))
+	}
+	return closed
 }
 
 // modelAlertResolution projects a non-recovery close into the state model, so

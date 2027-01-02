@@ -5341,6 +5341,13 @@ highlight that is off until somebody turns it on. It says that the everyday chec
 themselves, that stable releases show them once AI is on and that beta versions can show
 them without AI, because `patrolWithoutAI` can be at another stage in each.
 
+### Unreleased notes: reports in v6.13.0 (1 January 2027)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells Pro users why figures in a report
+can differ from the same report made by an earlier version: peaks, alerts,
+availability and metrics without data. It also says what a missed schedule shows,
+and that due reports wait three minutes after a restart.
+
 ### The Windows token file is limited on every language (24 December 2026)
 
 `scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
@@ -7758,6 +7765,9 @@ telemetry exports only that record at schema v18. An update discovery failure
 that records nothing is a regression, because a failed check never reaches the
 update history and is otherwise invisible in the fleet (#2285). Proof:
 `internal/updates/issue2285_update_check_observation_test.go`.
+`UpdateCheckFailureMessage` turns that same category into the fixed sentence
+the settings page shows. It never includes the error text, which can name a
+private update server or carry a remote response.
 The observation describes installability, not merely version ordering. Positive
 release fixtures must include the exact server archive; a newer release that
 lacks that archive is not offered and records `metadata_error`, rather than
