@@ -1462,6 +1462,35 @@ func (r *Router) SetUpdateRestartHook(fn func()) {
 	}
 }
 
+// TurnOffUpdatesForOldTimer saves automatic updates as off when
+// PULSE_DISABLE_AUTO_UPDATE is set and the installed timer script can't see it.
+// That script does read the saved setting.
+func (r *Router) TurnOffUpdatesForOldTimer() {
+	if r.persistence == nil || !updates.OldTimerIgnoresEnvVeto() {
+		return
+	}
+	turnOffSavedAutoUpdates(r.persistence)
+}
+
+func turnOffSavedAutoUpdates(persistence *config.ConfigPersistence) {
+	saved, err := persistence.LoadSystemSettingsQuiet()
+	if err == nil && saved != nil && !saved.AutoUpdateEnabled {
+		return
+	}
+	// Without saved settings the script goes by its timer alone, so save them.
+	if err == nil {
+		_, err = persistence.UpdateSystemSettings(func(settings *config.SystemSettings) error {
+			settings.AutoUpdateEnabled = false
+			return nil
+		})
+	}
+	if err != nil {
+		log.Error().Err(err).Msg("PULSE_DISABLE_AUTO_UPDATE is set, but the installed update timer doesn't read it and automatic updates could not be turned off. Turn them off in Settings")
+		return
+	}
+	log.Warn().Msg("Turned automatic updates off in Settings because PULSE_DISABLE_AUTO_UPDATE is set and the installed update timer doesn't read it")
+}
+
 // StartProAutoUpdater starts the overnight unattended Pulse Pro updater loop
 // on supported Pulse Pro systemd and Proxmox VE installations.
 func (r *Router) StartProAutoUpdater(ctx context.Context) {

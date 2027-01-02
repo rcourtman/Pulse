@@ -25,34 +25,50 @@ interface SummaryInteractiveRowPreviewOptions {
 interface SummaryInteractiveRowPreviewHandlers {
   onFocusIn: JSX.EventHandler<HTMLElement, FocusEvent>;
   onFocusOut: JSX.EventHandler<HTMLElement, FocusEvent>;
+  onPointerDown: JSX.EventHandler<HTMLElement, PointerEvent>;
+  onPointerUp: JSX.EventHandler<HTMLElement, PointerEvent>;
   onPointerEnter: JSX.EventHandler<HTMLElement, PointerEvent>;
   onPointerLeave: JSX.EventHandler<HTMLElement, PointerEvent>;
 }
 
 export const createSummaryInteractiveRowPreviewHandlers = (
   options: SummaryInteractiveRowPreviewOptions,
-): SummaryInteractiveRowPreviewHandlers => ({
-  onPointerEnter: (event) => {
-    if (isFinePointerEvent(event)) {
+): SummaryInteractiveRowPreviewHandlers => {
+  let pressed = false;
+  return {
+    onPointerEnter: (event) => {
+      if (isFinePointerEvent(event)) {
+        options.onPreview?.();
+      }
+    },
+    onPointerLeave: (event) => {
+      pressed = false;
+      if (isFinePointerEvent(event)) {
+        options.onPreviewClear?.();
+      }
+    },
+    onPointerDown: (event) => {
+      pressed = isFinePointerEvent(event);
+    },
+    onPointerUp: () => {
+      pressed = false;
+    },
+    onFocusIn: () => {
       options.onPreview?.();
-    }
-  },
-  onPointerLeave: (event) => {
-    if (isFinePointerEvent(event)) {
+    },
+    onFocusOut: (event) => {
+      // Pressing a row that holds focus moves focus away before the release.
+      // Ending the preview there can remove the element under the pointer, and
+      // the browser then sends no click. The pointer leaving ends it instead.
+      if (pressed) return;
+      const nextTarget = event.relatedTarget;
+      if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
+        return;
+      }
       options.onPreviewClear?.();
-    }
-  },
-  onFocusIn: () => {
-    options.onPreview?.();
-  },
-  onFocusOut: (event) => {
-    const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
-      return;
-    }
-    options.onPreviewClear?.();
-  },
-});
+    },
+  };
+};
 
 interface SummaryInteractiveActionKeydownOptions {
   onAction?: () => void;

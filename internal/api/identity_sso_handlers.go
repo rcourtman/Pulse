@@ -536,6 +536,10 @@ func (r *Router) handleCreateSSOProvider(w http.ResponseWriter, req *http.Reques
 			writeErrorResponse(w, http.StatusBadRequest, "validation_error", "Invalid OIDC redirect URL", nil)
 			return
 		}
+		if provider.OIDC.LogoutURL != "" && !validateURL(provider.OIDC.LogoutURL, []string{"https", "http"}) {
+			writeErrorResponse(w, http.StatusBadRequest, "validation_error", "Invalid OIDC logout URL", nil)
+			return
+		}
 		if provider.OIDC.ClientSecret != "" {
 			provider.OIDC.ClientSecretSet = true
 		}
@@ -664,6 +668,10 @@ func (r *Router) handleUpdateSSOProvider(w http.ResponseWriter, req *http.Reques
 		}
 		if updated.OIDC.RedirectURL != "" && !validateURL(updated.OIDC.RedirectURL, []string{"https", "http"}) {
 			writeErrorResponse(w, http.StatusBadRequest, "validation_error", "Invalid OIDC redirect URL", nil)
+			return
+		}
+		if updated.OIDC.LogoutURL != "" && !validateURL(updated.OIDC.LogoutURL, []string{"https", "http"}) {
+			writeErrorResponse(w, http.StatusBadRequest, "validation_error", "Invalid OIDC logout URL", nil)
 			return
 		}
 	}

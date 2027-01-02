@@ -2,102 +2,116 @@ package api
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"strconv"
 	"testing"
+	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/pkg/extensions"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
-func TestAuditReadCurrentAuthorityAndPrefix(t *testing.T) {
-	responseCurrentAuthorityAndPrefix(t, config.ScopeAuditRead, responseMediaAudit)
+// roleAuthorizer decides by saved roles, as Pulse Pro does.
+type roleAuthorizer struct{}
+
+func (roleAuthorizer) Authorize(ctx context.Context, action, resource string) (bool, error) {
+	return internalauth.NewPolicyEvaluator(internalauth.GetManager()).Authorize(ctx, action, resource)
 }
 
-func TestAuditReadKeepsOrganizationBoundAuthority(t *testing.T) {
-	responseKeepsOrganizationBoundAuthority(t, config.ScopeAuditRead, responseMediaAudit)
-}
+// The audit log opens to administrators and to roles that name it. Reading
+// everything does not include it, and it brings no other administrator page.
+func TestAuditLogAdmitsRolesThatNameIt(t *testing.T) {
+	previousManager, previousAuthorizer := internalauth.GetManager(), internalauth.GetAuthorizer()
+	internalauth.SetAuthorizer(roleAuthorizer{})
+	t.Cleanup(func() {
+		internalauth.SetAuthorizer(previousAuthorizer)
+		internalauth.SetManager(previousManager)
+	})
+	router := newProxyAuthRouter(t)
+	manager := internalauth.GetExtendedManager() // the router installs its own
+	if manager == nil {
+		t.Fatal("no role store")
+	}
+	for id, permissions := range map[string][]internalauth.Permission{
+		"custom": {{Action: "read", Resource: "audit_logs"}},
+		"barred": {{Action: "read", Resource: "*", Effect: internalauth.EffectDeny}},
+	} {
+		if err := manager.SaveRole(internalauth.Role{ID: id, Name: id, Permissions: permissions}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads := []string{
+		"/api/audit", "/api/audit/", "/api/audit/event-1/verify", "/api/audit/export", "/api/audit/summary",
+		"/api/audit/actions", "/api/audit/actions/a-1/events", "/api/audit/exports",
+	}
+	others := []string{"/api/admin/webhooks/audit", "/api/admin/roles", "/api/admin/users", "/api/system/settings", "/api/logs/level"}
 
-// Optional endpoint replacements receive the same disclosure boundary as the
-// public adapter, and cannot widen audit JSON/CSV to executable media.
-type syntheticAuditReadEndpoints struct {
-	extensions.AuditAdminEndpoints
-	respond http.HandlerFunc
-}
-
-func (e syntheticAuditReadEndpoints) HandleListEvents(w http.ResponseWriter, r *http.Request) {
-	e.respond(w, r)
-}
-func (e syntheticAuditReadEndpoints) HandleVerifyEvent(w http.ResponseWriter, r *http.Request) {
-	e.respond(w, r)
-}
-func (e syntheticAuditReadEndpoints) HandleExportEvents(w http.ResponseWriter, r *http.Request) {
-	e.respond(w, r)
-}
-func (e syntheticAuditReadEndpoints) HandleSummary(w http.ResponseWriter, r *http.Request) {
-	e.respond(w, r)
-}
-
-func TestAuditReadExtensionBoundary(t *testing.T) {
-	for _, stage := range []string{"authorised", "withdrawn", "prefix"} {
-		for _, tc := range auditReadCases()[:6] {
-			t.Run(stage+"/"+tc.name, func(t *testing.T) {
-				var cfg *config.Config
-				SetAuditAdminEndpointsBinder(func(defaults extensions.AuditAdminEndpoints, _ extensions.AuditAdminRuntime) extensions.AuditAdminEndpoints {
-					return syntheticAuditReadEndpoints{AuditAdminEndpoints: defaults, respond: func(w http.ResponseWriter, r *http.Request) {
-						w.Header().Set("Content-Type", "text/html")
-						w.Header().Set("Content-Disposition", "attachment; filename=synthetic-private.html")
-						w.Header().Set("X-Event-Count", "7")
-						if stage == "prefix" {
-							if _, err := w.Write([]byte("admitted-prefix\n")); err != nil {
-								t.Fatal(err)
-							}
-						}
-						if stage != "authorised" {
-							config.Mu.Lock()
-							cfg.APITokens = cfg.APITokens[1:]
-							config.Mu.Unlock()
-						}
-						n, err := w.Write([]byte("<script>synthetic extension evidence</script>"))
-						if stage == "authorised" {
-							if err != nil || n == 0 {
-								t.Fatal("authorised extension response lost")
-							}
-						} else if n != 0 || err != io.ErrClosedPipe {
-							t.Fatalf("withdrawn extension write=%d %v", n, err)
-						}
-						if r.Context().Err() != nil {
-							t.Fatal("withdrawal cancelled storage work")
-						}
-					}}
-				})
-				t.Cleanup(func() { SetAuditAdminEndpointsBinder(nil) })
-				router, configValue, server, _ := newHeldAuditReadRouter(t)
-				cfg = configValue
-				req := auditReadRequest(t, context.Background(), server, tc.path, logStreamToken, "header")
-				rec := httptest.NewRecorder()
-				router.Handler().ServeHTTP(rec, req)
-				switch stage {
-				case "authorised":
-					if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "synthetic extension evidence") {
-						t.Fatal("extension body changed")
+	for _, tc := range []struct {
+		name  string
+		roles []string
+		audit bool
+	}{
+		{"auditor", []string{internalauth.RoleAuditor}, true},
+		{"custom", []string{"custom"}, true},
+		{"viewer and auditor", []string{internalauth.RoleViewer, internalauth.RoleAuditor}, true},
+		{"viewer", []string{internalauth.RoleViewer}, false},
+		{"operator", []string{internalauth.RoleOperator}, false},
+		{"auditor barred by another role", []string{internalauth.RoleAuditor, "barred"}, false},
+		{"no role", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := "user-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+			if err := manager.UpdateUserRoles(user, tc.roles); err != nil {
+				t.Fatal(err)
+			}
+			session := "audit-read-" + user
+			GetSessionStore().CreateSession(session, time.Hour, "agent", "127.0.0.1", user)
+			signIn := map[string]func(*http.Request){
+				"session": func(r *http.Request) { r.AddCookie(&http.Cookie{Name: cookieNameSession, Value: session}) },
+				"proxy": func(r *http.Request) {
+					r.Header.Set("X-Proxy-Secret", "proxy-secret")
+					r.Header.Set("X-Proxy-User", user)
+					r.Header.Set("X-Proxy-Roles", "user")
+				},
+			}
+			for method, apply := range signIn {
+				get := func(path string) int {
+					req := httptest.NewRequest(http.MethodGet, path, nil)
+					apply(req)
+					rec := httptest.NewRecorder()
+					router.Handler().ServeHTTP(rec, req)
+					return rec.Code
+				}
+				for _, path := range reads {
+					// Without a Pro licence, a request that is let in stops at 402.
+					want := http.StatusForbidden
+					if tc.audit {
+						want = http.StatusPaymentRequired
 					}
-					fallthrough
-				case "prefix":
-					if rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
-						t.Fatal("extension widened non-executable audit media")
-					}
-					if stage == "prefix" && (rec.Code != http.StatusOK || rec.Body.String() != "admitted-prefix\n") {
-						t.Fatal("withdrawal appended or disclosed after admitted prefix")
-					}
-				default:
-					if rec.Code != http.StatusUnauthorized || rec.Body.String() != "Authentication required\n" || rec.Header().Get("Content-Disposition") != "" || rec.Header().Get("X-Event-Count") != "" {
-						t.Fatal("withdrawn extension escaped generic refusal")
+					if code := get(path); code != want {
+						t.Errorf("%s %s = %d, want %d", method, path, code, want)
 					}
 				}
-			})
-		}
+				for _, path := range others {
+					if code := get(path); code != http.StatusForbidden {
+						t.Errorf("%s %s = %d, want 403", method, path, code)
+					}
+				}
+				req := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+				apply(req)
+				if got := requestHoldsAuditReadGrant(router.config, roleAuthorizer{}, req); got != tc.audit {
+					t.Errorf("%s grant = %v, want %v", method, got, tc.audit)
+				}
+				inOrg := req.WithContext(context.WithValue(req.Context(), OrgContextKey, &models.Organization{ID: "org-a"}))
+				if requestHoldsAuditReadGrant(router.config, roleAuthorizer{}, inOrg) {
+					t.Errorf("%s: an organization must not open the instance's audit log", method)
+				}
+				caps := router.securityStatusSettingsCapabilitiesFromSnapshot(router.buildSecurityStatusAuthSnapshot(req))
+				if want := (securityStatusSettingsCapabilities{AuditLog: tc.audit, AlertPolicyWrite: caps.AlertPolicyWrite}); caps != want {
+					t.Errorf("%s capabilities = %+v, want %+v", method, caps, want)
+				}
+			}
+		})
 	}
 }

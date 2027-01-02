@@ -139,14 +139,15 @@ The audit log panel shows paginated events in reverse chronological order with f
 ### API
 
 Use an **instance-wide** (non-org-bound) API token with `audit:read`, or a
-signed-in **instance administrator** browser session with permission to read
-`audit_logs`, together with the licensed `audit_logging` capability. Every
-`/api/audit*` endpoint enforces instance-administrator authority and refuses API
-tokens bound to a non-default organization with HTTP `403` (`Admin privileges
+signed-in browser session of an **instance administrator**, together with the
+licensed `audit_logging` capability. From v6.13.0, a user whose role names
+`audit_logs`, such as the built-in `auditor` role, can also read it. Reading
+everything (`read` on `*`) does not include it. Every `/api/audit*` endpoint
+refuses anyone else, and refuses API tokens bound to a non-default organization with HTTP `403` (`Admin privileges
 required`), even when they carry `audit:read`. Prepare the private header file
 in [API authentication](API.md#-authentication) and never paste the token or a
 session cookie into a command. For a one-off read, you can instead open the
-API path in your signed-in Pulse administrator browser.
+API path in the browser where you are signed in to Pulse with that access.
 
 Define the `pulse_api` helper from [API authentication](API.md#-authentication)
 **in the same Bash session**, using your `audit:read` header file. It is local
@@ -349,7 +350,7 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Global events (`oidc_token_refresh`, `config_auto_import`, `websocket_multitenant_access_denied`, and `websocket_org_access_denied`) are written to the global audit logger rather than a tenant-specific database.
 - Switching organizations shows only that organization's tenant-scoped events.
 - The tenant context is determined by the `X-Pulse-Org-ID` header, the `pulse_org_id` browser cookie, a single-organization-bound API token (when neither header nor cookie is sent), or a signed-in user's landing organization before falling back to `default`. Selection never overrides membership or a token's organization binding.
-- Because `/api/audit*` and `/api/admin/webhooks/audit` require instance-administrator authority, non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
+- `/api/admin/webhooks/audit` requires instance-administrator authority, and `/api/audit*` requires that or a role that names `audit_logs`. Non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 

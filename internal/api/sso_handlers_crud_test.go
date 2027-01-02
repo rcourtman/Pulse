@@ -468,6 +468,20 @@ func TestCreateSSOProvider_Validation(t *testing.T) {
 			statusCode: http.StatusBadRequest,
 			errMsg:     "Invalid OIDC issuer URL",
 		},
+		{
+			name: "invalid logout url",
+			provider: config.SSOProvider{
+				Name: "Bad logout URL",
+				Type: config.SSOProviderTypeOIDC,
+				OIDC: &config.OIDCProviderConfig{
+					IssuerURL: "https://idp.example.com",
+					ClientID:  "id",
+					LogoutURL: "ftp://idp.example.com/logout",
+				},
+			},
+			statusCode: http.StatusBadRequest,
+			errMsg:     "Invalid OIDC logout URL",
+		},
 	}
 
 	for _, tt := range tests {

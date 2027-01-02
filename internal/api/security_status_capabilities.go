@@ -325,7 +325,8 @@ func (r *Router) securityStatusSettingsCapabilitiesFromSnapshot(snapshot securit
 	canReadSettings := snapshot.canAccessAdminSurface(config.ScopeSettingsRead)
 	canManageUsers := r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceUsers)
 	canReadAudit := snapshot.passesPrivilegedSessionGate() &&
-		r.canAccessPermissionSurface(snapshot, internalauth.ActionRead, internalauth.ResourceAuditLogs, config.ScopeAuditRead)
+		r.canAccessPermissionSurface(snapshot, internalauth.ActionRead, internalauth.ResourceAuditLogs, config.ScopeAuditRead) ||
+		snapshot.tokenRecord == nil && requestHoldsAuditReadGrant(r.config, r.authorizer, snapshot.request)
 	canManageRoles := snapshot.passesPrivilegedSessionGate() && canManageUsers
 	canReadPulseIntelligence := canReadSettings &&
 		r.canAccessPermissionSurface(snapshot, internalauth.ActionRead, internalauth.ResourceSettings, config.ScopeSettingsRead)

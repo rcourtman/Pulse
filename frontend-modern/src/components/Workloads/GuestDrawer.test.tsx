@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest';
 import {
   render as solidRender,
   screen,
@@ -151,6 +151,26 @@ const makeHistoryPoints = (base: number) => [
   { timestamp: 2, value: base + 5, min: base + 5, max: base + 5 },
   { timestamp: 3, value: base + 10, min: base + 10, max: base + 10 },
 ];
+
+// Solid's lazy() keeps its state for the whole file: if the first test ends
+// before the charts load, every later drawer draws them at once; if it waits,
+// every later drawer loads them again. Load them here so the order of the tests
+// does not decide which.
+beforeAll(async () => {
+  chartsApiMocks.getMetricsHistory.mockResolvedValue({
+    resourceType: 'vm',
+    resourceId: 'inst1:node1:100',
+    range: '24h',
+    start: 1,
+    end: 3,
+    metrics: {},
+    source: 'store',
+  });
+  solidRender(() => <GuestDrawer guest={makeGuest()} onClose={vi.fn()} />);
+  await screen.findAllByTestId('guest-history-group-chart');
+  cleanup();
+  vi.clearAllMocks();
+});
 
 beforeEach(() => {
   resetAIRuntimeState();
