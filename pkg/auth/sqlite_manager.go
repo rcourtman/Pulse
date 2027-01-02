@@ -330,15 +330,13 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	for _, r := range builtInRoles {
-		// Check if role already exists
-		var count int
-		err := tx.QueryRow("SELECT COUNT(*) FROM rbac_roles WHERE id = ?", r.id).Scan(&count)
-		if err != nil {
-			return err
-		}
+	existing, err := builtInRoleIDs(tx)
+	if err != nil {
+		return err
+	}
 
-		if count > 0 {
+	for _, r := range builtInRoles {
+		if existing[r.id] {
 			continue // Role already exists
 		}
 
@@ -364,6 +362,26 @@ func (m *SQLiteManager) initBuiltInRoles() error {
 	}
 
 	return tx.Commit()
+}
+
+// builtInRoleIDs returns which built-in roles are already saved.
+func builtInRoleIDs(tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.Query("SELECT id FROM rbac_roles WHERE id IN (?, ?, ?, ?)",
+		RoleAdmin, RoleOperator, RoleViewer, RoleAuditor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make(map[string]bool, 4)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
 }
 
 // Close closes the database connection.
