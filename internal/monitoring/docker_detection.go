@@ -1304,7 +1304,9 @@ func parseDockerInventoryContainerLine(fields []string) (agentsdocker.Container,
 		return agentsdocker.Container{}, false
 	}
 	id := strings.TrimSpace(decodeInventoryJSONString(fields[1]))
-	name := strings.TrimSpace(decodeInventoryJSONString(fields[2]))
+	// --no-trunc joins the container's own name and its link aliases.
+	names := strings.Split(decodeInventoryJSONString(fields[2]), ",")
+	name := strings.TrimSpace(agentsdocker.OwnContainerNames(names)[0])
 	if id == "" && name == "" {
 		return agentsdocker.Container{}, false
 	}

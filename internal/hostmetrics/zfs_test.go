@@ -622,6 +622,41 @@ func TestParseZFSListPreservesDatasetHierarchyAndUsage(t *testing.T) {
 	}
 }
 
+// fakeZFS answers like zfs-list(8): only the named datasets without -r, and
+// their children too with it. Reports a 1 TB pool with 100 GB written and a
+// volume that reserves 800 GB.
+func fakeZFS(t *testing.T) {
+	t.Helper()
+	origStat, origRunner, origZpool := zfsStat, zfsCommandRunner, queryZpoolStats
+	t.Cleanup(func() { zfsStat, zfsCommandRunner, queryZpoolStats = origStat, origRunner, origZpool })
+	zfsStat = func(string) (os.FileInfo, error) { return nil, nil }
+	zfsCommandRunner = func(_ context.Context, _ string, args ...string) ([]byte, []byte, error) {
+		recursive := strings.Contains(args[1], "r")
+		if strings.Contains(strings.Join(args, " "), "name,used,available ") {
+			return []byte("tank\t900000000000\t69000000000\n"), nil, nil
+		}
+		out := "tank\tfilesystem\t900000000000\t69000000000\t1000\t/tank\n"
+		if recursive {
+			out += "tank/vm\tvolume\t800000000000\t869000000000\t1000\t-\n"
+		}
+		return []byte(out), nil, nil
+	}
+	queryZpoolStats = func(context.Context, []string) (map[string]zpoolStats, error) {
+		return map[string]zpoolStats{"tank": {Size: 1000000000000, Alloc: 100000000000, Free: 900000000000}}, nil
+	}
+}
+
+func TestFetchZFSDatasetsListsChildren(t *testing.T) {
+	fakeZFS(t)
+	got, err := fetchZFSDatasets(context.Background(), []string{"tank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got["tank"]) != 1 || got["tank"][0].Name != "tank/vm" {
+		t.Fatalf("datasets = %#v, want tank/vm", got)
+	}
+}
+
 func TestParseZFSListBoundsDatasetInventory(t *testing.T) {
 	var output strings.Builder
 	for i := 0; i < maxZFSDatasetsPerPool+2; i++ {

@@ -28,6 +28,55 @@ afterEach(() => {
 });
 
 describe('KubernetesPolicyTable', () => {
+  // The API leaves zero counts out, so these are the shapes it really sends.
+  it('says a default-deny policy blocks traffic and a tight budget allows no disruption', () => {
+    render(() => (
+      <KubernetesPolicyTable
+        resources={[
+          makeResource({
+            id: 'default-deny',
+            type: 'k8s-network-policy',
+            kubernetes: { policyTypes: ['Ingress'] },
+          }),
+          makeResource({
+            id: 'deny-in-dns-out',
+            type: 'k8s-network-policy',
+            kubernetes: { policyTypes: ['Ingress', 'Egress'], egressRuleCount: 1 },
+          }),
+          makeResource({
+            id: 'tight-budget',
+            type: 'k8s-pod-disruption-budget',
+            kubernetes: {
+              minAvailable: '2',
+              desiredHealthy: 2,
+              currentHealthy: 2,
+              expectedPods: 2,
+            },
+          }),
+          makeResource({
+            id: 'roomy-budget',
+            type: 'k8s-pod-disruption-budget',
+            kubernetes: {
+              minAvailable: '2',
+              desiredHealthy: 2,
+              currentHealthy: 3,
+              disruptionsAllowed: 1,
+              expectedPods: 3,
+            },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No policy"
+        emptyDescription="No policy"
+        showToolbar={false}
+      />
+    ));
+    expect(screen.getByText('blocks all ingress')).toBeInTheDocument();
+    expect(screen.getByText('blocks all ingress, 1 egress')).toBeInTheDocument();
+    expect(screen.getByText('2/2 healthy, 0 disruptions, 2 pods')).toBeInTheDocument();
+    expect(screen.getByText('3/2 healthy, 1 disruption, 3 pods')).toBeInTheDocument();
+  });
+
   it('renders Kubernetes policy resources with API-native policy fields', () => {
     render(() => (
       <KubernetesPolicyTable

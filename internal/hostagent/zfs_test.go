@@ -227,3 +227,50 @@ func TestStripZFSPartitionSuffix(t *testing.T) {
 		}
 	}
 }
+
+// TrueNAS builds pools on partition UUIDs, and others use WWN or controller
+// path links. None of these names the disk.
+func TestZFSDiskPoolMapFollowsDeviceLinks(t *testing.T) {
+	origPaths, origStat, origRun, origResolve := commonZpoolPaths, zpoolStat, zpoolRun, resolveZFSMemberLink
+	t.Cleanup(func() {
+		commonZpoolPaths, zpoolStat, zpoolRun, resolveZFSMemberLink = origPaths, origStat, origRun, origResolve
+	})
+	commonZpoolPaths = []string{filepath.Join(t.TempDir(), "zpool")} // absolute on every system
+	zpoolStat = func(string) (os.FileInfo, error) { return nil, nil }
+	zpoolRun = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "list" {
+			return []byte("tank\n"), nil
+		}
+		return []byte(`  pool: tank
+config:
+
+	NAME                                                            STATE     READ WRITE CKSUM
+	tank                                                            ONLINE       0     0     0
+	  raidz1-0                                                      ONLINE       0     0     0
+	    /dev/disk/by-partuuid/8a5e1f2c-93a1-4f0e-b7a4-2b9a1c0d3e4f  ONLINE       0     0     0
+	    /dev/disk/by-id/wwn-0x5000c500a1b2c3d4-part1                ONLINE       0     0     0
+	    /dev/disk/by-partuuid/00000000-dead-4f0e-b7a4-2b9a1c0d3e4f  UNAVAIL      0     0     0
+
+errors: No known data errors
+`), nil
+	}
+	resolveZFSMemberLink = func(path string) (string, error) {
+		switch path {
+		case "/dev/disk/by-partuuid/8a5e1f2c-93a1-4f0e-b7a4-2b9a1c0d3e4f":
+			return "/dev/sda2", nil
+		case "/dev/disk/by-id/wwn-0x5000c500a1b2c3d4-part1":
+			return "/dev/nvme0n1p1", nil
+		}
+		return "", os.ErrNotExist
+	}
+
+	pools, err := ZFSDiskPoolMap(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, device := range []string{"sda", "nvme0n1"} {
+		if pools[device] != "tank" {
+			t.Errorf("%s pool = %q, want tank", device, pools[device])
+		}
+	}
+}

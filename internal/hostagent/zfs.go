@@ -19,6 +19,8 @@ var (
 	zpoolLookPath = exec.LookPath
 	zpoolStat     = os.Stat
 	zpoolRun      = boundedexec.Output
+
+	resolveZFSMemberLink = filepath.EvalSymlinks
 )
 
 var commonZpoolPaths = []string{
@@ -65,9 +67,19 @@ func ZFSDiskPoolMap(ctx context.Context) (map[string]string, error) {
 			continue
 		}
 		for _, member := range members {
-			for _, key := range normalizeZFSMemberKeys(member) {
-				if _, ok := result[key]; !ok {
-					result[key] = pool
+			names := []string{member}
+			// A link by partition UUID, WWN or controller path does not name
+			// the disk, so add the device it points to now.
+			if strings.HasPrefix(member, "/dev/") {
+				if device, err := resolveZFSMemberLink(member); err == nil && device != member {
+					names = append(names, device)
+				}
+			}
+			for _, name := range names {
+				for _, key := range normalizeZFSMemberKeys(name) {
+					if _, ok := result[key]; !ok {
+						result[key] = pool
+					}
 				}
 			}
 		}

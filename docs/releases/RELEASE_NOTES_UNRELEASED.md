@@ -212,3 +212,6 @@ This applies to Pulse Pro on Linux and in Proxmox containers. Docker images stil
 ### Alerts that may start in v6.13.0
 
 - **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.
+- **A worn or failing SAS disk may raise an alert.** Pulse agents missed the wear of SAS SSDs with smartctl 7.4 and later, which Debian 13 and Proxmox VE 9 use. With smartctl older than 7.0, a SAS disk that predicted its own failure showed as unknown.
+- **Memory alerts may start for LXC containers on ZFS nodes.** This only affects containers that run their own Pulse agent. The agent took the node's ZFS cache off the container's memory use, so it could read 0%. It now shows the real figure.
+- **A problem with an md0 or md1 RAID array may raise an alert.** Pulse hid these two arrays on every Linux machine, because Synology and QNAP use the names for their system arrays. It now leaves them out only there.

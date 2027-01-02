@@ -229,7 +229,7 @@ const servicePortLabel = (
 const volumePhaseTone = (phase?: string): DetailValueTone => {
   const normalized = asString(phase)?.toLowerCase();
   if (normalized === 'lost' || normalized === 'failed') return 'danger';
-  if (normalized === 'pending') return 'warning';
+  if (normalized === 'pending' || normalized === 'terminating') return 'warning';
   return 'default';
 };
 
@@ -253,6 +253,13 @@ const autoscalerAtLimitRow = (current?: number, max?: number): DetailRow | null 
     tone: 'warning',
   });
 };
+
+// Kubernetes gives a short reason code and a sentence that explains it.
+const conditionRow = (label: string, reason?: string, message?: string): DetailRow | null =>
+  asString(reason)
+    ? makeRow(label, asString(message) || reason, { tone: 'warning', wrap: true })
+    : null;
+
 const dangerWhenPositive = (count: number): DetailValueTone => (count > 0 ? 'danger' : 'default');
 
 // Kubernetes reports controller timestamps as RFC 3339 strings; the drawer
@@ -285,6 +292,7 @@ const controllerRows = (resource: Resource, now: number | undefined): Controller
           shortfallRow('Ready', k.readyReplicas, k.desiredReplicas),
           shortfallRow('Available', k.availableReplicas, k.desiredReplicas),
           countRow('Observed generation', k.observedGeneration),
+          conditionRow('Rollout', k.reason, k.message),
         ],
       };
     case 'k8s-horizontal-pod-autoscaler':
@@ -304,6 +312,7 @@ const controllerRows = (resource: Resource, now: number | undefined): Controller
           }),
           autoscalerAtLimitRow(k.currentReplicas, k.maxReplicas),
           wrapRow('Metrics', joinValues(k.metricTypes)),
+          conditionRow('Not scaling', k.reason, k.message),
         ],
       };
     case 'k8s-service':
@@ -330,7 +339,9 @@ const controllerRows = (resource: Resource, now: number | undefined): Controller
       return {
         label: 'Volume claim',
         rows: [
-          makeRow('Phase', k.phase, { tone: volumePhaseTone(k.phase) }),
+          k.phase === 'Pending' && k.reason === 'WaitForFirstConsumer'
+            ? makeRow('Phase', 'Pending until a pod uses it')
+            : makeRow('Phase', k.phase, { tone: volumePhaseTone(k.phase) }),
           wrapRow('Volume', k.volumeName),
           makeRow('Storage class', k.storageClass),
           makeRow('Requested', volumeSizeValue(k.requestedBytes)),
@@ -379,7 +390,7 @@ const controllerRows = (resource: Resource, now: number | undefined): Controller
         rows: [
           countRow('Target', k.desiredReplicas, { noun: 'pod' }),
           countRow('Current', k.currentReplicas),
-          countRow('Ready', k.readyReplicas),
+          shortfallRow('Ready', k.readyReplicas, k.desiredReplicas),
           countRow('Available', k.availableReplicas),
           countRow('Fully labeled', k.fullyLabeledReplicas),
           countRow('Observed generation', k.observedGeneration),
@@ -403,7 +414,7 @@ const controllerRows = (resource: Resource, now: number | undefined): Controller
         rows: [
           countRow('Target', k.desiredNumberScheduled, { noun: 'node' }),
           countRow('Current', k.currentNumberScheduled),
-          countRow('Ready', k.numberReady),
+          countRow('Ready', k.numberReady ?? (k.desiredNumberScheduled ? 0 : undefined)),
           countRow('Available', k.numberAvailable),
           countRow('Updated', k.updatedReplicas),
           countRow('Unavailable', k.numberUnavailable, { tone: warnWhenPositive }),

@@ -31,6 +31,24 @@ func TestContainerCgroupRequiresExactIdentity(t *testing.T) {
 	if !cgroupMatches("0::/user.slice/libpod-"+r.ContainerID+".scope", r) || cgroupMatches("0::/docker/"+r.ContainerID, r) {
 		t.Fatal("runtime identity crossed")
 	}
+	for _, raw := range []string{
+		"0::/system.slice/web.service/libpod-payload-" + r.ContainerID, // Quadlet, --cgroups=split
+		"0::/machine.slice/libpod-" + r.ContainerID + ".scope/container",
+		"0::/libpod_parent/libpod-" + r.ContainerID, // cgroupfs manager
+	} {
+		if !cgroupMatches(raw, r) {
+			t.Fatalf("exact Podman identity rejected: %q", raw)
+		}
+	}
+	for _, raw := range []string{
+		"0::/machine.slice/libpod-conmon-" + r.ContainerID + ".scope",
+		"0::/system.slice/web.service/libpod-payload-" + r.ContainerID[:12],
+		"0::/" + r.ContainerID,
+	} {
+		if cgroupMatches(raw, r) {
+			t.Fatalf("unattested Podman identity accepted: %q", raw)
+		}
+	}
 }
 
 func TestObserverDoesNotAccumulateOrReuseTimedOutReads(t *testing.T) {

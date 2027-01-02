@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rs/zerolog"
 )
 
@@ -118,12 +120,26 @@ func newDockerConfigCredentials(logger zerolog.Logger) *dockerConfigCredentials 
 		logger:   logger,
 		cache:    map[string]credentialCacheEntry{},
 		getenv:   os.Getenv,
-		homeDir:  os.UserHomeDir,
+		homeDir:  processHomeDir,
 		readFile: os.ReadFile,
 		now:      time.Now,
 	}
 	c.runHelper = c.execCredentialHelper
 	return c
+}
+
+// processHomeDir returns the home directory of the agent's user. systemd sets no
+// HOME for a service that runs as root without User=, which is how the agent is
+// normally installed, so the account database has to answer then.
+func processHomeDir() (string, error) {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return home, nil
+	}
+	current, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	return current.HomeDir, nil
 }
 
 // Lookup resolves credentials for a registry host, consulting the cache
@@ -303,11 +319,21 @@ func (c *dockerConfigCredentials) execCredentialHelper(ctx context.Context, help
 
 	cmd := exec.CommandContext(ctx, "docker-credential-"+helper, "get")
 	cmd.Stdin = strings.NewReader(serverURL)
+	if home, err := c.homeDir(); err == nil && home != "" && c.getenv("HOME") == "" {
+		// Helpers keep their own logins below the home directory too.
+		cmd.Env = append(os.Environ(), "HOME="+home)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
+	// Some helpers are shell wrappers (gcloud's is one). Killing the shell at
+	// the timeout leaves its child holding these pipes, and a plain Run would
+	// keep waiting for it and stop Docker reporting.
+	if err := boundedexec.Run(ctx, cmd); err != nil {
+		if boundedexec.Unfinished(err) {
+			return nil, fmt.Errorf("credential helper %q: %w", helper, err)
+		}
 		combined := strings.ToLower(stdout.String() + " " + stderr.String())
 		if strings.Contains(combined, "credentials not found") {
 			return nil, errCredentialsNotFound
@@ -339,7 +365,19 @@ func normalizeRegistryHost(registry string) string {
 }
 
 func configAuthForHost(auths map[string]dockerConfigAuth, host string) (dockerConfigAuth, bool) {
+	exact := host
+	if host == "index.docker.io" {
+		exact = dockerHubConfigKey
+	}
+	if entry, ok := auths[exact]; ok {
+		return entry, true
+	}
 	for key, entry := range auths {
+		// A browser "docker login" keeps its account tokens beside the
+		// registry login. The registry does not accept them as a password.
+		if key == dockerHubConfigKey+"access-token" || key == dockerHubConfigKey+"refresh-token" {
+			continue
+		}
 		if normalizeRegistryHost(key) == host {
 			return entry, true
 		}

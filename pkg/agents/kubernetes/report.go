@@ -113,6 +113,10 @@ type Pod struct {
 	Usage     *PodUsage `json:"usage,omitempty"`
 
 	Containers []PodContainer `json:"containers,omitempty"`
+
+	// HostNetwork is used by the agent only, to leave out network usage that
+	// belongs to the node.
+	HostNetwork bool `json:"-"`
 }
 
 type NodeUsage struct {
@@ -131,6 +135,11 @@ type PodUsage struct {
 	NetworkTxBytes                int64 `json:"networkTxBytes,omitempty"`
 	EphemeralStorageUsedBytes     int64 `json:"ephemeralStorageUsedBytes,omitempty"`
 	EphemeralStorageCapacityBytes int64 `json:"ephemeralStorageCapacityBytes,omitempty"`
+
+	// NetworkSampledAt is when the kubelet read the network counters. It reads
+	// them about every 10 seconds, whatever the report interval, and every agent
+	// of a DaemonSet passes on the same reading. Absent on older agents.
+	NetworkSampledAt *time.Time `json:"networkSampledAt,omitempty"`
 }
 
 // UnmarshalJSON also accepts senders that write numeric zeros directly.
@@ -189,16 +198,19 @@ type PodContainer struct {
 
 // Deployment represents a Kubernetes deployment at report time.
 type Deployment struct {
-	UID                string            `json:"uid"`
-	Name               string            `json:"name"`
-	Namespace          string            `json:"namespace"`
-	CreatedAt          time.Time         `json:"createdAt,omitempty"`
-	DesiredReplicas    int32             `json:"desiredReplicas,omitempty"`
-	UpdatedReplicas    int32             `json:"updatedReplicas,omitempty"`
-	ReadyReplicas      int32             `json:"readyReplicas,omitempty"`
-	AvailableReplicas  int32             `json:"availableReplicas,omitempty"`
-	ObservedGeneration int64             `json:"observedGeneration,omitempty"`
-	Labels             map[string]string `json:"labels,omitempty"`
+	UID                string    `json:"uid"`
+	Name               string    `json:"name"`
+	Namespace          string    `json:"namespace"`
+	CreatedAt          time.Time `json:"createdAt,omitempty"`
+	DesiredReplicas    int32     `json:"desiredReplicas,omitempty"`
+	UpdatedReplicas    int32     `json:"updatedReplicas,omitempty"`
+	ReadyReplicas      int32     `json:"readyReplicas,omitempty"`
+	AvailableReplicas  int32     `json:"availableReplicas,omitempty"`
+	ObservedGeneration int64     `json:"observedGeneration,omitempty"`
+	// Reason and Message are set while a rollout has stopped making progress.
+	Reason  string            `json:"reason,omitempty"`
+	Message string            `json:"message,omitempty"`
+	Labels  map[string]string `json:"labels,omitempty"`
 }
 
 // ReplicaSet represents a Kubernetes replica set at report time.
@@ -279,9 +291,12 @@ type ServicePort struct {
 
 // Job represents a Kubernetes job at report time.
 type Job struct {
-	UID                string            `json:"uid"`
-	Name               string            `json:"name"`
-	Namespace          string            `json:"namespace"`
+	UID       string `json:"uid"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	// Phase is the state kubectl shows: Complete, Failed, Suspended or Running.
+	// Absent on older agents.
+	Phase              string            `json:"phase,omitempty"`
 	DesiredCompletions int32             `json:"desiredCompletions,omitempty"`
 	Succeeded          int32             `json:"succeeded,omitempty"`
 	Failed             int32             `json:"failed,omitempty"`
@@ -368,10 +383,12 @@ type PersistentVolume struct {
 
 // PersistentVolumeClaim represents a Kubernetes persistent volume claim at report time.
 type PersistentVolumeClaim struct {
-	UID            string            `json:"uid"`
-	Name           string            `json:"name"`
-	Namespace      string            `json:"namespace"`
-	Phase          string            `json:"phase,omitempty"`
+	UID       string `json:"uid"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Phase     string `json:"phase,omitempty"`
+	// Reason is WaitForFirstConsumer while a Pending claim waits for a pod to use it.
+	Reason         string            `json:"reason,omitempty"`
 	StorageClass   string            `json:"storageClass,omitempty"`
 	RequestedBytes int64             `json:"requestedBytes,omitempty"`
 	CapacityBytes  int64             `json:"capacityBytes,omitempty"`
@@ -530,18 +547,21 @@ type PodDisruptionBudget struct {
 
 // HorizontalPodAutoscaler represents Kubernetes autoscaling/v2 HPA metadata and status.
 type HorizontalPodAutoscaler struct {
-	UID             string            `json:"uid"`
-	Name            string            `json:"name"`
-	Namespace       string            `json:"namespace"`
-	TargetKind      string            `json:"targetKind,omitempty"`
-	TargetName      string            `json:"targetName,omitempty"`
-	MinReplicas     int32             `json:"minReplicas,omitempty"`
-	MaxReplicas     int32             `json:"maxReplicas,omitempty"`
-	CurrentReplicas int32             `json:"currentReplicas,omitempty"`
-	DesiredReplicas int32             `json:"desiredReplicas,omitempty"`
-	MetricTypes     []string          `json:"metricTypes,omitempty"`
-	CreatedAt       time.Time         `json:"createdAt,omitempty"`
-	Labels          map[string]string `json:"labels,omitempty"`
+	UID             string   `json:"uid"`
+	Name            string   `json:"name"`
+	Namespace       string   `json:"namespace"`
+	TargetKind      string   `json:"targetKind,omitempty"`
+	TargetName      string   `json:"targetName,omitempty"`
+	MinReplicas     int32    `json:"minReplicas,omitempty"`
+	MaxReplicas     int32    `json:"maxReplicas,omitempty"`
+	CurrentReplicas int32    `json:"currentReplicas,omitempty"`
+	DesiredReplicas int32    `json:"desiredReplicas,omitempty"`
+	MetricTypes     []string `json:"metricTypes,omitempty"`
+	// Reason and Message are set while the autoscaler cannot scale its target.
+	Reason    string            `json:"reason,omitempty"`
+	Message   string            `json:"message,omitempty"`
+	CreatedAt time.Time         `json:"createdAt,omitempty"`
+	Labels    map[string]string `json:"labels,omitempty"`
 }
 
 // Event represents a Kubernetes event at report time.

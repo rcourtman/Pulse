@@ -279,6 +279,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		var networkTxBytes int64
 		var ephemeralStorageUsedBytes int64
 		var ephemeralStorageCapacityBytes int64
+		var networkSampledAt time.Time
 		cpuObserved, memoryObserved := p.Usage.MeasurementPresence()
 		if cpuObserved {
 			usageCPUMilli = int(p.Usage.CPUMilliCores)
@@ -289,6 +290,9 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		nodeName := strings.TrimSpace(p.NodeName)
 		node := nodeByName[nodeName]
 		if p.Usage != nil {
+			if p.Usage.NetworkSampledAt != nil {
+				networkSampledAt = p.Usage.NetworkSampledAt.UTC()
+			}
 			networkRxBytes = p.Usage.NetworkRxBytes
 			networkTxBytes = p.Usage.NetworkTxBytes
 			ephemeralStorageUsedBytes = p.Usage.EphemeralStorageUsedBytes
@@ -330,6 +334,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			UsageMemoryPercentValid:       memoryObserved && (node.AllocMemoryBytes > 0 || node.CapacityMemoryBytes > 0),
 			NetworkRxBytes:                networkRxBytes,
 			NetworkTxBytes:                networkTxBytes,
+			NetworkSampledAt:              networkSampledAt,
 			EphemeralStorageUsedBytes:     ephemeralStorageUsedBytes,
 			EphemeralStorageCapacityBytes: ephemeralStorageCapacityBytes,
 			DiskUsagePercent:              kubernetesDiskUsagePercent(ephemeralStorageUsedBytes, ephemeralStorageCapacityBytes),
@@ -361,9 +366,16 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			m.reportedSeries.admit(seriesOwner, metricID, maxKubernetesSeriesPerAgent, receivedAt)
 	}
 	if m.rateTracker != nil {
+		previousPods := kubernetesPodsByMetricID(clusterKey, clusters)
 		for i := range pods {
 			metricID := kubernetesPodMetricID(clusterKey, pods[i])
 			if !podFollowed[i] {
+				continue
+			}
+			if previous := previousPods[metricID]; repeatsKubernetesNetworkSample(pods[i], previous) {
+				pods[i].NetworkRxBytes, pods[i].NetworkTxBytes = previous.NetworkRxBytes, previous.NetworkTxBytes
+				pods[i].NetInRate, pods[i].NetOutRate = previous.NetInRate, previous.NetOutRate
+				pods[i].NetworkSampledAt = previous.NetworkSampledAt
 				continue
 			}
 			currentMetrics := IOMetrics{
@@ -379,7 +391,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 					NetworkOut: pods[i].NetworkTxBytes > 0,
 				},
 			}
-			_, _, netInRate, netOutRate := m.rateTracker.CalculateRates(metricID, currentMetrics)
+			_, _, _, netInRate, netOutRate := m.rateTracker.calculateSampledRates(metricID, currentMetrics, kubernetesNetworkSampleTime(pods[i], report.Timestamp))
 			if netInRate >= 0 {
 				pods[i].NetInRate = netInRate
 				podNetworkValidity[i].NetworkIn = true
@@ -407,6 +419,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			ReadyReplicas:      d.ReadyReplicas,
 			AvailableReplicas:  d.AvailableReplicas,
 			ObservedGeneration: d.ObservedGeneration,
+			Reason:             strings.TrimSpace(d.Reason),
+			Message:            strings.TrimSpace(d.Message),
 			Labels:             labels,
 		})
 	}
@@ -498,6 +512,57 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return cluster, nil
+}
+
+// Clocks for the pod network counters. The two are read at different moments,
+// so a switch between them starts a new counter baseline.
+const (
+	kubernetesKubeletCounterClock = "kubelet-network-sample"
+	kubernetesReportCounterClock  = "kubernetes-report"
+)
+
+// kubernetesNetworkSampleTime returns when a pod's network counters were read.
+// Reports that an agent held back arrive back to back once Pulse answers again,
+// so the time between arrivals is not the time the traffic took. Older agents
+// say only when they made the report.
+func kubernetesNetworkSampleTime(pod models.KubernetesPod, reportedAt time.Time) counterSampleTime {
+	if !pod.NetworkSampledAt.IsZero() {
+		return counterSampleTime{clock: kubernetesKubeletCounterClock, at: pod.NetworkSampledAt}
+	}
+	if !reportedAt.IsZero() {
+		return counterSampleTime{clock: kubernetesReportCounterClock, at: reportedAt.UTC()}
+	}
+	return counterSampleTime{}
+}
+
+// kubernetesNetworkSampleRepeatWindow bounds how far behind the last sample
+// another agent of the same cluster can be. Beyond it the node's clock was set
+// back, and its samples count again.
+const kubernetesNetworkSampleRepeatWindow = 5 * time.Minute
+
+// repeatsKubernetesNetworkSample reports whether a report holds no newer
+// network reading than the one already shown, as when several agents of a
+// DaemonSet report the same cluster. That says nothing about the traffic since.
+func repeatsKubernetesNetworkSample(pod, previous models.KubernetesPod) bool {
+	if pod.NetworkSampledAt.IsZero() || previous.NetworkSampledAt.IsZero() {
+		return false
+	}
+	behind := previous.NetworkSampledAt.Sub(pod.NetworkSampledAt)
+	return behind >= 0 && behind < kubernetesNetworkSampleRepeatWindow
+}
+
+func kubernetesPodsByMetricID(cluster models.KubernetesCluster, known []models.KubernetesCluster) map[string]models.KubernetesPod {
+	for i := range known {
+		if known[i].ID != cluster.ID {
+			continue
+		}
+		pods := make(map[string]models.KubernetesPod, len(known[i].Pods))
+		for _, pod := range known[i].Pods {
+			pods[kubernetesPodMetricID(cluster, pod)] = pod
+		}
+		return pods
+	}
+	return nil
 }
 
 func convertKubernetesNamespaces(namespaces []agentsk8s.Namespace) []models.KubernetesNamespace {
@@ -641,6 +706,7 @@ func convertKubernetesJobs(jobs []agentsk8s.Job) []models.KubernetesJob {
 			UID:                strings.TrimSpace(job.UID),
 			Name:               strings.TrimSpace(job.Name),
 			Namespace:          strings.TrimSpace(job.Namespace),
+			Phase:              strings.TrimSpace(job.Phase),
 			DesiredCompletions: job.DesiredCompletions,
 			Succeeded:          job.Succeeded,
 			Failed:             job.Failed,
@@ -780,6 +846,7 @@ func convertKubernetesPersistentVolumeClaims(claims []agentsk8s.PersistentVolume
 			Name:           strings.TrimSpace(claim.Name),
 			Namespace:      strings.TrimSpace(claim.Namespace),
 			Phase:          strings.TrimSpace(claim.Phase),
+			Reason:         strings.TrimSpace(claim.Reason),
 			StorageClass:   strings.TrimSpace(claim.StorageClass),
 			RequestedBytes: claim.RequestedBytes,
 			CapacityBytes:  claim.CapacityBytes,
@@ -1029,6 +1096,8 @@ func convertKubernetesHorizontalPodAutoscalers(autoscalers []agentsk8s.Horizonta
 			CurrentReplicas: autoscaler.CurrentReplicas,
 			DesiredReplicas: autoscaler.DesiredReplicas,
 			MetricTypes:     append([]string(nil), autoscaler.MetricTypes...),
+			Reason:          strings.TrimSpace(autoscaler.Reason),
+			Message:         strings.TrimSpace(autoscaler.Message),
 			CreatedAt:       autoscaler.CreatedAt,
 			Labels:          cloneStringMap(autoscaler.Labels),
 		}.NormalizeCollections())

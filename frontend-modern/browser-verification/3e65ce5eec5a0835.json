@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "cb64560f2d67988852093d96bc1209904b1dcff0",
+  "verified_at": "2027-01-01T20:19:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerContainerStatePresentation.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerContainerStatePresentation.ts": "c4f9fecdfdbb9e979ab90393f0f7895d3c846316907058e2cf57b241438f9bae",
+    "frontend-modern/src/types/resource.ts": "0d8ad561e0c9042a7206e6f9841080bbd9305fba3834955010028aad940ca13d"
+  },
+  "routes": [
+    "/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 950
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source together with the Kubernetes and machine changes of the same branch, with a simulated Docker host, 2027-01-01, Chromium.",
+    "Three containers: one killed for lack of memory (exit code 137), one force-stopped (exit code 137) and one running."
+  ],
+  "interactions": [
+    "Opened the out-of-memory container's details: Observed state reads Exited (137), out of memory, and its table row still reads Exited (137).",
+    "Loaded the page at both widths: no horizontal overflow and no page errors."
+  ]
+}
