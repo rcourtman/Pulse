@@ -119,7 +119,7 @@ class CloudCompanionAndPatrolHelpDocsTest(unittest.TestCase):
             "pkgsecurityutil.IsCloudMetadataHostname(lowerHost)",
             "pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)",
             "pkgsecurityutil.EmbeddedIPv4Candidates(ip)",
-            "ensureRelayIdentityKeyPair(&cfg)",
+            "ensureRelayIdentityKeyPair(cfg)",
             "sha256.Sum256([]byte(rawToken))",
         ):
             with self.subTest(handlers_marker=marker):
