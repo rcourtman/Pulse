@@ -5571,8 +5571,9 @@ lifecycle and deduplication matrix.
 
 The canonical unified-resource operator state is honored without requiring an
 explicit versioned alert-intent rule. Factory behavior enables operator-state
-evaluation, and a signal rule cannot weaken a persisted resource monitoring or
-lifecycle policy. `expected_offline` suppresses only `state.offline` and
+evaluation. Only a saved rule with `honorOperatorState=false` ("Alert anyway") lets
+its own signal through that gate, as the policy preview reports
+(`TestAlertAnywayAlertsDuringMaintenanceAndMuting`). `expected_offline` suppresses only `state.offline` and
 `incident.availability`; `muted`, `retired`, and active maintenance suppress all
 signals. Unknown alert families fail safe to the default signal and cannot be
 hidden by expected-offline.
