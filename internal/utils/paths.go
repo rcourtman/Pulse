@@ -11,10 +11,16 @@ func ResolveDataDirWithDefault(explicit string, defaultDir string) string {
 	if dir := strings.TrimSpace(explicit); dir != "" {
 		return dir
 	}
+	return followLinkedDataDir(ConfiguredDataDir(defaultDir))
+}
+
+// ConfiguredDataDir returns the data directory as the operator named it, which
+// may be a link. Use it only to check that path, not to open stores.
+func ConfiguredDataDir(defaultDir string) string {
 	if dir := strings.TrimSpace(os.Getenv("PULSE_DATA_DIR")); dir != "" {
-		return followLinkedDataDir(dir)
+		return dir
 	}
-	return followLinkedDataDir(defaultDir)
+	return defaultDir
 }
 
 // followLinkedDataDir returns the directory that a linked data directory leads

@@ -297,6 +297,7 @@ describe('AICostDashboard', () => {
     renderDashboard();
     await waitFor(() => {
       expect(getCostSummaryMock).toHaveBeenCalledWith(30);
+      expect(screen.getByText('over 30 days')).toBeInTheDocument();
     });
 
     getCostSummaryMock.mockClear();
@@ -364,6 +365,7 @@ describe('AICostDashboard', () => {
     renderDashboard();
     await waitFor(() => {
       expect(getSettingsMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('30-day budget (USD)')).toBeInTheDocument();
     });
     budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
     expect(budgetCard.textContent).toMatch(/25\.00/);
@@ -386,7 +388,9 @@ describe('AICostDashboard', () => {
     // Budget is $10/30d, spend is $15
     renderDashboard();
     await waitFor(() => {
-      expect(screen.getByText(/is above your budget/)).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /AI calls are paused.*15\.00.*has reached your budget.*10\.00.*raise the 30-day Budget/,
+      );
     });
   });
 
@@ -395,7 +399,7 @@ describe('AICostDashboard', () => {
     await waitFor(() => {
       expect(screen.getByText('Estimated spend')).toBeInTheDocument();
     });
-    expect(screen.queryByText(/is above your budget/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI calls are paused/)).not.toBeInTheDocument();
   });
 
   it('does not show over-budget when no budget is configured', async () => {
@@ -404,7 +408,7 @@ describe('AICostDashboard', () => {
     await waitFor(() => {
       expect(screen.getByText('Estimated spend')).toBeInTheDocument();
     });
-    expect(screen.queryByText(/is above your budget/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI calls are paused/)).not.toBeInTheDocument();
   });
 
   // ---- truncation ----
@@ -775,37 +779,72 @@ describe('AICostDashboard', () => {
     });
   });
 
-  // ---- budget pro-rating ----
+  // ---- budget window ----
 
-  it('pro-rates budget for non-30d ranges', async () => {
+  const spendOver = (days: number, usd: number) => {
+    const base = baseSummary();
+    return baseSummary({
+      days,
+      effective_days: days,
+      totals: { ...base.totals, estimated_usd: usd },
+    });
+  };
+  const spendByRange = (usd: Record<number, number>) =>
+    getCostSummaryMock.mockImplementation(async (days: number) => spendOver(days, usd[days]));
+  const budgetCardText = () => screen.getByText('30-day budget (USD)').closest('.p-3')!.textContent;
+
+  it('does not warn about one busy day while the 30-day budget has room', async () => {
+    // $2 in a day is six times a day's share of $10, but nothing is paused.
+    spendByRange({ 30: 4, 1: 2 });
     renderDashboard();
-    await waitFor(() => {
-      expect(screen.getByText('Estimated spend')).toBeInTheDocument();
-    });
-
-    // Default 30d: budget is $10 * 30/30 = $10
-    expect(screen.getByText(/Pro-rated for 30d/)).toBeInTheDocument();
-
-    // Switch to 7d: budget becomes $10 * 7/30 ≈ $2.33
-    getCostSummaryMock.mockResolvedValue(baseSummary({ days: 7, effective_days: 7 }));
-    fireEvent.click(screen.getByText('7d'));
-    await waitFor(() => {
-      expect(screen.getByText(/Pro-rated for 7d/)).toBeInTheDocument();
-    });
+    expect(await screen.findByText('over 30 days')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('1d'));
+    expect(await screen.findByText('over 1 day')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(budgetCardText()).toMatch(/10\.00.*4\.00 spent in the last 30 days/);
   });
 
-  it('compares spend with the budget for the range on screen when a new range fails', async () => {
+  it('keeps the warning on a quiet week once the 30-day budget is used up', async () => {
+    spendByRange({ 30: 12, 7: 0.5 });
     renderDashboard();
-    await waitFor(() => {
-      const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
-      expect(budgetCard.textContent).toMatch(/for 30d:.*10\.00/);
-    });
-    // $0.42 over 30 days is within $10, but above a day's $0.33.
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('7d'));
+    expect(await screen.findByText('over 7 days')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/AI calls are paused.*12\.00.*10\.00/);
+  });
+
+  it('does not warn about a year of spend that is within budget for 30 days', async () => {
+    spendByRange({ 30: 4, 365: 200 });
+    renderDashboard();
+    expect(await screen.findByText('over 30 days')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('1y'));
+    expect(await screen.findByText('over 365 days')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the last 30-day reading when a new range fails', async () => {
+    renderDashboard();
+    await waitFor(() => expect(budgetCardText()).toMatch(/0\.42 spent in the last 30 days/));
     getCostSummaryMock.mockRejectedValue(new Error('offline'));
     fireEvent.click(screen.getByText('1d'));
     expect(await screen.findByText(/Showing last loaded data/)).toBeInTheDocument();
-    expect(screen.queryByText(/is above your budget/)).not.toBeInTheDocument();
+    expect(budgetCardText()).toMatch(/0\.42 spent in the last 30 days/);
+    expect(screen.queryByText(/AI calls are paused/)).not.toBeInTheDocument();
     expect(screen.getByText('over 30 days')).toBeInTheDocument();
+  });
+
+  it('does not claim a 30-day spend when no model has a known price', async () => {
+    const base = baseSummary();
+    getCostSummaryMock.mockResolvedValue(
+      baseSummary({
+        provider_models: base.provider_models.map((pm) => ({ ...pm, pricing_known: false })),
+      }),
+    );
+    renderDashboard();
+    await waitFor(() =>
+      expect(budgetCardText()).toContain('No cost estimate for the last 30 days'),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('says one day, not one days', async () => {
@@ -847,33 +886,6 @@ describe('AICostDashboard', () => {
     });
     const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
     expect(budgetCard.textContent).toContain('—');
-  });
-
-  it('pro-rates and checks budget against effective_days when retention truncates the range', async () => {
-    getCostSummaryMock.mockResolvedValue(
-      baseSummary({
-        days: 90,
-        retention_days: 30,
-        effective_days: 30,
-        truncated: true,
-        totals: {
-          provider: '',
-          model: '',
-          input_tokens: 500000,
-          output_tokens: 100000,
-          total_tokens: 600000,
-          estimated_usd: 15,
-          pricing_known: true,
-        },
-      }),
-    );
-    renderDashboard();
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/is above your budget.*10\.00/);
-    });
-    const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
-    expect(budgetCard.textContent).toMatch(/Pro-rated for 30d:.*10\.00/);
-    expect(budgetCard.textContent).not.toMatch(/Pro-rated for 90d/);
   });
 
   it('warns when estimated spend has exactly reached the budget', async () => {

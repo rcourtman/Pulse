@@ -5700,6 +5700,8 @@ Server update-check freshness changes observation only. A refreshed availability
 result or an omitted publication date does not create a backup, perform rollback
 or establish recovery success. Existing update history and recovery authority
 remain independent of GET /api/updates/check.
+The reason given for a failed check describes release lookup only and says
+nothing about backup or recovery state.
 
 
 ### TrueNAS workflows hydrate only their owning inventory
@@ -8999,6 +9001,11 @@ only from an AI service that is already running
 service, whose construction opens that tenant's SQLite resource export store.
 Report content, backup and recovery enrichment, and tenant storage are
 otherwise unchanged.
+
+Reports now read peaks from the minimum and maximum already stored in metric
+rollups, and closed alerts from saved alert history. Nothing new is stored: a
+missed schedule uses the existing run status fields, and backup and recovery
+enrichment is unchanged.
 
 ### Audit-read activity is a bounded, content-free local history
 

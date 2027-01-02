@@ -766,6 +766,7 @@ func (h *ReportingHandlers) HandleGenerateReport(w http.ResponseWriter, r *http.
 		writeErrorResponse(w, http.StatusNotFound, "resource_not_found", "Resource not found in this organization", nil)
 		return
 	}
+	snapshot.loadClosedAlerts(start)
 	h.enrichReportRequest(r.Context(), orgID, &req, snapshot, start, end)
 
 	// Wire the per-tenant AI narrator and Patrol findings provider when
@@ -1020,17 +1021,9 @@ func (h *ReportingHandlers) enrichNodeReport(req *reporting.MetricReportRequest,
 	}
 
 	// Find alerts for this node
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) || alert.Node == node.Name {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if (reportSubjectIDMatches(req, resolved.ResourceID) || resolved.Node == node.Name) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID) || alert.Node == node.Name
+	})
 
 	// Find storage pools and physical disks for this node via unified resources.
 	for _, r := range snapshot.Resources {
@@ -1129,17 +1122,9 @@ func (h *ReportingHandlers) enrichVMReport(ctx context.Context, orgID string, re
 	}
 
 	// Find alerts for this VM
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if reportSubjectIDMatches(req, resolved.ResourceID) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID)
+	})
 
 	// Backups are sourced from the recovery store so the report stays platform-agnostic.
 	// Fall back to legacy state backups only when the recovery manager isn't configured.
@@ -1175,6 +1160,10 @@ type multiReportRequestBody struct {
 	End        string                     `json:"end"`
 	Title      string                     `json:"title"`
 	MetricType string                     `json:"metricType"`
+
+	// location is the time zone the report prints its times in. Only a
+	// schedule, which has its own, sets it.
+	location *time.Location
 }
 
 type generatedMultiReport struct {
@@ -1265,6 +1254,7 @@ func (h *ReportingHandlers) generateMultiReportFromBody(ctx context.Context, bod
 		Title:      title,
 		MetricType: metricType,
 		Branding:   h.resolveReportBranding(ctx),
+		Location:   body.location,
 	}
 
 	snapshot, hasSnapshot := h.getReportingEnrichmentSnapshot(ctx, orgID)
@@ -1275,6 +1265,7 @@ func (h *ReportingHandlers) generateMultiReportFromBody(ctx context.Context, bod
 			message: "Resource inventory for this organization is not available",
 		}
 	}
+	snapshot.loadClosedAlerts(start)
 	for _, res := range body.Resources {
 		if !validResourceID.MatchString(res.ResourceType) || len(res.ResourceType) > 64 {
 			return generatedMultiReport{}, &reportingRequestError{
@@ -1411,17 +1402,9 @@ func (h *ReportingHandlers) enrichContainerReport(ctx context.Context, orgID str
 	}
 
 	// Find alerts for this container
-	for _, alert := range snapshot.ActiveAlerts {
-		if reportSubjectIDMatches(req, alert.ResourceID) {
-			req.Alerts = append(req.Alerts, reportActiveAlertInfo(alert))
-		}
-	}
-	for _, resolved := range snapshot.RecentlyResolved {
-		if reportSubjectIDMatches(req, resolved.ResourceID) &&
-			resolved.ResolvedTime.After(start) && resolved.ResolvedTime.Before(end) {
-			req.Alerts = append(req.Alerts, reportResolvedAlertInfo(resolved))
-		}
-	}
+	attachMatchingReportAlerts(req, snapshot, start, end, func(alert models.Alert) bool {
+		return reportSubjectIDMatches(req, alert.ResourceID)
+	})
 
 	// Backups are sourced from the recovery store so the report stays platform-agnostic.
 	// Fall back to legacy state backups only when the recovery manager isn't configured.

@@ -2513,7 +2513,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 		return
 	}
 
-	currentConfig, currentPersistence, _ := h.getContextState(ctx)
+	currentConfig, currentPersistence, monitor := h.getContextState(ctx)
 	if currentConfig == nil || currentPersistence == nil || currentPersistence.DataDir() != persistence.DataDir() {
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
@@ -2559,9 +2559,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 		http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 		return
 	}
-	config.Mu.Lock()
-	cfg.PVEInstances = pending
-	config.Mu.Unlock()
+	monitor.EditConfig(func() { cfg.PVEInstances = pending })
 
 	log.Info().
 		Str("instance", pve.Name).

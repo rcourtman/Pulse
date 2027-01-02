@@ -103,17 +103,27 @@ async function mount(initial = false) {
   await waitFor(() => expect(access.securityStatusLoading()).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: initial ? 'Setup' : 'Rotate credentials' }));
 }
-const fillCustom = (password = 'Synthetic-only-pass1!', confirmation = password) => {
+const fillCustom = (
+  password = 'Synthetic-only-pass1!',
+  confirmation = password,
+  username = 'synthetic-local',
+) => {
   fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
   for (const [name, value] of [
-    ['Username', 'synthetic-local'],
+    ['Username', username],
     ['Password (min 12 characters)', password],
     ['Confirm password', confirmation],
   ]) {
     fireEvent.input(screen.getByLabelText(name, { exact: true }), { target: { value } });
   }
 };
+const fillBootstrapToken = (token = 'fixture-bootstrap-token') => {
+  fireEvent.input(screen.getByLabelText('Bootstrap setup token', { exact: true }), {
+    target: { value: token },
+  });
+};
 const submit = (initial = false) => {
+  if (initial) fillBootstrapToken();
   const buttons = screen.getAllByRole('button', {
     name: initial ? 'Enable Security Now' : 'Rotate credentials',
   });
@@ -131,6 +141,7 @@ const generated = () =>
     password: string;
     apiToken: string;
     force: boolean;
+    setupToken?: string;
   };
 const download = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Download credentials' }));
@@ -212,6 +223,7 @@ describe('native Settings credential setup and rotation through real API transpo
       await mount(initial);
       const pending = deferred<Response>();
       nextWrite = () => pending.promise;
+      if (initial) fillBootstrapToken('  fixture-bootstrap-token  ');
       const button = screen
         .getAllByRole('button', { name: initial ? 'Enable Security Now' : 'Rotate credentials' })
         .at(-1)!;
@@ -223,6 +235,7 @@ describe('native Settings credential setup and rotation through real API transpo
       expect(generated()).toMatchObject({
         force: !initial,
         username: initial ? 'admin' : 'local-admin',
+        ...(initial ? { setupToken: 'fixture-bootstrap-token' } : {}),
       });
       expect(generated().password).toHaveLength(16);
       expect(generated().apiToken).toMatch(/^[a-f0-9]{48}$/);
@@ -230,7 +243,12 @@ describe('native Settings credential setup and rotation through real API transpo
         'X-Pulse-Org-ID': 'fixture-estate',
         'X-API-Token': 'synthetic-original-token',
         'X-CSRF-Token': 'fixture-csrf',
+        ...(initial ? { 'X-Setup-Token': 'fixture-bootstrap-token' } : {}),
       });
+      if (!initial) {
+        expect(writes()[0][1].headers['X-Setup-Token']).toBeUndefined();
+        expect(generated().setupToken).toBeUndefined();
+      }
       expect(writes()[0][1].signal).toBeInstanceOf(AbortSignal);
       expect(screen.getByRole('button', { name: 'Auto-Generate' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Custom' })).toBeDisabled();
@@ -284,14 +302,43 @@ describe('native Settings credential setup and rotation through real API transpo
   });
 
   it.each([
-    ['too-short', 'too-short', 'Password must be at least 12 characters'],
-    ['Synthetic-only-pass1!', 'different', 'Passwords do not match'],
-  ])('keeps invalid custom input without a write: %s', async (password, confirmation, message) => {
-    await mount();
-    fillCustom(password, confirmation);
-    submit();
-    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    ['Synthetic-only-pass1!', 'Synthetic-only-pass1!', '   ', 'Username is required'],
+    ['too-short', 'too-short', 'synthetic-local', 'Password must be at least 12 characters'],
+    ['Synthetic-only-pass1!', 'different', 'synthetic-local', 'Passwords do not match'],
+  ])(
+    'keeps invalid custom input without opening confirmation or writing: %s (%s)',
+    async (password, confirmation, username, message) => {
+      await mount();
+      fillCustom(password, confirmation, username);
+      submit();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('alert')).toHaveTextContent(message);
+      expect(writes()).toHaveLength(0);
+    },
+  );
+
+  it('requires the host bootstrap setup token for initial setup and restores default username on Auto-Generate', async () => {
+    await mount(true);
+    const autoButton = screen.getByRole('button', { name: 'Auto-Generate' });
+    const customButton = screen.getByRole('button', { name: 'Custom' });
+    expect(autoButton).toHaveAttribute('aria-pressed', 'true');
+    expect(customButton).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable Security Now' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Bootstrap setup token is required');
     expect(writes()).toHaveLength(0);
+
+    fillCustom('Synthetic-only-pass1!', 'Synthetic-only-pass1!', '   ');
+    expect(customButton).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(autoButton);
+    expect(autoButton).toHaveAttribute('aria-pressed', 'true');
+    fillBootstrapToken('fixture-bootstrap-token');
+    fireEvent.submit(screen.getByLabelText('Bootstrap setup token').closest('form')!);
+    await reveal();
+    expect(generated()).toMatchObject({
+      username: 'admin',
+      force: false,
+      setupToken: 'fixture-bootstrap-token',
+    });
   });
 
   it('retains a same-reader draft through verification without permitting dispatch', async () => {
@@ -367,7 +414,7 @@ describe('native Settings credential setup and rotation through real API transpo
       const content = await blobText(blobs[0]);
       expect(content).toContain('Status: Unconfirmed');
       expect(content).toContain(generated().password);
-      fireEvent.click(screen.getAllByRole('button', { name: 'Copy' })[1]);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy password' }));
       await waitFor(() => expect(clipboard).toHaveBeenCalledWith(generated().password));
     },
   );
@@ -382,22 +429,22 @@ describe('native Settings credential setup and rotation through real API transpo
       await reveal();
       const values = generated();
       const copyButtons: HTMLButtonElement[] = [];
-      for (const [index, [label, value]] of [
-        ['Username', values.username],
-        ['Password', values.password],
-        ['API token', values.apiToken],
+      for (const [index, [label, copyTarget, value]] of [
+        ['Username', 'username', values.username],
+        ['Password', 'password', values.password],
+        ['API token', 'API token', values.apiToken],
       ].entries()) {
         const row = screen.getByText(label, { exact: true }).parentElement!;
         const code = within(row).getByText(value, { selector: 'code', exact: true });
         expect(code.classList.contains('break-all')).toBe(label !== 'Username');
         const button = within(row).getByRole<HTMLButtonElement>('button', {
-          name: 'Copy',
+          name: `Copy ${copyTarget}`,
         });
         copyButtons.push(button);
         fireEvent.click(button);
         await waitFor(() => expect(clipboard).toHaveBeenNthCalledWith(index + 1, value));
-        expect(await within(row).findByRole('button', { name: 'Copied!' })).toBeVisible();
-        expect(screen.getAllByRole('button', { name: 'Copied!' })).toHaveLength(1);
+        expect(await within(row).findByRole('button', { name: `${label} copied` })).toBeVisible();
+        expect(screen.getAllByText('Copied!')).toHaveLength(1);
       }
       const tokenRow = screen.getByText('API token', { exact: true }).parentElement!;
       expect(
@@ -560,7 +607,7 @@ describe('native Settings credential setup and rotation through real API transpo
     clipboard.mockReturnValue(copy.promise);
     const downloadButton = screen.getByRole('button', { name: 'Download credentials' });
     const done = screen.getByRole('button', { name: "Done - I've Saved My Credentials" });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Copy' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy password' }));
     eventBus.emit('org_switched', 'fixture-estate');
     setApiToken('synthetic-later-token');
     copy.resolve();

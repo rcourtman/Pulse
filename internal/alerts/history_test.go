@@ -1160,3 +1160,26 @@ func TestRecentlyResolvedCarriesHandoverResolution(t *testing.T) {
 		t.Fatalf("recovered cpu alert = %+v, want an ordinary resolve with no resolution", recovered)
 	}
 }
+
+func TestClosedAlertsSinceLeavesOutOpenAlerts(t *testing.T) {
+	m := newTestManager(t)
+	now := time.Now()
+	closed := Alert{ID: "cpu-vm1", Type: "cpu", ResourceID: "vm1", StartTime: now.Add(-50 * time.Hour), LastSeen: now.Add(-49 * time.Hour)}
+	old := Alert{ID: "cpu-vm2", Type: "cpu", ResourceID: "vm2", StartTime: now.Add(-20 * 24 * time.Hour), LastSeen: now.Add(-19 * 24 * time.Hour)}
+	// The same alert firing again, still open.
+	open := Alert{ID: "cpu-vm1", Type: "cpu", ResourceID: "vm1", StartTime: now.Add(-time.Hour), LastSeen: now}
+	for _, alert := range []Alert{old, closed, open} {
+		m.historyManager.history = append(m.historyManager.history, HistoryEntry{Alert: alert, Timestamp: alert.LastSeen})
+	}
+	m.mu.Lock()
+	m.activeAlerts[open.ID] = &open
+	m.mu.Unlock()
+
+	got := m.ClosedAlertsSince(now.AddDate(0, 0, -7))
+	if len(got) != 1 {
+		t.Fatalf("closed alerts = %+v, want only the one that closed two days ago", got)
+	}
+	if !got[0].StartTime.Equal(closed.StartTime) || !got[0].ResolvedTime.Equal(closed.LastSeen) {
+		t.Fatalf("closed alert = %+v, want it from %s to %s", got[0], closed.StartTime, closed.LastSeen)
+	}
+}

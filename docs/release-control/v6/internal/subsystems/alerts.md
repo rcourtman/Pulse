@@ -332,6 +332,8 @@ list once while Pulse retries. Reserve the inbox check for sends that
 could have arrived. See `alertDestinationsPresentation.test.ts`.
 Keep each keyboard focus ring inside the scrolling activity list,
 including Technical details, the grouped alert and Open settings.
+Keep the group size visible before expansion, separate from the attempt
+count. The long-message browser case checks a group on phone and desktop.
 See `AlertDeliveryLogCard.test.tsx` and the delivery browser checks.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
@@ -4128,6 +4130,11 @@ summary disk ownership without a new agent report. Per-type defaults retain
 the existing normalization contract (zero is restored to the type default);
 this repair does not add a per-type Off setting. A nil effective filesystem
 threshold drops its pending run.
+
+`ClosedAlertsSince` in that file returns the saved history entries that had any
+activity since a given time and are no longer open, newest first. Reports use it
+because `GetRecentlyResolved` keeps only a few minutes. It only reads: it changes
+no alert, acknowledgement, history entry or notification.
 
 A node-side close is an ownership handover, not observed recovery: each released
 metric carries `moved_to_agent` and the identity/name of an agent actually

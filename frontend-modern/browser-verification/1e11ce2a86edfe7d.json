@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "af6bb42694fd526b22dfb34d994b5bbfc6dd4120",
+  "verified_at": "2027-01-02T07:11:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/aiPatrolCostPresentation.ts": "68aa081e3b5bc3a7e3e9fbd792dae397f985ae56c737afed0c13f9c58e1ec351"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production bundles of 2c5284a1abb (before) and af6bb42694f (after) rendered in Chromium via pulse-worker-browser on /settings/pulse-intelligence/patrol across 1440x900 light, 390x844 light, and 390x844 dark with zero page errors, zero console errors, and zero horizontal overflow.",
+    "Steady Patrol-only install within budget ($12 spent on Patrol, $12/month pace, $20 30-day budget): before falsely displayed amber warning 'At this pace Patrol would pass the budget this month and pause.'; after displays calm neutral preview with accurate spend and schedule suggestion.",
+    "Fresh install over budget ($0 unpriced spend, $30.50/month Claude Sonnet 5 every 6h, $20 30-day budget): before displayed neutral preview with no budget warning; after displays amber warning 'Nothing priced yet against your $20 30-day budget. At this pace Patrol would pass the budget this month and pause.'.",
+    "Mixed install genuinely over budget ($18.50 spent with $2.50 Patrol, $5.11/month Patrol pace, $20 30-day budget): amber warning preserved across all viewports and themes.",
+    "All 18 before/after screenshots copied to worker output directory and visually inspected."
+  ],
+  "interactions": [
+    "Loaded /settings/pulse-intelligence/patrol for all three scenarios across desktop light (1440x900), mobile light (390x844), and mobile dark (390x844), scrolled the Patrol cost preview card into view, inspected rendered tones and copy, and changed the Patrol schedule select ('How often') from Every 6 hours to Daily."
+  ]
+}

@@ -2,7 +2,8 @@ package ai
 
 import (
 	"context"
-	"sort"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -221,23 +222,24 @@ func DefaultTriggerManagerConfig() TriggerManagerConfig {
 
 // NewTriggerManager creates a new trigger manager
 func NewTriggerManager(cfg TriggerManagerConfig) *TriggerManager {
+	defaults := DefaultTriggerManagerConfig()
 	if cfg.MinResourceInterval <= 0 {
-		cfg.MinResourceInterval = 2 * time.Minute
+		cfg.MinResourceInterval = defaults.MinResourceInterval
 	}
 	if cfg.MinGlobalInterval <= 0 {
-		cfg.MinGlobalInterval = 30 * time.Second
+		cfg.MinGlobalInterval = defaults.MinGlobalInterval
 	}
 	if cfg.MaxPendingTriggers <= 0 {
-		cfg.MaxPendingTriggers = 10
+		cfg.MaxPendingTriggers = defaults.MaxPendingTriggers
 	}
 	if cfg.BaseInterval <= 0 {
-		cfg.BaseInterval = 15 * time.Minute
+		cfg.BaseInterval = defaults.BaseInterval
 	}
 	if cfg.BusyThreshold <= 0 {
-		cfg.BusyThreshold = 5
+		cfg.BusyThreshold = defaults.BusyThreshold
 	}
 	if cfg.EventWindow <= 0 {
-		cfg.EventWindow = 5 * time.Minute
+		cfg.EventWindow = defaults.EventWindow
 	}
 
 	return &TriggerManager{
@@ -249,8 +251,6 @@ func NewTriggerManager(cfg TriggerManagerConfig) *TriggerManager {
 		currentInterval:      cfg.BaseInterval,
 		busyThreshold:        cfg.BusyThreshold,
 		eventWindow:          cfg.EventWindow,
-		recentEvents:         make([]time.Time, 0),
-		pendingTriggers:      make([]PatrolScope, 0),
 		eventTriggerConfig: PatrolEventTriggerConfig{
 			AlertTriggersEnabled:   true,
 			AnomalyTriggersEnabled: true,
@@ -320,77 +320,60 @@ func (tm *TriggerManager) processPendingTriggers(ctx context.Context) {
 		return
 	}
 
-	// Compute adaptive global rate limit based on activity level
-	// When busy (currentInterval < baseInterval), process triggers faster
-	// When quiet (currentInterval > baseInterval), space them out more
+	now := time.Now()
+	tm.cleanupOldEventsLocked(now)
+	tm.updateAdaptiveInterval()
+	for rid, lastPatrol := range tm.lastPatrolByResource {
+		if now.Sub(lastPatrol) >= tm.minResourceInterval {
+			delete(tm.lastPatrolByResource, rid)
+		}
+	}
+
+	// Compute adaptive global rate limit based on activity level (clamped 10s..2m).
 	adaptiveGlobalInterval := tm.minGlobalInterval
 	if tm.baseInterval > 0 {
 		ratio := float64(tm.currentInterval) / float64(tm.baseInterval)
-		adaptiveGlobalInterval = time.Duration(float64(tm.minGlobalInterval) * ratio)
-		// Clamp to reasonable bounds: 10 seconds to 2 minutes
-		if adaptiveGlobalInterval < 10*time.Second {
-			adaptiveGlobalInterval = 10 * time.Second
-		}
+		adaptiveGlobalInterval = max(time.Duration(float64(tm.minGlobalInterval)*ratio), 10*time.Second)
 		if adaptiveGlobalInterval > 2*time.Minute {
 			adaptiveGlobalInterval = 2 * time.Minute
 		}
 	}
-
-	// Check global rate limit with adaptive interval
-	if time.Since(tm.lastGlobalPatrol) < adaptiveGlobalInterval {
+	if now.Sub(tm.lastGlobalPatrol) < adaptiveGlobalInterval {
 		tm.mu.Unlock()
 		return
 	}
 
-	// Get highest priority trigger
-	now := time.Now()
-	highestPriority := -1
-	highestIndex := -1
+	highestPriority, highestIndex := -1, -1
 	for i, trigger := range tm.pendingTriggers {
-		// Skip triggers that are waiting for retry backoff
 		if !trigger.RetryAfter.IsZero() && now.Before(trigger.RetryAfter) {
 			continue
 		}
-		if trigger.Priority > highestPriority {
-			// Check resource rate limit
-			if len(trigger.ResourceIDs) > 0 {
-				canRun := true
-				for _, rid := range trigger.ResourceIDs {
-					if lastPatrol, ok := tm.lastPatrolByResource[rid]; ok {
-						if time.Since(lastPatrol) < tm.minResourceInterval {
-							canRun = false
-							break
-						}
-					}
-				}
-				if !canRun {
-					continue
-				}
-			}
-			highestPriority = trigger.Priority
-			highestIndex = i
+		if trigger.Priority <= highestPriority {
+			continue
 		}
+		// Retries are governed by their explicit RetryAfter backoff; their prior
+		// dispatch was dropped before a Patrol run started.
+		if trigger.RetryCount == 0 && tm.resourceRateLimitedLocked(trigger.ResourceIDs, now) {
+			continue
+		}
+		highestPriority, highestIndex = trigger.Priority, i
 	}
-
 	if highestIndex < 0 {
 		tm.mu.Unlock()
 		return
 	}
 
-	// Remove trigger from queue
 	trigger := tm.pendingTriggers[highestIndex]
 	tm.pendingTriggers = append(tm.pendingTriggers[:highestIndex], tm.pendingTriggers[highestIndex+1:]...)
 
-	// Update rate limiting
-	tm.lastGlobalPatrol = time.Now()
+	tm.lastGlobalPatrol = now
 	for _, rid := range trigger.ResourceIDs {
-		tm.lastPatrolByResource[rid] = time.Now()
+		tm.lastPatrolByResource[rid] = now
 	}
 
 	callback := tm.onTrigger
 	tm.mu.Unlock()
 
-	// Execute callback outside lock
 	log.Info().
 		Str("reason", string(trigger.Reason)).
 		Int("priority", trigger.Priority).
@@ -401,16 +384,22 @@ func (tm *TriggerManager) processPendingTriggers(ctx context.Context) {
 	callback(ctx, trigger)
 }
 
+func (tm *TriggerManager) resourceRateLimitedLocked(resourceIDs []string, now time.Time) bool {
+	for _, rid := range resourceIDs {
+		if lastPatrol, ok := tm.lastPatrolByResource[rid]; ok && now.Sub(lastPatrol) < tm.minResourceInterval {
+			return true
+		}
+	}
+	return false
+}
+
 // SetEventTriggerConfig controls which event-driven trigger sources (alerts, anomalies)
 // are accepted. Manual, scheduled, startup, user_action, and verification triggers are unaffected.
 func (tm *TriggerManager) SetEventTriggerConfig(cfg PatrolEventTriggerConfig) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	tm.eventTriggerConfig = cfg
-	log.Info().
-		Bool("alert_triggers_enabled", cfg.AlertTriggersEnabled).
-		Bool("anomaly_triggers_enabled", cfg.AnomalyTriggersEnabled).
-		Msg("patrol event trigger config updated")
+	log.Info().Bool("alert_triggers_enabled", cfg.AlertTriggersEnabled).Bool("anomaly_triggers_enabled", cfg.AnomalyTriggersEnabled).Msg("patrol event trigger config updated")
 }
 
 // SetEventTriggerBlock pauses event-driven triggers without changing the user's
@@ -422,22 +411,16 @@ func (tm *TriggerManager) SetEventTriggerBlock(block PatrolEventTriggerBlock) {
 	isBlocked := tm.eventTriggerBlock.active()
 	tm.mu.Unlock()
 
-	switch {
-	case isBlocked:
-		log.Info().
-			Str("reason", block.Reason).
-			Msg("patrol event triggers blocked by runtime policy")
-	case wasBlocked:
+	if isBlocked {
+		log.Info().Str("reason", block.Reason).Msg("patrol event triggers blocked by runtime policy")
+	} else if wasBlocked {
 		log.Info().Msg("patrol event trigger runtime block cleared")
 	}
 }
 
 // SetEventTriggersEnabled is a compatibility wrapper for the legacy aggregate toggle.
 func (tm *TriggerManager) SetEventTriggersEnabled(enabled bool) {
-	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
-		AlertTriggersEnabled:   enabled,
-		AnomalyTriggersEnabled: enabled,
-	})
+	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{AlertTriggersEnabled: enabled, AnomalyTriggersEnabled: enabled})
 }
 
 // isEventDrivenTrigger returns true for trigger reasons that are event-driven
@@ -471,95 +454,122 @@ func (tm *TriggerManager) TriggerPatrol(scope PatrolScope) bool {
 	// Runtime policy blocks event-driven triggers without rewriting the
 	// configured alert/anomaly source preferences shown to the user.
 	if isEventDrivenTrigger(scope.Reason) && tm.eventTriggerBlock.active() {
-		log.Debug().
-			Str("reason", string(scope.Reason)).
-			Str("block_reason", tm.eventTriggerBlock.Reason).
-			Msg("event-driven patrol trigger rejected by runtime policy")
+		log.Debug().Str("reason", string(scope.Reason)).Str("block_reason", tm.eventTriggerBlock.Reason).Msg("event-driven patrol trigger rejected by runtime policy")
 		return false
 	}
-
-	// Gate event-driven triggers according to the canonical scoped trigger config
 	if isEventDrivenTrigger(scope.Reason) && !tm.eventTriggerConfig.allows(scope.Reason) {
-		log.Debug().
-			Str("reason", string(scope.Reason)).
-			Bool("alert_triggers_enabled", tm.eventTriggerConfig.AlertTriggersEnabled).
-			Bool("anomaly_triggers_enabled", tm.eventTriggerConfig.AnomalyTriggersEnabled).
-			Msg("event-driven patrol trigger rejected by trigger config")
+		log.Debug().Str("reason", string(scope.Reason)).Bool("alert_triggers_enabled", tm.eventTriggerConfig.AlertTriggersEnabled).Bool("anomaly_triggers_enabled", tm.eventTriggerConfig.AnomalyTriggersEnabled).Msg("event-driven patrol trigger rejected by trigger config")
 		return false
 	}
 
-	// Check for duplicate triggers (same reason and resources).
+	// Merge duplicate triggers without dropping distinct alerts, findings, or metrics.
 	// A repeat needs no room, so this comes before the queue limit.
 	for i := range tm.pendingTriggers {
 		if patrolTriggersEquivalent(tm.pendingTriggers[i], scope) {
-			// Update priority if new trigger is higher priority
-			if scope.Priority > tm.pendingTriggers[i].Priority {
-				tm.pendingTriggers[i].Priority = scope.Priority
-			}
-			log.Debug().
-				Str("reason", string(scope.Reason)).
-				Msg("Patrol trigger merged with existing")
+			mergePendingTrigger(&tm.pendingTriggers[i], scope)
+			log.Debug().Str("reason", string(scope.Reason)).Msg("Patrol trigger merged with existing")
 			return true
 		}
 	}
 
-	// Check if queue is full
 	if len(tm.pendingTriggers) >= tm.maxPendingTriggers {
-		// Replace lowest priority if new trigger is higher priority
-		lowestPriority := scope.Priority
-		lowestIndex := -1
+		lowestPriority, lowestIndex := scope.Priority, -1
 		for i, t := range tm.pendingTriggers {
 			if t.Priority < lowestPriority {
-				lowestPriority = t.Priority
-				lowestIndex = i
+				lowestPriority, lowestIndex = t.Priority, i
 			}
 		}
 		if lowestIndex < 0 {
-			log.Debug().
-				Str("reason", string(scope.Reason)).
-				Msg("Patrol trigger rejected: queue full and lower priority")
+			log.Debug().Str("reason", string(scope.Reason)).Msg("Patrol trigger rejected: queue full and lower priority")
 			return false
 		}
-		// Remove lowest priority trigger
 		tm.pendingTriggers = append(tm.pendingTriggers[:lowestIndex], tm.pendingTriggers[lowestIndex+1:]...)
 	}
 
-	// Record event for adaptive interval
-	tm.recentEvents = append(tm.recentEvents, time.Now())
-	tm.cleanupOldEvents()
+	// Only new triggers count toward adaptive busy-mode detection; retries do not.
+	now := time.Now()
+	if scope.RetryCount == 0 {
+		tm.recentEvents = append(tm.recentEvents, now)
+	}
+	tm.cleanupOldEventsLocked(now)
 	tm.updateAdaptiveInterval()
 
-	// Add to queue
 	tm.pendingTriggers = append(tm.pendingTriggers, scope)
-
-	log.Debug().
-		Str("reason", string(scope.Reason)).
-		Int("queue_size", len(tm.pendingTriggers)).
-		Msg("Patrol trigger queued")
-
+	log.Debug().Str("reason", string(scope.Reason)).Int("queue_size", len(tm.pendingTriggers)).Msg("Patrol trigger queued")
 	return true
 }
 
+func mergePendingTrigger(existing *PatrolScope, incoming PatrolScope) {
+	promoted := incoming.Priority > existing.Priority
+	if promoted {
+		existing.Priority = incoming.Priority
+	}
+	if incoming.Depth > existing.Depth {
+		existing.Depth = incoming.Depth
+	}
+	freshOverSustained := existing.AlertSustained && !incoming.AlertSustained
+	if freshOverSustained {
+		existing.AlertSustained = false
+	}
+	if promoted || freshOverSustained || (incoming.Priority == existing.Priority && incoming.AlertSustained == existing.AlertSustained && incoming.RetryCount <= existing.RetryCount) {
+		if incoming.Context != "" {
+			existing.Context = incoming.Context
+		}
+		if incoming.AlertContext != nil {
+			existing.AlertContext = incoming.AlertContext
+		}
+	}
+	if len(existing.ResourceTypes) == 0 && len(incoming.ResourceTypes) > 0 {
+		existing.ResourceTypes = incoming.ResourceTypes
+	}
+	if !existing.RetryAfter.IsZero() {
+		if incoming.RetryAfter.IsZero() {
+			existing.RetryAfter = time.Time{}
+			existing.RetryCount = 0
+		} else if incoming.RetryAfter.Before(existing.RetryAfter) {
+			existing.RetryAfter = incoming.RetryAfter
+		}
+	}
+}
+
+func anomalyTriggerMetric(ctx string) string {
+	rest, ok := strings.CutPrefix(ctx, "Anomaly: ")
+	if !ok {
+		return ctx
+	}
+	metric, _, _ := strings.Cut(rest, " (")
+	return metric
+}
+
 func patrolTriggersEquivalent(left, right PatrolScope) bool {
-	if left.Reason != right.Reason || !slicesEqual(left.ResourceIDs, right.ResourceIDs) {
+	if left.Reason != right.Reason || left.AlertIdentifier != right.AlertIdentifier ||
+		left.FindingID != right.FindingID || !slicesEqual(left.ResourceIDs, right.ResourceIDs) {
 		return false
 	}
-	if left.Reason != TriggerReasonObjectiveEvidence && left.Reason != TriggerReasonObjectiveChanged {
+	switch left.Reason {
+	case TriggerReasonAnomalyDetected:
+		return anomalyTriggerMetric(left.Context) == anomalyTriggerMetric(right.Context)
+	case TriggerReasonObjectiveEvidence, TriggerReasonObjectiveChanged:
+		if left.ObjectiveContext == nil || right.ObjectiveContext == nil {
+			return left.ObjectiveContext == nil && right.ObjectiveContext == nil
+		}
+		return left.ObjectiveContext.ObjectiveID == right.ObjectiveContext.ObjectiveID &&
+			left.ObjectiveContext.Revision == right.ObjectiveContext.Revision &&
+			left.ObjectiveContext.ObserverID == right.ObjectiveContext.ObserverID &&
+			left.ObjectiveContext.ObserverVersion == right.ObjectiveContext.ObserverVersion
+	default:
 		return true
 	}
-	if left.ObjectiveContext == nil || right.ObjectiveContext == nil {
-		return left.ObjectiveContext == nil && right.ObjectiveContext == nil
-	}
-	return left.ObjectiveContext.ObjectiveID == right.ObjectiveContext.ObjectiveID &&
-		left.ObjectiveContext.Revision == right.ObjectiveContext.Revision &&
-		left.ObjectiveContext.ObserverID == right.ObjectiveContext.ObserverID &&
-		left.ObjectiveContext.ObserverVersion == right.ObjectiveContext.ObserverVersion
 }
 
 // cleanupOldEvents removes events outside the event window
 func (tm *TriggerManager) cleanupOldEvents() {
-	cutoff := time.Now().Add(-tm.eventWindow)
-	kept := make([]time.Time, 0, len(tm.recentEvents))
+	tm.cleanupOldEventsLocked(time.Now())
+}
+
+func (tm *TriggerManager) cleanupOldEventsLocked(now time.Time) {
+	cutoff := now.Add(-tm.eventWindow)
+	kept := tm.recentEvents[:0]
 	for _, t := range tm.recentEvents {
 		if t.After(cutoff) {
 			kept = append(kept, t)
@@ -570,16 +580,12 @@ func (tm *TriggerManager) cleanupOldEvents() {
 
 // updateAdaptiveInterval adjusts the scheduled interval based on activity
 func (tm *TriggerManager) updateAdaptiveInterval() {
-	eventCount := len(tm.recentEvents)
-
-	if eventCount >= tm.busyThreshold {
-		// Busy mode: reduce interval to 5 minutes
+	switch eventCount := len(tm.recentEvents); {
+	case eventCount >= tm.busyThreshold:
 		tm.currentInterval = 5 * time.Minute
-	} else if eventCount == 0 {
-		// Quiet mode: extend interval to 30 minutes
+	case eventCount == 0:
 		tm.currentInterval = 30 * time.Minute
-	} else {
-		// Normal mode: use base interval
+	default:
 		tm.currentInterval = tm.baseInterval
 	}
 }
@@ -644,22 +650,13 @@ func slicesEqual(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
-	if len(a) == 0 {
-		return true
+	if len(a) <= 1 {
+		return slices.Equal(a, b)
 	}
-	if len(a) == 1 {
-		return a[0] == b[0]
-	}
-	aSorted := append([]string(nil), a...)
-	bSorted := append([]string(nil), b...)
-	sort.Strings(aSorted)
-	sort.Strings(bSorted)
-	for i := range aSorted {
-		if aSorted[i] != bSorted[i] {
-			return false
-		}
-	}
-	return true
+	aSorted, bSorted := slices.Clone(a), slices.Clone(b)
+	slices.Sort(aSorted)
+	slices.Sort(bSorted)
+	return slices.Equal(aSorted, bSorted)
 }
 
 func patrolScopeResourceTypes(resourceType string) []string {

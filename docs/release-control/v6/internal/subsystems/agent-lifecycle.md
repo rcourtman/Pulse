@@ -3589,6 +3589,8 @@ update, or rollback transport. The server updater's own downgrade guard and
 self-update plumbing: they roll the Pulse server binary and its local
 backups, never agent binaries, and agent lifecycle surfaces must not key
 enrollment, update liveness, or fleet-control semantics off them.
+The reason `GET /api/updates/check` gives for a failed check is about the Pulse
+server's own release lookup. It is not an agent update or connection state.
 The authenticated `GET /api/updates/release-notes` projection follows the same
 server-only boundary: it reads the exact published notes for the running Pulse
 server release and must not be used as agent version, enrollment, update
@@ -12022,6 +12024,11 @@ no actions, and changes no capability, token, or binding state.
 Persisted report attempts and email retries retain that boundary. Recovery of a
 report delivery never replays an infrastructure action or grants an agent new
 execution authority.
+
+Missed-run records, the startup delay and the alert, availability and peak
+figures in `internal/api/report_schedules.go` and the other reporting handlers
+only read stored monitoring data. They send agents nothing and change no
+registration, token or profile.
 
 The 23 October 2026 change to how the digest counts investigation runs, and to
 how `internal/api/patrol_digest_email.go` words their outcomes, is read-only

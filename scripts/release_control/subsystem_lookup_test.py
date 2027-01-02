@@ -436,14 +436,14 @@ class SubsystemLookupTest(unittest.TestCase):
                 )
 
     def test_lookup_paths_normalizes_workspace_relative_cross_repo_runtime_paths(self) -> None:
-        result = lookup_paths(["repos/pulse-pro/scripts/grandfathered_recurring_cutover_preview.py"])
+        result = lookup_paths(["repos/pulse-pro/license-server/grandfathering.go"])
         self.assertEqual(result["unowned_runtime_files"], [])
         self.assertEqual(
             {item["subsystem"] for item in result["impacted_subsystems"]},
             {"cloud-paid"},
         )
         file_entry = result["files"][0]
-        self.assertEqual(file_entry["path"], "pulse-pro:scripts/grandfathered_recurring_cutover_preview.py")
+        self.assertEqual(file_entry["path"], "pulse-pro:license-server/grandfathering.go")
         self.assertEqual(file_entry["classification"], "runtime")
         self.assertEqual(
             {match["subsystem"] for match in file_entry["matches"]},

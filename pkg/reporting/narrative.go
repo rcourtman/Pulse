@@ -236,13 +236,13 @@ func heuristicObservations(in NarrativeInput) []NarrativeBullet {
 
 	resolved := 0
 	for _, alert := range in.Alerts {
-		if alert.Recovered() {
+		if alert.recoveredWithin(in.Period) {
 			resolved++
 		}
 	}
 	if resolved > 0 {
 		obs = append(obs, NarrativeBullet{
-			Text:     fmt.Sprintf("%d alerts were triggered and resolved during this period", resolved),
+			Text:     resolvedAlertsText(resolved, "this period"),
 			Severity: NarrativeSeverityInfo,
 		})
 	}

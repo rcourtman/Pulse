@@ -617,7 +617,7 @@ func (m *Manager) CheckForUpdatesWithOptions(ctx context.Context, options Update
 				LatestVersion:  currentInfo.Version,
 				DownloadURL:    "",
 				IsPrerelease:   currentVer.IsPrerelease(),
-				Warning:        "Update check temporarily unavailable because GitHub rate limit was reached. Try again in a few minutes.",
+				Warning:        gitHubRateLimitMessage,
 			}
 			m.publishCheckStatus(statusTicket, "idle", 0, "GitHub rate limit reached during update check")
 			return info, nil
