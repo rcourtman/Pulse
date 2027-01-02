@@ -4798,6 +4798,8 @@ or grant scopes to a Pulse agent. Pulse agent tokens and lifecycle credentials
 must not be projected into the provider child process. Any future design that
 distributes subscription CLI state or authentication through an agent requires
 a separate agent-lifecycle contract change and verification.
+The `openai_headers` values saved there are provider credentials too, and are
+never sent to a Pulse agent.
 
 Patrol investigation evidence copied by
 `internal/api/patrol_action_broker.go` into an action's broker-owned origin is

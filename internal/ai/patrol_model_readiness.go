@@ -435,6 +435,9 @@ func (s *Service) patrolModelReadinessCacheKey(cfg *config.AIConfig, providerNam
 		endpoint = strings.TrimSpace(cfg.ZaiBaseURL)
 	}
 	credentialMaterial := cfg.GetAPIKeyForProvider(providerName)
+	if providerName == config.AIProviderOpenAI {
+		credentialMaterial += cfg.OpenAIHeaderMaterial()
+	}
 	if providerName == config.AIProviderOllama {
 		credentialMaterial = cfg.OllamaUsername + "\n" + cfg.OllamaPassword
 	}

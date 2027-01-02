@@ -3,6 +3,13 @@ import type { AIProviderHealthStatus } from '@/utils/aiProviderHealthPresentatio
 import { getProviderFromModelId } from '@/utils/aiProviderPresentation';
 import type { AIProvider, AIProviderTestResult, AISettings as AISettingsType } from '@/types/ai';
 
+export type AIRequestHeaderForm = {
+  name: string;
+  value: string;
+  /** The name a value is saved under. The server never returns the value. */
+  savedName?: string;
+};
+
 export type AIProviderCredentialsFormState = {
   anthropicApiKey: string;
   openaiApiKey: string;
@@ -21,6 +28,7 @@ export type AIProviderCredentialsFormState = {
   ollamaPassword: string;
   clearOllamaPassword: boolean;
   openaiBaseUrl: string;
+  openaiHeaders: AIRequestHeaderForm[];
   zaiBaseUrl: string;
   codexSubscriptionEnabled: boolean;
   claudeSubscriptionEnabled: boolean;
@@ -47,9 +55,42 @@ type AIProviderConfig = {
     placeholder: string;
     type?: 'url' | 'text' | 'password';
     helperText?: string;
+    /** Extra request headers, offered once this URL is filled in. */
+    headersField?: 'openaiHeaders';
   }>;
   clearTitle: string;
 };
+
+export const aiRequestHeadersFromSettings = (
+  headers: AISettingsType['openai_headers'],
+): AIRequestHeaderForm[] =>
+  (headers ?? []).map(({ name }) => ({ name, value: '', savedName: name }));
+
+/** True while leaving the value blank keeps the saved one. */
+export const isAIRequestHeaderValueSaved = (header: AIRequestHeaderForm): boolean =>
+  header.value === '' && header.savedName?.toLowerCase() === header.name.trim().toLowerCase();
+
+/** A saved value is never sent to another server, so a new origin needs it again. */
+export const aiRequestHeadersNeedReentry = (
+  headers: AIRequestHeaderForm[],
+  savedUrl: string,
+  url: string,
+): boolean => {
+  if (!headers.some(isAIRequestHeaderValueSaved)) return false;
+  try {
+    return new URL(savedUrl).origin !== new URL(url.trim()).origin;
+  } catch {
+    return false;
+  }
+};
+
+export const aiRequestHeadersPayload = (headers: AIRequestHeaderForm[]) =>
+  headers
+    .filter((header) => header.name.trim() || header.value)
+    .map((header) => ({
+      name: header.name.trim(),
+      ...(isAIRequestHeaderValueSaved(header) ? {} : { value: header.value }),
+    }));
 
 export type ProviderHealthState = {
   status: AIProviderHealthStatus;
@@ -144,6 +185,7 @@ export const AI_PROVIDER_CONFIGS: AIProviderConfig[] = [
         type: 'url',
         helperText:
           'Use llama.cpp, LocalAI, LM Studio, or another OpenAI-compatible endpoint. Leave the API key blank when the endpoint does not require one.',
+        headersField: 'openaiHeaders',
       },
     ],
   },

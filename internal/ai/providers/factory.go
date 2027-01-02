@@ -27,7 +27,11 @@ func NewForProvider(cfg *config.AIConfig, provider, model string) (Provider, err
 			return nil, fmt.Errorf("%s API key not configured", config.AIProviderDisplayName(provider))
 		}
 		baseURL := cfg.GetBaseURLForProvider(provider)
-		return NewOpenAICompatibleClient(provider, apiKey, model, baseURL, timeout), nil
+		client := NewOpenAICompatibleClient(provider, apiKey, model, baseURL, timeout)
+		if provider == config.AIProviderOpenAI {
+			client.setExtraHeaders(cfg.OpenAIRequestHeaders())
+		}
+		return client, nil
 	}
 
 	switch provider {

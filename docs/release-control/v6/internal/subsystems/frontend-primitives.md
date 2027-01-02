@@ -9312,6 +9312,9 @@ Provider-specific settings fields inside
 `aiSettingsModel.ts` `extraFields`, including Ollama `keep_alive`, so the
 shared provider panel owns framing, labels, help affordances, helper copy, and
 form binding instead of adding provider-local bespoke controls.
+An extra field with `headersField` also offers `AIRequestHeaders.tsx`, a closed
+disclosure below that URL once it is filled in. It shows saved header names and
+never their values, and asks for the values again when the URL's origin changes.
 That same AI settings boundary now also owns
 `frontend-modern/src/utils/aiSettingsPresentation.ts`, so shared loading,
 empty, OAuth, action/error, shell-description, and workload-discovery copy

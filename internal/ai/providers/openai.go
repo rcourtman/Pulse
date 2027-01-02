@@ -53,6 +53,9 @@ type OpenAIClient struct {
 	// gatewaySessionID is a random ID that stays the same for the life of the
 	// client. Only the OpenCode gateway receives it (#7409).
 	gatewaySessionID string
+	// extraHeaders are the operator's own headers for a custom endpoint. Their
+	// values can be secrets.
+	extraHeaders map[string]string
 	// completionBudgetLearned records that this endpoint rejected max_tokens
 	// and asked for max_completion_tokens, so every later request sends the
 	// budget in that field without paying another round trip (#1837).
@@ -115,6 +118,33 @@ func NewOpenAICompatibleClient(providerName, apiKey, model, baseURL string, time
 		gatewaySessionID:        "ses_" + uuid.NewString(),
 		streamChunkTimeout:      boundedOpenAIStreamChunkTimeout(timeout),
 		streamFirstChunkTimeout: timeout,
+	}
+}
+
+// setExtraHeaders adds the operator's headers to every request to the endpoint.
+// net/http replays them on each redirect hop, so a client that has any refuses
+// to leave the configured origin.
+func (c *OpenAIClient) setExtraHeaders(headers map[string]string) {
+	if len(headers) == 0 {
+		return
+	}
+	c.extraHeaders = headers
+	for _, client := range []*http.Client{c.client, c.streamClient} {
+		if masking, ok := client.Transport.(*keyMaskingTransport); ok {
+			for name := range headers {
+				masking.extraHeaders = append(masking.extraHeaders, name)
+			}
+		}
+		next := client.CheckRedirect
+		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if err := sameOriginRedirectPolicy(req, via); err != nil {
+				return err
+			}
+			if next != nil {
+				return next(req, via)
+			}
+			return nil
+		}
 	}
 }
 
@@ -511,6 +541,9 @@ func (c *OpenAIClient) shouldSendReasoningContent() bool {
 }
 
 func (c *OpenAIClient) applyProviderHeaders(req *http.Request) {
+	for name, value := range c.extraHeaders {
+		req.Header.Set(name, value)
+	}
 	// OpenCode refuses Go plan completions that carry no session ID, and asks
 	// clients to name themselves (#7409).
 	if strings.EqualFold(req.URL.Hostname(), opencodeHost) {

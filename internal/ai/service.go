@@ -4679,6 +4679,10 @@ func buildModelsCacheKey(cfg *config.AIConfig) string {
 
 	b.WriteString("|openai_base=")
 	b.WriteString(cfg.OpenAIBaseURL)
+	if headers := cfg.OpenAIHeaderMaterial(); headers != "" {
+		b.WriteString("|openai_headers=")
+		b.WriteString(credentialCacheDigest(headers))
+	}
 	b.WriteString("|ollama_base=")
 	b.WriteString(cfg.OllamaBaseURL)
 	b.WriteString("|ollama_auth=")

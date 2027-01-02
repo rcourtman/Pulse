@@ -5528,6 +5528,12 @@ egress guardrails.
 scheme, embedded userinfo, query string, fragment, or non-host-local path is
 refused with HTTP 400 instead of reaching provider construction or the
 secret-following origin comparison.
+`AIConfig.OpenAIHeaders` holds extra request headers for a custom `openai_base_url`, encrypted in `ai.enc`
+like the API keys. `NormalizeAIProviderHeaders` refuses invalid, reserved and oversized headers. The
+OpenAI client sends them on every request to the endpoint, refuses redirects to another origin while it
+has any, and masks their values in error responses as it does keys. Model and readiness cache keys hold
+only keyed digests of them. Proof: `internal/ai/providers/openai_headers_test.go`,
+`internal/config/ai_headers_test.go`, `TestCacheKeysTrackOpenAIHeaderChanges`.
 That same operator-facing vocabulary rule applies to the runtime usage surface:
 `frontend-modern/src/components/AI/AICostDashboard.tsx` must present provider
 usage and spend backing Pulse Assistant and Patrol rather than generic `AI`

@@ -1272,6 +1272,55 @@ describe('AISettings OpenAI-compatible provider lifecycle', () => {
     expect(updateSettingsMock.mock.calls[0]?.[0]).not.toHaveProperty('openai_api_key');
   });
 
+  it('offers request headers only for a custom endpoint and keeps saved values hidden', async () => {
+    const configured = {
+      ...baseSettings(),
+      openai_configured: true,
+      openai_base_url: 'https://gateway.example/v1',
+      openai_headers: [
+        { name: 'cf-aig-gateway-id', value_set: true },
+        { name: 'x-old', value_set: true },
+      ],
+      configured_providers: ['openai' as const],
+    };
+    getSettingsMock.mockResolvedValue(configured);
+    updateSettingsMock.mockResolvedValue(configured);
+    const save = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save provider settings/i }));
+      await waitFor(() => expect(updateSettingsMock).toHaveBeenCalled());
+      const payload = updateSettingsMock.mock.calls[0]?.[0];
+      updateSettingsMock.mockClear();
+      await waitFor(() => expect(screen.getByText('Add header')).toBeEnabled());
+      return payload;
+    };
+
+    renderComponent();
+    fireEvent.click(await screen.findByRole('button', { name: /openai/i }));
+    const url = await screen.findByLabelText('OpenAI Custom Base URL');
+    expect(screen.getByLabelText('OpenAI request header 1 value')).toHaveValue('');
+    expect(await save()).not.toHaveProperty('openai_headers');
+
+    fireEvent.click(screen.getByLabelText('Remove OpenAI request header 2'));
+    fireEvent.click(screen.getByText('Add header'));
+    fireEvent.input(screen.getByLabelText('OpenAI request header 2 name'), {
+      target: { value: 'x-token' },
+    });
+    fireEvent.input(screen.getByLabelText('OpenAI request header 2 value'), {
+      target: { value: 'secret' },
+    });
+    expect(await save()).toMatchObject({
+      openai_headers: [{ name: 'cf-aig-gateway-id' }, { name: 'x-token', value: 'secret' }],
+    });
+
+    fireEvent.input(url, { target: { value: 'https://gateway.example/v2' } });
+    expect(screen.queryByText(/Server changed/)).not.toBeInTheDocument();
+    fireEvent.input(url, { target: { value: 'https://other.example/v1' } });
+    expect(screen.getByText(/Server changed/)).toBeInTheDocument();
+
+    fireEvent.input(url, { target: { value: '' } });
+    expect(screen.queryByText('Request headers')).not.toBeInTheDocument();
+  });
+
   it('removes endpoint, credentials, and selected models through the lifecycle API', async () => {
     const configured = {
       ...baseSettings(),

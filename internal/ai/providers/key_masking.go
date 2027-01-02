@@ -18,6 +18,9 @@ const maxMaskedErrorBytes = 1 << 20
 // error text, which Pulse logs and shows.
 type keyMaskingTransport struct {
 	base http.RoundTripper
+	// extraHeaders names the operator's own request headers, whose values can
+	// be secrets too.
+	extraHeaders []string
 }
 
 // maskKeysInErrors applies keyMaskingTransport to a provider's client.
@@ -35,7 +38,7 @@ func (t *keyMaskingTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	if err != nil || resp.StatusCode < http.StatusBadRequest || resp.Body == nil {
 		return resp, err
 	}
-	credentials := requestCredentials(req)
+	credentials := requestCredentials(req, t.extraHeaders)
 	if len(credentials) == 0 {
 		return resp, nil
 	}
@@ -64,7 +67,7 @@ func (t *keyMaskingTransport) CloseIdleConnections() {
 	}
 }
 
-func requestCredentials(req *http.Request) []string {
+func requestCredentials(req *http.Request, extraHeaders []string) []string {
 	var found []string
 	add := func(value string) {
 		// Local servers often take a dummy key such as "x". Hiding a short one
@@ -75,6 +78,13 @@ func requestCredentials(req *http.Request) []string {
 	}
 	add(req.Header.Get("x-api-key"))
 	add(req.Header.Get(geminiAPIKeyHeader))
+	for _, name := range extraHeaders {
+		value := req.Header.Get(name)
+		add(value)
+		if _, token, ok := strings.Cut(value, " "); ok {
+			add(token)
+		}
+	}
 	if _, password, ok := req.BasicAuth(); ok {
 		add(password)
 	}

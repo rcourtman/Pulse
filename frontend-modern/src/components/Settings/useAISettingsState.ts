@@ -5,10 +5,13 @@ import { runPatrolModelReadiness, type PatrolModelReadinessResponse } from '@/ap
 import { getPatrolCostPreview, getPatrolModelGuidance } from '@/api/aiPatrolCost';
 import {
   AI_PROVIDERS,
+  aiRequestHeadersFromSettings,
+  aiRequestHeadersPayload,
   createInitialProviderHealth,
   getAIProviderConfig,
   isModelProviderConfigured,
   isAIProviderConfigured,
+  type AIRequestHeaderForm,
   type ProviderHealthState,
   type ProviderTestResult,
 } from '@/components/Settings/aiSettingsModel';
@@ -64,7 +67,7 @@ interface AISettingsStateOptions {
 
 const AI_SETTINGS_PROVIDER_PAYLOAD_FIELDS: Record<AIProvider, string[]> = {
   anthropic: ['anthropic_api_key'],
-  openai: ['openai_api_key', 'openai_base_url'],
+  openai: ['openai_api_key', 'openai_base_url', 'openai_headers'],
   openrouter: ['openrouter_api_key'],
   deepseek: ['deepseek_api_key'],
   zai: ['zai_api_key', 'zai_base_url'],
@@ -416,6 +419,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     ollamaPassword: '',
     clearOllamaPassword: false,
     openaiBaseUrl: '',
+    openaiHeaders: [] as AIRequestHeaderForm[],
     zaiBaseUrl: '',
     codexSubscriptionEnabled: false,
     claudeSubscriptionEnabled: false,
@@ -522,6 +526,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         ollamaPassword: '',
         clearOllamaPassword: false,
         openaiBaseUrl: '',
+        openaiHeaders: [],
         zaiBaseUrl: '',
         codexSubscriptionEnabled: false,
         claudeSubscriptionEnabled: false,
@@ -569,6 +574,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       ollamaPassword: '',
       clearOllamaPassword: false,
       openaiBaseUrl: data.openai_base_url || '',
+      openaiHeaders: aiRequestHeadersFromSettings(data.openai_headers),
       zaiBaseUrl: data.zai_base_url || '',
       codexSubscriptionEnabled: Boolean(data.codex_subscription_enabled),
       claudeSubscriptionEnabled: Boolean(data.claude_subscription_enabled),
@@ -619,7 +625,10 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     const dropped = new Set<string>([
       'enabled',
       ...(config.inputField ? [config.inputField] : []),
-      ...(config.extraFields ?? []).map((field) => field.inputField),
+      ...(config.extraFields ?? []).flatMap((field) => [
+        field.inputField,
+        ...(field.headersField ? [field.headersField] : []),
+      ]),
       ...(provider === 'ollama' ? ['clearOllamaPassword'] : []),
     ]);
     const kept = Object.entries(untrack(() => ({ ...form }))).filter(
@@ -1171,6 +1180,14 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       }
       if (form.openaiBaseUrl !== (settings()?.openai_base_url || '')) {
         payload.openai_base_url = form.openaiBaseUrl.trim();
+      }
+      // Clearing the URL drops its headers on the server.
+      if (
+        form.openaiBaseUrl.trim() &&
+        JSON.stringify(form.openaiHeaders) !==
+          JSON.stringify(aiRequestHeadersFromSettings(settings()?.openai_headers))
+      ) {
+        payload.openai_headers = aiRequestHeadersPayload(form.openaiHeaders);
       }
       if (form.zaiBaseUrl !== (settings()?.zai_base_url || '')) {
         payload.zai_base_url = form.zaiBaseUrl.trim();
