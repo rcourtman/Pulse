@@ -175,6 +175,8 @@ type Router struct {
 	patrolLifecycleMu              sync.Mutex
 	startedPatrolOrgs              map[string]bool
 	startedWatchOrgs               map[string]func(*monitoring.Monitor) // points an organisation's watches at the monitor in use
+	patrolLoopStops                map[string][]func()                  // stops each organisation's baseline loops and waits for them
+	patrolMonitors                 patrolMonitors                       // which monitor each organisation's intelligence services read from
 	patrolAlertSources             patrolAlertSources                   // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints
@@ -785,6 +787,13 @@ func (r *Router) setupRoutes() {
 	}
 	if deployStore != nil {
 		r.deployStore = deployStore
+		// Nothing follows the previous process's jobs any more. Close them before
+		// this one can start any, so they can be retried and block no new install.
+		if closed, err := deployStore.FailUnfinishedJobs(context.Background(), "Pulse restarted before this job finished"); err != nil {
+			log.Error().Err(err).Msg("Failed to close deployments left unfinished by a restart")
+		} else if closed > 0 {
+			log.Warn().Int("jobs", closed).Msg("Closed deployments left unfinished by a restart")
+		}
 		if r.monitor != nil {
 			r.deployHandlers = NewDeployHandlers(deployStore, r.monitor, r.agentExecServer, r.resolvePublicURL, r.config, r.persistence)
 			r.deployHandlers.SetMonitorResolver(func(ctx context.Context) *monitoring.Monitor {

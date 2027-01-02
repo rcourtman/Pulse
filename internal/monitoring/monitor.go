@@ -1403,6 +1403,7 @@ type Monitor struct {
 	deadMan                        *deadManRuntime
 	deadManProgressUnixNano        atomic.Int64
 	agentReportApplies             agentReportApplyProgress // agent intake progress for the external watchdog
+	agentReportIntake              agentReportIntake        // refuses agent reports once the monitor stops
 	deadManConfigMu                sync.RWMutex
 	deadManConfig                  notifications.DeadManConfig
 	deadManConfigLoadErr           error
@@ -10437,6 +10438,11 @@ func (m *Monitor) Stop() {
 func (m *Monitor) stop() error {
 	m.retired.Store(true)
 	log.Info().Msg("stopping monitor")
+
+	// Agent reports run on request goroutines, so nothing below waits for them.
+	if !m.agentReportIntake.stop(agentReportIntakeDrainTimeout) {
+		log.Warn().Dur("timeout", agentReportIntakeDrainTimeout).Msg("timed out waiting for agent reports before stopping the monitor")
+	}
 
 	// Also cover monitors stopped before Start. Refuse new replay admissions,
 	// finish the current occurrence, and checkpoint before closing any stores.

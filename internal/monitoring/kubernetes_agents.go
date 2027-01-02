@@ -100,6 +100,10 @@ func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
 func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.KubernetesCluster{}, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()
@@ -153,6 +157,11 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Msg("Kubernetes cluster ID is held by another API token, keeping this agent on its own cluster record")
 		identifier = resolved
 	}
+
+	// A removal waits for a report that is already past the check below. Without
+	// that, such a report lists the cluster again after it was removed. The lock
+	// is per cluster, so other clusters never wait for this one.
+	defer m.lockKubernetesReportApplication(identifier)()
 
 	// Check if this cluster was deliberately removed - reject report to prevent resurrection
 	m.mu.RLock()
@@ -1206,6 +1215,8 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	if clusterID == "" {
 		return models.KubernetesCluster{}, fmt.Errorf("kubernetes cluster id is required")
 	}
+
+	defer m.lockKubernetesReportApplication(clusterID)()
 
 	cluster, removed := m.state.RemoveKubernetesCluster(clusterID)
 	if !removed {

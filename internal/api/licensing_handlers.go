@@ -66,6 +66,7 @@ type LicenseHandlers struct {
 	hostedMode                bool
 	cfg                       *config.Config
 	services                  sync.Map // map[string]*licenseService
+	serviceInits              sync.Map // map[string]*sync.Mutex, held while an org's service is created
 	purchaseReturnRedemptions *purchaseReturnRedemptionStore
 	monitor                   *monitoring.Monitor
 	mtMonitor                 *monitoring.MultiTenantMonitor
@@ -466,6 +467,19 @@ func (h *LicenseHandlers) getTenantComponents(ctx context.Context) (*licenseServ
 		return nil, nil, err
 	}
 
+	// Only one request creates the service. Creating it can exchange a v5
+	// license, and the answer to a second exchange could be saved over a key
+	// that was entered in the meantime.
+	initLock, _ := h.serviceInits.LoadOrStore(orgID, &sync.Mutex{})
+	initMu := initLock.(*sync.Mutex)
+	initMu.Lock()
+	unlockInit := sync.OnceFunc(initMu.Unlock)
+	defer unlockInit()
+	if _, ok := h.services.Load(orgID); ok {
+		unlockInit()
+		return h.getTenantComponents(ctx)
+	}
+
 	service := newLicenseService()
 	service.SetClientVersion(h.runtimeVersion)
 	service.SetRuntimeIdentity(h.currentRuntimeIdentity())
@@ -556,6 +570,7 @@ func (h *LicenseHandlers) getTenantComponents(ctx context.Context) (*licenseServ
 	// Use LoadOrStore to avoid racing with concurrent first requests for the same org.
 	// If another goroutine stored first, use its service and let ours be GC'd.
 	actual, loaded := h.services.LoadOrStore(orgID, service)
+	unlockInit()
 	if loaded {
 		service.StopGrantRefresh()           // stop our orphaned refresh loop if started
 		service.StopInstallationStatusPoll() // stop our orphaned status poller if started

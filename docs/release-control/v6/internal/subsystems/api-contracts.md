@@ -2408,6 +2408,13 @@ checks. CSRF bootstrap checks may snapshot local auth, API-token, and proxy
 secret presence under that same lock, then evaluate SSO provider state outside
 the config lock.
 
+Host, Docker and Kubernetes report handlers answer `503 tenant_unavailable` when
+the monitor they resolved was stopped before it applied the report, for example
+during a configuration reload. Agents keep a report that failed this way and send
+it again. A `200` would acknowledge a report that the replacement monitor never
+sees. Rejected reports keep `400 invalid_report`.
+`internal/api/agent_report_stopped_monitor_test.go` covers the three handlers.
+
 WebSocket state refreshes triggered by API handlers are invalidation signals,
 not a parallel API payload contract. `internal/api/agent_handlers_base.go` and
 `internal/api/alerting/alerts.go` may check subscriber counts, then call
@@ -11879,6 +11886,16 @@ signed command decision and the signed settings payload, restricted to the
 agent-applied settings key schema, rather than treating `desiredConfig` itself
 as a direct member of that signature payload.
 
+Agent profile writes name their author and refuse settings that cannot work.
+`internal/api/config_profiles.go` takes the user from the authenticated request
+for profile versions, the deployment log and the signed audit log, and records
+`agent_profile_created`, `_updated`, `_rolled_back` and `_deleted` with the full
+request path. Creating or updating a profile answers 400 for an empty name, a
+parent that does not exist or would form a loop, or an interval under one
+second. Deleting a profile that others inherit from answers 409 and keeps it.
+Stored profiles are not rewritten. Proof:
+`internal/api/config_profiles_audit_test.go`.
+
 Its `agent_config_fetch` audit events record every failed fetch but a
 successful fetch only when it is new audit information: the agent's first
 delivery after Pulse starts, a different token or `desiredConfig` hash, or an
@@ -16788,12 +16805,35 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
+### Imports wait for a connection edit (1 January 2027)
+
+Importing a backup takes the same turn as editing a connection, until the
+imported connections are live. An edit in progress finishes first and no longer
+writes the list it held over the imported one. Proof:
+`TestImportWaitsForAConnectionEdit`.
+
 ### AI settings saved while a provider answers (1 January 2027)
 
 A settings save that asks a provider about its models applies only what it
 changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
+### Agent profile edits take turns (1 January 2027)
+
+The settings page and the Assistant hold one lock from loading the profile,
+assignment, version and change log files to saving them, so edits made at once
+are all kept. Proof:
+`TestProfileEditsFromThePageAndTheAssistantAreAllSaved`.
+
+### AI services start without waiting for each other (1 January 2027)
+
+The chat service asks for the licence, and with it the AI service, without
+holding its own lock. An organization's AI service and chat service are created
+without holding the lock that lists them, because each asks for the other.
+Proofs: `TestService_ControlLevelIsResolvedWithoutTheServiceLock`,
+`TestChatTurnAndServiceWiringDoNotWaitForEachOther` and
+`TestFirstRequestOfAnOrganizationCreatesBothAIServices`.
 
 ### Availability checks keep every change (1 January 2027)
 
@@ -16806,8 +16846,10 @@ changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
 ### Metadata patches keep each other's fields (1 January 2027)
 
 Two patches of one guest, container or host at the same time both take effect:
-each reads the stored entry and saves it in one turn. Proof:
-`TestConcurrentMetadataPatchesKeepEachOthersFields`.
+each reads the stored entry and saves it in one turn. Renaming a Docker host
+takes the same turn. Proof:
+`TestConcurrentMetadataPatchesKeepEachOthersFields` and
+`TestDockerHostRenameAndMetadataPatchKeepEachOther`.
 
 ### Relay settings saves take turns (1 January 2027)
 
@@ -16825,6 +16867,35 @@ while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
 `TestOnlyOneRetryOfAJobRunsAtATime` and
 `TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
 
+### Agent deployments that a restart cut off (1 January 2027)
+
+At startup, before any deployment can begin, every job the previous process left
+unfinished is closed as failed. Its pending and installing targets become
+`failed_retryable`, so a retry picks them up and the cluster accepts new
+installs. Targets already waiting for their agent keep their state. An agent
+whose install was cut off can still enroll once with its bootstrap token. Proof:
+`TestInstallCutOffByARestartCanBeRetried`,
+`TestAgentInstalledDuringARestartCanStillEnroll` and
+`TestFailUnfinishedJobsKeepsFinishedWork`.
+
+### Agent deployments whose source agent reconnects (1 January 2027)
+
+A deployment's progress belongs to the connection that carried its command.
+When that connection ends, also because the same agent replaced it or its token
+was withdrawn, the deployment ends as failed and its unfinished targets become
+`failed_retryable`. A progress subscription with no command sent yet stays open
+for the new connection. Proof:
+`TestReconnectEndsDeploymentsSentOnTheOldConnection` and
+`TestInstallCutOffByADisconnectCanBeRetried`.
+
+### One install at a time on a cluster, retries included (1 January 2027)
+
+Retrying a deployment while another install runs on the same cluster answers
+`409 deploy_in_progress` with that job's ID, as starting a new one does. A
+retried job counts as running from its retry, not from when it was first
+created. Proof: `TestRetryWaitsForTheClustersOtherInstall` and
+`TestRetryOfAnOldInstallHoldsTheCluster`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis
@@ -16832,6 +16903,17 @@ of alerts and the license check that the first one got at startup, and request
 handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
+
+### A v5 migration keeps a newer license (1 January 2027)
+
+A v5 license that could not be exchanged at startup is still exchanged in the
+background until it succeeds or is refused. An answer that arrives after another
+license was activated changes neither that license nor its notices. Only one
+request creates an organization's license service, so a v5 license is exchanged
+once, and the activation in use is the one saved. Proof:
+`TestLegacyMigrationAnswerKeepsANewerKey`,
+`TestFirstRequestsExchangeTheLegacyLicenseOnce` and
+`TestConcurrentActivationsSaveTheOneInUse`.
 
 ### Connection readers copy the saved list (1 January 2027)
 

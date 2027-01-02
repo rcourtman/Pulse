@@ -204,6 +204,7 @@ func (r *Router) SetMultiTenantMonitor(mtm *monitoring.MultiTenantMonitor) {
 	// initializer are in place.
 	if r.aiHandler != nil {
 		r.aiHandler.SetReadState(r.defaultReadState())
+		r.aiHandler.rewireServices()
 	}
 	r.configureMetadataProviderFactory()
 

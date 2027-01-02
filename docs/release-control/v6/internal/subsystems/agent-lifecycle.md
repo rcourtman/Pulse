@@ -4687,6 +4687,13 @@ lifecycle conditions, but compact empty-state spacing, icon treatment, and text
 hierarchy must compose frontend-primitives' `EmptyState` `variant="panel"`
 instead of lifecycle-local centered icon/text shells.
 
+Agent profile inheritance cannot be broken by a write in
+`internal/api/config_profiles.go`: a parent must exist, a chain may not loop, and
+a profile that others inherit from cannot be deleted, because the agents on its
+children would silently lose the inherited settings. An interval under one second
+is refused, so a mistyped unit cannot make a fleet report many times a second.
+How agents fetch, merge and apply their profile is unchanged.
+
 32. `scripts/run-secure-runtime-rootful-qualification.sh` shared with `deployment-installability`: the rootful runtime qualification wrapper is both an agent lifecycle typed-helper provider-boundary proof entry point and a deployment installability proof harness.
 
 33. `scripts/run-secure-runtime-rootless-qualification.sh` shared with `deployment-installability`: the rootless runtime qualification wrapper is both an agent lifecycle provider-boundary proof entry point and a deployment installability proof harness.
@@ -10718,7 +10725,9 @@ Report ingestion holds a shared lifecycle lock for the full state transition;
 deletion, manual allowance, and tombstone expiry hold the exclusive side.
 Reports that began before deletion complete first, then deletion removes their
 result. Reports arriving after deletion see the tombstone. A completed delete
-therefore cannot be undone by an in-flight report. Before that delete returns,
+therefore cannot be undone by an in-flight report. Docker reports and
+Docker-host removal take the same lock on the same sides, because a host removal
+also removes the Docker record beside it. Before that delete returns,
 the same transition must republish the canonical unified-resource generation
 so an immediate `/api/state` read cannot retain the removed host behind the
 read-path freshness window. Unrelated and duplicate-machine agents remain
@@ -11086,6 +11095,9 @@ may persist retained metadata after a completed write failure is repaired;
 admission stays sealed and no in-flight attempt is replayed. Other tenants keep their existing
 independent runtime. Store drain does not establish independent guest thaw,
 workload liveness or containment in installed software.
+
+Agent reports follow the same rule: a stopped monitor refuses them, and deletion
+waits for reports that are still being applied.
 
 ### Per-tenant resource stores are released on offboarding and shutdown
 
@@ -14020,12 +14032,35 @@ Alert settings saved by a person, a connection edit or an import are no longer
 undone by the background override migration, which now takes the alert manager's
 edit lock or waits for the next round. Stored settings keep their form.
 
+### Imports wait for a connection edit (1 January 2027)
+
+Importing a backup takes the same turn as editing a connection, until the
+imported connections are live. An edit in progress finishes first and no longer
+writes the list it held over the imported one. Proof:
+`TestImportWaitsForAConnectionEdit`.
+
 ### AI settings saved while a provider answers (1 January 2027)
 
 A settings save that asks a provider about its models applies only what it
 changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
+### Agent profile edits take turns (1 January 2027)
+
+The settings page and the Assistant hold one lock from loading the profile,
+assignment, version and change log files to saving them, so edits made at once
+are all kept. Proof:
+`TestProfileEditsFromThePageAndTheAssistantAreAllSaved`.
+
+### AI services start without waiting for each other (1 January 2027)
+
+The chat service asks for the licence, and with it the AI service, without
+holding its own lock. An organization's AI service and chat service are created
+without holding the lock that lists them, because each asks for the other.
+Proofs: `TestService_ControlLevelIsResolvedWithoutTheServiceLock`,
+`TestChatTurnAndServiceWiringDoNotWaitForEachOther` and
+`TestFirstRequestOfAnOrganizationCreatesBothAIServices`.
 
 ### Availability checks keep every change (1 January 2027)
 
@@ -14038,8 +14073,10 @@ changed meanwhile. Proof: `TestConcurrentAvailabilityEditsAreAllSaved` and
 ### Metadata patches keep each other's fields (1 January 2027)
 
 Two patches of one guest, container or host at the same time both take effect:
-each reads the stored entry and saves it in one turn. Proof:
-`TestConcurrentMetadataPatchesKeepEachOthersFields`.
+each reads the stored entry and saves it in one turn. Renaming a Docker host
+takes the same turn. Proof:
+`TestConcurrentMetadataPatchesKeepEachOthersFields` and
+`TestDockerHostRenameAndMetadataPatchKeepEachOther`.
 
 ### Relay settings saves take turns (1 January 2027)
 
@@ -14057,6 +14094,35 @@ while the page connected ends. Proof: `TestCancelLeavesAJobThatJustFinished`,
 `TestOnlyOneRetryOfAJobRunsAtATime` and
 `TestDeployEventsEndWhenTheJobFinishesBeforeTheyStart`.
 
+### Agent deployments that a restart cut off (1 January 2027)
+
+At startup, before any deployment can begin, every job the previous process left
+unfinished is closed as failed. Its pending and installing targets become
+`failed_retryable`, so a retry picks them up and the cluster accepts new
+installs. Targets already waiting for their agent keep their state. An agent
+whose install was cut off can still enroll once with its bootstrap token. Proof:
+`TestInstallCutOffByARestartCanBeRetried`,
+`TestAgentInstalledDuringARestartCanStillEnroll` and
+`TestFailUnfinishedJobsKeepsFinishedWork`.
+
+### Agent deployments whose source agent reconnects (1 January 2027)
+
+A deployment's progress belongs to the connection that carried its command.
+When that connection ends, also because the same agent replaced it or its token
+was withdrawn, the deployment ends as failed and its unfinished targets become
+`failed_retryable`. A progress subscription with no command sent yet stays open
+for the new connection. Proof:
+`TestReconnectEndsDeploymentsSentOnTheOldConnection` and
+`TestInstallCutOffByADisconnectCanBeRetried`.
+
+### One install at a time on a cluster, retries included (1 January 2027)
+
+Retrying a deployment while another install runs on the same cluster answers
+`409 deploy_in_progress` with that job's ID, as starting a new one does. A
+retried job counts as running from its retry, not from when it was first
+created. Proof: `TestRetryWaitsForTheClustersOtherInstall` and
+`TestRetryOfAnOldInstallHoldsTheCluster`.
+
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
 Every reload builds a new monitor. It now gets the mobile push, the AI analysis
@@ -14064,6 +14130,17 @@ of alerts and the license check that the first one got at startup, and request
 handlers read the current monitor under its lock. Proof:
 `TestReloadedMonitorKeepsPushAnalysisAndLicense` and
 `TestMonitorReadersDoNotRaceWithAReload`.
+
+### A v5 migration keeps a newer license (1 January 2027)
+
+A v5 license that could not be exchanged at startup is still exchanged in the
+background until it succeeds or is refused. An answer that arrives after another
+license was activated changes neither that license nor its notices. Only one
+request creates an organization's license service, so a v5 license is exchanged
+once, and the activation in use is the one saved. Proof:
+`TestLegacyMigrationAnswerKeepsANewerKey`,
+`TestFirstRequestsExchangeTheLegacyLicenseOnce` and
+`TestConcurrentActivationsSaveTheOneInUse`.
 
 ### Connection readers copy the saved list (1 January 2027)
 

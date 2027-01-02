@@ -921,7 +921,7 @@ func (h *DeployHandlers) HandleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusNotFound, "target_not_found", "Deploy target not found", nil)
 		return
 	}
-	if target.Status != deploy.TargetEnrolling && target.Status != deploy.TargetInstalling {
+	if !target.AwaitsEnrollment() {
 		writeErrorResponse(w, http.StatusConflict, "invalid_target_state",
 			fmt.Sprintf("Target is in state %q, expected enrolling or installing", target.Status), nil)
 		return
@@ -1225,16 +1225,7 @@ func (h *DeployHandlers) HandleCreateJob(w http.ResponseWriter, r *http.Request)
 	// in-process lock serializes every admission against it.
 	h.jobAdmissionMu.Lock()
 	defer h.jobAdmissionMu.Unlock()
-	activeJobID, err := h.activeDeployJobForCluster(ctx, orgID, clusterID)
-	if err != nil {
-		log.Error().Err(err).Str("cluster_id", clusterID).Msg("Failed to check for an active deploy job")
-		writeErrorResponse(w, http.StatusInternalServerError, "store_error", "Failed to check for an active deploy job", nil)
-		return
-	}
-	if activeJobID != "" {
-		writeErrorResponse(w, http.StatusConflict, "deploy_in_progress",
-			"An agent install is already running on this cluster. Wait for it to finish, then try again.",
-			map[string]string{"jobId": activeJobID})
+	if h.refuseDuringActiveInstall(w, r, orgID, clusterID) {
 		return
 	}
 
@@ -1593,6 +1584,10 @@ func (h *DeployHandlers) HandleRetryJob(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if h.refuseDuringActiveInstall(w, r, orgID, job.ClusterID) {
+		return
+	}
+
 	// Load targets.
 	targets, err := h.store.GetTargetsForJob(ctx, jobID)
 	if err != nil {
@@ -1807,17 +1802,12 @@ func (h *DeployHandlers) processInstallProgress(organizationID, jobID, agentID s
 	}
 
 	// Channel closed without final — agent disconnected.
-	_ = h.store.UpdateJobStatus(ctx, jobID, deploy.JobFailed)
-
-	finalEvt := &deploy.Event{
-		ID:        generateID("evt"),
-		JobID:     jobID,
-		Type:      deploy.EventError,
-		Message:   "Source agent disconnected during install",
-		CreatedAt: time.Now().UTC(),
+	finalEvt, err := h.store.FailInterruptedJob(ctx, jobID, "Source agent disconnected during install")
+	if err != nil {
+		log.Error().Err(err).Str("job_id", jobID).Msg("Failed to close deploy job after its source agent disconnected")
+	} else {
+		h.broadcastSSE(jobID, finalEvt)
 	}
-	_ = h.store.AppendEvent(ctx, finalEvt)
-	h.broadcastSSE(jobID, finalEvt)
 	h.closeSSESub(jobID)
 }
 
@@ -2023,12 +2013,31 @@ func (h *DeployHandlers) activeDeployJobForCluster(ctx context.Context, orgID, c
 	}
 	cutoff := time.Now().Add(-deployActiveWindow)
 	for _, job := range jobs {
-		// Preflights share the jobs table; only install jobs conflict.
-		if strings.HasPrefix(job.ID, "dep_") && !job.CreatedAt.Before(cutoff) {
+		// Preflights share the jobs table; only install jobs conflict. A retry
+		// runs under the old job, so count from when the job last started.
+		if strings.HasPrefix(job.ID, "dep_") && !job.UpdatedAt.Before(cutoff) {
 			return job.ID, nil
 		}
 	}
 	return "", nil
+}
+
+// refuseDuringActiveInstall answers the request and returns true when the
+// cluster already has an install running. Callers must hold jobAdmissionMu.
+func (h *DeployHandlers) refuseDuringActiveInstall(w http.ResponseWriter, r *http.Request, orgID, clusterID string) bool {
+	activeJobID, err := h.activeDeployJobForCluster(r.Context(), orgID, clusterID)
+	if err != nil {
+		log.Error().Err(err).Str("cluster_id", clusterID).Msg("Failed to check for an active deploy job")
+		writeErrorResponse(w, http.StatusInternalServerError, "store_error", "Failed to check for an active deploy job", nil)
+		return true
+	}
+	if activeJobID != "" {
+		writeErrorResponse(w, http.StatusConflict, "deploy_in_progress",
+			"An agent install is already running on this cluster. Wait for it to finish, then try again.",
+			map[string]string{"jobId": activeJobID})
+		return true
+	}
+	return false
 }
 
 // nodeIP extracts the hostname/IP from a node host URL (e.g. "https://198.51.100.2:8006" -> "198.51.100.2").

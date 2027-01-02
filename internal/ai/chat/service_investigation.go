@@ -89,8 +89,8 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 	budgetChecker := s.budgetChecker
 	unifiedResourceProvider := s.unifiedResourceProvider
 	cfg := s.cfg
-	effectiveControlLevel := s.effectiveControlLevelLocked()
 	s.mu.RUnlock()
+	effectiveControlLevel := s.effectiveControlLevel(cfg)
 
 	if baseExecutor == nil {
 		return nil, fmt.Errorf("no tool executor available")
@@ -307,8 +307,9 @@ func validateInvestigationProviderTools(providerTools []providers.Tool, resource
 func (s *Service) ListInvestigationTools() []string {
 	s.mu.RLock()
 	executor := s.executor.Clone()
-	effectiveControlLevel := s.effectiveControlLevelLocked()
+	cfg := s.cfg
 	s.mu.RUnlock()
+	effectiveControlLevel := s.effectiveControlLevel(cfg)
 	if executor == nil {
 		return nil
 	}

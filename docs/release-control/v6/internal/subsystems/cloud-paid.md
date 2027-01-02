@@ -4817,6 +4817,17 @@ restore. A shorter page can still be waiting for content when the user opens
 another tab. Its saved position must never move the new tab.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
 
+### A v5 migration keeps a newer license (1 January 2027)
+
+A v5 license that could not be exchanged at startup is still exchanged in the
+background until it succeeds or is refused. An answer that arrives after another
+license was activated changes neither that license nor its notices. Only one
+request creates an organization's license service, so a v5 license is exchanged
+once, and the activation in use is the one saved. Proof:
+`TestLegacyMigrationAnswerKeepsANewerKey`,
+`TestFirstRequestsExchangeTheLegacyLicenseOnce` and
+`TestConcurrentActivationsSaveTheOneInUse`.
+
 ### Operator commands for organization suspensions (1 January 2027)
 
 Hosted workspaces have no platform admin sign-in, so the workspace's own suspend and

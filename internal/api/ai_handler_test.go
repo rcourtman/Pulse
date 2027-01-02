@@ -105,8 +105,8 @@ func (m *syncingMockAIService) GetConfig() *config.AIConfig {
 }
 
 type readStateCapturingMockAIService struct {
-	MockAIService
-	updates []unifiedresources.ReadState
+	capturingAIService // a reload wires the other providers too
+	updates            []unifiedresources.ReadState
 }
 
 func (m *readStateCapturingMockAIService) SetReadState(rs unifiedresources.ReadState) {

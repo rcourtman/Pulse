@@ -200,6 +200,80 @@ func (s *Store) StartCanceling(ctx context.Context, id string) (bool, error) {
 	return n > 0, err
 }
 
+// FailUnfinishedJobs closes every job that is not finished, with its unfinished
+// targets, and returns how many there were. Call it only before this process
+// starts jobs of its own: whatever is unfinished then belongs to a process that
+// ended, and nothing follows it any more.
+func (s *Store) FailUnfinishedJobs(ctx context.Context, reason string) (int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id FROM deploy_jobs WHERE status IN (?, ?, ?, ?)`,
+		string(JobQueued), string(JobWaitingSource), string(JobRunning), string(JobCanceling))
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	// The store has one connection, which the rows hold until they are closed.
+	rows.Close()
+
+	for i, id := range ids {
+		if _, err := s.FailInterruptedJob(ctx, id, reason); err != nil {
+			return i, fmt.Errorf("close deploy job %q: %w", id, err)
+		}
+	}
+	return len(ids), nil
+}
+
+// FailInterruptedJob marks a job failed together with the targets that had not
+// got as far as an installed agent, so that a retry picks those up. It returns
+// the event that records the reason.
+func (s *Store) FailInterruptedJob(ctx context.Context, id, reason string) (*Event, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	at := time.Now().UTC()
+	now := at.Format(time.RFC3339)
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE deploy_targets SET status = ?, updated_at = ?,
+		        error_message = CASE status WHEN ? THEN ? ELSE ? END
+		 WHERE job_id = ? AND status IN (?, ?, ?)`,
+		string(TargetFailedRetryable), now, string(TargetInstalling), interruptedInstallMessage, notStartedMessage,
+		id, string(TargetPending), string(TargetPreflighting), string(TargetInstalling)); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE deploy_jobs SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?`,
+		string(JobFailed), now, now, id); err != nil {
+		return nil, err
+	}
+	event := &Event{
+		ID:        fmt.Sprintf("evt_%d_%s", at.UnixNano(), id),
+		JobID:     id,
+		Type:      EventError,
+		Message:   reason,
+		CreatedAt: at,
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO deploy_events (id, job_id, type, message, created_at) VALUES (?, ?, ?, ?, ?)`,
+		event.ID, event.JobID, string(event.Type), event.Message, now); err != nil {
+		return nil, err
+	}
+	return event, tx.Commit()
+}
+
 // ListJobs returns the most recent jobs for an org, ordered by creation time descending.
 func (s *Store) ListJobs(ctx context.Context, orgID string, limit int) ([]Job, error) {
 	if limit <= 0 {

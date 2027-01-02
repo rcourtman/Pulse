@@ -3842,6 +3842,9 @@ binding version through the first-use path, an unrelated hostname still fails
 closed, and the registration-bound hostname is never overwritten by an
 equivalent spelling the agent reports, because the install grant compares
 against it.
+A bootstrap token enrolls only while its target is installing or enrolling, or
+was installing when Pulse lost track of the job; any other failed target still
+refuses it, and the token stays single-use, expiring and bound to its target.
 Deploy-enrolled runtime tokens follow the same immutable-identity rule.
 `POST /api/agents/agent/enroll` binds the runtime token to the enrolled node's
 hostname and the current binding version only, marks its identity as coming

@@ -51,6 +51,9 @@ func (m *AssistantAgentProfileManager) ApplyAgentScope(_ context.Context, agentI
 	now := time.Now()
 	username := "ai"
 
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
+
 	profiles, err := m.persistence.LoadAgentProfiles()
 	if err != nil {
 		return "", "", false, fmt.Errorf("failed to load profiles: %w", err)
@@ -129,6 +132,9 @@ func (m *AssistantAgentProfileManager) AssignProfile(_ context.Context, agentID,
 		return "", fmt.Errorf("agent ID and profile ID are required")
 	}
 
+	agentProfilesMu.Lock()
+	defer agentProfilesMu.Unlock()
+
 	profiles, err := m.persistence.LoadAgentProfiles()
 	if err != nil {
 		return "", fmt.Errorf("failed to load profiles: %w", err)
@@ -202,6 +208,7 @@ func (m *AssistantAgentProfileManager) GetAgentScope(_ context.Context, agentID 
 	return nil, nil
 }
 
+// assignProfile must be called while holding agentProfilesMu.
 func (m *AssistantAgentProfileManager) assignProfile(agentID string, profile models.AgentProfile, username string) error {
 	assignments, err := m.persistence.LoadAgentProfileAssignments()
 	if err != nil {

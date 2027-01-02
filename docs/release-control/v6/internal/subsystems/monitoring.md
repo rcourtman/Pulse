@@ -5459,6 +5459,14 @@ loop, and `prepareMockMetricsHistory` seeds seven days of fixture history
 without a context, so a just-used organization's loop took 8-10 seconds under CI
 load to see its cancelled context and the two-second budget turned an ordinary
 delete into a refusal. A loop that never exits still refuses.
+Agent reports run on request goroutines, so the loop's exit says nothing about
+them. A stopping monitor first refuses new reports with `ErrMonitorStopped`, then
+waits for those already being applied. Deletion waits for them up to the same
+budget and refuses if one remains, because such a report writes to the
+organization's directory and would recreate it after the delete. Any other stop
+waits two seconds and goes on with a warning, so a wedged report cannot block a
+reload. `internal/monitoring/agent_report_stopped_monitor_test.go` covers a
+report applied after deletion and one still being applied when it starts.
 Proxmox physical-disk polling is also a continuity boundary. A failed or
 permission-denied `disks/list` call must remain an error so the monitor can use
 linked host-agent inventory or retain same-instance, same-node prior evidence;
@@ -10992,6 +11000,12 @@ fails, but the token stays consistently active instead of disappearing only
 from the live process and silently returning after restart. Success and
 forced-write-failure coverage lives in
 `internal/monitoring/monitor_host_agent_removal_lifecycle_test.go`.
+Removal also waits for a report of the same record that already passed the
+removal check, so that report cannot list the record again. Docker reports hold
+the shared side of the host lifecycle lock for this, and Docker-host removal
+holds the exclusive side. Kubernetes uses a lock per cluster, so a slow removal
+never delays other clusters. `internal/monitoring/agent_report_removal_race_test.go`
+holds a report at that point for each kind of removal.
 Collector self-uninstall is stricter than operator removal: while holding the
 host lifecycle write lock it verifies the exact live host/token binding,
 persists the removal tombstone, and durably revokes a dedicated credential

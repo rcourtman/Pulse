@@ -3,6 +3,7 @@ package unifiedresources
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -387,5 +388,55 @@ func TestComposeDeploymentHistoryScopesBeforeLimiting(t *testing.T) {
 				t.Fatalf("history %v, %v", rows, err)
 			}
 		})
+	}
+}
+
+// The API and the AI service each hold their own handle on an organization's
+// resource store. A change one of them records must not make the other lose the
+// outcome of an action that already ran.
+func TestSQLiteActionDispatchSurvivesWritesFromAnotherHandle(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	store, err := NewSQLiteResourceStore(dir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	other, err := NewSQLiteResourceStore(dir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+
+	stop := make(chan struct{})
+	writer := make(chan error, 1)
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				writer <- nil
+				return
+			default:
+			}
+			if err := other.RecordChange(ResourceChange{
+				ID: fmt.Sprintf("change-%d", i), ResourceID: "vm-1", ObservedAt: time.Now().UTC(),
+				Kind: ChangeStateTransition, From: "online", To: "offline", Confidence: ConfidenceHigh,
+			}); err != nil {
+				writer <- err
+				return
+			}
+		}
+	}()
+
+	now := time.Now().UTC()
+	for i := 0; i < 30 && !t.Failed(); i++ {
+		_, completed, event, receipt := prepareCorrelatedDispatchCompletion(t, store, fmt.Sprintf("act_two_handles_%d", i), now)
+		if err := store.RecordActionDispatchCompletion(receipt, completed, event); err != nil {
+			t.Errorf("record completion %d: %v", i, err)
+		}
+	}
+	close(stop)
+	if err := <-writer; err != nil {
+		t.Errorf("change from the other handle: %v", err)
 	}
 }

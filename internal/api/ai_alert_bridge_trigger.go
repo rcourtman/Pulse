@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/unified"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -273,13 +274,105 @@ func (s *patrolAlertSources) follow(orgID string, current *alerts.Manager) bool 
 	return true
 }
 
+// boundFor returns the alert manager an organisation's wiring listens to, or nil.
+func (s *patrolAlertSources) boundFor(orgID string) *alerts.Manager {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if source := s.byOrg[normalizePatrolOrgID(orgID)]; source != nil {
+		return source.bound
+	}
+	return nil
+}
+
+// patrolMonitors remembers, per organisation, the monitor that is in use and
+// how to point the intelligence services at another one. They are started once
+// and read the metrics, incidents and alert history of one monitor.
+type patrolMonitors struct {
+	mu     sync.Mutex
+	latest map[string]*monitoring.Monitor
+	byOrg  map[string]*patrolMonitorFollower
+}
+
+type patrolMonitorFollower struct {
+	bound  *monitoring.Monitor
+	follow func(*monitoring.Monitor)
+}
+
+func (s *patrolMonitors) register(orgID string, bound *monitoring.Monitor, follow func(*monitoring.Monitor)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.byOrg == nil {
+		s.byOrg = make(map[string]*patrolMonitorFollower)
+	}
+	s.byOrg[normalizePatrolOrgID(orgID)] = &patrolMonitorFollower{bound: bound, follow: follow}
+}
+
+func (s *patrolMonitors) latestFor(orgID string) *monitoring.Monitor {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.latest[normalizePatrolOrgID(orgID)]
+}
+
+// follow records the monitor in use, and moves the organisation's services to
+// it unless they already read from it.
+func (s *patrolMonitors) follow(orgID string, current *monitoring.Monitor) {
+	orgID = normalizePatrolOrgID(orgID)
+	s.mu.Lock()
+	if s.latest == nil {
+		s.latest = make(map[string]*monitoring.Monitor)
+	}
+	s.latest[orgID] = current
+	follower := s.byOrg[orgID]
+	if follower == nil || follower.bound == current {
+		s.mu.Unlock()
+		return
+	}
+	follower.bound = current
+	s.mu.Unlock()
+	follower.follow(current)
+}
+
+// forget releases a deleted organisation's monitor.
+func (s *patrolMonitors) forget(orgID string) {
+	orgID = normalizePatrolOrgID(orgID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.latest, orgID)
+	delete(s.byOrg, orgID)
+}
+
+// pointIntelligenceAtMonitor moves what an organisation's intelligence services
+// read to the monitor that a reload built.
+func (r *Router) pointIntelligenceAtMonitor(orgID string, aiService *ai.Service, monitor *monitoring.Monitor, learnFromAlerts []func(*alerts.Manager)) {
+	if incidentStore := monitor.GetIncidentStore(); incidentStore != nil {
+		aiService.SetIncidentStore(incidentStore)
+		r.aiSettingsHandler.SetIncidentStoreForOrg(orgID, incidentStore)
+	}
+	forecasts := r.aiSettingsHandler.GetForecastServiceForOrg(orgID)
+	if history := monitor.GetMetricsHistory(); history != nil {
+		aiService.SetMetricsHistoryProvider(ai.NewMetricsHistoryAdapter(history))
+		if forecasts != nil {
+			forecasts.SetDataProvider(adapters.NewForecastDataAdapter(history))
+		}
+	}
+	if readState := monitor.GetUnifiedReadState(); readState != nil && forecasts != nil {
+		forecasts.SetResourceIterator(&forecastResourceIterator{readState: readState})
+	}
+	if alertManager := monitor.GetAlertManager(); alertManager != nil {
+		for _, learn := range learnFromAlerts {
+			learn(alertManager)
+		}
+	}
+}
+
 // followMonitorAlertManager runs for every monitor the router is handed,
-// including the ones a full reload builds, and keeps Patrol listening to the
-// alert manager that is in use.
+// including the ones a full reload builds, and keeps Patrol reading from and
+// listening to the one that is in use.
 func (r *Router) followMonitorAlertManager(m *monitoring.Monitor) {
 	if r == nil || m == nil {
 		return
 	}
+	r.patrolMonitors.follow(m.GetOrgID(), m)
 	r.patrolLifecycleMu.Lock()
 	pointWatches := r.startedWatchOrgs[normalizePatrolOrgID(m.GetOrgID())]
 	r.patrolLifecycleMu.Unlock()

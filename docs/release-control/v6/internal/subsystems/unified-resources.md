@@ -9313,6 +9313,15 @@ stops declaring dead tables.
 `internal/unifiedresources/store_test.go` pins this by failing if a fresh
 store's `sqlite_master` contains `resource_metadata`.
 
+### Resource store transactions take the write lock first
+
+The resources API and the AI services each open their own writable handle on an
+organization's `unified_resources.db`. Every store transaction begins with
+`BEGIN IMMEDIATE` (`_txlock=immediate`), so one that reads before it writes waits
+for the other handle under `busy_timeout` instead of failing with
+`SQLITE_BUSY` and losing an action claim or its recorded outcome. Proof:
+`TestSQLiteActionDispatchSurvivesWritesFromAnotherHandle`.
+
 ### Cached per-tenant resource stores must be releasable
 
 `ResourceHandlers.getStore` opens a SQLite handle per org and caches it for the

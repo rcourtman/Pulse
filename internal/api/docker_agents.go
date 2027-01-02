@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -148,7 +149,7 @@ func (h *DockerAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reques
 	}
 	host, err := monitor.ApplyDockerReport(report, tokenRecord)
 	if err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
+		writeReportError(w, err)
 		return
 	}
 
@@ -594,7 +595,12 @@ func (h *DockerAgentHandlers) HandleSetCustomDisplayName(w http.ResponseWriter, 
 	if monitor == nil {
 		return
 	}
+	// The name shares one saved record with the host's notes and web address.
+	metadataPatchMu.Lock()
+	unlockPatches := sync.OnceFunc(metadataPatchMu.Unlock)
+	defer unlockPatches()
 	host, err := monitor.SetDockerHostCustomDisplayName(agentID, customName)
+	unlockPatches()
 	if err != nil {
 		writeErrorResponse(w, http.StatusNotFound, "docker_agent_not_found", err.Error(), nil)
 		return

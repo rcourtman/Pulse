@@ -400,6 +400,10 @@ func (m *Monitor) lockDockerReportApplication(hostID string) func() {
 	return m.lockHostReportApplication("docker:" + strings.TrimSpace(hostID))
 }
 
+func (m *Monitor) lockKubernetesReportApplication(clusterID string) func() {
+	return m.lockHostReportApplication("kubernetes:" + strings.TrimSpace(clusterID))
+}
+
 func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, tokenRecord *config.APITokenRecord, receivedAt time.Time) (hostReportOrder, bool) {
 	hostID = strings.TrimSpace(hostID)
 	orderKey := "docker:" + hostID
@@ -454,6 +458,10 @@ func (m *Monitor) RemoveDockerHost(hostID string) (models.DockerHost, error) {
 	if hostID == "" {
 		return models.DockerHost{}, fmt.Errorf("docker host id is required")
 	}
+
+	m.hostAgentLifecycleMu.Lock()
+	defer m.hostAgentLifecycleMu.Unlock()
+
 	hostID = m.canonicalDockerHostID(hostID)
 
 	host, removed := m.state.RemoveDockerHost(hostID)
@@ -3181,6 +3189,10 @@ func (m *Monitor) retireReplacedDockerToken(hostID, oldTokenID, newTokenID strin
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.DockerHost{}, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()
@@ -3204,6 +3216,11 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	if err := validateDockerReportIdentity(report); err != nil {
 		return models.DockerHost{}, err
 	}
+
+	// A removal waits for reports already past the removal check below. Without
+	// that, such a report lists the host again after it was removed.
+	m.hostAgentLifecycleMu.RLock()
+	defer m.hostAgentLifecycleMu.RUnlock()
 
 	dockerHosts := m.dockerHostRecordViews()
 	machineRevisit := func(identifier, machineID string) bool {
@@ -4377,6 +4394,10 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 // accepted=true ONLY when the live report was accepted and applied (false for
 // mock-mode discards and stale/duplicate ordering rejections).
 func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
+	if err := m.agentReportIntake.enter(); err != nil {
+		return models.Host{}, false, err
+	}
+	defer m.agentReportIntake.leave()
 	finish := m.trackAgentReportApply()
 	completed := false
 	defer func() { finish(completed) }()

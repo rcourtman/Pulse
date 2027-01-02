@@ -78,6 +78,9 @@ budget check and configuration under the service lock, so settings saved during
 a turn apply to the next one. Proof:
 `internal/ai/chat/service_concurrency_test.go`.
 
+Starting or restarting the chat service leaves the package-wide context setting
+alone, because running turns read it. Proof: `TestService_RestartWhilePatrolRuns`.
+
 Patrol readiness reads a copy of the configuration, because a mode change or
 Emergency Stop edits the stored one in place. Proof:
 `internal/ai/patrol_concurrency_test.go`.
@@ -9819,6 +9822,21 @@ A settings save that asks a provider about its models applies only what it
 changed to the settings stored when the answer arrives. Settings, sign-ins and
 usage saved meanwhile stay. Proof:
 `TestAISettingsSaveKeepsSettingsSavedWhileAProviderAnswered`.
+
+### The newest AI settings stay in use (1 January 2027)
+
+A reload of the AI service that waited for a provider and finishes after a newer
+one is ignored, so the running service never goes back to older settings than
+the saved ones. Proof: `TestAISettingsSavedDuringAReloadStayInUse`.
+
+### AI services start without waiting for each other (1 January 2027)
+
+The chat service asks for the licence, and with it the AI service, without
+holding its own lock. An organization's AI service and chat service are created
+without holding the lock that lists them, because each asks for the other.
+Proofs: `TestService_ControlLevelIsResolvedWithoutTheServiceLock`,
+`TestChatTurnAndServiceWiringDoNotWaitForEachOther` and
+`TestFirstRequestOfAnOrganizationCreatesBothAIServices`.
 
 ### A reloaded monitor keeps push, analysis and license (1 January 2027)
 
