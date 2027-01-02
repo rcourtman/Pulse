@@ -6326,6 +6326,17 @@ delivery is confirmed active or the test is dismissed or superseded.
 `alertsDestinationsScopeGating.test.tsx` covers the split permissions and
 the transition back to live delivery.
 
+### Audit log for the auditor role (1 January 2027)
+
+The `GET /api/audit*` routes use `ensureAuditReadSession` instead of `ensureAdminSession`.
+Besides an administrator it admits a session or proxy user whose role allows `read` on
+`audit_logs` by name, as the built-in auditor does. A grant on `*` does not count
+(`PolicyEvaluator.AuthorizeNamed`), so viewers and operators stay out, a deny still wins,
+and an organization's own session stays out because the log covers the instance. API
+tokens follow their own rules as before. The `auditLog` capability reports the same
+answer. Audit webhooks stay with administrators.
+`internal/api/audit_read_authority_test.go` holds the role matrix.
+
 ### Tighter token and role checks (24 December 2026)
 
 - A role rule that denies the action `*` covers every action on its resource, in

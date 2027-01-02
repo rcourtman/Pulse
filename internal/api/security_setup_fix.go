@@ -282,6 +282,42 @@ func ensureAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.Req
 	return false
 }
 
+// ensureAuditReadSession is ensureAdminSession for routes that only read the
+// instance's audit log. It also admits a signed-in user whose role names
+// audit_logs, such as the built-in auditor. An organization's own sessions stay
+// out, because the log covers the whole instance.
+func ensureAuditReadSession(cfg *config.Config, authorizer internalauth.Authorizer, w http.ResponseWriter, req *http.Request) bool {
+	return requestHoldsAuditReadGrant(cfg, authorizer, req) || ensureAdminSession(cfg, w, req)
+}
+
+// requestHoldsAuditReadGrant reports whether a role gives this request's user
+// the audit log by name. Reading everything, as the viewer and operator roles
+// do, is not enough: the log shows who signed in, from where, and what they did.
+// The default authorizer allows everything and so grants nothing here, and API
+// tokens are judged by their own rules.
+func requestHoldsAuditReadGrant(cfg *config.Config, authorizer internalauth.Authorizer, req *http.Request) bool {
+	if authorizer == nil || getAPITokenRecordFromRequest(req) != nil || sessionIsOrgScoped(req) {
+		return false
+	}
+	if _, isDefaultAuthorizer := authorizer.(*internalauth.DefaultAuthorizer); isDefaultAuthorizer {
+		return false
+	}
+	user, limitedProxy := requestLimitedProxyUser(cfg, req)
+	if !limitedProxy {
+		var bySession bool
+		if user, bySession = requestSessionUser(req); !bySession {
+			return false
+		}
+	}
+	manager := internalauth.GetManager()
+	if user == "" || manager == nil {
+		return false
+	}
+	ctx := internalauth.WithUser(context.Background(), user)
+	allowed, err := internalauth.NewPolicyEvaluator(manager).AuthorizeNamed(ctx, internalauth.ActionRead, internalauth.ResourceAuditLogs)
+	return err == nil && allowed
+}
+
 // requestSessionUser reports whether a session decides this request's
 // administrator checks, and for which user. When checkAuth admitted the request
 // by its session, that session keeps deciding after it ends, as a user without

@@ -15159,6 +15159,11 @@ Routes, caller scope/token filtering, cache policy and probe count are unchanged
 HTTP statuses, private-body controls, same-credential fixture recovery and wire
 attribution. They are not installed permission or guest-recovery acceptance.
 
+`/api/security/status` `settingsCapabilities.auditLog` and the `GET /api/audit*` routes
+also admit a signed-in user whose role allows `read` on `audit_logs` by name, such as the
+built-in auditor (`ensureAuditReadSession`). `internal/api/audit_read_authority_test.go`
+compares the two.
+
 The browser Assistant chat window was retired on 2026-10-22. Its frontend
 client (`frontend-modern/src/api/aiChat.ts`), the dev stream fixture, and the
 generated TypeScript chat event projection left with it; `scripts/generate-types.go`

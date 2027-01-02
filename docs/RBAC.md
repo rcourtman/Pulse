@@ -14,10 +14,10 @@ For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API 
 
 A role is a named set of permissions. Each permission is an `(action, resource)` pair:
 
-- **action**: `read`, `write`, `delete`, `admin`, or `*` in the **Settings → Security → Roles** editor. Backend authorization and API role definitions also recognize `plan`, `approve`, and `execute` for governed `actions` and remediation-lock controls.
+- **action**: `read`, `write`, `delete`, `admin`, or `*` in the **Settings → Security → Roles** editor. Granting `*` gives no access: use `admin` to allow every action on a resource. Backend authorization and API role definitions also recognize `plan`, `approve`, and `execute` for governed `actions` and remediation-lock controls.
 - **resource**: A Pulse resource type. The **Settings → Security → Roles** editor lists `settings`, `audit_logs`, `nodes`, `users`, `license`, and `*`. Custom role definitions via the API also accept additional backend resource names such as `alerts`, `ai`, `actions`, and `discovery`.
 
-Pulse ships with built-in roles: `admin` (full access), `operator` (manage nodes, workloads, and alerts, including `write` on `alerts` for alert policy changes), `viewer` (read-only), and `auditor` (audit log access). You can create additional custom roles for more granular control.
+Pulse ships with built-in roles: `admin` (full access), `operator` (manage nodes, workloads, and alerts, including `write` on `alerts` for alert policy changes), `viewer` (read-only), and `auditor` (audit log access). Only administrators and roles that name `audit_logs` can open the audit log: reading everything (`read` on `*`), as `operator` and `viewer` do, does not include it. You can create additional custom roles for more granular control.
 
 ### Role Assignment
 
