@@ -1,4 +1,4 @@
-import { createResource, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, onCleanup, Show } from 'solid-js';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle-2';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
 import { AIAPI } from '@/api/ai';
@@ -19,17 +19,20 @@ import { logger } from '@/utils/logger';
 import {
   buildPatrolSetupConnectRequest,
   buildPatrolSetupModelRequest,
+  getPatrolSetupApiKeyIssue,
   getPatrolSetupCheckVerdict,
   getPatrolSetupCostLine,
   getPatrolSetupInitialProvider,
   getPatrolSetupIntervalAdjust,
   getPatrolSetupNoModelMessage,
   getPatrolSetupOllamaHint,
+  getPatrolSetupOllamaUrlIssue,
   getPatrolSetupProviderFailure,
   getPatrolSetupSuggestedRoute,
   PATROL_SETUP_DEFAULT_OLLAMA_URL,
   PATROL_SETUP_PROVIDER_OPTIONS,
   pickPatrolSetupModel,
+  type PatrolSetupApiKeyIssue,
   type PatrolSetupCheckVerdict,
   type PatrolSetupPhase,
   type PatrolSetupProvider,
@@ -37,6 +40,37 @@ import {
 
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message.trim() ? error.message.trim() : fallback;
+
+const describedBy = (...ids: Array<string | false | null | undefined>) =>
+  ids.filter(Boolean).join(' ') || undefined;
+
+function SetupFieldIssue(props: {
+  id: string;
+  message: string;
+  actionLabel?: string;
+  disabled?: boolean;
+  onAction?: () => void;
+}) {
+  return (
+    <div
+      id={props.id}
+      role="alert"
+      class="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100"
+    >
+      <span class="min-w-0 flex-1 break-words">{props.message}</span>
+      <Show when={props.actionLabel && props.onAction}>
+        <button
+          type="button"
+          disabled={props.disabled}
+          onClick={props.onAction}
+          class="min-h-11 shrink-0 rounded-sm border border-current/30 bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
+        >
+          {props.actionLabel}
+        </button>
+      </Show>
+    </div>
+  );
+}
 
 export function PatrolSetupPanel(props: {
   /** Provider Patrol readiness names, such as the one whose key was refused. */
@@ -53,6 +87,7 @@ export function PatrolSetupPanel(props: {
   );
   const [apiKey, setApiKey] = createSignal('');
   const [ollamaUrl, setOllamaUrl] = createSignal(PATROL_SETUP_DEFAULT_OLLAMA_URL);
+  const [ollamaUrlEdited, setOllamaUrlEdited] = createSignal(false);
   const [phase, setPhase] = createSignal<PatrolSetupPhase>('idle');
   const [error, setError] = createSignal('');
   const [modelId, setModelId] = createSignal('');
@@ -67,6 +102,10 @@ export function PatrolSetupPanel(props: {
   );
   const costLine = () => getPatrolSetupCostLine(costPreview(), costPreview()?.interval_minutes);
   const [saved] = createResource(() => AIAPI.getSettings().catch(() => null));
+  createEffect(() => {
+    const savedUrl = saved()?.ollama_base_url?.trim();
+    if (!ollamaUrlEdited() && savedUrl) setOllamaUrl(savedUrl);
+  });
   const [signedIn, setSignedIn] = createSignal(false);
   const options = () =>
     isChatGPTSignInOffered(saved() ?? null)
@@ -74,6 +113,9 @@ export function PatrolSetupPanel(props: {
       : PATROL_SETUP_PROVIDER_OPTIONS.filter((option) => option.value !== 'chatgpt');
   const providerConfig = () => getAIProviderConfig(provider());
   const busy = () => phase() === 'connecting' || phase() === 'checking';
+  const apiKeyIssue = () => getPatrolSetupApiKeyIssue(provider(), apiKey());
+  const ollamaUrlIssue = () =>
+    provider() === 'ollama' ? getPatrolSetupOllamaUrlIssue(ollamaUrl()) : null;
   const connectRequest = () =>
     buildPatrolSetupConnectRequest(provider(), {
       apiKey: apiKey(),
@@ -88,6 +130,16 @@ export function PatrolSetupPanel(props: {
     setModelId('');
     setVerdict(null);
     if (phase() === 'failed') setPhase('idle');
+  };
+
+  const applyApiKeyFix = (issue: PatrolSetupApiKeyIssue) => {
+    if (issue.suggestedProvider) {
+      const nextKey = issue.suggestedApiKey ?? apiKey().trim();
+      selectProvider(issue.suggestedProvider);
+      setApiKey(nextKey);
+    } else if (issue.suggestedApiKey) {
+      setApiKey(issue.suggestedApiKey);
+    }
   };
 
   const runCheck = async (model: string) => {
@@ -230,9 +282,29 @@ export function PatrolSetupPanel(props: {
                   value={apiKey()}
                   placeholder={providerConfig().placeholder}
                   disabled={busy()}
+                  aria-invalid={apiKeyIssue() ? 'true' : undefined}
+                  aria-describedby={describedBy(
+                    'patrol-setup-api-key-help',
+                    apiKeyIssue() && 'patrol-setup-api-key-issue',
+                  )}
                   onInput={(event) => setApiKey(event.currentTarget.value)}
                 />
-                <p class={formHelpText}>
+                <Show when={apiKeyIssue()}>
+                  {(issue) => (
+                    <SetupFieldIssue
+                      id="patrol-setup-api-key-issue"
+                      message={issue().message}
+                      actionLabel={issue().actionLabel}
+                      disabled={busy()}
+                      onAction={
+                        issue().suggestedProvider || issue().suggestedApiKey
+                          ? () => applyApiKeyFix(issue())
+                          : undefined
+                      }
+                    />
+                  )}
+                </Show>
+                <p id="patrol-setup-api-key-help" class={formHelpText}>
                   <ExternalTextLink href={providerConfig().actionLinkHref}>
                     Get an API key from {providerConfig().title}
                   </ExternalTextLink>
@@ -246,13 +318,44 @@ export function PatrolSetupPanel(props: {
               </label>
               <input
                 id="patrol-setup-ollama-url"
-                type="url"
-                class={formControl}
+                type="text"
+                inputMode="url"
+                spellcheck={false}
+                autocapitalize="off"
+                class={`${formControl} font-mono`}
                 value={ollamaUrl()}
                 disabled={busy()}
-                onInput={(event) => setOllamaUrl(event.currentTarget.value)}
+                aria-invalid={ollamaUrlIssue() ? 'true' : undefined}
+                aria-describedby={describedBy(
+                  'patrol-setup-ollama-url-help',
+                  ollamaUrlIssue() && 'patrol-setup-ollama-url-issue',
+                )}
+                onInput={(event) => {
+                  setOllamaUrlEdited(true);
+                  setOllamaUrl(event.currentTarget.value);
+                }}
               />
-              <p class={formHelpText}>{getPatrolSetupOllamaHint(suggestedRoute())}</p>
+              <Show when={ollamaUrlIssue()}>
+                {(issue) => (
+                  <SetupFieldIssue
+                    id="patrol-setup-ollama-url-issue"
+                    message={issue().message}
+                    actionLabel={issue().actionLabel}
+                    disabled={busy()}
+                    onAction={
+                      issue().suggestedUrl
+                        ? () => {
+                            setOllamaUrlEdited(true);
+                            setOllamaUrl(issue().suggestedUrl!);
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+              </Show>
+              <p id="patrol-setup-ollama-url-help" class={formHelpText}>
+                {getPatrolSetupOllamaHint(suggestedRoute())}
+              </p>
             </div>
           </Show>
           <Show when={suggestedRoute()}>
