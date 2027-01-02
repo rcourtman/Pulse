@@ -166,7 +166,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 		wearout = -1
 	}
 
-	if storagehealth.WearoutReported(wearout, disk.Type) {
+	if storagehealth.WearoutReported(wearout, disk.Type) || storagehealth.WearoutSpent(disk.WearoutSpent, wearout, disk.Type) {
 		if wearout > proxmoxDiskWearoutThreshold &&
 			storagehealth.HasKnownUnreliableProxmoxWearout(disk.Model) &&
 			m.diskWearoutAlertIsUnreliableReading(wearoutAlertID, canonicalWearoutAlertID, disk) {

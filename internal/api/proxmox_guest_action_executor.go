@@ -161,10 +161,6 @@ func (e proxmoxGuestActionExecutor) ExecuteAction(ctx context.Context, record un
 		return nil, fmt.Errorf("invalid typed Proxmox guest lifecycle result: %w", err)
 	}
 	succeeded := result.MutationCompleted
-	exitCode := 0
-	if !succeeded {
-		exitCode = 1
-	}
 	output := ""
 	if result.ReadbackRan {
 		output = "status: " + result.After.Status
@@ -184,7 +180,7 @@ func (e proxmoxGuestActionExecutor) ExecuteAction(ctx context.Context, record un
 	// A start a collector's command session ran is confirmed by Pulse's own
 	// Proxmox check and by nothing else. The agent that ran it holds a general
 	// credential, so its word that the guest is running is evidence, not proof.
-	return proxmoxGuestExecutionResult(record.ID, record.Request.ResourceID, agentID, kind, operation, exitCode, output, result.Error, agentVerification, independentBefore, independentAfter, independentEvaluation, actionStartedAt, agentReceivedAt, !route.runner)
+	return proxmoxGuestExecutionResult(record.ID, record.Request.ResourceID, agentID, kind, operation, *result, output, agentVerification, independentBefore, independentAfter, independentEvaluation, actionStartedAt, agentReceivedAt, !route.runner)
 }
 
 func proxmoxGuestLifecycleRequest(attemptID, actionID, kind, operation string, resource unified.Resource) (agentexec.ProxmoxGuestLifecyclePayload, error) {

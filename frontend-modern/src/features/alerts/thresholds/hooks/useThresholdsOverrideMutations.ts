@@ -178,15 +178,29 @@ export function useThresholdsOverrideMutations({
   };
 
   const saveEdit = (resourceId: string) => {
-    const resource = findThresholdResource(resourceId);
-    if (!resource) return;
+    const row = findThresholdResource(resourceId);
+    if (!row) return;
 
     const isolated = isolateSharedHostDockerLegacyOverrides(
       props.overrides(),
       props.rawOverridesConfig(),
-      resource,
-      siblingsFor(resource),
+      row,
+      siblingsFor(row),
     );
+    // Rows hold still while one is edited, but its alerts and offline switches
+    // still work. Read them from the stored override, not from the row.
+    const existingOverride = findOverrideForResource(isolated.overrides, row);
+    const resource: TableResource =
+      existingOverride || row.hasOverride
+        ? {
+            ...row,
+            disabled: Boolean(
+              existingOverride ? existingOverride.disabled : row.linkedNodeDisabled,
+            ),
+            disableConnectivity: Boolean(existingOverride?.disableConnectivity),
+            poweredOffSeverity: existingOverride?.poweredOffSeverity,
+          }
+        : row;
 
     const editedThresholdMap = editingThresholds();
     const trimmedNote = editingNote().trim();
@@ -209,7 +223,6 @@ export function useThresholdsOverrideMutations({
     });
 
     const { storageId } = getOverridePersistenceIdentity(resource);
-    const existingOverride = findOverrideForResource(isolated.overrides, resource);
     const hasStateOnlyOverride = Boolean(
       keepEnabledMachine(resource, existingOverride) ||
       resource.disabled ||

@@ -3135,13 +3135,13 @@ func (nq *NotificationQueue) cancelOccurrenceNotifications(alertIdentifiers []st
 }
 
 func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, guard func() (bool, error), settle ...func() error) (int, error) {
-	return nq.cancelNotifications(alertIdentifiers, matches, event, true, guard, settle...)
+	return nq.cancelNotifications(alertIdentifiers, matches, event, nil, true, guard, settle...)
 }
 
 // cancelNotifications never waits for a send. With noteInFlight, a row that is
 // being sent keeps its state and the send repeats the cancellation for it when
-// it returns (see finishDelivery).
-func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, noteInFlight bool, guard func() (bool, error), settle ...func() error) (count int, err error) {
+// it returns (see finishDelivery). A set of rows limits it to those row IDs.
+func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matches func(*alerts.Alert) bool, event notificationEvent, only map[string]bool, noteInFlight bool, guard func() (bool, error), settle ...func() error) (count int, err error) {
 	if len(alertIdentifiers) == 0 {
 		return 0, nil
 	}
@@ -3218,6 +3218,9 @@ func (nq *NotificationQueue) cancelNotifications(alertIdentifiers []string, matc
 					Str("action", "cancel_scan_notification").
 					Msg("Failed to scan notification for cancellation")
 			})
+			continue
+		}
+		if only != nil && !only[notifID] {
 			continue
 		}
 		_, rowEvent := normalizeQueueType(notifType)

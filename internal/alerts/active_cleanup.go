@@ -10,6 +10,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -693,6 +694,13 @@ func proxmoxConnectionOfAlert(alert *Alert) string {
 		// A PBS datastore's instance is its server's ID.
 		if strings.HasPrefix(alert.Instance, "pbs-") && strings.HasPrefix(alert.ResourceID, alert.Instance+"-") {
 			return alert.Instance
+		}
+		// A Ceph pool read by a host agent carries the agent's hostname, which
+		// is no connection. Alerts saved by older versions do not say who read
+		// the pool.
+		if strings.HasPrefix(alert.ResourceID, alert.Instance+"-ceph-pool-") &&
+			metadataStringValue(alert.Metadata, alertCephSourceKey) != models.CephClusterSourceProxmoxAPI {
+			return ""
 		}
 		return PVEInstanceKey(alert.Instance)
 	case "node", proxmoxDiskResourceType:

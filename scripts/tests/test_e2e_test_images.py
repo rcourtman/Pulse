@@ -203,9 +203,19 @@ class E2EImageBundleTest(unittest.TestCase):
         self.replace_manifest(manifest, rebind=False)
         self.assert_refused_before_docker()
 
+    def test_rerun_of_failed_jobs_admits_the_same_runs_earlier_images(self):
+        # GitHub re-runs only the failed consumers and keeps the producer's
+        # outputs, so the consumer's attempt is later than the bundle's.
+        self.produce()
+        IMAGES.load(self.directory, {**IDENTITY, "run_attempt": "10"})
+        self.assertIn(("docker", "image", "load", "--input", str(self.directory / IMAGES.ARCHIVE)),
+                      self.docker.calls)
+
     def test_other_source_run_attempt_schema_pin_or_images_refused(self):
         original = self.produce()
-        for field, value in (("source_sha", "b" * 40), ("run_id", "7654321"), ("run_attempt", "1"),
+        for field, value in (("source_sha", "b" * 40), ("run_id", "7654321"),
+                             ("run_attempt", "3"), ("run_attempt", "10"), ("run_attempt", "0"),
+                             ("run_attempt", "1\n"), ("run_attempt", 1), ("run_attempt", None),
                              ("schema_version", 2), ("schema_version", True), ("seed_image", "alpine:latest"),
                              ("images", {}), ("images", {**original["images"], "other:test": "sha256:" + "f" * 64}),
                              ("images", {**original["images"], "pulse:test": "latest"}),

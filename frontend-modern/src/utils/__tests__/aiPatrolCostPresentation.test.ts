@@ -144,11 +144,40 @@ describe('getPatrolCostPresentation', () => {
     );
   });
 
-  it('warns when the projection would pass the budget and flags a reached budget', () => {
-    const nearLimit = getPatrolCostPresentation(flashProjection({ spend_30d_usd: 16 }));
+  it('warns when steady-state 30-day spend would pass the budget without double-counting Patrol', () => {
+    // Non-Patrol spend ($16) + projected Patrol ($5.11) = $21.11 > $20 budget.
+    const nearLimit = getPatrolCostPresentation(
+      flashProjection({ spend_30d_usd: 18.5, patrol_spend_30d_usd: 2.5 }),
+    );
     expect(nearLimit!.budget).toContain('At this pace Patrol would pass the budget this month');
     expect(nearLimit!.budgetTone).toBe('warning');
     expect(nearLimit!.tone).toBe('warning');
+
+    // Steady Patrol-only install ($12 spent on Patrol, $12/month pace) stays within a $20 budget.
+    const steadyWithinBudget = getPatrolCostPresentation(
+      flashProjection({
+        spend_30d_usd: 12,
+        patrol_spend_30d_usd: 12,
+        projected_30d_usd: 12,
+        scheduled_projected_30d_usd: 12,
+      }),
+    );
+    expect(steadyWithinBudget!.budget).not.toContain('pass the budget');
+    expect(steadyWithinBudget!.budgetTone).toBe('neutral');
+    expect(steadyWithinBudget!.tone).toBe('neutral');
+
+    // Fresh install (no priced spend yet) still warns when the selected model exceeds the budget.
+    const freshOverBudget = getPatrolCostPresentation({
+      ...sonnetProjection(),
+      spend_30d_known: false,
+      spend_30d_usd: 0,
+      patrol_spend_30d_usd: 0,
+    });
+    expect(freshOverBudget!.budget).toBe(
+      'Nothing priced yet against your $20 30-day budget. At this pace Patrol would pass the budget this month and pause.',
+    );
+    expect(freshOverBudget!.budgetTone).toBe('warning');
+    expect(freshOverBudget!.tone).toBe('warning');
 
     const reached = getPatrolCostPresentation(
       flashProjection({ spend_30d_usd: 20.4, budget_reached: true }),

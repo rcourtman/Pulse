@@ -953,10 +953,10 @@ func (m *SQLiteManager) replaceUserRoles(username string, roleIDs []string, byUs
 		return err
 	}
 
-	// Insert new assignments
+	// Insert new assignments. A role named twice is still one assignment.
 	for _, roleID := range roleIDs {
 		_, err = tx.Exec(`
-			INSERT INTO rbac_user_assignments (username, role_id, updated_at)
+			INSERT OR IGNORE INTO rbac_user_assignments (username, role_id, updated_at)
 			VALUES (?, ?, ?)
 		`, username, roleID, now)
 		if err != nil {
@@ -1243,8 +1243,7 @@ func (m *SQLiteManager) GetUserPermissionsWithError(username string) ([]Permissi
 			return nil, err
 		}
 		for _, perm := range perms {
-			// Rules that differ only in their conditions are separate rules.
-			// JSON writes map keys in order, so equal conditions match.
+			// An unconditional grant is a different rule from a conditional one.
 			conditions, err := json.Marshal(perm.Conditions)
 			if err != nil {
 				return nil, err
@@ -1305,13 +1304,13 @@ func (m *SQLiteManager) collectInheritedPermissions(roleID string, visited map[s
 // checkCircularInheritanceUnsafe checks if setting parentID on roleID would create a cycle.
 // Must be called with lock held.
 func (m *SQLiteManager) checkCircularInheritanceUnsafe(roleID, parentID string) error {
-	const maxDepth = 10
 	visited := make(map[string]bool)
 	visited[roleID] = true // The role we're updating
 
-	// Walk up the parent chain from parentID
+	// Walk up the parent chain from parentID. The visited set ends
+	// the walk, so a cycle of any length is found.
 	current := parentID
-	for depth := 0; depth < maxDepth && current != ""; depth++ {
+	for current != "" {
 		if visited[current] {
 			return fmt.Errorf("%w: %s -> %s creates a cycle", ErrRoleInheritsSelf, roleID, parentID)
 		}

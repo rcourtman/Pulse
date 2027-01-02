@@ -646,7 +646,7 @@ func checkNonInteractiveGuardrails(command, cmdLower string, opts executionClass
 	}
 
 	// [unbounded_stream] Follow mode without explicit bound
-	if !opts.TimeoutBounded && isUnboundedStreaming(cmdLower) {
+	if !opts.TimeoutBounded && (isUnboundedStreaming(cmdLower) || followsInOptionCluster(command)) {
 		return &NonInteractiveBlockResult{
 			Category: "unbounded_stream",
 			Message:  "[unbounded_stream] follow mode without bound; pulse_read requires commands that terminate deterministically",
@@ -792,6 +792,56 @@ func isUnboundedStreaming(cmdLower string) bool {
 
 	// Follow flag without bounds = runs indefinitely
 	return !hasBound
+}
+
+// followsInOptionCluster finds a follow flag that isUnboundedStreaming cannot
+// see because it is combined with other short options, as in journalctl -xef,
+// docker logs -tf or dmesg -Tw. Letters after an option that takes a value
+// belong to that value, so journalctl -ufail2ban does not follow.
+func followsInOptionCluster(command string) bool {
+	words, _, ok := readCommandWords(stripReadRedirects(command))
+	if !ok {
+		return false
+	}
+	program := words[0]
+	if len(words) > 1 && (program == "docker" || program == "kubectl") {
+		program += " " + words[1]
+	}
+	var follow, values, count string
+	switch program {
+	case "tail":
+		follow, values, count = "fF", "cs", "n0123456789"
+	case "journalctl":
+		follow, values, count = "f", "utpoSUDMFbcg", "n"
+	case "docker logs":
+		follow, count = "f", "n"
+	case "kubectl logs":
+		follow, values = "f", "cln"
+	case "dmesg":
+		follow, values = "wW", "lfsn"
+	default:
+		return false
+	}
+	follows := false
+	for _, word := range words[1:] {
+		if word == "--" {
+			break
+		}
+		if len(word) < 3 || word[0] != '-' || word[1] == '-' {
+			continue
+		}
+		for _, letter := range word[1:] {
+			if strings.ContainsRune(count, letter) {
+				return false // a line count bounds the read
+			}
+			if strings.ContainsRune(values, letter) {
+				break
+			}
+			follows = follows || strings.ContainsRune(follow, letter)
+		}
+	}
+	// The same bounds end a clustered follow as a separate one.
+	return follows && isUnboundedStreaming(strings.ToLower(strings.Join(words, " "))+" --follow")
 }
 
 // hasTailShorthandBound checks for tail's -N shorthand (e.g., tail -100 -f)

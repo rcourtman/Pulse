@@ -170,9 +170,7 @@ func lookupGuestDiskOverride(overrides map[string]ThresholdConfig, guest any, gu
 	}
 
 	if hasIdentity {
-		if stableKey := clusteredGuestOverrideKey(ident); stableKey != "" {
-			addCandidate(stableKey)
-		}
+		addCandidate(stableGuestOverrideKey(ident.instance, ident.vmid))
 		addCandidate(fmt.Sprintf("%s:%s:%d", ident.instance, ident.node, ident.vmid))
 		addCandidate(legacyGuestStableOverrideKey(ident.instance, ident.vmid))
 		if ident.instance != ident.node {
@@ -215,12 +213,13 @@ func lookupGuestOverride(overrides map[string]ThresholdConfig, guest any, guestI
 		return override, true
 	}
 
+	// A cluster member can carry the connection's own name. A guest that moves
+	// onto it keeps the override it had on the other nodes.
 	if ident.instance == ident.node {
-		return ThresholdConfig{}, false
-	}
-
-	legacyClusterKey := legacyClusterGuestOverrideKey(ident.instance, ident.node, ident.vmid)
-	if override, exists := overrides[legacyClusterKey]; exists {
+		if override, exists := overrides[stableGuestOverrideKey(ident.instance, ident.vmid)]; exists {
+			return override, true
+		}
+	} else if override, exists := overrides[legacyClusterGuestOverrideKey(ident.instance, ident.node, ident.vmid)]; exists {
 		return override, true
 	}
 

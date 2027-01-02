@@ -214,6 +214,38 @@ func TestAlertActiveAgainKeepsItsHeldMessage(t *testing.T) {
 	require.Equal(t, "pending", status)
 }
 
+// The alert came back and ended again while its first recovery was still with the
+// receiver. That send fails, and the receiver must still hear that it is over.
+func TestSecondRecoverySurvivesFailedFirstOne(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	a := quietReplayAlert("flapping", alerts.AlertLevelWarning, now.Add(-time.Minute))
+	recovery := func(id string) *QueuedNotification {
+		return &QueuedNotification{ID: id, Type: "webhook_resolved", Config: []byte(`{}`), MaxAttempts: 3, Alerts: []*alerts.Alert{a}}
+	}
+	require.NoError(t, q.Enqueue(recovery("first")))
+	q.SetProcessor(func(notif *QueuedNotification) error {
+		if notif.ID != "first" {
+			return nil
+		}
+		_, err := q.cancelOccurrenceNotifications([]string{a.ID}, func(other *alerts.Alert) bool {
+			return other.ID == a.ID && other.StartTime.Equal(a.StartTime)
+		}, eventResolved)
+		require.NoError(t, err)
+		require.NoError(t, q.Enqueue(recovery("second")))
+		return fmt.Errorf("connection refused")
+	})
+	q.processBatch()
+	q.processBatch()
+	status := func(id string) (status string) {
+		require.NoError(t, q.db.QueryRow(`SELECT status FROM notification_queue WHERE id = ?`, id).Scan(&status))
+		return status
+	}
+	require.Equal(t, "cancelled", status("first"))
+	require.Equal(t, "sent", status("second"))
+}
+
 // Only the recovered alert leaves a group whose send failed.
 func TestGroupKeepsActiveAlertsAfterHeldSendFails(t *testing.T) {
 	t.Parallel()

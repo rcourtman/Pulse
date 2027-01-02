@@ -2879,6 +2879,37 @@ func TestCheckBackupsSkipsPVEOrphanUntilInventoryReady(t *testing.T) {
 	}
 }
 
+func TestCheckBackupsSkipsGuestsOfIgnoredNodes(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	m.mu.Lock()
+	m.config.Enabled = true
+	m.config.BackupDefaults = BackupAlertConfig{Enabled: true, WarningDays: 3, CriticalDays: 5}
+	m.mu.Unlock()
+
+	rollup := func(id, vmid string, provider recovery.Provider) recovery.ProtectionRollup {
+		return recovery.ProtectionRollup{
+			RollupID:      id,
+			SubjectRef:    &recovery.ExternalRef{Type: "proxmox-vm", Name: vmid, ID: vmid},
+			LastSuccessAt: ptrTime(time.Now().Add(-6 * 24 * time.Hour)),
+			LastOutcome:   recovery.OutcomeSuccess,
+			Providers:     []recovery.Provider{provider},
+		}
+	}
+	rollups := []recovery.ProtectionRollup{
+		rollup("pbs-ignored", "102", recovery.ProviderProxmoxPBS),
+		rollup("pbs-removed", "999", recovery.ProviderProxmoxPBS),
+	}
+	m.CheckBackupsWithInventory(rollups, nil, nil, &BackupInventoryScope{
+		IgnoredPVEGuest: func(_, _, guestType string, vmid int) bool { return guestType == "qemu" && vmid == 102 },
+	})
+	active := m.GetActiveAlerts()
+	if len(active) != 1 || !strings.Contains(active[0].ID, "pbs-removed") {
+		t.Fatalf("alerts = %+v, want only the removed guest's", active)
+	}
+}
+
 func TestCheckBackupsCreatesPVEOrphanWhenInventoryReady(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)

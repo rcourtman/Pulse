@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "9e3c848e0f5c0e29583cb4b35526f51a9f738fb4",
+  "verified_at": "2027-01-02T06:39:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts": "2a22568b7f2ba9a5c23b5d1d5dfb6058f903228b291f768608b6ee93edf5cc2e",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "02599a8e2993725a8c5ee6c1703395291345c85b9673cb6ccfc9f02d322bae37"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications#webhook-notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite builds of main (89601007105, dist-before) and this tree (dist-after) served over loopback HTTP with matching API/WebSocket fixtures via pulse-worker-browser at 1440x900 light, 390x844 light, and 390x844 dark.",
+    "Guided Discord setup with /slack suffix (https://discord.com/api/webhooks/123456789/secret/slack): after blocked Send test (sentDelta=0) with inline role=alert 'Discord webhook URLs ending in /slack reject Pulse\u2019s Discord embed payloads. Remove /slack.' (before sentDelta=1 and showed 'Test sent. Check Discord.').",
+    "Guided Discord setup with Slack URL (https://hooks.slack.com/services/T00/B00/XXX): after blocked Send test (sentDelta=0) with inline role=alert 'This looks like a Slack webhook URL, not Discord. Go back and choose the right service, or paste a Discord URL.' (before sentDelta=1).",
+    "Guided Slack setup with channel link (https://app.slack.com/client/T00/C00): after blocked Send test (sentDelta=0) with inline role=alert 'This is a Slack workspace or channel link, not an Incoming Webhook URL. Copy the webhook URL from Slack Apps \u2192 Incoming Webhooks (https://hooks.slack.com/services/...).' (before sentDelta=1 and showed 'Test sent. Check Slack.').",
+    "Webhooks editor (/alerts/notifications) with Discord /slack URL: after rendered inline alert and 'Remove /slack' quick-fix button (before rendered none); clicking 'Remove /slack' rewrote the URL to https://discord.com/api/webhooks/123456789/secret and cleared the alert.",
+    "Webhooks editor with Slack URL under Discord Service Type: after rendered inline amber notice and 'Switch to Slack' button (before rendered none); clicking 'Switch to Slack' switched Service Type to Slack and cleared the notice.",
+    "Webhooks editor with Gotify /message/message URL: after rendered inline alert and 'Remove duplicate \"/message\"' button (before rendered none); clicking it rewrote the URL to https://gotify.example.com/message?token=app-token-1.",
+    "Zero horizontal overflow (scrollWidth === clientWidth) and zero page errors across all 3 viewports/themes on both before and after; all 24 matched before/after PNGs copied to the lane output directory and visually inspected."
+  ],
+  "interactions": [
+    "Open /alerts/overview?setup=notifications, test Discord (/slack suffix and pasted Slack URL) and Slack (workspace channel link), click Send a test, and confirm outbound test requests are blocked with inline errors.",
+    "Open /alerts/notifications#webhook-notifications, click + Add Webhook, switch between Discord and Gotify service presets, enter invalid/mismatched URLs, verify inline error/notice banners, and click 'Remove /slack', 'Switch to Slack', and 'Remove duplicate \"/message\"' to verify URL/service repair.",
+    "Captured and visually reviewed 12 matched before/after PNG pairs (24 screenshots) at 1440x900 light, 390x844 light, and 390x844 dark."
+  ]
+}

@@ -68,10 +68,9 @@ function formatRunsPerDay(runsPerDay: number): string {
 
 const SUBSCRIPTION_PROVIDERS = new Set(['chatgpt', 'codex-subscription', 'claude-subscription']);
 
-function intervalEstimate(projection: PatrolCostProjection, minutes: number): number | null {
-  const match = projection.interval_estimates?.find((entry) => entry.interval_minutes === minutes);
-  return match ? match.projected_30d_usd : null;
-}
+const intervalEstimate = (projection: PatrolCostProjection, minutes: number): number | null =>
+  projection.interval_estimates?.find((entry) => entry.interval_minutes === minutes)
+    ?.projected_30d_usd ?? null;
 
 /** "≈ $5.11/mo" for a schedule option, or '' when nothing is billed. */
 export function getPatrolIntervalCostHint(
@@ -106,10 +105,13 @@ export function getPatrolCostPresentation(
     budget = spendKnown
       ? `Spent so far: about ${formatPatrolCostUSD(projection.spend_30d_usd)} of your ${formatPatrolCostUSD(projection.budget_usd_30d)} 30-day budget${patrolShare}.`
       : `Nothing priced yet against your ${formatPatrolCostUSD(projection.budget_usd_30d)} 30-day budget.`;
+    const otherSpend30d = spendKnown
+      ? Math.max(0, projection.spend_30d_usd - Math.max(0, projection.patrol_spend_30d_usd))
+      : 0;
     if (
-      spendKnown &&
+      projection.pricing_known &&
       projection.billed_per_token &&
-      projection.spend_30d_usd + projection.projected_30d_usd > projection.budget_usd_30d
+      otherSpend30d + projection.projected_30d_usd > projection.budget_usd_30d
     ) {
       budget += ' At this pace Patrol would pass the budget this month and pause.';
       budgetTone = 'warning';
@@ -168,21 +170,18 @@ export function getPatrolCostPresentation(
     cachedTokens > 0 ? ` (${formatPatrolTokenCount(cachedTokens)} of them cached)` : '';
   const perRunTokens = `about ${formatPatrolTokenCount(promptTokens)} tokens in${cachedNote} and ${formatPatrolTokenCount(projection.per_run_output_tokens)} out per run`;
 
-  let headline: string;
-  let detail: string;
-  if (projection.interval_minutes <= 0) {
-    headline = `About ${perRun} per manual Patrol run`;
-    detail = `Manual runs only: ${perRunTokens} at ${rates}${priceDate}.`;
-  } else {
-    headline = `About ${formatPatrolCostUSD(projection.projected_30d_usd)} a month for Patrol`;
-    detail = `${formatRunsPerDay(projection.scheduled_runs_per_day)} × ${perRunTokens} ≈ ${perRun} a run, at ${rates}${priceDate}.`;
-  }
-  if (projection.triggered_runs_per_day > 0) {
-    const perDay = Math.round(projection.triggered_runs_per_day * 10) / 10;
-    detail += ` Alert-triggered runs added about ${perDay} a day recently and are included.`;
-  } else {
-    detail += ' Alert-triggered runs add to this when alerts fire.';
-  }
+  const manual = projection.interval_minutes <= 0;
+  const headline = manual
+    ? `About ${perRun} per manual Patrol run`
+    : `About ${formatPatrolCostUSD(projection.projected_30d_usd)} a month for Patrol`;
+  const runDetail = manual
+    ? `Manual runs only: ${perRunTokens} at ${rates}${priceDate}.`
+    : `${formatRunsPerDay(projection.scheduled_runs_per_day)} × ${perRunTokens} ≈ ${perRun} a run, at ${rates}${priceDate}.`;
+  const triggeredDetail =
+    projection.triggered_runs_per_day > 0
+      ? `Alert-triggered runs added about ${Math.round(projection.triggered_runs_per_day * 10) / 10} a day recently and are included.`
+      : 'Alert-triggered runs add to this when alerts fire.';
+  const detail = `${runDetail} ${triggeredDetail}`;
 
   const assumption =
     projection.per_run_source === 'history'
@@ -205,13 +204,13 @@ export function getPatrolCostPresentation(
     schedule = `Pulse suggests ${formatPatrolIntervalPhrase(recommended)} (about ${formatPatrolCostUSD(recommendedUSD ?? 0)} a month) to keep scheduled runs under ${target}, half of ${budgetWord}. ${currentPhrase.charAt(0).toUpperCase()}${currentPhrase.slice(1)} is about ${formatPatrolCostUSD(projection.scheduled_projected_30d_usd)} a month.`;
   }
 
-  let tone: PatrolCostTone = 'neutral';
-  if (budgetTone === 'danger') tone = 'danger';
-  else if (
-    budgetTone === 'warning' ||
-    projection.recommendation_reason === 'exceeds_budget_share_even_daily'
-  )
-    tone = 'warning';
+  const tone: PatrolCostTone =
+    budgetTone === 'danger'
+      ? 'danger'
+      : budgetTone === 'warning' ||
+          projection.recommendation_reason === 'exceeds_budget_share_even_daily'
+        ? 'warning'
+        : 'neutral';
 
   return { tone, headline, detail, assumption, budget, budgetTone, schedule };
 }

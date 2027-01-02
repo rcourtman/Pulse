@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Approval clean-up, bounded log reads and empty tool input (1 January 2027)
+
+An approval request nobody answered leaves the saved file 24 hours after it expired; an answered one still leaves 24 hours after the decision. A pending request is never removed by clean-up. The rule that refuses reads which never end also recognises a follow flag combined with other short options, such as `journalctl -xef` and `docker logs -tf`. Letters that belong to an option's value are not flags, and a line count or a timeout still bounds the read. An Anthropic `tool_use` block that is sent back always carries `input`, as an empty object when the call had no arguments.
+
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
@@ -404,6 +408,16 @@ view of guest RAM and stays cache-inclusive and pressure-unknown, as do
 `status-mem`, `status-freemem` and `derived-total-minus-used` for every guest.
 `TestPatrolAgentlessLXCListingMemoryIsPressure` checks both guest types through
 legacy and canonical read state.
+
+The anomalies endpoint, the anomaly check that can start a Patrol run, the forecast service (its overview and its Patrol
+context) and performance reports follow the same rule for readings marked
+`MayIncludeCache`: such memory raises no anomaly or forecast, and a report
+states the figure as information instead of advising more memory. Stored samples
+carry no source, so a report uses the guest's current one for its whole period.
+Both report narrators receive `memory_may_include_cache`.
+`guest_memory_cache_surfaces_test.go` and
+`TestFleetReportDoesNotCallCachedMemoryPressure` check these paths against a
+guest-agent reading of the same size.
 
 Legacy Assistant mode echo and stored-preference compatibility follow the
 [API settings contract](api-contracts.md#assistant-control_level-is-an-interactive-projection).
@@ -7318,6 +7332,11 @@ deliberately not propagated through the multi-report path; a
 narrator) rather than 51 (one per resource plus a fleet-level
 summary).
 
+A fleet payload row for a resource without samples carries `no_metrics`, so the
+narrator can say that nothing was measured instead of describing an idle machine
+from zeros. In `docs/AI.md`, a Patrol weekly summary missed by more than a day is
+marked Failed and can be retried; it is no longer skipped without a trace.
+
 Both the single-resource and fleet narrator system prompts also
 encode an explicit detection-boundary invariant: Pulse Patrol is the
 canonical detection layer, and the report narrators must function as
@@ -9411,6 +9430,8 @@ Proofs: `account_test.go` and `chatgpt_test.go`.
   - OpenRouter keeps its nested `reasoning.effort` payload (now accepting `"none"`).
   - Non-OpenRouter OpenAI-compatible endpoints (custom base URLs, compatible providers, and official/Azure OpenAI reasoning-family models) forward top-level `reasoning_effort` on both `Chat` and `ChatStream`. Direct DeepSeek and non-reasoning official/Azure models omit it proactively.
   - When an endpoint rejects `reasoning_effort` with HTTP `400` or `422` mentioning `reasoning_effort`, `OpenAIClient` strips `reasoning_effort`, retries once immediately without backoff, and records `reasoningEffortUnsupported` so later requests on that client omit it proactively (composing cleanly with `completionBudgetLearned`).
+  - The whole error body is read, since some servers name the field only in `param` or `loc`. Ollama's `/v1` refusals ("does not support thinking", "think value") count as a rejection too. Proof: `TestOpenAIRetriesWhenReasoningEffortIsRefusedIndirectly`.
+  - A Patrol run that still has no answer when the model has used up its answer allowance fails with cause `output_limit_reached` and points to **How much the model thinks**, not to the provider connection. Proof: `TestPatrolRuntimeFailureFromError_ExplainsOutputLimit`.
   - Native Ollama maps `ReasoningEffortNone` to `think: false` (and `"low"` for `gpt-oss`, which does not support disabling thinking). Claude subscription CLI maps `ReasoningEffortNone` to `--effort low`, while Codex forwards `model_reasoning_effort="none"`.
 - **Patrol runtime wiring (`internal/config/ai.go`, `internal/ai/chat/`, `internal/ai/patrol_preflight.go`, `internal/ai/patrol_model_readiness.go`):**
   - `AIConfig.PatrolReasoningEffort` (`patrol_reasoning_effort`, normalized via `NormalizePatrolReasoningEffort`) accepts `""` (default), `"none"`, `"low"`, `"medium"`, or `"high"`.
@@ -9994,3 +10015,14 @@ Verified against `ai.google.dev` pricing, deprecations, and caching documentatio
 - Unknown Gemini models stay `known=false, usd=0`, distinct from free models (`known=true, usd=0`).
 - `/api/ai/cost/export` (JSON and CSV in `internal/api/ai_handlers.go`) prices each exported usage event at `e.Timestamp` via `cost.EstimateUsageUSDAt` so exports match `cost.Store.GetSummary` across tariff transitions, and `adaptPatrolTurnUsages` in `internal/api/chat_service_adapter.go` preserves `ResponseModel` across the chat-to-patrol fallback boundary.
 Proof: `internal/ai/cost/pricing_gemini_test.go`, `internal/ai/providers/cached_usage_test.go`, `internal/ai/patrol_cost_projection_test.go`, `internal/ai/chat/patrol_budget_accounting_test.go`, `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`, `TestAdaptPatrolTurnUsagesPreservesResponseModel`.
+
+### Connection tests on endpoints without a model list (1 January 2027 — #5578)
+
+`OpenAIClient.TestConnection` lists models first. When that answers 404, 405 or 501 and a model is
+configured, it sends one chat request of at most `connectionTestMaxTokens` to the same endpoint with the
+same key, and that reply decides the result. Other list failures, including 401, 403, 429 and 5xx, fail
+the test without a chat request, as does a missing model. The settings page runs this test on load and
+after a save, so such an endpoint can be billed for it, and the request is not in the AI usage ledger.
+Passing proves only that the model answers: Patrol capability still needs the readiness tool probes.
+Proof: `TestOpenAIClient_TestConnectionWithoutModelList`,
+`TestRunPatrolModelReadinessWithProvider_ProbesToolsWithoutAModelList`.

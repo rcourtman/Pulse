@@ -49,6 +49,12 @@ type ReplicationJob struct {
 // job with status data (last_sync, next_sync, duration, fail_count, state) from
 // /nodes/{node}/replication/{id}/status.
 func (c *Client) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, error) {
+	return c.GetReplicationStatusForNodes(ctx, nil)
+}
+
+// GetReplicationStatusForNodes returns the same jobs, but asks for the status
+// only of jobs whose source node allowed accepts. A nil allowed accepts all.
+func (c *Client) GetReplicationStatusForNodes(ctx context.Context, allowed func(node string) bool) ([]ReplicationJob, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -82,7 +88,7 @@ func (c *Client) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, er
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if unreachable[jobs[i].Source] {
+		if unreachable[jobs[i].Source] || (allowed != nil && !allowed(jobs[i].Source)) {
 			jobs[i].LastSyncStatus = ""
 			continue
 		}

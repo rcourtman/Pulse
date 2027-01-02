@@ -22,6 +22,11 @@ export const withThresholdEntries = (
 
   Object.entries(thresholds).forEach(([metric, value]) => {
     if (value !== undefined && value !== null) {
+      // SMART limits are plain numbers. The server refuses a pair for them.
+      if (metric.startsWith('smart')) {
+        next[metric] = value;
+        return;
+      }
       // Editing another metric must not reset a custom recovery point.
       const saved = previous?.[metric];
       next[metric] =

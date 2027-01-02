@@ -1081,6 +1081,13 @@ describe('wearout evidence boundary', () => {
     ).toBe('Healthy');
   });
 
+  it('trusts a proven 0 whose type names only the link', () => {
+    const spent = makeDiskData({ health: 'PASSED', wearout: 0, wearoutSpent: true, type: 'sata' });
+    expect(getPhysicalDiskHealthStatus(spent).label).toBe('Needs Attention');
+    expect(getPhysicalDiskLifeTextClass(spent)).toBe('text-red-700 dark:text-red-300');
+    expect(isPhysicalDiskWearoutReported(makeDiskData({ wearout: 0, type: 'sata' }))).toBe(false);
+  });
+
   it('mutes the life column when there is no endurance evidence', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: -1, type: 'ssd' }))).toBe(
       PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS,
