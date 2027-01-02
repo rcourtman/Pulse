@@ -43,6 +43,13 @@ func TestTextMasksCredentialsAndLeavesTheRest(t *testing.T) {
 		{"placeholders in help text", "use <password> here to log in", nil, []string{"here to log in"}},
 		{"ordinary words", "bypass: yes compass: north PWD=/srv/app <Compass>north</Compass> \"pass\": 12", nil, []string{"bypass: yes", "PWD=/srv/app", "north</Compass>", `"pass": 12`}},
 		{"an address without a password", `["tcp://:8080","me@example.com"]`, nil, []string{"tcp://:8080", "me@example.com"}},
+		{"short password names", "SMTP_PASS=s3cr3t\nMYSQL_PWD=hunter2\nN8N_ENCRYPTION_KEY=abc123", []string{"s3cr3t", "hunter2", "abc123"}, []string{"SMTP_PASS", "MYSQL_PWD", "N8N_ENCRYPTION_KEY"}},
+		{"private key in timestamped log lines", "10:00 -----BEGIN RSA PRIVATE KEY-----\n10:00 MIIEvQIBADAN\n10:00 -----END RSA PRIVATE KEY-----\n10:01 started", []string{"MIIEvQIBADAN"}, []string{"10:01 started"}},
+		{"private key inside JSON", `{"stdout":"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADAN\n-----END PRIVATE KEY-----\nstarted"}`, []string{"MIIEvQIBADAN"}, []string{"started"}},
+		{"environment entry as YAML", "env:\n- name: DB_PASSWORD\n  value: s3cr3t\n- name: DB_HOST\n  value: 10.0.0.5", []string{"s3cr3t"}, []string{"DB_PASSWORD", "10.0.0.5"}},
+		{"environment entry as JSON", `[{"name":"DB_PASSWORD","value":"s3cr3t"},{"name":"DB_HOST","value":"10.0.0.5"}]`, []string{"s3cr3t"}, []string{"10.0.0.5"}},
+		{"GitLab, GitHub and Slack tokens", "glpat-abcdefghijkl github_pat_abcdefghijkl xoxb-123456-abcdef used", []string{"glpat-abc", "github_pat_abc", "xoxb-123"}, []string{"used"}},
+		{"names that only look close", "PWD=/srv/app\ncompass: north\nhttp://10.0.0.5:8080/a@b\ngate passed: 3\n- name: web\n  value: 3\nopen key.pem: want -----BEGIN CERTIFICATE-----, got nothing\nexit code 1", nil, []string{"/srv/app", "north", "10.0.0.5:8080/a@b", "passed: 3", "value: 3", "exit code 1"}},
 		{"nothing secret", `[vaultwarden::db][ERROR] invalid DATABASE_URL "10.0.0.5:5432/vault": relative URL without a base`, nil, []string{"invalid DATABASE_URL", "relative URL without a base"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1071,11 +1071,12 @@ func (s *Store) cleanupLoop(ctx context.Context) {
 
 // High risk patterns - destructive or system-wide impact
 var highRiskPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\brm\s+(-rf?|--recursive)\s`),
+	// Recursive removal, whatever the order or number of rm's options.
+	regexp.MustCompile(`(?i)\brm\s+(-\S+\s+)*(-[a-z]*r[a-z]*|--recursive)(\s|$)`),
 	regexp.MustCompile(`(?i)\bdd\s+.*of=/dev/`),
 	regexp.MustCompile(`(?i)\bmkfs\b`),
 	regexp.MustCompile(`(?i)\bchmod\s+(-R\s+)?777\b`),
-	regexp.MustCompile(`(?i)\bapt\s+(remove|purge)\b`),
+	regexp.MustCompile(`(?i)\bapt(-get)?\s+(-\S+\s+)*(remove|purge)\b`),
 	regexp.MustCompile(`(?i)\byum\s+(remove|erase)\b`),
 	regexp.MustCompile(`(?i)\bdnf\s+remove\b`),
 	regexp.MustCompile(`(?i)\bpacman\s+-R`),
@@ -1094,7 +1095,7 @@ var mediumRiskPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bsystemctl\s+(restart|stop|start)\b`),
 	regexp.MustCompile(`(?i)\bservice\s+\S+\s+(restart|stop|start)\b`),
 	regexp.MustCompile(`(?i)\bdocker\s+(restart|stop|start|kill)\b`),
-	regexp.MustCompile(`(?i)\bapt\s+(update|upgrade|install)\b`),
+	regexp.MustCompile(`(?i)\bapt(-get)?\s+(-\S+\s+)*(update|upgrade|install)\b`),
 	regexp.MustCompile(`(?i)\byum\s+(update|install)\b`),
 	regexp.MustCompile(`(?i)\bdnf\s+(update|install)\b`),
 	regexp.MustCompile(`(?i)\bpct\s+(start|stop|reboot|resize)\b`),

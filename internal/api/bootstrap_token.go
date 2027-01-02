@@ -45,6 +45,10 @@ func (r *Router) initializeBootstrapToken() {
 		hasEnabledSSO = ssoCfg.HasEnabledProviders()
 	}
 	if r.config.AuthUser != "" || r.config.AuthPass != "" || r.config.HasAPITokens() || r.config.ProxyAuthSecret != "" || r.hostedMode || hasEnabledSSO || r.ssoAuthenticationLoadFailed() {
+		// Name the file before clearing it: nothing has loaded it in this process.
+		if path, err := bootstrap.ResolvePath(r.config.DataPath); err == nil {
+			r.bootstrapTokenPath = path
+		}
 		r.clearBootstrapToken()
 		return
 	}
