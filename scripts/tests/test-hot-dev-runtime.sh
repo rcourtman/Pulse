@@ -352,13 +352,14 @@ assert_module_at_least() {
 
 test_go_module_security_dependency_floors() {
   local output
-  output="$(cd "${ROOT_DIR}" && go list -m golang.org/x/net golang.org/x/crypto golang.org/x/term golang.org/x/sys github.com/go-jose/go-jose/v4)"
+  output="$(cd "${ROOT_DIR}" && go list -m golang.org/x/net golang.org/x/crypto golang.org/x/term golang.org/x/sys github.com/go-jose/go-jose/v4 github.com/russellhaering/goxmldsig)"
 
   assert_module_at_least "Go module floor excludes HTML parsing and rendering advisories" "${output}" "golang.org/x/net" "v0.62.0"
   assert_module_at_least "Go module floor excludes SSH connection deadlock advisories" "${output}" "golang.org/x/crypto" "v0.57.0"
   assert_module_at_least "Go module floor keeps x/term past the read-error handling release" "${output}" "golang.org/x/term" "v0.46.0"
   assert_module_at_least "Go module floor keeps x/sys aligned with security module graph" "${output}" "golang.org/x/sys" "v0.47.0"
   assert_module_at_least "OIDC JOSE floor retains JWK, header and bounded-signature security fixes" "${output}" "github.com/go-jose/go-jose/v4" "v4.1.7"
+  assert_module_at_least "SAML signature floor retains bounded XML validation" "${output}" "github.com/russellhaering/goxmldsig" "v1.6.2"
 }
 
 # The metrics and alerting stores run on the pure-Go SQLite driver, so a
