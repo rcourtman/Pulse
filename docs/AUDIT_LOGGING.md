@@ -143,8 +143,8 @@ signed-in browser session of an **instance administrator**, together with the
 licensed `audit_logging` capability. From v6.13.0, a user whose role names
 `audit_logs`, such as the built-in `auditor` role, can also read it. Reading
 everything (`read` on `*`) does not include it. Every `/api/audit*` endpoint
-refuses anyone else, and refuses API tokens bound to a non-default organization with HTTP `403` (`Admin privileges
-required`), even when they carry `audit:read`. Prepare the private header file
+refuses anyone else, and refuses API tokens bound to a non-default organization
+with HTTP `403` (`Admin privileges required`), even when they carry `audit:read`. Prepare the private header file
 in [API authentication](API.md#-authentication) and never paste the token or a
 session cookie into a command. For a one-off read, you can instead open the
 API path in the browser where you are signed in to Pulse with that access.
@@ -175,8 +175,8 @@ pulse_api GET '/api/audit?limit=50&event=login&startTime=2026-01-01T00:00:00Z&en
 pulse_api GET /api/audit/summary
 ```
 
-Unified action and export audit trails use the same `audit:read` instance-admin
-and `audit_logging` gates:
+Unified action and export audit trails use the same
+access rules:
 
 - `GET /api/audit/actions`: lists unified governed-action audit records (optional `resourceId`, `since`, and `limit` query filters).
 - `GET /api/audit/actions/{id}/events`: lists lifecycle events for one governed action ID (`[a-zA-Z0-9_-]`, up to 64 characters).
