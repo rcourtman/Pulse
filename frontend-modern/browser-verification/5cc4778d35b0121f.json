@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "ae068340d61e74e48e55793e3ac6e55ccf36c430",
+  "verified_at": "2027-01-02T11:03:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolSetupModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx": "78d9dd08c78fd7ae2006b9fc9484c1f5ed6e91f4318175bc6d2badaa3f13b077",
+    "frontend-modern/src/features/patrol/patrolSetupModel.ts": "1b472ed714300fb9b935e82d62587229ac34bfbb15bbc5522518c3c2cc0981c9"
+  },
+  "routes": [
+    "/patrol#connect-ai"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production Vite builds from 2773c9b240d (dist-before) and final tree (dist-after) served over loopback HTTP with identical synthetic API and WebSocket fixtures across desktop 1440x900 light, phone 390x844 light, and phone 390x844 dark via pulse-worker-browser (Chromium); 0 console errors, 0 page errors, and 0 horizontal overflow on every state.",
+    "Wrapped wrong-provider API key (Authorization: Bearer sk-proj-...) pasted while Anthropic is selected: before accepted silently with Connect enabled; after shows inline alert identifying OpenAI with one-click Use key in OpenAI button and disables Connect.",
+    "Placeholder API key (YOUR_API_KEY): before accepted silently with Connect enabled; after shows inline placeholder error and disables Connect.",
+    "Saved remote Ollama URL (http://192.168.1.50:11434) in /api/settings/ai: before reset to http://localhost:11434; after preserves http://192.168.1.50:11434.",
+    "Ollama endpoint path suffix (http://192.168.1.50:11434/api/tags), schemeless host:port (192.168.1.50:11434), and pasted curl command: before accepted /api/tags silently; after blocks Connect and offers one-click Use base URL / Add http:// / Use URL repairs.",
+    "All 24 matched before/after PNGs copied to worker output screenshots/ and visually inspected via read_file."
+  ],
+  "interactions": [
+    "Entered wrapped OpenAI key under Anthropic, verified aria-invalid and disabled Connect, clicked Use key in OpenAI, and verified provider switched to OpenAI with unwrapped key preserved and Connect enabled.",
+    "Entered placeholder YOUR_API_KEY and verified inline error and disabled Connect.",
+    "Switched to Ollama card and verified saved remote URL http://192.168.1.50:11434 was preserved.",
+    "Entered /api/tags suffix, clicked Use base URL, then entered schemeless 192.168.1.50:11434 (clicked Add http://) and curl snippet (clicked Use URL), verifying each repaired cleanly to http://192.168.1.50:11434 and re-enabled Connect."
+  ]
+}
