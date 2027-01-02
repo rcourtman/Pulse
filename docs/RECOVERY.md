@@ -178,9 +178,10 @@ fails, instead of hiding the whole view or guessing guest coverage:
 - **Backup polling or per-connection collection turned off:** An amber notice
   says **Backup polling is turned off.**, or names the connections marked
   `(Backup monitoring off)`, `(Backup snapshots off)` or
-  `(Datastore monitoring off)`. Use **Open General settings** or **Open
-  Infrastructure settings** to turn it back on. These links are hidden in
-  read-only or restricted sessions. Until then the page shows what Pulse last
+  `(Datastore monitoring off)`. The notice links to **Open Recovery settings** or
+  **Open Infrastructure settings**. These links are hidden in read-only or
+  restricted sessions. To turn polling back on, use **Enable backup polling** in
+  **Settings → System → Recovery**. Until then the page shows what Pulse last
   read: **Backup health** adds `· Polling off` or `· Collection off`, **Protected**
   becomes **Protected at last read** or **Protected (active sources)**, and an empty
   list does not mean that no backups exist. See
@@ -341,7 +342,9 @@ Pulse combines subject-linked artifacts with current provider collection
 evidence:
 
 - **Protected**: a qualifying current recovery point is linked to the resource
-  and complete provider evidence does not invalidate the claim.
+  and complete provider evidence does not invalidate the claim. A backup counts
+  as current for seven days. This window is fixed and separate from
+  [Fresh Hours](#backup-freshness-hours-and-per-guest-cycles).
 - **Attention**: evidence is stale, failing, incomplete or unverified when
   verification is expected.
 - **Unprotected**: complete evidence confirms that no qualifying protection
@@ -504,6 +507,11 @@ Backup-age alerts judge the age of backups Pulse has found. A guest with no
 backup at all has nothing to judge, so it raises no alert. **Coverage**
 lists those guests.
 
+Backup-age alerts are off by default. To turn them on, open
+**Alerts → Thresholds → Proxmox**, expand **Recovery** and turn on the switch in
+the **Global Defaults** row. The default limits are 7 days for a warning and
+14 days for a critical alert.
+
 A notification can refer to a backup that still exists after a guest was
 deleted. First compare the existing provider record with the [guest's owning
 connection](#backup-location-and-guest-placement). A missing node label or a
@@ -660,8 +668,9 @@ unresponsive guest or uncertain freeze/thaw, follow
    selected connection and organisation. Record the route that is affected.
 2. Inspect connection health, the latest observation time and any collection
    error. Wait for that provider's configured polling interval, not a fixed
-   30-second assumption. A green connection badge does not prove that every
-   history or backup read succeeded.
+   30-second assumption. Backups and snapshots have their own
+   **Polling interval** in **Settings → System → Recovery**. A green connection
+   badge does not prove that every history or backup read succeeded.
 3. Check the expected artifact in the provider's own inventory using an
    existing authorised session. Verify its identity, location and permissions;
    do not grant write or restore permissions merely to fill a monitoring row.
@@ -713,6 +722,12 @@ Points, rollups, series and facets accept these filters:
 | `subjectResourceId` | Exact linked resource identity; `itemResourceId` is an alias |
 | `rollupId` | Exact subject summary identity |
 | `q` | Text search; `query` is an alias |
+| `itemType` | Subject type, such as `vm`, `system-container`, `dataset` or `pvc`. `type` is an alias |
+| `cluster` | Exact cluster label, as listed by `/api/recovery/facets` |
+| `node` | Exact node or host label, as listed by `/api/recovery/facets` |
+| `namespace` | Exact namespace label, as listed by `/api/recovery/facets` |
+| `verification` | `verified`, `unverified` or `unknown` |
+| `scope` | `workload` returns only points whose subject is a workload |
 
 For example, this relative browser request selects PBS backup records within
 the stated time bounds without putting a credential in the URL:
@@ -731,7 +746,9 @@ inspect every required page rather than assuming the first is the inventory.
 Series and facets return aggregate data, not that paged-list contract.
 `/api/recovery/series` returns dense daily buckets bounded to at most **3,660**
 UTC days ending at `to`, so a wider `from` to `to` window keeps only the newest
-3,660 days. Unlinked Kubernetes PVC and TrueNAS dataset rollups include their
+3,660 days. Without `from` and `to` it covers the last 30 days. Set
+`tzOffsetMinutes` to your offset from UTC, such as `60` for UTC+1, to group points
+by your local day. Unlinked Kubernetes PVC and TrueNAS dataset rollups include their
 reporting cluster or connection scope so same-named subjects on different
 clusters or appliances stay separate instead of sharing one rollup.
 
@@ -739,8 +756,9 @@ clusters or appliances stay separate instead of sharing one rollup.
 
 `/api/recovery/postures` uses a separate filter contract. Repeat `resourceId`
 for a batch of at most **200** resource IDs, or omit it for a paged list.
-`state=attention` selects attention postures; `page` and `limit` control list
-pagination. Its response includes policy and provider evidence states. Do not
+`state` accepts `protected`, `attention`, `unprotected`, `unknown` or `excluded`,
+and any other value returns `400`. `page` and `limit` control list pagination,
+with a default of **100** and a maximum of **200** per page. Its response includes policy and provider evidence states. Do not
 apply point filters to this endpoint or re-derive posture from artifact count.
 
 ## See also

@@ -6,6 +6,10 @@ Pulse server is a legacy fallback for hosts without an agent, not a prerequisite
 
 If you are upgrading from older releases that used `pulse-sensor-proxy`, see the legacy cleanup section below. The sensor proxy is no longer supported in Pulse.
 
+To see temperatures in Fahrenheit, open **Settings → System → General** and change
+**Temperature unit**. The choice is saved in your browser, and temperature alert
+limits are then shown and edited in Fahrenheit too.
+
 ## Recommended: Pulse Agent (Proxmox)
 
 The unified agent runs on each Proxmox host and reports temperatures to Pulse
@@ -214,10 +218,15 @@ Pulse can also collect temperatures by SSHing into each host that does not have 
 
 1. Generate the node setup command from the UI:
    **Settings -> Infrastructure -> Add infrastructure**, choose **Proxmox VE**, and use the setup guide's **Copy command** button
-2. Run the command on each Proxmox host. The setup script can:
-   - Create the required API user and permissions
-   - Add a restricted SSH key entry for temperature collection
-   - Install `lm-sensors` (optional)
+2. Run the command on each Proxmox host. The setup script creates the required
+   API user and permissions. If you answer yes to **Enable temperature
+   monitoring?**, it also:
+   - Adds a restricted SSH key entry for temperature collection
+   - Installs `lm-sensors` if it is missing, then runs `sensors-detect --auto`,
+     which probes the hardware (skipped on a Raspberry Pi)
+   - Installs `smartmontools` if `smartctl` is missing
+
+   To avoid that probe, answer no, or install `lm-sensors` yourself first.
 
 The SSH entry added to `authorized_keys` is restricted to the Pulse sensor wrapper, for example:
 
@@ -237,7 +246,9 @@ per target host. No warning is logged when no SSH key is configured, when host-k
 verification refuses the host, or while failure backoff is active. The
 `PULSE_DEV_ALLOW_CONTAINER_SSH=true` development override replaces that warning
 with an info line in the same place and does not change whether sensor data
-exists. Do not mount root SSH keys into the Pulse container or enable a
+exists. Separately, Pulse logs one `SECURITY NOTICE` at startup when its
+container has an SSH key at `~/.ssh/id_ed25519`, whether or not `ssh` runs.
+Do not mount root SSH keys into the Pulse container or enable a
 development override to repair a missing reading.
 
 ### Verification

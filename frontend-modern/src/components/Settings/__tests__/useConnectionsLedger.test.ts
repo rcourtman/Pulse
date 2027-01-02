@@ -149,6 +149,40 @@ describe('useConnectionsLedger', () => {
     expect(row.lastErrorTone).toBe('warning');
   });
 
+  it.each([
+    ['pve', 'x509: certificate signed by unknown authority', true],
+    ['pbs', 'fingerprint mismatch', true],
+    ['pve', 'connection refused', false],
+    // The certificate guide covers the Proxmox products only.
+    ['truenas', 'x509: certificate signed by unknown authority', false],
+  ] as const)(
+    'marks a %s "%s" error as a certificate error: %s',
+    async (type, message, expected) => {
+      const connection = {
+        id: `${type}:one`,
+        type,
+        name: 'one',
+        address: 'https://one.lan',
+        state: 'unreachable',
+        stateReason: message,
+        enabled: true,
+        surfaces: [],
+        scope: {},
+        lastSeen: null,
+        lastError: { at: '2026-10-26T12:00:00Z', message, category: 'network' },
+        source: 'manual',
+        capabilities: { supportsPause: true, supportsScope: true, supportsTest: true },
+      } as unknown as Connection;
+      vi.spyOn(ConnectionsAPI, 'list').mockResolvedValue({
+        connections: [connection],
+        systems: [],
+      });
+      const { result } = renderHook(() => useConnectionsLedger());
+      await waitFor(() => expect(result.rows()).toHaveLength(1));
+      expect(result.rows()[0].lastErrorIsCertificate).toBe(expected);
+    },
+  );
+
   it('renders standalone agent rows with compact host identity and endpoint context', async () => {
     const connections: Connection[] = [
       {

@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "base_sha": "0fd86de1324173b01173e39461c2fe5d1ef99709",
+  "verified_at": "2027-01-01T21:34:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/BackupTransferDialogs.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalStatusFooter.tsx",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts",
+    "frontend-modern/src/utils/docsLinks.ts",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx": "c7de3fb1cd32e85d069a6cbe49fb1e5de7633d040f745670a9b0a52236e8f325",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "1c44ed8bfce75093ba60ce3dd59bf6702a826b7904dc1b7e3c1ed19a6963536a",
+    "frontend-modern/src/components/Login.tsx": "2b6b765ef75b6bd7e0cd5f604c8cf2ba9b8da359be19e7574e3382cb3c453ff2",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "ea494a71ec3f09ec95816f0aeae0dbf5cbcccafd7194db29f8ebf2c0941513a5",
+    "frontend-modern/src/components/Settings/BackupTransferDialogs.tsx": "249bf0a419c7f56f162a32616e96b00bc541ebeb8e6ad22725f91c702c906c6c",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "4f40813adb69a578bc08f452671f8926b6c117aeab54eaffa73b5ac1230931a9",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx": "292d8c8abac4512db39b2f36b2518b0f405fe86b07bee8c828a935d941636faa",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx": "2c1d268f05f810a37a7b96db3a2e55e4a3ae4d15feaef2ff58fe63d968665848",
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "f32264930043c7f62f962b32e3bdd43e307470ba5897bbf4b49c03bb2961d7ea",
+    "frontend-modern/src/components/Settings/NodeModalStatusFooter.tsx": "4eb893a109013a9dc753bfcd3f50fb9c7d59b3620e6709a5e35e96defc2937d5",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx": "22bdc9b3ae802fcd345606f66d8a7f147048bb15aba710dd3af81010a31667eb",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx": "f7315b1c4399e6fc5ae496d4aaf95fe873f5c254231a182c9302e8ed6dacaa1e",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "aa9469197550fcb530d9e54b1262babe508bbae5440c6956a2fa60686de202f8",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts": "dfbc46cedaa1a1050b63d4afdfc46d77b1eb6f648669fbe88e1dd7083478ab70",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts": "ffeacd01659a05d8ec80a319d7d549d24a1e758fbd59f3e600df73199d127016",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "3d47c90aeeeab181b9f929d65aa79bc87cecdb0b4f19e917f8c9befbb514d607",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "a72cdc24164ede20be9663dd5f29681a24646b4d36a5d21fd2ea45a01bba0ba7",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "79cbdaf721eb07e445bc3f72b4110133bf2f6da9ec2b824562aead047aa61282",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "388e39a5d89d26bb0b306de53d68e7e1022d4b6ca509f56fa49264eeda5dffaa",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts": "8c870c73158fdbb741246ad86cb72534c7dd7d790590b3bc3442c89a426bffb1",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts": "8813141afa997b4c783731bf34079c9327375c75c73bf6826567707a458539db",
+    "frontend-modern/src/utils/docsLinks.ts": "90a84757d8a27f218fa20d57d1f8d8911d5b61947f0bc3675e8deb06d28dcadc",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts": "7d22c2caeefaa053023ee2d39c31eb8bbb2768e573c00b79f728714d8e046399"
+  },
+  "routes": [
+    "/login (signed-out root)",
+    "/settings/security-overview",
+    "/settings/security/api",
+    "/settings/system-recovery",
+    "/settings/system-network",
+    "/settings/system-updates",
+    "/settings/infrastructure",
+    "/settings/pulse-intelligence/patrol",
+    "/proxmox/overview",
+    "/proxmox/backups",
+    "/alerts/thresholds/proxmox",
+    "/patrol",
+    "/docs/TROUBLESHOOTING"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite development build of this source, joined with current main, in headless Chrome against a mock-mode Pulse server, in light and dark at both sizes. Error states used fixed browser-side responses: update history, certificate errors, backup polling off, Safe auto-fix mode. Requests that change data were blocked.",
+    "Infrastructure rows with a certificate error and a refused connection, the connection editor with a failed certificate test, PMG collection choices, three failed updates and one successful one, backup polling off, VM memory card with its help window open, Pulse URL help window open, backup interval, HTTPS hardening step, Patrol mode text and alert help. No page scrolled sideways. A few captures timed out while the development server was still compiling and passed when run again.",
+    "Checked earlier on the same change before it was joined with main, not repeated since: the guest drawer backup notice and a cluster member with a failed certificate test.",
+    "Not reached in a browser: the same backup safety link in the guest row reading dialog and in the resource detail drawer, and the HTTPS link on a page served over HTTPS. The row dialog and the HTTPS case are covered by component tests. The resource drawer uses the same link constant and has no test of its address."
+  ],
+  "interactions": [
+    "Followed the sign-in help link in every theme and size, and the token scope, HTTPS and configuration transfer links (including both backup dialogs) in light: each opened its guide with the named section at the top, except that on the phone size two of the configuration transfer links were measured before the guide had loaded.",
+    "Opened every other linked section directly and checked it was at the top of the view. Followed Open Recovery settings to the page that has the backup polling switch.",
+    "Ran the connection test against a fixed certificate error and scrolled to its guide link. Opened the two help windows, closed the Pulse URL one with Escape and confirmed focus returned to its button."
+  ]
+}

@@ -61,6 +61,8 @@ investigation, and Patrol finding review workflows.
 
 ## Pulse Patrol
 
+New to Patrol? Start with [Patrol: a short guide](PATROL.md).
+
 Patrol is a scheduled model workflow that builds a rich, system-wide snapshot and gives your configured LLM the tools it needs to produce actionable findings.
 
 ### How Patrol Works
@@ -82,12 +84,12 @@ need no setup and send nothing to your AI provider. They use only what Pulse
 already collects, and change nothing.
 
 > **Do you need AI for this?** In stable releases Patrol shows once AI is turned
-> on. Beta versions after v6.12.0-beta.1 show it without AI too. The checks here, your
+> on. Alpha and beta versions show it without AI too. The checks here, your
 > instructions, connected apps and scheduled updates never need an AI model.
 
 | Check | It needs you when |
 | --- | --- |
-| Running | A machine, container or app is not running properly |
+| Running | A machine can't be reached, or a container or app keeps crashing, fails its health check or stopped with an error |
 | Disk and storage health | A disk, pool or array reports trouble |
 | Disk space | A disk is nearly full, or filling up fast |
 | Installs finished | An install stopped halfway and its packages need repair. Patrol installs nothing there until then |
@@ -95,7 +97,7 @@ already collects, and change nothing.
 | System still supported | The system no longer gets free security fixes |
 | Restart after updates | A restart to finish updating has been due for a week |
 | Backups | The last Proxmox backup failed, or is more than a month old. A guest you left out of backup coverage isn't checked |
-| Container images | An image has trouble |
+| Container images | Never. Patrol only notes that a newer image is available |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
 several machines grouped together. **What Patrol checks** has one line per check,
@@ -118,6 +120,9 @@ agent with package update checks turned on. [How to turn them on](UNIFIED_AGENT.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in
   sight so that you can stop them.
+
+A VM or container that is simply switched off is only noted as not running. To hear
+about it, [tell Patrol to look after it](#tell-patrol-what-to-look-after).
 
 These checks don't send notifications. [Alerts](ALERTING.md) and your own
 instructions do. What Patrol noticed, what cleared up and which updates it
@@ -205,7 +210,7 @@ With Pulse Pro, Patrol can install updates by itself on the machines and
 containers you choose. It is off everywhere until you turn it on.
 
 - **For many at once:** on the **Patrol** page, open **Your instructions**. Under
-  **What Patrol keeps updated**, select **Choose what to keep updated**, tick what
+  **Automatic updates**, select **Choose what to keep updated**, tick what
   you want or choose a whole group, then set the days and hours. The same place
   shows what shares each schedule, what is waiting, how the last update went, and
   what Patrol can't update yet with the setup it needs.
@@ -312,17 +317,15 @@ rather than a browser dialog.
 
 ### The Patrol attention queue
 
-With AI turned on, choose **Review alerts with Patrol** on the **Overview** tab to go through your active alerts. It opens a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
+With AI turned on, find **More Patrol can do** on the **Overview** tab and select **Review** next to **Look into N active alerts**. It opens a decision inbox headed "N decisions need you" (or "No decisions are waiting"), a single operator queue
 projected from Pulse's canonical alert lifecycle. It combines current
 operational state with evidence quality and protection context; it does not
 create a second finding lifecycle.
 
 - **Active** contains open work plus stale or unknown collection states that
   still require a decision.
-- **Acknowledged** and **Suppressed** remain inspectable without being counted
-  as active work.
-- **Recent resolved** preserves the explanation and transition history without
-  presenting old work as live.
+- **Acknowledged and suppressed** opens the items you already dealt with. They
+  don't count as active work. Resolved items are not listed here.
 - **Stale or unknown** means Pulse lacks current enough evidence. It is never
   shown as healthy or resolved.
 - A calm **Nothing needs you right now** message (and quiet-work reassurance)
@@ -412,19 +415,24 @@ Beyond raw metrics, Patrol prepares structured evidence for the model:
 
 ### Deterministic Evidence Extraction
 
-Patrol parses tool outputs and pre-patrol guest reachability checks for concrete evidence such as backup failures, storage pressure, and disk health failures. These signals are not final findings by themselves. Patrol does not launch a separate follow-up LLM evaluation pass for unmatched signals, and Pulse does not convert them into Pulse-authored findings. In the live Patrol runtime, `DetectSignals` and runtime-state verifiers drive deterministic fix verification and stale-finding reconciliation. See [Patrol architecture](PATROL_ARCHITECTURE.md#deterministic-signal-detection-and-verification).
+Before the model starts, Pulse goes through the current readings itself and flags
+what stands out. The flags tell the model where to look first. They are not
+findings, and Pulse does not convert them into Pulse-authored findings. See
+[Patrol architecture](PATROL_ARCHITECTURE.md#deterministic-signal-detection-and-verification).
 
-| Signal Type | Trigger | Default Threshold |
-|------------|---------|-------------------|
-| `smart_failure` | SMART health status not OK/PASSED, or critical SMART counters such as pending sectors, offline uncorrectable sectors, or NVMe media errors | N/A |
-| `high_cpu` | Average CPU usage | 70% |
-| `high_memory` | Average memory usage | 80% |
-| `high_disk` | Storage pool usage | 75% (warning), 95% (critical) |
-| `backup_failed` | Recent backup task with error status | Within 48h |
-| `backup_stale` | No backup completed for VM/CT | 48+ hours |
-| `guest_unreachable` | Running guest failed pre-patrol reachability probing | N/A |
+| What Pulse flags | When |
+|------------------|------|
+| CPU, memory, disk and storage use | At or close to your alert limit |
+| A mounted filesystem on a machine | At or above its own disk alert limit |
+| An unusual reading | Far from what Pulse has learned is normal |
+| A disk or storage that is filling up | Likely full within 30 days |
+| Proxmox backups | A running guest has no backup, or the last one is more than 48 hours old |
+| Disk health | The disk reports a problem, runs hotter than its alert limit, or is an SSD with less than 20% of its life left |
+| Containers | The health check fails, it restarted 3 times or more and hasn't settled, or it stopped cleanly without an alert |
+| Active alerts | All of them, except a waiting container image update |
+| Connections | Pulse lost contact with the system, or a running guest doesn't answer |
 
-Thresholds can be configured via alert settings to match user-defined values.
+Your alert limits also decide what Patrol flags. Change them under **Alerts**.
 
 ### Examples of What Patrol Catches
 
@@ -610,14 +618,14 @@ Patrol supports four modes that decide how far Pulse can go after it finds an is
 |-------|----------|------|
 | **Watch only** | Detect issues only. No investigation or fixes. | Community (BYOK) |
 | **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud / MSP / Enterprise |
-| **Safe auto-fix** | Runs warning-level governed fixes automatically and verifies results. Critical findings still require approval by default. | Pro / Business / hosted Cloud / MSP / Enterprise |
-| **Autopilot** | Runs eligible governed fixes automatically and verifies results. Use only in environments where this is acceptable. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Safe auto-fix** | Runs low-risk fixes for warnings automatically and verifies results. Critical findings and every other action still need approval. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Autopilot** | Runs the [actions that may run by themselves](AI_AUTONOMY.md#actions-that-may-run-by-themselves) automatically, also for critical findings, and verifies results. Use only in environments where this is acceptable. | Pro / Business / hosted Cloud / MSP / Enterprise |
 
 Community and Relay installs can still run scheduled Patrol findings with BYOK. Watch only remains the free-first baseline, while investigation, proposed fixes, and fix execution are paid AI-operations capabilities rather than a core monitoring limit. Relay is no longer sold, and continuing Relay subscribers receive Pro capabilities, including investigation and governed fixes, at their current price.
 
 On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
 
-Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can select **Open Pulse Pro downloads**, which leads to `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 ### Investigation Configuration
 
@@ -689,7 +697,7 @@ the result of a particular investigation or fix.
 ### Read the summary
 
 The card normally says **Last 7 days**: a rolling window, not a calendar week.
-If it says **Since … (older runs are no longer kept)**, its run history covers
+If it adds **Runs since … (older runs are no longer kept)**, its run history covers
 only part of that window. Refreshing the card reads existing records; it does
 not run Patrol or recover missing history.
 
@@ -747,7 +755,7 @@ create an API token just to reveal it.
   ordinary run history and errors. “Patrol has not run” can also reflect an
   unavailable Patrol service, not proof that the environment had no problems.
   Do not force a run, restart Pulse or change retention just to fill the card.
-- **Retry scheduled (`retrying`) or Failed schedule (`failed`):** read
+- **Retry scheduled (`retrying`) or Failed (`failed`):** read
   **Last run** and the saved error in **Settings → Support → Data & Reports**.
   On a narrow screen, use the same signed-in page at a wider viewport to see
   that column. Running an email schedule checks SMTP settings before sending, so
@@ -1093,6 +1101,8 @@ AI settings are stored encrypted at rest in `ai.enc` under the Pulse config dire
 | File | Purpose |
 |------|---------|
 | `ai.enc` | Encrypted AI configuration and credentials |
+| `ai_chatgpt.enc` | Encrypted sign-in to your ChatGPT plan |
+| `ai_patrol_objectives.enc` | Encrypted instructions you gave Patrol |
 | `ai_patrol_apps.enc` | Encrypted addresses and credentials of the apps Patrol watches |
 | `ai_patrol_updates.enc` | Encrypted update schedules and their latest results |
 | `ai_patrol_rounds.enc` | Encrypted results of Patrol's own checks, what you said is fine, and its log |
@@ -1126,11 +1136,14 @@ their own schedule, which you set under **AI checks** on the same page:
 | Setting | What it does |
 |---------|--------------|
 | **How often** | **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
-| **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical** |
-| **Something behaves unlike before** | Patrol also looks when a reading differs from what Pulse has learned is normal |
+| **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical**. A waiting container image update never starts a check. In the modes that investigate, Patrol also looks once at any other alert that has stayed active for 10 minutes, at most 4 an hour |
+| **Something behaves unlike before** | Patrol also looks when a reading stays far from what Pulse has learned is normal: for 5 minutes for CPU, and 1 minute for memory and disk. It doesn't look again for the same reading until that has been normal for an hour, unless it gets worse |
+| **Container update risk** | When a container update waits, Patrol says how risky it is to install. Needs Pulse Pro |
+| **Tell me about new problems** | Sends new problems from AI checks through your alert channels, such as email and webhooks. **How serious** decides which: **Warning and critical** (the default) or **Critical only** |
 
 To start a check yourself, select **Run AI check** on the Patrol page. The button
-shows "Starting…" or "Running…" while a check is under way. An integration can use
+shows "Starting…" or "Running…" while a check is under way. Without a paid plan, the
+limit of once an hour counts here too. An integration can use
 `POST /api/ai/patrol/run`.
 
 ---
@@ -1298,8 +1311,8 @@ prices in your installed version.
 | Issue | Solution |
 |-------|----------|
 | Patrol not responding | Verify provider credentials in **Settings → Pulse Intelligence → Provider & Models** |
-| Patrol stays in Watch only after activating Pro | Confirm the server is running the private Pulse Pro runtime rather than the public Community build. Use **Switch to Pulse Pro** in the Patrol header (or **Settings → System → Plans & Billing**, **Plan** tab) to switch in place, copy Docker commands, or open **Download Pulse Pro** |
-| No execution capability | Confirm at least one agent is connected |
+| Patrol stays in Watch only after activating Pro | Confirm the server is running the private Pulse Pro runtime rather than the public Community build. Use **Switch to Pulse Pro** in the Patrol header (or **Settings → System → Plans & Billing**, **Plan** tab) to switch in place, copy Docker commands, or select **Open Pulse Pro downloads** |
+| No execution capability | Confirm at least one agent is connected and [allowed to run commands](UNIFIED_AGENT.md) |
 | Findings not persisting | Check Pulse has write access to `ai_findings.json` in the config directory |
 | Too many findings | This shouldn't happen — please report if it does |
 | Investigation stuck | Check circuit breaker status at `/api/ai/circuit/status`; may auto-reset after cooldown |

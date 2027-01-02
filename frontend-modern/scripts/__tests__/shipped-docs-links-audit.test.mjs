@@ -165,7 +165,7 @@ describe.concurrent('shipped docs links audit', { timeout: 25_000 }, () => {
     });
   });
 
-  it('tolerates only the two pre-existing human-claimed relative links and rejects any new ones', async () => {
+  it('rejects relative links to repository files with no exceptions', async () => {
     await withFrontendRoot(async (root) => {
       writeDoc(
         root,
@@ -178,17 +178,14 @@ describe.concurrent('shipped docs links audit', { timeout: 25_000 }, () => {
         '# Privacy\n\nSee [source](../internal/telemetry/telemetry.go).\n',
       );
 
-      expect((await runAudit(root)).status).toBe(0);
-
-      writeDoc(
-        root,
-        'PRIVACY.md',
-        '# Privacy\n\nSee [source](../internal/telemetry/telemetry.go) and [new](../internal/api/router.go).\n',
-      );
-
       const result = await runAudit(root);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain('non-shipped relative link "../internal/api/router.go"');
+      expect(result.stderr).toContain(
+        'non-shipped relative link "../.github/workflows/signpath-test-signing.yml"',
+      );
+      expect(result.stderr).toContain(
+        'non-shipped relative link "../internal/telemetry/telemetry.go"',
+      );
     });
   });
 

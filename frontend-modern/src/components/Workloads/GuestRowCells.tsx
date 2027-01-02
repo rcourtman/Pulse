@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 
 import { Dialog } from '@/components/shared/Dialog';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { BACKUP_SAFETY_DOC_URL } from '@/utils/docsLinks';
 import {
   GUEST_DRAWER_BACKUP_PRECAUTION,
   getGuestDrawerGuestReadPrecaution,
@@ -471,7 +471,7 @@ function BackupStatusCell(props: {
                   read-only guidance is reachable by keyboard/touch here. */}
               <Show when={evidenceProps.dialog}>
                 <a
-                  href={getShippedDocUrl('VM_DISK_MONITORING.md')}
+                  href={BACKUP_SAFETY_DOC_URL}
                   class="inline-flex min-h-6 items-center font-medium text-blue-700 dark:text-blue-300 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   Backup safety guidance

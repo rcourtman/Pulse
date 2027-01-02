@@ -1521,11 +1521,7 @@ func load(initLogging bool) (*Config, error) {
 		}
 	}
 
-	// HTTPS/TLS configuration from environment
-	if httpsEnabled := os.Getenv("HTTPS_ENABLED"); httpsEnabled != "" {
-		cfg.HTTPSEnabled = httpsEnabled == "true" || httpsEnabled == "1"
-		log.Debug().Bool("enabled", cfg.HTTPSEnabled).Msg("HTTPS enabled status from env var")
-	}
+	// TLS configuration from environment. HTTPS_ENABLED is parsed once, above.
 	if tlsCertFile := os.Getenv("TLS_CERT_FILE"); tlsCertFile != "" {
 		cfg.TLSCertFile = tlsCertFile
 		log.Debug().Str("cert_file", tlsCertFile).Msg("TLS cert file from env var")

@@ -48,7 +48,7 @@ describe('RecoverySettingsPanel', () => {
     expect(text).not.toContain('All node connections');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const guide = screen.getByRole('link', { name: 'migration guide' });
-    expect(guide).toHaveAttribute('href', '/docs/MIGRATION');
+    expect(guide).toHaveAttribute('href', '/docs/MIGRATION#configuration-transfer');
     expect(guide).toHaveAttribute('target', '_blank');
     expect(guide).toHaveAttribute('rel', 'noopener noreferrer');
   });

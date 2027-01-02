@@ -23,7 +23,7 @@ Every monitored entity is a `Resource` with:
 |---|---|
 | `id` | Globally unique identifier |
 | `name` | Display name |
-| `type` | `agent` (Proxmox node, host agent or other host-class parent; `docker-host` when it carries only Docker data), `vm`, `system-container`, `app-container`, `docker-service`, `storage`, `ceph`, `physical_disk`, `pbs`, `pmg`, `network-share`, `network-endpoint`, `pod`, `k8s-cluster`, `k8s-node`, `k8s-deployment`, plus further `docker-*` and `k8s-*` types |
+| `type` | `agent` (Proxmox node, host agent or other host-class parent), `docker-host` (a host that carries only Docker data), `vm`, `system-container`, `app-container`, `docker-service`, `storage`, `ceph`, `physical_disk`, `pbs`, `pmg`, `network`, `network-share`, `network-endpoint`, `pod`, `k8s-cluster`, `k8s-node`, `k8s-deployment`, plus further `docker-*` and `k8s-*` types |
 | `status` | `online`, `warning`, `offline`, `unknown` (critical severity is reported separately as `critical` in the `health` object's verdict) |
 | `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |
 | `sources` | Array of contributing data sources (e.g., `["proxmox", "agent"]`) |
@@ -120,6 +120,20 @@ On Proxmox and VMware vSphere workload tables in **Bars** mode, open **View → 
 - **Activity, not severity:** The colour bands show throughput activity rather than an alert threshold. In a quiet cluster where both directions are under `1 MB/s`, the dominant direction still keeps its top-outlier emphasis without bolding an idle `0 B/s` partner.
 - **Stale readings stay uncoloured:** When a workload's readings are stale, **By rate** leaves the last recorded I/O values uncoloured and adds `(Stale reading, not coloured by rate)` to the hover title so retained numbers are not mistaken for live throughput.
 
+### Link a resource to its web page
+
+Pulse can show a link to a workload's own web page beside its name. Open the
+resource and fill in **Web Interface URL**, or choose **Edit links** above a
+workload table to add several at once. The form lists the workloads in the current
+view and can show only those without a link.
+
+### Split a wrongly merged resource
+
+Pulse combines readings about the same machine from different sources. If it
+combined two different machines, open the resource, switch to **Manage** and choose
+**Split merged resource**. Pulse then keeps them separate. The button appears only on
+a resource that has more than one source, and it needs an administrator.
+
 ### Platform stale-reading banners
 
 Across platform overviews and inventory tabs, canonical resource staleness (`health.verdict: stale` or an impaired primary source) also surfaces a warning banner so last-known readings are never mistaken for live health:
@@ -163,13 +177,15 @@ Returns all unified resources. Supports query parameters:
 | `sort` | Sort field: `name` (default), `status`, `type`, or `lastSeen` |
 | `order` | Sort direction (`asc` or `desc`, default `asc`) |
 
+Unrecognised `source`, `excludeSource` and `status` values are ignored rather than refused. If a filter appears to have no effect, check its spelling.
+
 ### Resource Details
 
 `GET /api/resources` prunes heavy platform-specific fields (such as PMG domain statistics) to keep list responses compact. Fetch the full payload for one resource with `GET /api/resources/{id}` (URL-encoding the canonical resource ID). Real-time updates are also pushed to the frontend over the unified state WebSocket connection.
 
 ### Authorization and Redaction Boundaries
 
-- **Resource reads and identity mutations:** Reading `/api/resources`, `/api/resources/{id}`, facets, timelines, stats, storage summaries, storage incidents, and maintenance verifications requires `monitoring:read`, and delayed responses recheck live session or token validity before returning data. Resource identity writes (`POST` link, unlink, and report-merge) and maintenance-verification reruns or reviews require `monitoring:write`.
+- **Resource reads and identity mutations:** Reading `/api/resources`, `/api/resources/{id}`, facets, timelines, stats, storage summaries, storage incidents, and maintenance verifications requires `monitoring:read`, and delayed responses recheck live session or token validity before returning data. Resource identity writes (`POST` link, unlink, and report-merge) and maintenance-verification reruns or reviews require `monitoring:write`. From a browser or proxy session, link, unlink and report-merge also require an organization administrator.
 - **Operator overrides (`PUT`/`DELETE /api/resources/{id}/operator-state`):** API tokens require `monitoring:write`. Browser and proxy sessions also require administrator privileges or an explicit `approve` action grant to change the **Never auto-remediate** lock, **Lifecycle** state (`Retired`), or automatic remediation policy (refused with HTTP `403` otherwise), while non-remediation fields such as notes or maintenance windows remain editable when saved remediation fields are unchanged.
 - **Agent context and event streams (`/api/agent/*`):** `GET /api/agent/capabilities` is an unauthenticated discovery manifest. `/api/agent/resource-context/{id}`, `/api/agent/resource-capabilities/{id}`, `/api/agent/fleet-context`, `/api/agent/changes`, `/api/agent/metric-history`, `/api/agent/patrol-control/status` (and its legacy `/api/agent/operations-loop/status` alias), and the `/api/agent/events` SSE stream require `monitoring:read`. On `/api/agent/resource-context/{id}`, `/api/agent/changes`, and `/api/agent/events`, callers without `ai:execute` (for API tokens) or `approve` action authority (for browser and proxy sessions) receive command-redacted projections (`commandRedacted: true`) with command text, raw `ActionResultV2` output, verification commands and notes, and free-form action error suffixes stripped.
 - **On-host infrastructure update checks:** `POST /api/infra-updates/check` queues a Docker update scan on the target host (which can invoke a configured registry credential helper) and therefore requires both `monitoring:write` and `execute` action authority.

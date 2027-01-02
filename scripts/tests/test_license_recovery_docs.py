@@ -198,7 +198,9 @@ class LicenseRecoveryDocsTest(unittest.TestCase):
                     )
                 if requires_paid_runtime_marker:
                     self.assertIn("`paid_runtime_required`", text)
-                    self.assertIn("**Download Pulse Pro**", text)
+                    # The button on the Plan tab (licensePresentation.ts).
+                    downloads = "Open Pulse Pro downloads"
+                    self.assertIn(f"**{downloads}**", text)
 
 
 class PricingTieringDocsTest(unittest.TestCase):

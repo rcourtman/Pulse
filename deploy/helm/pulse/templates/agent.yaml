@@ -109,6 +109,16 @@ spec:
           {{- range $key := $secretKeys }}
           {{- $envList = append $envList (dict "name" $key "valueFrom" (dict "secretKeyRef" (dict "name" (include "pulse.agentSecretName" $root) "key" $key))) }}
           {{- end }}
+          {{- /* Probes connect to the pod IP, which the agent's loopback default refuses. An explicit setting wins. */}}
+          {{- if or .Values.agent.livenessProbe.enabled .Values.agent.readinessProbe.enabled }}
+          {{- $healthAddrSet := false }}
+          {{- range $envList }}
+          {{- if eq .name "PULSE_HEALTH_ADDR" }}{{- $healthAddrSet = true }}{{- end }}
+          {{- end }}
+          {{- if not $healthAddrSet }}
+          {{- $envList = append $envList (dict "name" "PULSE_HEALTH_ADDR" "value" (printf ":%d" (int .Values.agent.healthPort))) }}
+          {{- end }}
+          {{- end }}
           {{- if $envList }}
           env:
             {{- toYaml $envList | nindent 12 }}

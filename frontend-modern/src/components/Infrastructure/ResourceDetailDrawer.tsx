@@ -38,7 +38,7 @@ import {
 } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useResolvedResource } from '@/features/platformNavigation/useResolvedResource';
 import { useWebSocket } from '@/contexts/appRuntime';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { BACKUP_SAFETY_DOC_URL } from '@/utils/docsLinks';
 
 interface ResourceDetailDrawerProps {
   resource: Resource;
@@ -213,7 +213,7 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
             tone="warning"
             role="status"
             data-testid="resource-guest-read-precaution"
-            actionHref={getShippedDocUrl('VM_DISK_MONITORING.md')}
+            actionHref={BACKUP_SAFETY_DOC_URL}
             actionLabel="Backup safety guidance"
           >
             <p>{message()}</p>

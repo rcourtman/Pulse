@@ -21,7 +21,7 @@ export const PVE_POLLING_PRESETS = [
 ] as const;
 
 export const BACKUP_INTERVAL_OPTIONS = [
-  { value: 0, label: 'Default (~90s)' },
+  { value: 0, label: 'Default (~100s)' },
   { value: 300, label: '5 minutes' },
   { value: 900, label: '15 minutes' },
   { value: 1800, label: '30 minutes' },
@@ -158,7 +158,7 @@ export function getBackupIntervalSummary(
   }
 
   if (backupPollingInterval <= 0) {
-    return 'Pulse checks backups and snapshots at the default cadence (~every 90 seconds).';
+    return 'Pulse checks backups and snapshots every 10 Proxmox polls, about every 100 seconds at the default polling interval.';
   }
   if (backupPollingInterval % 86400 === 0) {
     const days = backupPollingInterval / 86400;

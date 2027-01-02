@@ -88,7 +88,7 @@ class WorkplaceHelpDocsTests(unittest.TestCase):
 
         deployment = normalized(ROOT / "docs/DEPLOYMENT_MODELS.md")
         self.assertIn("**Relay/Pro/Business/legacy Pro+/Cloud license**: `license.enc`", deployment)
-        self.assertIn("**RBAC roles**: `rbac_roles.json` (Pro/Business/legacy Pro+/Cloud)", deployment)
+        self.assertIn("**RBAC roles and assignments**: `rbac/rbac.db` (Pro/Business/legacy Pro+/Cloud)", deployment)
 
         prod_sec = normalized(ROOT / "docs/PRODUCTION_SECURITY.md")
         for phrase in (

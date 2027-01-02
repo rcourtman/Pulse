@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-solid';
 import { Button } from '@/components/shared/Button';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import SettingsPanel from '@/components/shared/SettingsPanel';
@@ -58,6 +59,7 @@ import {
   type InfrastructureOnboardingConnectionType,
   type InfrastructureSourcePickerRouteStep,
 } from '@/utils/infrastructureOnboardingPresentation';
+import { CERTIFICATE_HELP_DOC_URL } from '@/utils/docsLinks';
 import { getAgentHostProfileFamily } from '@/utils/platformSupportManifest';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { ClusterAgentDeployDialog } from './ClusterAgentDeployDialog';
@@ -298,6 +300,14 @@ const rowErrorBannerClass = (row: InfrastructureSystemRow): string =>
   (row.lastErrorTone ?? (row.problem?.tone === 'critical' ? 'critical' : 'warning')) === 'warning'
     ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/25 dark:bg-amber-950/25 dark:text-amber-200'
     : 'rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/25 dark:bg-rose-950/25 dark:text-rose-200';
+
+const CertificateHelpLink: Component<{ row: InfrastructureSystemRow }> = (props) => (
+  <Show when={props.row.lastErrorIsCertificate}>
+    <ExternalTextLink href={CERTIFICATE_HELP_DOC_URL} variant="inlineInherit">
+      How to fix certificate errors
+    </ExternalTextLink>
+  </Show>
+);
 
 const formatCount = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -1388,6 +1398,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       <Show when={rowNeedsAttention(row()) && rowProblemSentences(row()).length > 0}>
         <div class={`mb-2.5 space-y-1 ${rowErrorBannerClass(row())}`}>
           <For each={rowProblemSentences(row())}>{(sentence) => <p>{sentence}</p>}</For>
+          <CertificateHelpLink row={row()} />
         </div>
       </Show>
       <dl class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
@@ -2276,6 +2287,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                             <For each={rowProblemSentences(row)}>
                                               {(sentence) => <p>{sentence}</p>}
                                             </For>
+                                            <CertificateHelpLink row={row} />
                                           </div>
                                         </TableCell>
                                       </TableRow>

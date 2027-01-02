@@ -1113,6 +1113,40 @@ func TestProviderMSPReleaseBundleIsRequiredAndValidated(t *testing.T) {
 	}
 }
 
+// The agent listens on loopback by default, where the kubelet cannot probe it,
+// so the chart must open the port its own probes use.
+func TestHelmChartProbesMatchTheListeners(t *testing.T) {
+	read := func(parts ...string) string {
+		t.Helper()
+		raw, err := os.ReadFile(repoFile(append([]string{"deploy", "helm", "pulse"}, parts...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	for file, required := range map[string][]string{
+		read("templates", "agent.yaml"): {
+			`if or .Values.agent.livenessProbe.enabled .Values.agent.readinessProbe.enabled`,
+			`"name" "PULSE_HEALTH_ADDR" "value" (printf ":%d" (int .Values.agent.healthPort))`,
+			`if not $healthAddrSet`,
+		},
+		read("templates", "deployment.yaml"): {
+			`$probeScheme := .Values.server.probeScheme`,
+			`if and $https $certFile $keyFile`,
+		},
+		read("values.schema.json"): {
+			`"probeScheme"`,
+			`"accessModes"`,
+		},
+	} {
+		for _, want := range required {
+			if !strings.Contains(file, want) {
+				t.Errorf("Helm chart no longer contains %q", want)
+			}
+		}
+	}
+}
+
 func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 	t.Parallel()
 	read := func(parts ...string) string {

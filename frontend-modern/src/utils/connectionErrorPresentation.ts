@@ -157,6 +157,13 @@ export const humanizeConnectionError = (raw?: string | null): HumanizedConnectio
 };
 
 /**
+ * Whether the error is about the server's certificate. Covers raw TLS errors
+ * and the sentences the connection test returns in their place.
+ */
+export const isCertificateConnectionError = (raw?: string | null): boolean =>
+  /^TLS\b|\bcertificate\b/i.test(humanizeConnectionError(raw)?.headline ?? '');
+
+/**
  * Render a single-line message suitable for inline display in a table row.
  * Combines headline and hint when both apply.
  */

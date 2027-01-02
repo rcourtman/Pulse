@@ -3805,7 +3805,7 @@ describe('backup disclosures keep completion separate from guest safety', () => 
       expect(dialog).toHaveTextContent(GUEST_DRAWER_BACKUP_PRECAUTION);
       expect(within(dialog).getByRole('link', { name: 'Backup safety guidance' })).toHaveAttribute(
         'href',
-        '/docs/VM_DISK_MONITORING',
+        '/docs/VM_DISK_MONITORING#backup-safety',
       );
     },
   );
@@ -3853,7 +3853,7 @@ describe('backup disclosures keep completion separate from guest safety', () => 
       expect(dialog).not.toHaveTextContent('Reported available');
       expect(within(dialog).getByRole('link', { name: 'Backup safety guidance' })).toHaveAttribute(
         'href',
-        '/docs/VM_DISK_MONITORING',
+        '/docs/VM_DISK_MONITORING#backup-safety',
       );
 
       // An unlocked VM and fresh backup are not evidence that an uncertain

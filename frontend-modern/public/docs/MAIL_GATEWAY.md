@@ -88,10 +88,10 @@ similar name in another installation.
 
 | Reading | Meaning and limits |
 | --- | --- |
-| **Mail**, **Spam**, **Virus** | Collected counts, not a mail-delivery receipt or a configurable spam-rate threshold. The drawer labels its mail-statistics timeframe; compare the same window in PMG. |
+| **Mail in** (**Mail** on narrow screens), **Spam**, **Virus** | Collected counts, not a mail-delivery receipt or a configurable spam-rate threshold. The drawer labels its mail-statistics timeframe, so compare the same window in PMG. |
 | **Queue**, **Deferred** | Reported backlog across collected nodes. Check [which nodes reported](#check-which-nodes-reported-queue-data) before treating it as the whole queue. |
 | **Quarantine** | Collected category totals, not a list of messages awaiting your review or permission to release them. |
-| Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name so offline and alerting gateways remain distinguishable without relying on colour or hover. In the detail drawer, only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline** and leaving unrecognised or qualified states neutral. Inspect any attention reason and the affected reading separately. |
+| Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Non-healthy rows name their state (such as **Offline**, or **Needs attention** when an alert is open) as text directly beneath the instance name so offline and alerting gateways remain distinguishable without relying on colour or hover. In the detail drawer, only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline** and leaving unrecognised or qualified states neutral. Inspect any attention reason and the affected reading separately. |
 | Domain detail | Optional domain statistics; an absent section is not proof of zero traffic. The drawer shows only the top eight reported domains, not the entire domain inventory. |
 
 **Healthy is not complete collection.** The gateway can remain online after a
@@ -168,6 +168,8 @@ In the table:
 - **Poll failed** means the connection attempt failed. If the banner says **no
   reading time reported**, Pulse has no earlier reading. The failed attempt is not
   a successful reading.
+- If PMG keeps refusing the saved username or password, Pulse waits up to five
+  minutes between login attempts, because a lockout policy may count them.
 - **Offline** gateways stay under **Offline**, and open critical alerts stay visible
   beside the reading warning.
 - Expand the row for the reason, such as `PMG collection error: ...`,
@@ -201,6 +203,17 @@ The configurable PMG thresholds cover total, deferred and held queue counts,
 oldest-message age in **minutes**, spam/virus quarantine counts, and quarantine
 growth **percentage plus minimum message growth**. Check the saved values and
 the intended gateway's overrides; a queue-count threshold is not a percentage.
+
+The defaults are:
+
+| Threshold | Warning | Critical |
+| --- | --- | --- |
+| Total queue | 500 messages | 1000 messages |
+| Deferred queue | 200 messages | 500 messages |
+| Held queue | 100 messages | 300 messages |
+| Oldest message | 30 minutes | 60 minutes |
+| Spam or virus quarantine, each | 2000 messages | 5000 messages |
+| Quarantine growth in 2 hours | 25% and at least 250 messages | 50% and at least 500 messages |
 
 PMG also has connectivity and mail anomaly checks, but the displayed spam/virus
 counts do not expose a user-configurable spam-rate or delivery-failure

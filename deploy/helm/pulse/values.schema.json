@@ -131,21 +131,43 @@
           "type": "string",
           "description": "Storage class name"
         },
-        "accessMode": {
-          "type": "string",
-          "enum": ["ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"],
-          "description": "PVC access mode"
+        "accessModes": {
+          "description": "PVC access modes, checked only when the chart creates the claim"
         },
         "size": {
           "type": "string",
           "pattern": "^[0-9]+[EPTGMK]i?$",
           "description": "Storage size (e.g., 8Gi)"
         }
+      },
+      "if": {
+        "required": ["enabled"],
+        "properties": {
+          "enabled": { "const": true },
+          "existingClaim": { "maxLength": 0 }
+        }
+      },
+      "then": {
+        "properties": {
+          "accessModes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": ["ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"]
+            }
+          }
+        }
       }
     },
     "server": {
       "type": "object",
       "properties": {
+        "probeScheme": {
+          "type": "string",
+          "enum": ["", "HTTP", "HTTPS"],
+          "description": "Scheme for the server probes. Empty follows the HTTPS settings in server.env"
+        },
         "resources": {
           "type": "object",
           "description": "Resource requests and limits"
@@ -199,7 +221,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 65535,
-          "description": "Health/metrics server port"
+          "description": "Port the agent probes use. The chart opens it on the pod while a probe is enabled"
         },
         "livenessProbe": {
           "type": "object",

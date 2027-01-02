@@ -1087,3 +1087,18 @@ func TestRootTokensImportWatcherMidFlightCleanRollback(t *testing.T) {
 		t.Fatalf("expected HasRootTokensImportRollbackFailed=false after clean rollback")
 	}
 }
+
+func TestLoad_HTTPSEnabledUsesOneParser(t *testing.T) {
+	for value, want := range map[string]bool{
+		"TRUE": true, "True": true, "t": true, "1": true, " true ": true,
+		"FALSE": false, "0": false, "yes": false,
+	} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("PULSE_DATA_DIR", t.TempDir())
+			t.Setenv("HTTPS_ENABLED", value)
+			cfg, err := Load()
+			require.NoError(t, err)
+			assert.Equal(t, want, cfg.HTTPSEnabled)
+		})
+	}
+}

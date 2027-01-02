@@ -17,7 +17,7 @@ Pulse supports multiple deployment models. This page clarifies what differs betw
 
 - UI/API: `7655/tcp`
 - Optional split-port agent ingest: `PULSE_AGENT_INGEST_PORT` (for example `7656/tcp`, see [Split-Port Agent Ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation))
-- Prometheus metrics: `9091/tcp` (`/metrics` on a separate listener)
+- Prometheus metrics: `9091/tcp` (`/metrics` on a separate listener, bound to `127.0.0.1` by default)
 
 Docker and Kubernetes do not publish `9091` unless you explicitly expose it.
 
@@ -64,9 +64,13 @@ Pulse uses a split config model:
 - **Update history**: `update-history.jsonl`
 - **Pulse Pro unattended auto-update state**: `pro-auto-update-state.json` (overnight `in_app` updater slot, last attempt, and failed-version suppression under `PULSE_DATA_DIR`)
 - **Metrics history**: `metrics.db` (SQLite)
+- **Alert event history**: `alerts/events.db` (SQLite, sensitive)
+- **Notification queue and recent deliveries**: `notification_queue.db` (SQLite, sensitive)
+- **Resource inventory and change history**: `resources/unified_resources.db` (SQLite, sensitive)
+- **Backup and snapshot history**: `recovery/recovery.db` (SQLite, sensitive)
 - **Organization metadata**: `org.json` (Enterprise/internal multi-org)
 - **Relay config**: `relay.enc` (encrypted, existing paired Pulse Mobile devices until retirement on 31 March 2027)
-- **RBAC roles**: `rbac_roles.json` (Pro/Business/legacy Pro+/Cloud)
+- **RBAC roles and assignments**: `rbac/rbac.db` (Pro/Business/legacy Pro+/Cloud)
 
 Default path mapping:
 
@@ -86,8 +90,8 @@ failure.
 
 Enterprise/internal multi-org layout:
 - Default org uses the root data dir for backward compatibility.
-- Non-default orgs use `/orgs/<org-id>/`.
-- Migration may create `/orgs/default/` and symlinks in the root data dir.
+- Non-default orgs use `orgs/<org-id>/` inside the data dir, for example `/etc/pulse/orgs/<org-id>/`.
+- Migration may create `orgs/default/` there and symlinks in the root data dir.
 
 Provider-hosted MSP layout:
 - The MSP runs a Stripe-free provider control plane.

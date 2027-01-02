@@ -15,10 +15,12 @@ On activated Pulse Pro systemd and Proxmox VE LXC installs (`in_app`),
 unattended updates run inside Pulse itself during a deterministic overnight
 local slot (`02:00`–`06:00`) once `autoUpdateProConsent` is saved, without
 requiring a systemd update timer. Durable attempt state
-(`pro-auto-update-state.json`) suppresses retries of a failed version, and
-major-version upgrades are refused. Setting `PULSE_DISABLE_AUTO_UPDATE` on the
+(`pro-auto-update-state.json`) suppresses retries of a version that fails
+verification or does not come up after the restart, and major-version upgrades
+are refused. Setting `PULSE_DISABLE_AUTO_UPDATE` on the
 host vetoes unattended updates across both mechanisms (`env_disabled` / HTTP
-`409` `env_locked`).
+`409` `env_locked`). In v6.12.0 and earlier the Community timer ignores it, so
+switch **Automatic Updates** off there.
 
 Source-built servers do not use unattended release updates, and
 Docker/Kubernetes servers are updated through their existing deployment manager.

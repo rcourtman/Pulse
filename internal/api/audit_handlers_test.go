@@ -1454,3 +1454,38 @@ func TestValidateWebhookURLRejectsCloudMetadataAndTransitionDestinations(t *test
 		t.Error("hostname resolving to NAT64-wrapped private address was accepted")
 	}
 }
+
+func TestUnifiedAuditListsReturnEmptyArrays(t *testing.T) {
+	store, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
+	if err != nil {
+		t.Fatalf("NewSQLiteResourceStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	handler := NewAuditHandlers()
+	handler.SetResourceStoreProvider(func(string) (unifiedresources.ResourceStore, error) {
+		return store, nil
+	})
+	for _, tc := range []struct {
+		path, field string
+		handle      http.HandlerFunc
+	}{
+		{"/api/audit/actions", "audits", handler.HandleListUnifiedActionAudits},
+		{"/api/audit/actions/action-1/events", "events", handler.HandleListUnifiedActionLifecycleEvents},
+		{"/api/audit/exports", "audits", handler.HandleListUnifiedExportAudits},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.SetPathValue("id", "action-1")
+		rec := httptest.NewRecorder()
+		tc.handle(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d: %s", tc.path, rec.Code, rec.Body.String())
+		}
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("%s: %v", tc.path, err)
+		}
+		if got := string(payload[tc.field]); got != "[]" {
+			t.Errorf("%s: %s = %s, want []", tc.path, tc.field, got)
+		}
+	}
+}

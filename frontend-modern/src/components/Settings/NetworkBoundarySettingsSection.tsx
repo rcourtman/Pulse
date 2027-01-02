@@ -58,8 +58,9 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               <>
                 Where email alert links and copied agent install/update commands point back to
                 Pulse. If you access Pulse at <code>https://pulse.example.com</code>, enter that
-                URL. When this is empty, Pulse works it out from each request, which may not be
-                right with Docker port mappings.
+                URL. When this is empty, agent commands use the address you have open. Alert links
+                use one address that Pulse finds when it starts or, in Docker, when an administrator
+                first uses Pulse. That address may be wrong, so enter the URL to be sure.
               </>
             }
           >

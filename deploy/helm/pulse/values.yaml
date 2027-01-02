@@ -99,6 +99,8 @@ server:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+  # -- Scheme for both server probes, `HTTP` or `HTTPS`. Empty uses `HTTPS` when `server.env` or `server.extraEnv` sets `HTTPS_ENABLED=true` and both TLS files are set here or in `server.secretEnv`. Set it yourself when they come from elsewhere.
+  probeScheme: ""
   livenessProbe:
     enabled: true
     path: /
@@ -175,6 +177,7 @@ agent:
     hostPathType: Socket
   extraVolumes: []
   extraVolumeMounts: []
+  # -- Port the agent's probes use. While a probe is enabled the chart sets `PULSE_HEALTH_ADDR` to this port on all pod interfaces, unless `agent.env`, `agent.extraEnv` or `agent.secretEnv` already sets it. The port also serves `/status` and `/metrics` without a login.
   healthPort: 9191
   livenessProbe:
     enabled: true

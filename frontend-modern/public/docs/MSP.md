@@ -50,7 +50,7 @@ pulse-control-plane provider-msp bootstrap --account-name "Your MSP" --owner-ema
 pulse-control-plane provider-msp status
 pulse-control-plane provider-msp backup create
 pulse-control-plane provider-msp backup verify [archive]
-pulse-control-plane provider-msp recover   # restore workspaces from backup or disk
+pulse-control-plane provider-msp recover --all-degraded --dry-run   # plan to recover failed or unhealthy workspaces, drop --dry-run to do it
 pulse-control-plane provider-msp preflight # pre-install environment checks
 ```
 
@@ -103,7 +103,12 @@ Teammates are invited from the portal Access tab. Without an email provider
 the invitation email is not sent, so print their first sign-in link with
 `portal-link` after inviting them. To let the portal send sign-in links and
 invitations itself, set `RESEND_API_KEY` (plus `PULSE_EMAIL_FROM` and
-`PULSE_EMAIL_REPLY_TO`) in `.env` and restart the control plane.
+`PULSE_EMAIL_REPLY_TO`) in `/opt/pulse-provider-msp/.env`, then recreate the
+control plane. A plain restart does not read `.env` again:
+
+```bash
+cd /opt/pulse-provider-msp && sudo docker compose up -d control-plane
+```
 
 Membership changes in the portal propagate into every client workspace
 organization record first. Removing a teammate or lowering their role revokes
@@ -113,7 +118,8 @@ the stored checkout contact email cannot re-seed a removed member through a
 tenant-bound sign-in link.
 
 Portal sessions last 7 days on provider-hosted control planes; override with
-`CP_SESSION_TTL` (Go duration, e.g. `12h`, `168h`).
+`CP_SESSION_TTL` in `.env` (Go duration, e.g. `12h`, `168h`) and recreate the
+control plane the same way.
 
 On **Pulse Cloud hosted MSP** (`https://cloud.pulserelay.pro`), visiting `/`
 redirects to `/portal` (and both `/cloud/msp/signup` and its completion page
@@ -502,6 +508,17 @@ authenticated application header, and the browser title follows the configured
 display name. Without the entitlement, the runtime returns and renders the
 built-in Pulse identity even if branding settings remain stored.
 
+On a provider-hosted control plane, set the provider-wide default in
+`/opt/pulse-provider-msp/.env` and recreate the control plane, which passes it
+to each client runtime as the variables above:
+
+- `CP_REPORT_BRAND_DISPLAY_NAME`: up to 120 characters.
+- `CP_REPORT_BRAND_LOGO_BASE64` and `CP_REPORT_BRAND_LOGO_FORMAT`: a `png`,
+  `jpg`, `jpeg` or `gif` logo, up to 48 KiB once encoded.
+
+New clients get it at once. Existing clients get it at their next rollout to a
+new image.
+
 Scheduled reports are tenant-local. In provider-hosted MSP, each client
 runtime stores its own schedules in `report_schedules.json`, writes generated
 file-backed outputs under `reports/generated/` (keeping 12 files per schedule by
@@ -602,7 +619,10 @@ you will add clients faster than that, or would rather not list each client
 address in public certificate logs.
 
 To use a DNS provider other than Cloudflare, copy `.env.example` to
-`/opt/pulse-provider-msp/.env` and fill it in before running `setup.sh`.
+`/opt/pulse-provider-msp/.env` and fill it in before running `setup.sh`. Set
+`DOMAIN`, `ACME_EMAIL` and `ACME_DNS_PROVIDER`, and put the provider's credential
+variables in `dns-credentials.env` beside it. Setup generates the keys and image
+pins you leave blank.
 
 Setup asks for the domain, an email for certificate notices and, for your own
 domain, the Cloudflare token before it installs anything. It ends with
@@ -610,6 +630,12 @@ domain, the Cloudflare token before it installs anything. It ends with
 what to fix if not, and prints the bootstrap command for your portal sign-in
 link; run that command with `sudo` as well. In the portal, **Add client** and
 then **Install agents** walk the first client to live data.
+
+The control plane refuses to add a client while the host is short of space:
+below 10 GiB free on the root or Docker filesystem, below 5 GiB free for the
+platform data, or with more than 2 GiB of Docker build cache. Run
+`provider-msp preflight` to see which limit failed. The limits are the
+`CP_STORAGE_*` values in `.env`.
 
 Leave `CP_PROVIDER_MSP_LICENSE_FILE` blank and `setup.sh` self-issues a
 2-client evaluation licence. The bundle sends the public half of the

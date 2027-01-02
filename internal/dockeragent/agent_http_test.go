@@ -167,6 +167,28 @@ func TestSendReportToTarget(t *testing.T) {
 		}
 	})
 
+	t.Run("token in use names the real page", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte("API token is already in use by another agent"))
+		}))
+		defer server.Close()
+
+		var logs bytes.Buffer
+		agent := &Agent{
+			logger: zerolog.New(&logs),
+			httpClients: map[bool]*http.Client{
+				false: server.Client(),
+			},
+		}
+		if err := agent.sendReportToTarget(context.Background(), TargetConfig{URL: server.URL, Token: "token"}, []byte(`{}`), 0); err == nil {
+			t.Fatal("expected error")
+		}
+		if !strings.Contains(logs.String(), "Settings → Infrastructure → Install on a host") {
+			t.Fatalf("log does not say where to get a new token: %s", logs.String())
+		}
+	})
+
 	t.Run("status error body too large", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)

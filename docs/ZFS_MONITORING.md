@@ -29,8 +29,9 @@ it appear in Pulse. For a pool you intentionally keep unregistered:
   and access to `zpool`, can report capacity and usage in the node's
   **Overview** tab: expand **Details** and check the **Storage** section, which
   lists each mount point once the agent reports two or more. Without
-  usable `zpool` output, the agent falls back to mounted-dataset counters;
-  those are not necessarily whole-pool capacity.
+  usable `zpool` output, the agent falls back to mounted-dataset counters.
+  Those are not necessarily whole-pool capacity. If `zpool` does not answer in
+  time, the agent reports the pool's usage as unavailable instead.
 * That capacity view and physical-disk SMART data do **not** provide
   `DEGRADED`/`FAULTED` pool-health alerts for an unregistered pool with no
   matching Proxmox storage row. Keep a separate ZFS health check for it.
@@ -45,6 +46,18 @@ it appear in Pulse. For a pool you intentionally keep unregistered:
 `zpool list` reports raw pool capacity; it can differ from the agent's usable
 capacity estimate on RAIDZ. These commands do not change the pool or register
 it as Proxmox storage.
+
+## Find the guests that use a storage
+
+Pulse links VMs and containers to the configured Proxmox storage that holds their
+disks. On the [Map](MAP.md), select a storage pool and look for **Used by**. In
+**Proxmox → Storage**, searching for a guest's name can also find its storage,
+but each storage row carries at most three guest names.
+
+For a VM, the link comes from the disks in its Proxmox configuration, so it does
+not need a guest agent. CD-ROM and cloud-init drives and detached (unused) disks
+do not count. Pulse rereads a running VM's configuration every few minutes, so a
+disk you have just moved can show its old storage for a while.
 
 ## ⚙ Requirements
 
@@ -82,7 +95,7 @@ PULSE_DISABLE_ZFS_MONITORING=true
 | Severity | Condition |
 | :--- | :--- |
 | **Warning** | Pool `DEGRADED`, pool read/write/checksum errors, individual ZFS device `DEGRADED`, or individual device read/write/checksum errors. |
-| **Critical** | Pool `FAULTED`, `OFFLINE`, `REMOVED`, `UNAVAIL`, or `SUSPENDED`, or an individual ZFS device in any non-healthy state other than `DEGRADED` (for example `FAULTED`, `OFFLINE`, `REMOVED`, or `UNAVAIL`). |
+| **Critical** | Pool `FAULTED`, `OFFLINE`, `REMOVED`, `UNAVAIL`, or `SUSPENDED`, pool data errors (files may be damaged), or an individual ZFS device in any non-healthy state other than `DEGRADED` (for example `FAULTED`, `OFFLINE`, `REMOVED`, or `UNAVAIL`). |
 
 A disk problem raises one alert for the pool and one for the disk. The mirror or RAID group around the disk has no alert of its own unless it has errors itself or is in a worse state than `DEGRADED`.
 

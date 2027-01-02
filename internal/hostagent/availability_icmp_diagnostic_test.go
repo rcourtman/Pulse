@@ -36,7 +36,7 @@ func TestAvailabilityModuleICMPPermissionDiagnosticSurvivesReport(t *testing.T) 
 	if result.Outcome != "unreachable" || result.TransportOutcome != "unreachable" {
 		t.Fatalf("report changed existing ICMP failure classification: %+v", result)
 	}
-	for _, required := range []string{"local permissions", "selected observation host", "server or agent", "docs/CONFIGURATION.md#icmp-probe-privileges", "NoNewPrivileges", "intentional capability/container restrictions."} {
+	for _, required := range []string{"local permissions", "selected observation host", "server or agent", "/docs/CONFIGURATION#icmp-probe-privileges", "NoNewPrivileges", "intentional capability/container restrictions."} {
 		if !strings.Contains(result.Error, required) {
 			t.Errorf("agent diagnostic %q lost %q", result.Error, required)
 		}

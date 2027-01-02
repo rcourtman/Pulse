@@ -17,9 +17,16 @@ export const CONFIGURATION_DOC_URL = getShippedDocUrl('CONFIGURATION.md');
 export const PROXY_AUTH_DOC_URL = getShippedDocUrl('PROXY_AUTH.md');
 export const SECURITY_DOC_URL = getShippedDocUrl('SECURITY.md');
 export const TERMS_DOC_URL = getShippedDocUrl('TERMS.md');
-export const API_TOKEN_SCOPES_DOC_URL = CONFIGURATION_DOC_URL;
+export const API_TOKEN_SCOPES_DOC_URL = `${CONFIGURATION_DOC_URL}#token-scopes`;
 export const AGENT_SUBSTRATE_DOC_URL = getShippedDocUrl('AGENT_SUBSTRATE.md');
 export const MAP_DOC_URL = getShippedDocUrl('MAP.md');
+export const SIGN_IN_HELP_DOC_URL = `${TROUBLESHOOTING_DOC_URL}#signing-in-and-first-setup`;
+export const CERTIFICATE_HELP_DOC_URL = `${TROUBLESHOOTING_DOC_URL}#proxmox-or-pbs-certificate-validation-failed`;
+export const GUEST_MEMORY_HELP_DOC_URL = `${TROUBLESHOOTING_DOC_URL}#guest-memory-is-high-but-available-memory-is-plentiful`;
+export const BACKUP_SAFETY_DOC_URL = `${getShippedDocUrl('VM_DISK_MONITORING.md')}#backup-safety`;
+export const CONFIGURATION_TRANSFER_DOC_URL = `${getShippedDocUrl('MIGRATION.md')}#configuration-transfer`;
+export const HTTPS_SETUP_DOC_URL = `${CONFIGURATION_DOC_URL}#-https--tls`;
+export const HTTPS_BEHIND_PROXY_DOC_URL = `${getShippedDocUrl('REVERSE_PROXY.md')}#https-http-only-in-security-posture`;
 
 // Help for the in-app update extraction stall seen on memory-constrained LXCs
 // and small hosts (#5422). The update confirmation and progress windows both

@@ -108,7 +108,7 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
   const sustainedAlertHelp = createMemo(() =>
     patrolModeAvailability().kind === 'available' &&
     props.state.form.patrolAlertTriggerMinSeverity === 'critical'
-      ? 'In Ask first and Autopilot, Patrol also looks at warnings that stay active for 10 minutes, at most 4 an hour.'
+      ? 'In Ask first, Safe auto-fix and Autopilot, Patrol also looks at warnings that stay active for 10 minutes, at most 4 an hour.'
       : undefined,
   );
   const alertAnalysisAvailability = createMemo(() =>

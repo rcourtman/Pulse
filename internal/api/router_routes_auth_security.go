@@ -14,6 +14,7 @@ import (
 
 	"github.com/crewjam/saml"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/audit"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/extensions"
 	"github.com/rs/zerolog/log"
@@ -455,7 +456,7 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 			ExportProtected:                     !unprotectedExportAllowed,
 			UnprotectedExportAllowed:            unprotectedExportAllowed,
 			ConfiguredButPendingRestart:         configuredButPendingRestart,
-			HasAuditLogging:                     os.Getenv("PULSE_AUDIT_LOG") == "true" || os.Getenv("AUDIT_LOG_ENABLED") == "true",
+			HasAuditLogging:                     isPersistentLogger(audit.GetLogger()),
 			CredentialsEncrypted:                true,
 			HasHTTPS:                            req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https"),
 			ClientIP:                            clientIP,

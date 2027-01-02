@@ -457,6 +457,24 @@ func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 	return fmt.Sprintf("• %s: %s", label, alertTypeDisplay(alert.Type))
 }
 
+// defaultFiringWebhookPayload is the JSON a firing sends when the webhook has
+// neither its own template nor a built-in service format. Test sends it too.
+func defaultFiringWebhookPayload(publicURL string, alertList []*alerts.Alert) ([]byte, error) {
+	payload := map[string]interface{}{
+		"event":     string(eventAlert),
+		"reason":    groupReason(alertList),
+		"alerts":    alertList,
+		"count":     len(alertList),
+		"timestamp": time.Now().Unix(),
+		"source":    "pulse-monitoring",
+		"grouped":   true,
+	}
+	if link := alertsPageURL(publicURL, alertList, false); link != "" {
+		payload["alertUrl"] = link
+	}
+	return json.Marshal(payload)
+}
+
 func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
 	alertList = compactAlerts(alertList)
 	if len(alertList) == 0 {
@@ -540,19 +558,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
-		payload := map[string]interface{}{
-			"event":     string(eventAlert),
-			"reason":    reason,
-			"alerts":    alertList,
-			"count":     len(alertList),
-			"timestamp": time.Now().Unix(),
-			"source":    "pulse-monitoring",
-			"grouped":   true,
-		}
-		if link := alertsPageURL(publicURL, alertList, false); link != "" {
-			payload["alertUrl"] = link
-		}
-		return json.Marshal(payload)
+		return defaultFiringWebhookPayload(publicURL, alertList)
 	})
 	if err != nil {
 		return fmt.Errorf("render grouped webhook payload: %w", err)

@@ -11,7 +11,7 @@ Pro** button to open **Settings → System → Plans & Billing**
 (`/settings/pulse-intelligence/billing/plan`, **Plan** tab), where you can
 switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this
 install to Pulse Pro**), get digest-pinned image commands on Docker (**Switch
-this container to Pulse Pro**), or follow **Download Pulse Pro**
+this container to Pulse Pro**), or follow **Open Pulse Pro downloads**
 (`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
 switch (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
 Your data and settings stay as they are. Do not buy a second licence or reset
@@ -56,6 +56,8 @@ Pulse automatically captures the following events:
 | `action_runner_credential_activation_cancelled` | Pending host-bound typed action-runner credential cancelled | Cancelled pending host-bound typed action runner credential |
 | `action_runner_credential_revoked` | Host-bound typed action-runner credential revoked | Revoked host-bound typed action runner credential |
 | `ai_settings_updated` | AI configuration changes | AI settings updated |
+| `chatgpt_signed_in` | ChatGPT account connected for AI features | Signed in with ChatGPT |
+| `chatgpt_signed_out` | ChatGPT account disconnected | Signed out of ChatGPT: revoked=true |
 | `ai_command_approved` | Manual approval of a gated AI command | Approved AI command |
 | `ai_command_denied` | Denial of a gated AI command | Denied AI command |
 | `patrol_objective_created` | Patrol objective created | Created Patrol objective |
@@ -64,7 +66,10 @@ Pulse automatically captures the following events:
 | `patrol_app_connected` | Patrol connected to an app such as Pi-hole or Radarr, or an attempt that failed | Connect Patrol to an app in a resource |
 | `patrol_app_disconnected` | Patrol app connection removed | Disconnect Patrol from the app in a resource |
 | `patrol_updates_scheduled` | Patrol allowed to install updates on a schedule, or an attempt that failed | Schedule updates for a resource |
+| `patrol_updates_asked` | Patrol asked to install updates on a resource now, or an attempt that failed | Update a resource now |
 | `patrol_updates_unscheduled` | Patrol update schedule removed | Stop scheduled updates for a resource |
+| `patrol_changes_stopped` | All Patrol changes stopped | No action starts until somebody allows it again |
+| `patrol_changes_allowed` | Patrol changes allowed again, or an attempt that failed | Actions may start again |
 | `patrol_round_check_accepted` | A problem Patrol found on its rounds marked as fine, or that mark removed | Accept a Patrol check on a resource |
 | `agent_profile_created` | Agent profile created | profile_id=... version=1 |
 | `agent_profile_updated` | Agent profile changed | profile_id=... version=3 |
@@ -79,7 +84,7 @@ Pulse automatically captures the following events:
 | `role_deleted` | Custom RBAC role deleted | Deleted role `ops-viewer` |
 | `role_delete_failed` | Custom RBAC role deletion failed | Failed to delete role `ops-viewer` |
 | `user_roles_updated` | RBAC role assignments changed | Updated roles for user jane: [operator] |
-| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | Blocked role assignment for user jane: license user limit reached |
+| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | License user seat limit reached while assigning roles to jane |
 | `user_roles_update_failed` | RBAC role assignment update failed | Failed to update roles for user jane |
 | `user_roles_self_modify_denied` | Blocked attempt to modify own RBAC roles | Attempted to modify own role assignments |
 | `user_deprovisioned` | User removed and active sessions revoked | Removed user jane and revoked active sessions |
@@ -134,14 +139,15 @@ The audit log panel shows paginated events in reverse chronological order with f
 ### API
 
 Use an **instance-wide** (non-org-bound) API token with `audit:read`, or a
-signed-in **instance administrator** browser session with permission to read
-`audit_logs`, together with the licensed `audit_logging` capability. Every
-`/api/audit*` endpoint enforces instance-administrator authority and refuses API
-tokens bound to a non-default organization with HTTP `403` (`Admin privileges
-required`), even when they carry `audit:read`. Prepare the private header file
+signed-in browser session of an **instance administrator**, together with the
+licensed `audit_logging` capability. From v6.13.0, a user whose role names
+`audit_logs`, such as the built-in `auditor` role, can also read it. Reading
+everything (`read` on `*`) does not include it. Every `/api/audit*` endpoint
+refuses anyone else, and refuses API tokens bound to a non-default organization
+with HTTP `403` (`Admin privileges required`), even when they carry `audit:read`. Prepare the private header file
 in [API authentication](API.md#-authentication) and never paste the token or a
 session cookie into a command. For a one-off read, you can instead open the
-API path in your signed-in Pulse administrator browser.
+API path in the browser where you are signed in to Pulse with that access.
 
 Define the `pulse_api` helper from [API authentication](API.md#-authentication)
 **in the same Bash session**, using your `audit:read` header file. It is local
@@ -169,8 +175,8 @@ pulse_api GET '/api/audit?limit=50&event=login&startTime=2026-01-01T00:00:00Z&en
 pulse_api GET /api/audit/summary
 ```
 
-Unified action and export audit trails use the same `audit:read` instance-admin
-and `audit_logging` gates:
+Unified action and export audit trails use the same
+access rules:
 
 - `GET /api/audit/actions`: lists unified governed-action audit records (optional `resourceId`, `since`, and `limit` query filters).
 - `GET /api/audit/actions/{id}/events`: lists lifecycle events for one governed action ID (`[a-zA-Z0-9_-]`, up to 64 characters).
@@ -344,7 +350,7 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Global events (`oidc_token_refresh`, `config_auto_import`, `websocket_multitenant_access_denied`, and `websocket_org_access_denied`) are written to the global audit logger rather than a tenant-specific database.
 - Switching organizations shows only that organization's tenant-scoped events.
 - The tenant context is determined by the `X-Pulse-Org-ID` header, the `pulse_org_id` browser cookie, a single-organization-bound API token (when neither header nor cookie is sent), or a signed-in user's landing organization before falling back to `default`. Selection never overrides membership or a token's organization binding.
-- Because `/api/audit*` and `/api/admin/webhooks/audit` require instance-administrator authority, non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
+- `/api/admin/webhooks/audit` requires instance-administrator authority, and `/api/audit*` requires that or a role that names `audit_logs`. Non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 

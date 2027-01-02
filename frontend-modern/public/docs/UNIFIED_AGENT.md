@@ -274,6 +274,9 @@ To monitor Docker as well, add `-EnableDocker $true -EnableHost $true`. With
 `-EnableDocker $true` alone, the installer turns the Windows host's own metrics
 off.
 
+Other options include `-EnableKubernetes $true`, `-Interval`, `-Hostname`,
+`-AgentId`, `-CACertPath`, `-ServerFingerprint` and `-ObserversFile`.
+
 Keep the setup directory private and remove the bootstrap copy when no longer
 needed, not the installed service's token. Verify a fresh report and the
 installed agent version; the remaining platform trust trade-offs are in
@@ -670,7 +673,8 @@ REST endpoints can return a plain scalar or a JSON object:
 
 `value` may be a number, string, or boolean. `observedAt` is optional RFC3339
 source time. When `staleAfter` is configured, older source data becomes a stale
-error and follows `alertOnError`.
+error and follows `alertOnError`. Use `staleAfter` only with `url`. The agent
+refuses it on a `command` metric.
 
 `kind` defaults to `number`. Boolean metrics accept true/false, 1/0, yes/no,
 on/off, up/down, and online/offline; Pulse stores true as 1 and false as 0, so
@@ -688,8 +692,9 @@ shown as stale with its original observation time.
 
 Configuration is deliberately local-only. The Pulse server and remote agent
 configuration cannot supply commands, URLs, or arguments. The file is limited
-to 32 metrics; intervals must be between 10 seconds and 24 hours; timeouts must
-be between 100 milliseconds and 10 seconds and shorter than the interval.
+to 32 metrics. Intervals must be between 10 seconds and 24 hours (default 5
+minutes). Timeouts must be between 100 milliseconds and 10 seconds (default 3
+seconds) and shorter than the interval.
 `staleAfter` must be between 10 seconds and 30 days. At most four probes run
 concurrently, output is bounded, HTTP credentials in URLs are rejected, and
 each executable is revalidated before use. Standard TLS certificate validation
@@ -698,9 +703,13 @@ required.
 
 On POSIX systems, the YAML file must be a regular, non-symlink file owned by
 the agent service user with no group/other permissions (normally mode `0600`).
-Commands and their immediate parent directories must also be regular,
-non-symlink, owned by the service user, and not group/other writable. Commands
-must have an executable bit. For example:
+Commands must also be regular, non-symlink files owned by the service user, not
+group/other writable, and have an executable bit. The directory that holds the
+YAML file and each command's directory must be owned by the service user, not be
+a symlink, and not be group/other writable. If any check fails, the agent does
+not start. On a machine that also runs the Pulse server, `/etc/pulse` normally
+belongs to the `pulse` user, so use a root-owned directory such as
+`/etc/pulse-agent` there. For example:
 
 ```bash
 sudo chown root:root /etc/pulse/custom-sensors.yaml /usr/local/libexec/pulse-queue-depth
@@ -762,6 +771,16 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--log-level` | `LOG_LEVEL` | Log verbosity (`debug`, `info`, `warn`, `error`) | `info` |
 | `--log-file` | `PULSE_LOG_FILE` | Write rotating JSON logs to this file | *(stderr / journal)* |
 | `--health-addr` | `PULSE_HEALTH_ADDR` | Health/metrics server address | `127.0.0.1:9191` |
+
+**The installer does not accept every flag in this table.** `install.sh` stops
+with `Unknown argument` for an agent flag it does not know, such as `--tag`,
+`--docker-runtime`, `--custom-sensors-file`, `--enable-live-logs`,
+`--disable-ceph` or `--log-level`. Run the installer with `--help` to see the
+ones it takes. Set the others through their environment variable on the service,
+so that updates keep them. With systemd, add them to a drop-in as shown in
+[Agent log level](#agent-log-level). On OpenRC, put `export NAME=value` in
+`/etc/conf.d/pulse-agent`. With SysV init, put `NAME=value` in
+`/etc/default/pulse-agent`.
 
 Use `--health-addr :9191` only when another host must scrape the
 health/metrics endpoint over the network. Use `--health-addr ""` or
@@ -934,7 +953,7 @@ broader permissions or another setup attempt.
 Auto-detection behavior:
 
 - **Host metrics**: Enabled by default.
-- **Docker/Podman**: Enabled automatically by the agent if Docker/Podman is detected and `PULSE_ENABLE_DOCKER` was not explicitly set. A local `--enable-docker=false` or `PULSE_ENABLE_DOCKER=false` is a hard opt-out and is not re-enabled by auto-detection or remote profile config.
+- **Docker/Podman**: Enabled automatically by the agent if Docker/Podman is detected and `PULSE_ENABLE_DOCKER` was not explicitly set. A local `--enable-docker=false` or `PULSE_ENABLE_DOCKER=false` is a hard opt-out and is not re-enabled by auto-detection or remote profile config. The Windows service does not detect Docker. Add `-EnableDocker $true -EnableHost $true` when you install it.
 - **Kubernetes**: Enabled automatically by the installer when a kubeconfig is detected and none of `--enable-kubernetes`, `--disable-kubernetes` or `--kubeconfig` was passed. The Linux/macOS installer (`install.sh`) does not read `PULSE_ENABLE_KUBERNETES` from the environment; pass `--disable-kubernetes` to opt out at install time.
 - **Proxmox**: Enabled automatically by the installer when Proxmox is detected. Type auto-detects `pve` vs `pbs` if not specified.
 
@@ -1125,6 +1144,22 @@ The agent can report S.M.A.R.T. disk temperatures, health status, identity, and 
 - **Disk exclusions** (`--disk-exclude` / `PULSE_DISK_EXCLUDE`) also apply to S.M.A.R.T. monitoring.
   Use patterns like `sda`, `/dev/sdb`, `nvme*`, or `*cache*` to exclude specific block devices.
 
+### Disk health alerts
+
+Disk health alerts are on by default for machines that run the agent. Change the
+limits in **Alerts → Thresholds**, on the **Machines** tab, under **SMART alert rules**.
+
+| Alert | Default |
+| --- | --- |
+| Failed SMART health | On |
+| Reallocated, pending and uncorrectable sectors, and media errors | A count of `1` or more |
+| CRC errors | A rise of `1` or more between reports |
+| SSD life remaining | Warning below `10%`, critical at `5%` or less |
+| NVMe spare | Warning below `20%`, critical at `10%` or less |
+| Disk temperature | `70°C` for NVMe, `65°C` for SAS, `55°C` for SATA |
+
+CRC errors usually point at the cable or connector, not at the disk itself.
+
 ## Auto-Update
 
 Eligible v6 agents check the Pulse server for updates shortly after startup,
@@ -1141,8 +1176,12 @@ new version is available:
 5. Replaces itself atomically (with backup)
 6. Restarts with the same configuration
 
-Use the manual update path for v5 agents, PVE host agents and agents with
-auto-update disabled. On a host that still runs a v5 agent, the manual command
+If the new version keeps stopping before it has run for two minutes, the agent
+goes back to the previous version. It waits at least an hour before it tries
+the same update again.
+
+Use the manual update path for v5 agents and agents with auto-update disabled.
+On a host that still runs a v5 agent, the manual command
 served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop
 with no output just after its preflight checks. Follow the
 [v5 agent upgrade steps](UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)
@@ -1379,7 +1418,7 @@ queued report. If platform polls or alert rules also seem stuck, use
 
 ### Kubernetes Probes
 
-The default listener binds to `127.0.0.1`, which kubelet probes cannot reach because they connect to the pod IP. Set `PULSE_HEALTH_ADDR=:9191` (or `--health-addr :9191`) on the agent container before using these probes. That exposes `/healthz`, `/readyz`, `/status`, and `/metrics` on all pod interfaces, so restrict access with a NetworkPolicy.
+The default listener binds to `127.0.0.1`, which kubelet probes cannot reach because they connect to the pod IP. Set `PULSE_HEALTH_ADDR=:9191` (or `--health-addr :9191`) on the agent container before using these probes. That exposes `/healthz`, `/readyz`, `/status`, and `/metrics` on all pod interfaces, so restrict access with a NetworkPolicy. The Helm chart sets this address from `agent.healthPort` for you.
 
 ```yaml
 livenessProbe:
@@ -1523,6 +1562,9 @@ A log message does not prove fresh readings, successful updates or delivery.
 For a container agent or a non-systemd host, use the existing deployment's log
 source instead; this journal recipe does not apply. Keep its read bounded and
 private, and report evidence as unavailable if safe collection is not possible.
+TrueNAS SCALE runs the agent under systemd but sends its output to a file, so
+this recipe does not show the agent's messages there. [Check Status](#check-status)
+lists the log file for each platform.
 QNAP and Unraid log locations are described in the
 [space troubleshooting section](#installer-fails-with-not-enough-free-disk-space).
 
@@ -1715,6 +1757,14 @@ deleting `/boot/config/go` or uninstalling the agent first. If an update fails
 later while writing `/boot/config/go`, the installer reports the failure reason
 and preserves agent recovery files and any `go.pulse-setup.*` staging directory
 for inspection without attempting an automatic restart.
+
+### QNAP agent does not start after a reboot
+
+The installer adds the agent to the NAS's `autorun.sh`, but QNAP only runs that
+file when you allow it. In the QNAP **Control Panel > Hardware > General**, turn
+on **Run user defined startup processes (autorun.sh)**. If the installer said
+`Could not configure autorun.sh automatically`, the agent runs only until the
+next reboot, and you need to add the startup entry it describes yourself.
 
 ### Installer Fails With "Not enough free disk space"
 
@@ -2192,8 +2242,11 @@ sudo launchctl list | grep pulse
 Get-Service PulseAgent
 ```
 
-On macOS the agent logs to `/var/log/pulse-agent.log`. On Windows it logs to
-`%ProgramData%\Pulse\pulse-agent.log`.
+On macOS, OpenRC, SysV init and Synology DSM 6 the agent logs to
+`/var/log/pulse-agent.log`. On Windows it logs to
+`%ProgramData%\Pulse\pulse-agent.log`, on TrueNAS to
+`/data/pulse-agent/logs/pulse-agent.log`, and on pfSense, OPNsense and other
+FreeBSD systems to `/var/lib/pulse-agent/logs/pulse-agent.log`.
 
 ### Docker Swarm Not Detected
 

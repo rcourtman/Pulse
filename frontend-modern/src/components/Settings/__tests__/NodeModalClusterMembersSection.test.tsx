@@ -362,6 +362,17 @@ describe('Cluster member connection diagnostics', () => {
     );
   });
 
+  it('links the certificate guide beside a member certificate error', async () => {
+    vi.spyOn(NodesAPI, 'testExistingNode').mockRejectedValueOnce(
+      new Error("Pulse does not trust this server's certificate."),
+    );
+    renderMembers([member({ tlsEndpoint: 'https://member.test:8006', fingerprint: 'old-pin' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Test TLS for member' }));
+    expect(
+      await screen.findByRole('link', { name: 'How to fix certificate errors' }),
+    ).toHaveAttribute('href', '/docs/TROUBLESHOOTING#proxmox-or-pbs-certificate-validation-failed');
+  });
+
   it('marks cluster members excluded by node filters in both collapsed and expanded views', () => {
     renderMembers(
       [

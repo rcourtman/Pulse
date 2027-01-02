@@ -37,7 +37,7 @@ describe('systemSettingsPresentation', () => {
 
   it('exports canonical backup interval options and max custom minutes', () => {
     expect(BACKUP_INTERVAL_OPTIONS).toEqual([
-      { value: 0, label: 'Default (~90s)' },
+      { value: 0, label: 'Default (~100s)' },
       { value: 300, label: '5 minutes' },
       { value: 900, label: '15 minutes' },
       { value: 1800, label: '30 minutes' },
@@ -99,7 +99,7 @@ describe('systemSettingsPresentation', () => {
   it('returns canonical backup interval summaries', () => {
     expect(getBackupIntervalSummary(false, 0)).toBe('Backup polling is disabled.');
     expect(getBackupIntervalSummary(true, 0)).toBe(
-      'Pulse checks backups and snapshots at the default cadence (~every 90 seconds).',
+      'Pulse checks backups and snapshots every 10 Proxmox polls, about every 100 seconds at the default polling interval.',
     );
     expect(getBackupIntervalSummary(true, 3600)).toBe('Pulse checks backups every hour.');
     expect(getBackupIntervalSummary(true, 7200)).toBe('Pulse checks backups every 2 hours.');

@@ -48,6 +48,15 @@ describe('ThresholdsTableProxmoxVMMemorySection', () => {
     expect(screen.getByText('VM memory alerts include cached memory')).toBeInTheDocument();
   });
 
+  it('links the guide section on high guest memory', () => {
+    renderSection(['app']);
+    fireEvent.click(screen.getByRole('button', { name: 'Help: VM memory alerts' }));
+    expect(screen.getByRole('link', { name: 'Learn more' })).toHaveAttribute(
+      'href',
+      '/docs/TROUBLESHOOTING#guest-memory-is-high-but-available-memory-is-plentiful',
+    );
+  });
+
   it('stays visible while the choice is on, so it can be turned off', () => {
     renderSection([], true);
     expect(screen.getByRole('button', { name: "Alert on Proxmox's reading" })).toBeInTheDocument();

@@ -163,7 +163,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Str("k8sClusterID", identifier).
 			Time("removedAt", removedAt).
 			Msg("Rejecting report from deliberately removed Kubernetes cluster")
-		return models.KubernetesCluster{}, fmt.Errorf("kubernetes cluster %q had monitoring stopped at %v and cannot report again. Choose Allow re-enrol in Settings → Infrastructure → Agent Doctor, or rerun the installer with a kubernetes:manage token, to clear this block", identifier, removedAt.Format(time.RFC3339))
+		return models.KubernetesCluster{}, fmt.Errorf("kubernetes cluster %q had monitoring stopped at %v and cannot report again. Choose Allow re-enrol in Settings → Infrastructure → Agent Doctor to clear this block. It also ends 24 hours after the removal", identifier, removedAt.Format(time.RFC3339))
 	}
 
 	// Enforce token uniqueness: each token can only be bound to one cluster agent

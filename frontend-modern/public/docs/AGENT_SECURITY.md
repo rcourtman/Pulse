@@ -105,6 +105,14 @@ run's saved record. Pulse
 does not put them in an alert message. Patrol can quote from them in a
 finding, and a finding can be sent as a notification.
 
+A second local option, `--enable-live-logs` (or `PULSE_ENABLE_LIVE_LOGS=true`),
+also lets log text leave the host. It is off by default and the server cannot
+turn it on. With it on, an organization administrator, or an API token with
+`docker:manage`, can request the latest lines of any container on that host,
+healthy or not. The same 30-line and 4 KB limits and masking apply, and the
+server does not store the result. See
+[Follow a Compose container's logs](DOCKER.md#follow-a-compose-containers-logs).
+
 Fresh installs use a local `monitoring-only` command-authority ceiling and a
 credential without `agent:exec`. Remote configuration cannot promote that
 service. That ceiling also governs the Docker agent module in both foreground
@@ -185,7 +193,8 @@ inspection arguments:
 - Auto-approved `pvesh get` commands are limited to listed non-credential API
   subtrees (`version`, `nodes`, `storage`, `pools`, and selected `cluster/*`
   read paths) and refuse `file-read`, `file-restore`, `extractconfig`,
-  `cloudinit`, `report`, and `subscription` segments.
+  `cloudinit`, `report`, `subscription`, `scan`, and `query-url-metadata`
+  segments.
 - Auto-approved `docker` and `podman` `--format` templates allow only direct
   field selections (such as `{{.State.Status}}` or `{{json .Mounts}}`) and
   refuse functions, loops, pipelines, or credential-named fields that could

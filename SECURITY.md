@@ -195,6 +195,7 @@ access.
 ### First-Run Security Setup
 When you first access Pulse, you'll be guided through a mandatory security
 setup:
+- Enter the [bootstrap token](docs/INSTALL.md#step-1-get-the-token) from the Pulse server to unlock the setup
 - Create your admin username and password
 - Automatic API token generation for automation
 - Settings are applied immediately without restart
@@ -426,7 +427,7 @@ discarding state. Do not test exposure by making a public export.
 - **Rate limiting**
   - Auth endpoints: 10 attempts/minute per IP
   - Config changes: 30 requests/minute per IP
-  - Exports: 5 requests per 5 minutes per IP
+  - Configuration exports and imports: 5 requests per 5 minutes per IP, counted together
   - Recovery operations: 3 requests per 10 minutes per IP
   - Update checks/actions: 60 requests/minute per IP
   - General API: 500 requests/minute per IP
@@ -446,7 +447,7 @@ discarding state. Do not test exposure by making a public export.
   - Manual reset available via API for admins
 - **Session management**
   - Secure HttpOnly cookies
-  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled). Each use renews them, up to 90 days after sign-in
+  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled), and at most 90 days after sign-in. The browser keeps its sign-in cookie for 24 hours (or 30 days) from sign-in, and use does not extend it, so a browser asks you to sign in again at that point
   - Session invalidation on password change and quick-setup credential rotation
   - Admitted local sessions and API tokens are rechecked on every request body read so a logged-out session or revoked token fails with HTTP 401 before the body completes
 - **Security headers**
@@ -459,10 +460,9 @@ discarding state. Do not test exposure by making a public export.
   - Strict-Transport-Security: `max-age=31536000; includeSubDomains; preload` on direct HTTPS requests or when `X-Forwarded-Proto: https` arrives from a peer listed in `PULSE_TRUSTED_PROXY_CIDRS`
 - **Audit logging**
   - Authentication events include IP addresses
-  - Rollback actions are logged with timestamps and metadata
-  - Scheduler health escalations recorded in audit trail
-  - Runtime logging configuration changes tracked
-  - Security status reflects whether persistent audit logging is active (Pulse Pro)
+  - Events are always saved to `audit/audit.db` in the data directory. Viewing, verifying and exporting them in Pulse needs Pulse Pro
+  - Update rollbacks are recorded in the update history, not the audit log
+  - Log level changes are written to the server log, not the audit log
 
 ### What's Encrypted in Exports
 The entire configuration bundle is passphrase-encrypted, including Proxmox VE,
@@ -530,7 +530,7 @@ See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-
 This automatically:
 - Hashes the password with bcrypt (cost factor 12)
 - Creates secure API token (SHA3-256 hashed, raw token shown once)
-- For systemd: Configures systemd with hashed credentials
+- For systemd: Saves the hashed credentials to `.env` in the configuration directory, normally `/etc/pulse/.env`
 - For Docker: Saves to `/data/.env` with hashed credentials (properly quoted to prevent shell expansion)
 - Applies credentials immediately and persists them for future restarts
 
@@ -555,7 +555,7 @@ override Pulse's generated authentication file; see
 - **Change password** keeps your API tokens. **Rotate credentials** replaces every API token, so agents and integrations need a new one. Both are under **Settings → Security → Authentication**
 - Passwords ALWAYS hashed with bcrypt (cost 12)
 - Session-based authentication with secure HttpOnly cookies
-- Sessions expire after 24 hours without use, and each use renews them (30 days with "Remember me"), up to 90 days after sign-in
+- A browser stays signed in for 24 hours after sign-in, or 30 days with "Remember me"
 - CSRF protection for session-authenticated state-changing operations
 - Session invalidation on password change
 

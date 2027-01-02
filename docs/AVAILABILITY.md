@@ -34,6 +34,9 @@ policies, or [check DNS answers](#check-that-dns-answers-correctly).
    resolve and reach that address.
 3. Review the polling interval, timeout and failure threshold. A missed check
    is evaluated under those settings, not a promise of an immediate alert.
+   An HTTP or HTTPS check asks with `HEAD` first. From v6.12.0, if the server
+   answers with status 405 or any 5xx, or drops the connection, Pulse asks again
+   with `GET`. The page counts as down only if that fails too.
 4. Save the enabled target and inspect its observations. Use **This Pulse
    server** as the observation location for a local check.
 5. Configure [alert destinations and verify delivery](ALERTING.md#choose-where-notifications-go).
@@ -321,7 +324,7 @@ If a test is refused for an untrusted certificate, Pulse reports the **presented
 
 Stored Basic passwords, Bearer tokens, custom header values and request bodies are write-only through the API. Reads report only whether each value is configured. Edits preserve saved values only while the target URL keeps the same scheme, host and port, so changing the target origin requires entering them again rather than replaying stored credentials to another server. Because an assigned observation-location agent receives those values in its signed remote configuration, adding a new observation-location agent to an existing check also requires re-entering the stored request body, credentials and header values (otherwise Pulse refuses the save with HTTP `400` and `http_secrets_reentry_required`).
 
-HTTP response contracts support at most 16 custom request headers. HTTP checks read at most 64 KiB of response headers and truncate stored transport error text to 240 bytes.
+HTTP response contracts support at most 16 custom request headers. HTTP checks read at most 64 KiB of response headers and truncate stored transport error text to 240 bytes. A check for expected text or a JSON value fails if the response body is larger than 64 KiB, so point it at a small health endpoint.
 
 ## Access and tenant outbound boundaries
 

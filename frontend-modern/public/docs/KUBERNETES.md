@@ -111,6 +111,8 @@ Already running Pulse? Follow [Upgrade and recover an existing Helm release](#up
 
     For permanent access, set `ingress.enabled=true` or `service.type=LoadBalancer`.
 
+    If Pulse itself serves HTTPS, the chart's probes switch to HTTPS when `HTTPS_ENABLED`, `TLS_CERT_FILE` and `TLS_KEY_FILE` are in `server.env` or `server.extraEnv`. If you set them another way, such as `server.envFrom`, also set `server.probeScheme=HTTPS`.
+
 ### Upgrade and recover an existing Helm release
 
 Use the **existing release and namespace** in your cluster manager. Do not
@@ -180,10 +182,12 @@ helm template pulse pulse/pulse \
   > pulse-server.yaml
 ```
 
-You can then apply this file:
+Most of the generated objects do not name a namespace, so create it and pass it
+to `kubectl`:
 
 ```bash
-kubectl apply -f pulse-server.yaml
+kubectl create namespace pulse
+kubectl apply -n pulse -f pulse-server.yaml
 ```
 
 ## 2. Deploying the Pulse Agent
@@ -191,7 +195,18 @@ kubectl apply -f pulse-server.yaml
 ### Helm Chart Agent Mode
 
 The Helm chart includes an optional `agent` section that deploys the unified `pulse-agent`.
-By default, this workload runs in container-monitoring mode (`--enable-docker --enable-host=false`).
+By default, this workload runs in container-monitoring mode (`--enable-docker --enable-host=false`)
+and mounts `/var/run/docker.sock` from the node, so it reads containers only on
+nodes that run Docker.
+
+The chart's probes reach the agent on the pod IP, so while a probe is enabled
+the chart makes the agent listen on `agent.healthPort` (`9191`) on all pod
+interfaces. Anything that can reach the pod can then also read `/status` and
+`/metrics` without a login. They show module states, error messages, the agent
+version and destination names. Limit access with a NetworkPolicy. To choose the
+address yourself, set `PULSE_HEALTH_ADDR` in `agent.extraEnv`. To keep the
+agent on loopback only, turn off both `agent.livenessProbe.enabled` and
+`agent.readinessProbe.enabled`.
 
 For Kubernetes monitoring, use a custom DaemonSet as shown below.
 
@@ -317,7 +332,8 @@ helm upgrade --install pulse pulse/pulse \
 
 Using a pre-created Secret keeps the token out of Helm release values. For an
 agent reporting to an existing external Pulse server, create the token there
-and override `agent.env[0].value` with that server's reachable HTTPS `PULSE_URL`.
+and set both `agent.env[0].name=PULSE_URL` and `agent.env[0].value` to that
+server's reachable HTTPS address. Setting only the value drops the variable's name.
 Keep certificate verification enabled.
 
 The profile deliberately:
@@ -421,6 +437,21 @@ spec:
 > **Note for ARM64 clusters**: The `/usr/local/bin/pulse-agent` symlink in the
 > main image resolves to the correct bundled binary for both amd64 and arm64.
 
+If your release or namespace has another name, keep the full
+`<service>.<namespace>.svc.cluster.local` form in `PULSE_URL`. The agent refuses
+plain HTTP to shorter names such as `pulse.pulse` or `pulse.pulse.svc`, because
+it cannot tell that they are local.
+
+**To update this agent, update its image.** Its root filesystem is read-only, so
+the agent's built-in updater cannot replace the binary. Set
+`PULSE_DISABLE_AUTO_UPDATE` to `"true"` in `env` to stop it trying. With the
+`latest` tag, restarting the DaemonSet pulls the current image. With a pinned
+tag, change the tag and apply the manifest again.
+
+```bash
+kubectl -n pulse rollout restart daemonset/pulse-agent
+```
+
 Use a token scoped for the agent:
 - `kubernetes:report` for Kubernetes reporting
 - `agent:report` if you enable host metrics
@@ -431,7 +462,7 @@ Kubernetes reporting and cluster lifecycle actions use separate scopes and enfor
 
 - **Reporting (`POST /api/agents/kubernetes/report`):** Accepts an API token with `kubernetes:report` (including organization-bound tokens targeting their own organization) or organization-admin session/proxy authority. Report payloads are capped at 2 MiB encoded and 10 MiB decoded JSON.
 - **Cluster lifecycle (`DELETE /api/agents/kubernetes/clusters/{id}`, `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`, `PUT .../unhide`, `PUT .../pending-uninstall`, `PUT .../display-name`):** Requires organization-admin authority and, for API tokens, the `kubernetes:manage` scope. A `kubernetes:report` agent token cannot remove, rename, unhide, or unblock a cluster.
-- **Removal and re-enrolment block:** Deleting a cluster removes it and blocks future reports for that cluster ID until an administrator clears the block via `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`.
+- **Removal and re-enrolment block:** Deleting a cluster removes it and blocks future reports for that cluster ID for 24 hours, or until an administrator clears the block with **Allow re-enrol** in **Settings → Infrastructure → Agent Doctor** or via `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`. Deleting it also revokes the agent's API token, unless another agent still reports with it. To bring the cluster back, clear the block and give the agent a new token.
 
 #### Important DaemonSet Configuration
 
@@ -458,6 +489,7 @@ By default, Pulse only shows resources with problems (unhealthy pods, failing de
 |---------------------|-------------|---------|
 | `PULSE_KUBE_INCLUDE_ALL_PODS` | Show all non-succeeded pods, not just problematic ones | `false` |
 | `PULSE_KUBE_INCLUDE_ALL_DEPLOYMENTS` | Show all deployments, not just those with issues | `false` |
+| `PULSE_KUBE_MAX_PODS` | Most pods in one report. Raise it if your cluster has more, or some pods are left out, healthy ones before those with problems | `200` |
 
 For most monitoring use cases, set both to `true`:
 
@@ -576,9 +608,9 @@ Talos Linux is immutable, so you cannot install the agent via the shell script. 
 
 ### Agent Configuration for Talos
 - **Storage**: The Talos system partition is read-only and data that must survive a restart belongs under `/var`. The Kubernetes-only example above needs no persistent volume, because `PULSE_AGENT_ID` sets the agent's identity.
-- **Network**: The agent will report the Pod IP by default. To report the Node IP, set `PULSE_REPORT_IP` using the Downward API:
+- **Network**: Kubernetes-only reporting sends no agent IP, so the example above needs no address setting. `PULSE_REPORT_IP` applies only to [host metrics](#add-host-metrics-optional). If you run that separate deployment, set it through the Downward API to report the Node IP instead of the Pod IP:
 
-    Add this to the DaemonSet `env` section:
+    Add this to the `env` section of the host-metrics workload:
     ```yaml
     - name: PULSE_REPORT_IP
       valueFrom:

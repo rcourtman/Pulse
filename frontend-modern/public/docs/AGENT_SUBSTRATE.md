@@ -259,8 +259,8 @@ Pulse; verification can be unavailable without proving that nothing ran.
 - **Error codes come in two layers.** Capability-specific codes such as
   `resource_not_found`, `operator_state_not_set`, and
   `operator_state_invalid` are declared per capability in the manifest.
-  Cross-cutting codes such as `invalid_org`, `org_suspended`, and
-  `access_denied` come from the auth and multi-tenant middleware and apply to
+  Cross-cutting codes such as `missing_scope`, `invalid_org`, `org_suspended`,
+  and `access_denied` come from the auth and multi-tenant middleware and apply to
   every authenticated endpoint.
 
 - **The surfaces compose.** Discovery, triage, depth, and the operator-state

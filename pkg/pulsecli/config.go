@@ -19,6 +19,10 @@ import (
 
 const maxConfigImportBytes int64 = 16 << 20 // 16 MiB
 
+// minExportPassphraseLength matches the export API. Import has no minimum, so
+// older exports with a shorter passphrase still open.
+const minExportPassphraseLength = 12
+
 func ReadBoundedRegularFile(path string, maxBytes int64) ([]byte, error) {
 	if maxBytes <= 0 {
 		return nil, fmt.Errorf("invalid max bytes %d", maxBytes)
@@ -154,11 +158,14 @@ func newConfigCmd(deps *ConfigDeps) *cobra.Command {
   pulse config export -o pulse-config.enc
 
   # Export with passphrase from environment variable
-  PULSE_PASSPHRASE=mysecret pulse config export -o pulse-config.enc`,
+  PULSE_PASSPHRASE=my-long-passphrase pulse config export -o pulse-config.enc`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			pass := getPassphrase(deps, cmd.ErrOrStderr(), "Enter passphrase for encryption: ", false)
+			pass := getPassphrase(deps, cmd.ErrOrStderr(), "Enter passphrase for encryption: ", true)
 			if pass == "" {
 				return fmt.Errorf("passphrase is required")
+			}
+			if len(pass) < minExportPassphraseLength {
+				return fmt.Errorf("passphrase must be at least %d characters long", minExportPassphraseLength)
 			}
 
 			configPath := config.ResolveRuntimeDataDir("")
@@ -198,7 +205,7 @@ func newConfigCmd(deps *ConfigDeps) *cobra.Command {
   pulse config import -i pulse-config.enc
 
   # Import with passphrase from environment variable
-  PULSE_PASSPHRASE=mysecret pulse config import -i pulse-config.enc
+  PULSE_PASSPHRASE=my-long-passphrase pulse config import -i pulse-config.enc
 
   # Force import without confirmation
   pulse config import -i pulse-config.enc --force`,

@@ -60,7 +60,7 @@ class PBSStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("### Partial reads, unread sources and undated entries", recovery)
         for phrase in (
             "**Backup polling is turned off.**",
-            "**Open General settings**",
+            "**Open Recovery settings**",
             "(Backup snapshots off)",
             "(Datastore monitoring off)",
             "**Open Infrastructure settings**",

@@ -1159,7 +1159,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             "enforce a **10-second** write deadline on WebSocket text writes so a stalled agent connection is closed instead of pinning action dispatch.",
             "Host log reads (`cat`, `head`, `tail`, and `grep`) under `/var/log` are opened directly by the host agent beneath `/var/log` (symlink-safe, up to `256` files per command) and passed to the program through `/dev/fd` descriptors rather than raw path names.",
             "container and VM log reads require explicit approval rather than auto-approval.",
-            "Auto-approved `pvesh get` commands are limited to listed non-credential API subtrees (`version`, `nodes`, `storage`, `pools`, and selected `cluster/*` read paths) and refuse `file-read`, `file-restore`, `extractconfig`, `cloudinit`, `report`, and `subscription` segments.",
+            "Auto-approved `pvesh get` commands are limited to listed non-credential API subtrees (`version`, `nodes`, `storage`, `pools`, and selected `cluster/*` read paths) and refuse `file-read`, `file-restore`, `extractconfig`, `cloudinit`, `report`, `subscription`, `scan`, and `query-url-metadata` segments.",
             "Auto-approved `docker` and `podman` `--format` templates allow only direct field selections (such as `{{.State.Status}}` or `{{json .Mounts}}`) and refuse functions, loops, pipelines, or credential-named fields that could strip output masking.",
         ):
             with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):

@@ -30,7 +30,7 @@ mandatory on every release and are not a substitute for Authenticode. The
 `test-signing` policy may be used to validate the integration, but its test
 certificate is untrusted and its output must never be published as a
 production release. The manual
-[`SignPath Test Signing Proof`](../.github/workflows/signpath-test-signing.yml)
+`SignPath Test Signing Proof` (`.github/workflows/signpath-test-signing.yml`)
 workflow is the only test-signing entrypoint: it is restricted to `main`,
 hard-codes the test policy, verifies the exact returned file set, and uploads
 only a non-production JSON evidence record after verification. It never uploads
@@ -57,13 +57,16 @@ The artifact configuration accepts exactly these ZIP-root files and no others:
 - `pulse-agent-windows-arm64.exe`
 - `pulse-agent-windows-386.exe`
 
+macOS agent binaries do not use SignPath. The release workflow signs them with an
+Apple Developer ID certificate and has Apple notarize them.
+
 The repository-secret PFX path is an explicitly selected break-glass fallback.
 Normal stable publication and stable dry runs select `signpath` directly.
 
 ## Build and release controls
 
 - Release artifacts are built by GitHub Actions from an exact commit on the
-  `main` branch.
+  `main` branch. A patch release is built from its own `release/vX.Y.Z` branch.
 - The credential-free cross-platform payload is compiled on a fresh
   GitHub-hosted VM. Persistent self-hosted runners are not permitted in the
   production payload compilation job.

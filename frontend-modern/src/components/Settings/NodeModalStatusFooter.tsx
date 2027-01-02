@@ -1,6 +1,9 @@
 import { Component, For, Show } from 'solid-js';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
+import { isCertificateConnectionError } from '@/utils/connectionErrorPresentation';
+import { CERTIFICATE_HELP_DOC_URL } from '@/utils/docsLinks';
 import { logger } from '@/utils/logger';
 
 interface NodeModalStatusFooterProps {
@@ -88,6 +91,18 @@ export const NodeModalStatusFooter: Component<NodeModalStatusFooterProps> = (pro
             </Show>
             <div class={`flex-1 ${state.testResultPresentation().textClass}`}>
               <p>{state.testResult()?.message}</p>
+              <Show
+                when={
+                  state.testResult()?.status === 'error' &&
+                  isCertificateConnectionError(state.testResult()?.message)
+                }
+              >
+                <p class="mt-1">
+                  <ExternalTextLink href={CERTIFICATE_HELP_DOC_URL} variant="inlineInherit">
+                    How to fix certificate errors
+                  </ExternalTextLink>
+                </p>
+              </Show>
               <Show when={state.testResult()?.isCluster}>
                 <p class="mt-1 text-xs opacity-80">
                   Cluster detected. Peer access unconfirmed. Not saved.

@@ -58,7 +58,7 @@ describe('PatrolIntelligenceHeader', () => {
       assisted: {
         label: 'Safe auto-fix',
         detail:
-          'Patrol can run low- or medium-risk fixes allowed by policy. Higher-risk work still asks first.',
+          'Patrol runs low-risk fixes for warnings by itself. Critical issues and all other fixes wait for your approval.',
         compactLabel: 'Safe auto-fix',
       },
       full: {

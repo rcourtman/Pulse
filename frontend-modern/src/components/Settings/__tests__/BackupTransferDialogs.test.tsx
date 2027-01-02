@@ -66,7 +66,7 @@ describe('BackupTransferDialogs', () => {
     expect(text).not.toContain('NOT authentication settings');
     expect(screen.getByRole('link', { name: 'migration guide' })).toHaveAttribute(
       'href',
-      '/docs/MIGRATION',
+      '/docs/MIGRATION#configuration-transfer',
     );
   });
 
@@ -82,7 +82,7 @@ describe('BackupTransferDialogs', () => {
     expect(text).toContain('verify fresh admission');
     expect(text).not.toContain('restores server-side agent records');
     const guide = screen.getByRole('link', { name: 'migration guide' });
-    expect(guide).toHaveAttribute('href', '/docs/MIGRATION');
+    expect(guide).toHaveAttribute('href', '/docs/MIGRATION#configuration-transfer');
     expect(guide).toHaveAttribute('target', '_blank');
     expect(guide).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByLabelText('Configuration File')).toHaveAccessibleDescription(

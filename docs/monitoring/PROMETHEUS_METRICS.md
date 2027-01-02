@@ -712,16 +712,22 @@ Do not reset the breaker, change settings or restart Pulse to make a result appe
 | `pulse_diagnostics_cache_misses_total` | Counter | Cache misses. |
 | `pulse_diagnostics_refresh_duration_seconds` | Histogram | Refresh latency. |
 
+These series are absent until diagnostics are first requested after Pulse starts.
+
 ## 🚨 Alert Lifecycle
+
+Do not use `pulse_alerts_active` or `pulse_alerts_fired_total` to count open
+alerts. They follow notifications, not alerts. Use the Alerts page or
+`GET /api/alerts/active` instead.
 
 | Metric | Type | Description |
 | :--- | :--- | :--- |
-| `pulse_alerts_active` | Gauge | Active alerts by `level` and `type`. |
-| `pulse_alerts_fired_total` | Counter | Total alerts fired by `level` and `type`. |
+| `pulse_alerts_active` | Gauge | `pulse_alerts_fired_total` minus `pulse_alerts_resolved_total`, by `level` and `type`. Repeat notifications raise it again, and an alert that closes without having been counted as fired lowers it, so it can be too high or below zero. |
+| `pulse_alerts_fired_total` | Counter | Alerts passed on for notification, by `level` and `type`. Repeat notifications for the same alert count again. Nothing is counted while alert delivery is off, or while the alert is acknowledged, snoozed, muted or flapping. |
 | `pulse_alerts_resolved_total` | Counter | Total alerts resolved by `type`. |
 | `pulse_alerts_acknowledged_total` | Counter | Total alerts acknowledged. |
-| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason` (quiet_hours, rate_limit, duplicate, etc.). |
-| `pulse_alerts_rate_limited_total` | Counter | Alerts suppressed due to rate limiting. |
+| `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason`. The only reason recorded is `flapping`. Quiet hours and notification rate limits are not counted here. |
+| `pulse_alerts_rate_limited_total` | Counter | Reserved for alerts held back by rate limiting. Nothing records it yet, so it stays at 0. |
 | `pulse_alert_duration_seconds` | Histogram | Time from alert fire to resolve (by `type`). |
 
 ### Check whether connection-alert checks are waiting

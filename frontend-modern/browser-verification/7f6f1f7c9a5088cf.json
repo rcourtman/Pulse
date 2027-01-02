@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "ec00e4b5b36e6304671fdfa007c997778928b4b7",
+  "verified_at": "2027-01-02T13:07:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "ed7bd662126cf365d13068c2eab82730624c1d4436d2c6c69d58227bfe4d21f0",
+    "frontend-modern/src/components/Settings/NodeModalClusterMembersSection.tsx": "fec5d4d6b0bc5402a6fdbdd7b8f16efed9400ec4a07dbc6871cd907dc3ee8d22",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "20d33587ba2427ff6fa34763972ecdf269c0f7a01cee33072497c9b4dd774e96"
+  },
+  "routes": [
+    "/settings/infrastructure",
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite development build of this source after merging main, in headless Chrome against a mock-mode Pulse server built from the same source, in light and dark at both sizes. Connections, cluster member, test result and update history used fixed browser-side responses. Requests that change data were blocked.",
+    "Infrastructure with a certificate error opened in the table and in the phone list, a cluster member with a failed certificate test, and three failed updates beside one that succeeded. Long errors wrapped and no page scrolled sideways."
+  ],
+  "interactions": [
+    "Opened the problem details of an unreachable connection, and ran the certificate test for a cluster member. Each showed its link to the certificate guide.",
+    "Confirmed the addresses of the update links. The sections they open were checked in the earlier receipts on this branch."
+  ]
+}

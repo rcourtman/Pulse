@@ -6773,3 +6773,61 @@ func TestPulseCORSNeverAllowsTheWebClientMarker(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityStatusReportsTheAuditLoggerInUse(t *testing.T) {
+	rawToken := "status-audit-token-123.12345678"
+	record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead}, nil)
+	router := newTestRouter(t, newTestConfigWithTokens(t, record), nil, nil, nil, nil, "1.0.0")
+	store, err := audit.NewSQLiteLogger(audit.SQLiteLoggerConfig{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewSQLiteLogger: %v", err)
+	}
+	previous := audit.GetLogger()
+	t.Cleanup(func() {
+		audit.SetLogger(previous)
+		_ = store.Close()
+	})
+
+	for _, tc := range []struct {
+		name   string
+		logger audit.Logger
+		env    string
+		want   bool
+	}{
+		{"saved without the old setting", store, "", true},
+		{"console fallback with the old setting", audit.NewConsoleLogger(), "true", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			audit.SetLogger(tc.logger)
+			t.Setenv("PULSE_AUDIT_LOG", tc.env)
+			req := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+			req.Header.Set("X-API-Token", rawToken)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			var payload map[string]interface{}
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if got := payload["hasAuditLogging"]; got != tc.want {
+				t.Fatalf("hasAuditLogging = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRuntimeConfigReportsCSRFProtection(t *testing.T) {
+	rawToken := "config-csrf-token-123.12345678"
+	record := newTokenRecord(t, rawToken, []string{config.ScopeMonitoringRead}, nil)
+	router := newTestRouter(t, newTestConfigWithTokens(t, record), nil, nil, nil, nil, "1.0.0")
+	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	req.Header.Set("X-API-Token", rawToken)
+	rec := httptest.NewRecorder()
+	router.Handler().ServeHTTP(rec, req)
+	var payload map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got := payload["csrfProtection"]; got != true {
+		t.Fatalf("csrfProtection = %v, want true", got)
+	}
+}

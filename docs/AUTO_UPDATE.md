@@ -234,7 +234,7 @@ In **Settings → System → Updates**:
 Unattended updates use one of two host mechanisms, detected automatically and reported by `GET /api/system/settings` under `autoUpdateCapability`:
 
 - **Community systemd / Proxmox VE hosts (`mechanism: "systemd_timer"`):** uses the installed systemd timer (`pulse-update.timer`, daily at `02:00` plus up to 4 hours of random delay) and host helper `/usr/local/bin/pulse-auto-update.sh` (or `<service>-auto-update.sh`). Saving the UI preference does not provision or start a missing timer. Check the existing deployment rather than editing `system.json` or creating another update service to make the preference take effect. Current helpers declare `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` and support both **Stable** and opt-in **Preview** (`rc`) runs. Older helpers report `previewReason: "helper_outdated"` and remain stable-only until refreshed by the server installer.
-- **Activated Pulse Pro systemd / Proxmox VE hosts (`mechanism: "in_app"`):** uses Pulse Pro's built-in in-process overnight updater through the authenticated license download broker rather than `pulse-update.timer` or `pulse-auto-update.sh`. It requires an activated Pro license and a writable binary directory (`pro_not_activated` or `binary_not_writable` otherwise). Once per day inside a deterministic per-install slot between `02:00` and `06:00` local time (persisted in `pro-auto-update-state.json` under `PULSE_DATA_DIR`), it checks the selected channel (`stable` or opt-in `rc`), skips major upgrades automatically, verifies the Pro edition binary, signature, and checksum, drains active work before replacing the binary, and suppresses a release that fails to apply or fails to start on restart (`suppressedVersion`) until a newer release ships.
+- **Activated Pulse Pro systemd / Proxmox VE hosts (`mechanism: "in_app"`):** uses Pulse Pro's built-in in-process overnight updater through the authenticated license download broker rather than `pulse-update.timer` or `pulse-auto-update.sh`. It requires an activated Pro license and a writable binary directory (`pro_not_activated` or `binary_not_writable` otherwise). Once per day inside a deterministic per-install slot between `02:00` and `06:00` local time (persisted in `pro-auto-update-state.json` under `PULSE_DATA_DIR`), it checks the selected channel (`stable` or opt-in `rc`), skips major upgrades automatically, verifies the Pro edition binary, signature, and checksum, drains active work before replacing the binary, and suppresses a release that fails its edition, signature, checksum or pre-install checks, or does not come up after the restart (`suppressedVersion`), until a newer release ships. Other failures, such as a full disk, are tried again the next night.
 
 #### Automatic Updates is unavailable
 
@@ -254,10 +254,10 @@ cause as a `reason` in `autoUpdateCapability`.
 | Automatic updates are unavailable for source builds. | `source_build` | [Build and install](#source-build) the new version yourself. |
 | Automatic updates are only supported on systemd and Proxmox VE host installations. | `unsupported_deployment` | Use the update method for your deployment. |
 
-Do not use the public installer to repair a private Pro server. It would replace
-the Pro build.
+Do not use the public installer to repair a private Pro server. It carries the
+Community build, and current installers refuse to put that over Pro.
 
-Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the server host disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`).
+Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the Pulse service, or in `.env` in its configuration directory, disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`). Restart Pulse afterwards. In v6.12.0 and earlier the Community overnight timer ignores this variable, so switch **Automatic Updates** off before you set it there.
 
 For a failed or uncertain unattended update, use
 [timer-only containment](#pause-further-unattended-attempts-without-stopping-pulse)
@@ -451,6 +451,10 @@ does not go back by itself if the new version starts and then fails. Confirm
 the running version, connections and service health afterwards. A progress
 message alone is not recovery evidence.
 
+The Community overnight updater does go back. If the new version fails to
+install, start or stay running, it tries to put the previous server binary
+back and restart it. It does not restore data.
+
 ### Roll back from Update History
 
 Open **Settings → System → Updates → Update History**. For a successful
@@ -495,9 +499,9 @@ scope is version-specific: do not assume a backup made by another updater
 version has the same contents or restore behaviour.
 
 The limited snapshot copies the running server binary, available `VERSION` and
-`.env` files, and available `data/` and `config/` directories under
-`PULSE_INSTALL_DIR` (default `/opt/pulse`). It is not necessarily a complete
-backup of the active `PULSE_DATA_DIR`, external metrics/audit stores, service
+`.env` files, the agent install scripts, and available `data/` and `config/`
+directories under `PULSE_INSTALL_DIR` (default `/opt/pulse`). It is not necessarily
+a complete backup of the active `PULSE_DATA_DIR`, external metrics/audit stores, service
 units, bundled agents or update helpers. Copy errors can leave a partial
 snapshot: a recorded path is not proof that every file was saved. From v6.12.0
 an update stops if the server binary cannot be saved, and a rollback checks that
@@ -630,7 +634,7 @@ History entries are stored in `update-history.jsonl` under the Pulse data direct
 
 In **Settings → System → Updates → Update History**, failed or interrupted entries show their recorded failure cause inline directly beneath the entry row (without requiring hover), including a stage/cause badge when classifiable (`Interrupted`, `Disk space`, `Download`, `Signature check`, `Checksum check`, `Extraction`, `Pre-install check`, `Backup`, `Install`, `Staging`, or `Restart`), the full recorded message, and any extra diagnostic details. An update that installed but lost its result when Pulse restarted is listed as `Succeeded` once the version that ran next confirms it, and keeps **Roll back** while its backup is retained.
 
-Systemd/LXC update runs write detailed logs to `/var/log/pulse/update-<timestamp>.log`.
+On systemd and LXC, in-app updates log to the Pulse service journal (`journalctl -u pulse`). Community overnight runs log to `journalctl -u pulse-update.service`. A manual update prints to your terminal.
 
 ### Update API access and server-side checks
 
@@ -671,9 +675,9 @@ For server logs, use the [bounded Pulse log readers](TROUBLESHOOTING.md#inspect-
 for the actual deployment. Run them on the Pulse host, or inside the Pulse LXC,
 not on a monitored guest. They have a deadline as well as time and record limits;
 do not substitute a log-follow command or an unbounded reader if they fail.
-Inspect the relevant part of the original `/var/log/pulse/update-<timestamp>.log`
-privately when that systemd/LXC update produced one; a server journal alone may
-not contain the installer failure. Missing logs are unavailable evidence, not
+For a Community overnight update, read the `pulse-update.service` journal too. A
+server journal alone may not contain the installer failure, and a manual update
+prints its errors only to the terminal. Missing logs are unavailable evidence, not
 proof that no change occurred. Do not enable Debug or repeat the failing action.
 
 If the error names disk space, [free up space](#free-up-space-for-an-update)
@@ -868,9 +872,9 @@ next stable update (or opted-in Preview update). On **Pulse Pro** systemd or
 Proxmox VE installations, which run Pulse Pro's built-in overnight updater
 instead of `pulse-update.timer`, pause further unattended attempts by switching
 **Automatic Updates** off in **Settings → System → Updates** or setting
-`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment (which also
-vetoes Community timer runs). Keep configuration, keys, history and backups
-private and preserved until recovery is verified.
+`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment (the Community
+timer obeys it after v6.12.0). Keep
+configuration, keys, history and backups private and preserved until recovery is verified.
 
 ### Service won't restart after update
 

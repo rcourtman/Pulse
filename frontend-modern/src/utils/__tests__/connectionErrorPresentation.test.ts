@@ -4,7 +4,28 @@ import {
   formatConnectionErrorMessage,
   formatPartialReadErrorMessage,
   humanizeConnectionError,
+  isCertificateConnectionError,
 } from '../connectionErrorPresentation';
+
+describe('isCertificateConnectionError', () => {
+  it.each([
+    'Get "https://pve:8006/api2/json/version": x509: certificate signed by unknown authority',
+    'tls: failed to verify certificate: x509: certificate has expired or is not yet valid',
+    'fingerprint mismatch: expected a, got b',
+    // The two sentences the connection test returns for a certificate error.
+    "Pulse does not trust this server's certificate. On the server, run pvenode cert info (not the pve-root-ca.pem entry) or proxmox-backup-manager cert info, and paste its SHA-256 into SSL Fingerprint.",
+    "This server's certificate does not match the SSL Fingerprint. It may have been renewed. Check the new fingerprint on the server itself before you change it here.",
+  ])('recognises %s', (raw) => expect(isCertificateConnectionError(raw)).toBe(true));
+
+  it.each([
+    undefined,
+    '',
+    'context deadline exceeded',
+    'connection refused',
+    'API error 403: client certificate required',
+    'Authentication failed (HTTP 401). Verify the username with realm (for example root@pam) or API token ID and secret.',
+  ])('leaves out %s', (raw) => expect(isCertificateConnectionError(raw)).toBe(false));
+});
 
 describe('humanizeConnectionError', () => {
   it('returns null for empty input', () => {

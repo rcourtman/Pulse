@@ -264,3 +264,41 @@ func TestEnhancedWebhook_UsesCanonicalTransportSanitization(t *testing.T) {
 	assert.Empty(t, gotQuery)
 	assert.JSONEq(t, `{"chat_id":"12345","alert":"alert-telegram-1"}`, string(gotBody))
 }
+
+// A receiver built from a test must also read a real alert, so without a
+// template both send the same JSON and the same stored headers.
+func TestGenericWebhookTestSendsTheRealAlertFormat(t *testing.T) {
+	t.Parallel()
+	for _, service := range []string{"", "generic"} {
+		url, captured := newWebhookCaptureServer(t)
+		nm := NewNotificationManager("https://pulse.example")
+		t.Cleanup(nm.Stop)
+		require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		webhook := WebhookConfig{Name: "Receiver", URL: url, Enabled: true, Service: service,
+			Headers: map[string]string{"Content-Type": "application/vnd.receiver+json"}}
+
+		require.NoError(t, nm.SendTestWebhook(webhook))
+		require.NoError(t, webhookDelivery{NotificationManager: nm}.sendGroupedWebhook(webhook, []*alerts.Alert{buildNotificationTestAlert()}))
+		requests := captured()
+		require.Len(t, requests, 2)
+
+		var bodies [2]map[string]any
+		for i := range bodies {
+			require.NoError(t, json.Unmarshal(requests[i].body, &bodies[i]))
+			assert.Equal(t, "application/vnd.receiver+json", requests[i].headers.Get("Content-Type"))
+			// Only the sample's identity and times may differ.
+			for _, key := range []string{"timestamp", "alertUrl"} {
+				require.Contains(t, bodies[i], key)
+				delete(bodies[i], key)
+			}
+			list, ok := bodies[i]["alerts"].([]any)
+			require.True(t, ok)
+			require.Len(t, list, 1)
+			for _, key := range []string{"id", "instance", "startTime", "lastSeen"} {
+				require.Contains(t, list[0], key)
+				delete(list[0].(map[string]any), key)
+			}
+		}
+		assert.Equal(t, bodies[1], bodies[0])
+	}
+}

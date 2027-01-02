@@ -98,7 +98,7 @@ describe('Login', () => {
     expect(screen.getByRole('button', { name: /sign in to pulse/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Can’t sign in?' })).toHaveAttribute(
       'href',
-      '/docs/TROUBLESHOOTING',
+      '/docs/TROUBLESHOOTING#signing-in-and-first-setup',
     );
   });
 
@@ -135,7 +135,7 @@ describe('Login', () => {
     expect(screen.queryByLabelText('Password')).toBeNull();
     expect(screen.getByRole('link', { name: 'Can’t sign in?' })).toHaveAttribute(
       'href',
-      '/docs/TROUBLESHOOTING',
+      '/docs/TROUBLESHOOTING#signing-in-and-first-setup',
     );
     expect(screen.queryByRole('heading', { name: 'No sign-in options on this page' })).toBeNull();
   });
@@ -159,7 +159,7 @@ describe('Login', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Can’t sign in?' })).toHaveAttribute(
       'href',
-      '/docs/TROUBLESHOOTING',
+      '/docs/TROUBLESHOOTING#signing-in-and-first-setup',
     );
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toBe('/api/security/status');
@@ -1003,7 +1003,7 @@ describe('Login', () => {
         expect(onLogin).not.toHaveBeenCalled();
         expect(screen.getByRole('link', { name: 'Can’t sign in?' })).toHaveAttribute(
           'href',
-          '/docs/TROUBLESHOOTING',
+          '/docs/TROUBLESHOOTING#signing-in-and-first-setup',
         );
       },
     );
@@ -1233,7 +1233,10 @@ describe('Login', () => {
         const currentHelp = screen.getByRole('link', { name: 'Can’t sign in?' });
         expect(currentHelp).not.toBe(help);
         expect(currentHelp).toHaveFocus();
-        expect(currentHelp).toHaveAttribute('href', '/docs/TROUBLESHOOTING');
+        expect(currentHelp).toHaveAttribute(
+          'href',
+          '/docs/TROUBLESHOOTING#signing-in-and-first-setup',
+        );
       });
     });
 

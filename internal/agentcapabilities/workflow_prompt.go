@@ -133,7 +133,7 @@ func ProjectPulseWorkflowPrompts(capabilities []Capability) []PulseWorkflowPromp
 			Description:      "Investigate one Pulse resource using the canonical resource context capability and resource URI projection.",
 			Arguments: []PulseWorkflowPromptArgument{{
 				Name:        ResourceIDArgumentName,
-				Description: "Canonical Pulse resource id, such as vm:101.",
+				Description: "Canonical Pulse resource id, such as vm-24bae4f81cb24f06.",
 				Required:    true,
 			}},
 		})

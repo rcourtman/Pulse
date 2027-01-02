@@ -89,7 +89,10 @@ class AuditRecoveryDocsTest(unittest.TestCase):
             guide = read_guide(name)
             with self.subTest(guide=name):
                 self.assertIn("Pulse Pro runtime required", guide)
-                self.assertIn("Download Pulse Pro", guide)
+                self.assertIn(
+                    "Open Pulse Pro downloads",
+                    guide,
+                )
                 self.assertIn("filters", guide)
                 self.assertIn("organisation", guide)
         short = read_guide("TROUBLESHOOTING")
@@ -264,7 +267,7 @@ class AuditWebhookDocsTest(unittest.TestCase):
                        "Pro, Business, legacy Pro+, Cloud, MSP",
                        "visible in Settings as a locked preview for discovery",
                        "public Community runtime does not enable", "Pulse Pro runtime required",
-                       "Download Pulse Pro", "Do not buy another licence or reset data",
+                       "Open Pulse Pro downloads", "Do not buy another licence or reset data",
                        "Configuration is organisation-scoped", "administrator access",
                        "`settings:read` and `settings:write` for GET, and `settings:write` for updates",
                        "complete URL list", "not an append operation"):

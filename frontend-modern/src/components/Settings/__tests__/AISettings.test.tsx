@@ -564,7 +564,7 @@ describe('AISettings model loading error states', () => {
         'warning',
       );
       expect(selector).toHaveAccessibleDescription(
-        'In Ask first and Autopilot, Patrol also looks at warnings that stay active for 10 minutes, at most 4 an hour.',
+        'In Ask first, Safe auto-fix and Autopilot, Patrol also looks at warnings that stay active for 10 minutes, at most 4 an hour.',
       );
 
       fireEvent.change(selector, { target: { value: 'warning' } });

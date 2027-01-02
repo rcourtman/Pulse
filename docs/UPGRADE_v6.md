@@ -349,8 +349,7 @@ download failures, and pre-replacement failures leave the current process and
 binary in place and are retried on a later check. The server being current is
 not proof that every installed agent has checked in or converged.
 
-Use the manual path for v5 agents, PVE host agents, agents with auto-update
-disabled, and agents blocked by authentication, missing connection state,
+Use the manual path for v5 agents, agents with auto-update disabled, and agents blocked by authentication, missing connection state,
 download, trust, or self-test failures. For v5-to-v6 upgrades, generate the
 current command from **Settings → Infrastructure → Install on a host** and run it
 on the host with the existing agent service. If that installer stalls on the old
@@ -546,6 +545,26 @@ source-owned `network-endpoint` as the check identity and accept the additive
 relationship fields; the existing singular `availability` field remains as a
 compatibility summary. Ambiguous or invalid links stay visible as
 standalone/unresolved and are never guessed.
+
+### An Integration Stopped Working After v6.12.0
+
+v6.12.0 asks for more permission in a few places. Agents you have already
+installed keep reporting. Find what your script or integration does:
+
+| What you see | What to do |
+| --- | --- |
+| `403` from `POST /api/config/export` with `"requiredScope":"settings:write"` | Give the token both `settings:read` and `settings:write`. An export contains your saved passwords. |
+| `403` from `GET /api/admin/webhooks/audit` | Give the token both `settings:read` and `settings:write`. |
+| Webhook or Apprise addresses read as `***REDACTED***` | Give the token `settings:write` if the script needs the full addresses. |
+| `400` when saving a webhook or Apprise target, with `the address contains ***REDACTED***` | Send the full address, not the masked value. |
+| `400` when changing the address of a TrueNAS or vCenter connection | Send the password or API key again in the same request. |
+| A token stops working earlier than expected | A token now expires no later than the token that created it. Create it from a token without an expiry, or while signed in. |
+| `/api/security/recovery` returns no token | Read it from `.recovery_token` in the data directory. See [recovery sessions](API.md#recovery-sessions-direct-loopback). |
+| `401` in a script that reuses a browser session | A session now ends at most 90 days after sign-in. Use an API token instead. |
+
+To add a scope, open **Settings → Security → API Access** and edit the token. Its
+secret stays the same. `settings:write` lets a token change Pulse's settings, so
+give it only to scripts that need it.
 
 ### License and Entitlements
 

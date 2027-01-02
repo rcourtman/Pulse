@@ -207,7 +207,7 @@ class PatrolRuleHelpTests(unittest.TestCase):
             "Missed scheduled runs within 24 hours run automatically. Older ones are marked **Failed**",
             "fails with `email_not_ready`",
             "**Run** sends a real email",
-            "**Retry scheduled (`retrying`) or Failed schedule (`failed`):**",
+            "**Retry scheduled (`retrying`) or Failed (`failed`):**",
             "up to 3 attempts (after 1 minute, then 5 minutes)",
             "`POST /api/admin/reports/schedules/{id}/run?retry=true`",
             "**Delivery unconfirmed (`unconfirmed`):**",

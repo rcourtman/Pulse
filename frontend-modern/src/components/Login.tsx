@@ -15,7 +15,7 @@ import { logger } from '@/utils/logger';
 import { PulseBrandMark } from '@/components/Brand/PulseBrandMark';
 import { apiClient, apiFetchJSON } from '@/utils/apiClient';
 import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '@/utils/localStorage';
-import { TROUBLESHOOTING_DOC_URL } from '@/utils/docsLinks';
+import { SIGN_IN_HELP_DOC_URL } from '@/utils/docsLinks';
 import Globe from 'lucide-solid/icons/globe';
 import Key from 'lucide-solid/icons/key';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -396,7 +396,7 @@ export const Login: Component<LoginProps> = (props) => {
                 </button>
                 <a
                   ref={authReadHelp}
-                  href={TROUBLESHOOTING_DOC_URL}
+                  href={SIGN_IN_HELP_DOC_URL}
                   class="mt-3 inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-300"
                 >
                   Can’t sign in?
@@ -793,7 +793,7 @@ const LoginForm: Component<{
           <div class="border-t border-border pt-4 text-center">
             <a
               ref={props.helpRef}
-              href={TROUBLESHOOTING_DOC_URL}
+              href={SIGN_IN_HELP_DOC_URL}
               class="inline-flex min-h-10 items-center rounded-sm px-1 text-xs font-medium text-blue-700 underline-offset-2 transition-colors hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 dark:text-blue-300 sm:min-h-9"
             >
               Can’t sign in?

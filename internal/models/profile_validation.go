@@ -50,8 +50,7 @@ var ValidConfigKeys = []ConfigKeyDefinition{
 	{
 		Key:         "enable_docker",
 		Type:        ConfigTypeBool,
-		Description: "Enable Docker container monitoring",
-		Default:     true,
+		Description: "Enable Docker container monitoring; if unset, each agent uses its own setting or turns it on when it finds Docker or Podman",
 	},
 	{
 		Key:         "enable_kubernetes",

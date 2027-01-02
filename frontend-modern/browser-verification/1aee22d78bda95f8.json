@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "421c4640cb9a027e2040fac42c343cb0e15418d8",
+  "verified_at": "2027-01-01T22:08:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/featureReleases.json": "7b8bd9dba4099f279a429a5da5eb967633fa92d233c995d40808486c4ff827d5"
+  },
+  "routes": [
+    "/docs/SOFTWARE_UPDATES",
+    "/docs/SOFTWARE_UPDATES#when-an-install-fails",
+    "/docs/PATROL",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite development build of this source in headless Chrome against a mock-mode Pulse server, in light and dark at both sizes. Requests that change data were blocked.",
+    "The source change only lists the Software updates guide as held back while that page is in Preview. Both new guides rendered with their tables, page outline and code block, the Software updates page still opened with its Preview badge, and no page scrolled sideways.",
+    "Not checked in a browser: a packaged stable build, where the guide is left out. The feature release audit and its tests cover that."
+  ],
+  "interactions": [
+    "Opened a section address of the Software updates guide and confirmed the browser scrolled to that heading and gave it focus."
+  ]
+}

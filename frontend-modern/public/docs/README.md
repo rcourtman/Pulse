@@ -79,6 +79,7 @@ integration against their own vCenter before production use.
 
 ## Pulse Intelligence
 
+- [Patrol: a short guide](PATROL.md): what is on, what you turn on, and how to stop it.
 - [Patrol and external-agent overview](AI.md)
 - [Patrol architecture](PATROL_ARCHITECTURE.md)
 - [Patrol modes and safety](AI_AUTONOMY.md)

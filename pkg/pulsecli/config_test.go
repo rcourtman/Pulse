@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
 func TestGetPassphraseFromEnvAndConfigDeps(t *testing.T) {
@@ -92,5 +94,68 @@ func TestGetPassphraseInteractiveScenarios(t *testing.T) {
 	}
 	if got := GetPassphrase(deps, "ignored", false); got != "" {
 		t.Fatalf("GetPassphrase(error) = %q, want empty", got)
+	}
+}
+
+func TestConfigExportPassphraseRules(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dir)
+	createTestEncryptionKey(t, dir)
+	for _, tc := range []struct {
+		name, env, flag string
+		answers         []string
+		wantErr         string
+	}{
+		{name: "short environment", env: "elevenchars", wantErr: "at least 12 characters"},
+		{name: "short flag", flag: "elevenchars", wantErr: "at least 12 characters"},
+		{name: "short typed", answers: []string{"elevenchars", "elevenchars"}, wantErr: "at least 12 characters"},
+		{name: "typed mismatch", answers: []string{"twelve-chars", "twelve-charz"}, wantErr: "passphrase is required"},
+		{name: "typed twice", answers: []string{"twelve-chars", "twelve-chars"}},
+		{name: "environment is not confirmed", env: "twelve-chars"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PULSE_PASSPHRASE", tc.env)
+			cli := newTestCLI(t)
+			reads := 0
+			cli.readPassword = func(int) ([]byte, error) {
+				reads++
+				if reads > len(tc.answers) {
+					return nil, fmt.Errorf("unexpected prompt")
+				}
+				return []byte(tc.answers[reads-1]), nil
+			}
+			args := []string{"config", "export"}
+			if tc.flag != "" {
+				args = append(args, "--passphrase", tc.flag)
+			}
+			_, err := cli.execute(args...)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("export: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("export error = %v, want %q", err, tc.wantErr)
+			}
+			if reads != len(tc.answers) {
+				t.Fatalf("prompts = %d, want %d", reads, len(tc.answers))
+			}
+		})
+	}
+}
+
+func TestConfigImportAcceptsOldShortPassphrase(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dir)
+	t.Setenv("PULSE_PASSPHRASE", "short")
+	createTestEncryptionKey(t, dir)
+	exported, err := config.NewConfigPersistence(dir).ExportConfig("short")
+	if err != nil {
+		t.Fatalf("ExportConfig: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "old.enc")
+	if err := os.WriteFile(path, []byte(exported), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newTestCLI(t).execute("config", "import", "-i", path, "--force"); err != nil {
+		t.Fatalf("import: %v", err)
 	}
 }

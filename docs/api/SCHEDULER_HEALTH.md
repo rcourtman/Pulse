@@ -79,7 +79,8 @@ appear here. Neither `enabled` nor the queue depth is a health verdict.
         "present": false,
         "reason": "",
         "retryCount": 0
-      }
+      },
+      "warnings": []
     }
   ]
 }
@@ -88,16 +89,19 @@ appear here. Neither `enabled` nor the queue depth is a health verdict.
 ## 🔍 Key Fields
 
 ### Instances (`instances`)
-The scheduler's record of each connection's recent poll results. For Availability checks, Scheduler Health describes every enabled check from one catalog snapshot, including remote-only checks run by external agents, without reloading the catalog to look up local-only tasks.
+The scheduler's record of each connection's recent poll results. It covers Proxmox VE, Proxmox Backup Server, Proxmox Mail Gateway and Availability checks. TrueNAS and vSphere connections have no row here. Check their status in **Settings → Infrastructure**. For Availability checks, Scheduler Health describes every enabled check from one catalog snapshot, including remote-only checks run by external agents, without reloading the catalog to look up local-only tasks.
 
 *   **`pollStatus`**: `lastSuccess` timestamp, the current outstanding `lastError` if present, and `consecutiveFailures`. A complete success clears the error. A partial read can record both a success and a `partial` error with no consecutive failures. Proxmox VE startup and reconnect construction failures populate `pollStatus`, breaker state, and staleness tracking immediately. TrueNAS and VMware pollers drop explicit shutdown cancellations without fabricating poll failures while still reporting genuine poll timeouts, and fence in-flight completions against active provider ownership so deleted, paused, or unreadable-config fail-closed connections cannot resurrect cached state or overwrite a replacement provider.
 *   **`breaker`**: `state` (`closed`/`open`/`half_open`), `retryAt` next retry, `since` state start, `lastTransition` timestamp.
-*   **`deadLetter`**: `present` flag, `reason` (e.g., `permanent_failure`),
+*   **`deadLetter`**: `present` flag, `reason` (`permanent_failure` or
+    `max_retry_attempts`),
     `retryCount`, `lastAttempt` (when Pulse last recorded a terminal failure
     for this entry) and the recorded `nextRetry`. The retry time does not schedule
     a poll. When a later scheduled result succeeds, Pulse removes the terminal
     entry. A partial read can clear that entry and still leave a
     `pollStatus.lastError` with category `partial`.
+*   **`warnings`**: Problems that do not fail the poll, such as a Proxmox VE
+    token without permission to read backups. Empty when there are none.
 
 ### Top-Level Queue and DLQ
 *   **`queue`**: Snapshot of the active task queue (depth + per-type counts).

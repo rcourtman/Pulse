@@ -1264,7 +1264,7 @@ test_integration_eval_scenario_documents_retired_trial_start_contract() {
 
 test_integration_quick_start_distinguishes_embedded_frontend_from_hot_dev() {
   local output
-  output="$(sed -n '82,102p' "${ROOT_DIR}/tests/integration/QUICK_START.md")"
+  output="$(sed -n '/Pulse test UI/,/hot-dev browser shell/p' "${ROOT_DIR}/tests/integration/QUICK_START.md")"
 
   assert_contains "integration quick start labels 7655 as embedded frontend" "${output}" "Pulse test UI (embedded frontend)"
   assert_contains "integration quick start points local managed dev runtime to 5173" "${output}" "http://127.0.0.1:5173"

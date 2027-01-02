@@ -120,6 +120,12 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 		webhook.Service = basicWebhook.Service
 	}
 
+	if webhook.Service == "generic" {
+		// A real alert without a template sends the default JSON and keeps the
+		// stored headers, so the test does the same.
+		return webhook
+	}
+
 	if webhook.PayloadTemplate == "" {
 		templates := GetWebhookTemplates()
 		for _, tmpl := range templates {
@@ -169,6 +175,9 @@ func (n *NotificationManager) prepareEnhancedWebhookExecution(webhook EnhancedWe
 
 	payload, err := n.renderWebhookPayloadJSON(canonical, data, webhookRenderModeSingle, func() ([]byte, error) {
 		if strings.TrimSpace(webhook.PayloadTemplate) == "" {
+			if webhook.Service == "generic" {
+				return defaultFiringWebhookPayload(n.GetPublicURL(), []*alerts.Alert{alert})
+			}
 			return nil, FailfWithClass(NotificationFailureConfiguration, "enhanced webhook requires payload template or known service template")
 		}
 		return n.generatePayloadFromTemplateWithService(webhook.PayloadTemplate, data, webhook.Service)

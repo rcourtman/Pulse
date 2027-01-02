@@ -357,6 +357,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         email_src = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
         for marker in (
             "reset := e.rateLimit.lastSent.Add(time.Minute)",
+            "return &webhookRateHold{retryAt: reset}",
             "wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)",
             "FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,",
         ):
@@ -371,9 +372,9 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Email/SMTP destinations that hit their configured local per-minute rate limit also stop immediately in the transport layer with `rate_limited`",
-            "hand the queue the one-minute window reset (rounded up to a whole second) as the retry delay",
-            "so bursts wait for the window to reopen instead of burning retry attempts in the same minute.",
+            "Queued deliveries past that local cap wait until the minute resets.",
+            "Email destinations that reach their own per-minute limit wait in the same way.",
+            "The wait is not a failure and does not use up a retry attempt.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, retry_section)

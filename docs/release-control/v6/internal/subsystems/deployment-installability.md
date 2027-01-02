@@ -2913,6 +2913,12 @@ Old values can include `RollingUpdate` and omit the OpenShift profile.
 Keep one writer even with `--reuse-values`. Check agent image and command
 defaults when the old chart used a retired unpinned image.
 
+Chart probes must reach the process they check. While an agent probe is
+enabled and no `PULSE_HEALTH_ADDR` is supplied, the chart sets it to
+`agent.healthPort` on all pod interfaces, because the agent's loopback default
+refuses the kubelet. Server probes use `server.probeScheme`, or HTTPS when the
+chart's own settings enable it with both TLS files.
+
 A Helm rollback replays the selected revision. Keep a revision with
 `Recreate`, the existing image and its matching data before changing
 versions. Returning to v5 needs the data backup and keys as well.

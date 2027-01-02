@@ -58,11 +58,11 @@ alert, trimmed:
 }
 ```
 
-A busy night can match more than one read returns (up to 200). The response
-then says `"truncated": true` and gives the full `count`. The agent should
-narrow the read instead of paging: by `kind` (for example
-`restart,state_transition,alert_fired`), by `sourceType`, or by one
-`resourceId`.
+A busy night can match more changes than one read returns (50 by default, up to
+200 with `limit`). The response then says `"truncated": true` and gives the full
+`count`. The agent should narrow the read instead of paging: by a shorter window
+(`since` and `before`), by `kind` (for example
+`restart,state_transition,alert_fired`), by `sourceType`, or by one `resourceId`.
 
 ### 2. How a metric moved: `get_metric_history`
 
@@ -119,7 +119,8 @@ empty or short answer.
   other MCP reads above don't return raw Proxmox task logs, system journals or
   container logs. Your agent needs separate authorised host access to read
   those directly; a Pulse token doesn't grant it.
-- **Retention.** The change history keeps 30 days. Metric history keeps 90
+- **Retention.** The change history keeps up to 30 days, and at most
+  200,000 changes. Metric history keeps 90
   days of daily averages by default, on every plan.
 - **An empty answer is not proof that nothing happened.** It means Pulse
   recorded nothing in that window.

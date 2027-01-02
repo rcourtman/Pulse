@@ -807,7 +807,7 @@ func (u *Updater) getWithRetry(ctx context.Context, requestURL, operation string
 			_ = resp.Body.Close()
 			err = fmt.Errorf("%s failed with status: %s", operation, resp.Status)
 			if resp.Header.Get(serverAgentUnavailableHeader) == serverAgentFetchFailed {
-				err = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT on the Pulse server", err)
+				err = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server on the Pulse server", err)
 			}
 			if !isRetryableHTTPStatus(resp.StatusCode) {
 				return err

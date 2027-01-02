@@ -6,14 +6,14 @@ This guide will help you get the update integration tests running quickly.
 
 - Docker and Docker Compose
 - Node.js 24 and npm
-- Go 1.25+ (for building mock server)
+- Go 1.26 or later (`setup.sh` uses it to download the mock server's modules)
 
 ## Setup (One-time)
 
 ```bash
 cd tests/integration
 ./scripts/setup.sh
-```text
+```
 
 This will:
 - Install npm dependencies
@@ -33,23 +33,29 @@ This runs all test suites with appropriate configurations.
 ### Run Specific Test Suite
 
 ```bash
-# Happy path only
-./scripts/run-tests.sh happy
+# Smoke test
+./scripts/run-tests.sh diagnostic
 
-# Bad checksums
-./scripts/run-tests.sh checksums
+# Core UI flows
+./scripts/run-tests.sh core
 
-# Rate limiting
-./scripts/run-tests.sh rate-limit
+# Navigation performance budgets
+./scripts/run-tests.sh perf
 
-# Network failures
-./scripts/run-tests.sh network
+# Light and dark theme screenshots
+./scripts/run-tests.sh visual
 
-# Stale releases
-./scripts/run-tests.sh stale
+# Update API (Go integration tests)
+./scripts/run-tests.sh updates-api
+```
 
-# Frontend validation
-./scripts/run-tests.sh frontend
+The other suites are `multi-tenant`, `retired-trial-acquisition`,
+`cloud-hosting`, `cloud-lifecycle`, `demo-contract`, `evals` and `all`.
+
+To run only the update-flow browser test:
+
+```bash
+npm test -- tests/79-update-flow.spec.ts --project=chromium
 ```
 
 ### Interactive Mode
@@ -67,6 +73,10 @@ npm run test:headed
 
 ## Manual Docker Control
 
+These scripts call the `docker-compose` command. With only the Compose plugin
+installed, run `docker compose -f docker-compose.test.yml up -d` (or `logs -f`,
+or `down -v`) instead.
+
 ```bash
 # Start test environment
 npm run docker:up
@@ -78,7 +88,7 @@ npm run docker:logs
 npm run docker:down
 
 # Rebuild images
-npm run docker:rebuild
+./scripts/setup.sh
 ```
 
 ## Accessing Test Services
@@ -130,7 +140,7 @@ npm run test:report
 docker ps
 
 # Rebuild images
-npm run docker:rebuild
+./scripts/setup.sh
 
 # Check logs
 npm run docker:logs
@@ -163,11 +173,15 @@ docker system prune -f
 
 The full Playwright suite, including the update-flow spec
 (`tests/79-update-flow.spec.ts`), runs via `.github/workflows/test-e2e.yml`
-on every push and PR that touches:
-- `internal/**`
-- `frontend-modern/**`
+on pushes and PRs to `main` and the release branches that touch:
+- `internal/**` or `frontend-modern/**`, except when only unit tests changed
 - `tests/integration/**`
 - `Dockerfile`
+- the workflow itself and the scripts it uses
+
+Specs in the non-gating probation tier are left out of PRs and pushes to `main`.
+They run twice a day on a schedule. See the
+[main README](./README.md#ci-tiers-stable--probation--quarantine).
 
 ## Success Criteria
 

@@ -689,7 +689,7 @@ class AdminDocsTest(unittest.TestCase):
         for phrase in (
             "Pro, Business, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability",
             "Use an **instance-wide** (non-org-bound) API token with `audit:read`",
-            "Every `/api/audit*` endpoint enforces instance-administrator authority and refuses API tokens bound to a non-default organization with HTTP `403`",
+            "Every `/api/audit*` endpoint refuses anyone else, and refuses API tokens bound to a non-default organization with HTTP `403`",
             "`GET /api/audit/actions`",
             "`GET /api/audit/actions/{id}/events`",
             "`GET /api/audit/exports`",
