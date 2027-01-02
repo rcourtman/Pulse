@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "bf3e9194deb40b88fc93ccbc2f224cf07d154f21",
+  "verified_at": "2027-01-02T13:24:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "3d0636e16ff2f2874d0868078b8af5dd9a7737cc8e6060ad309335a8c5b78f57"
+  },
+  "routes": [
+    "/proxmox/backups",
+    "/settings/system-recovery"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite development build of this source after merging main, in headless Chrome against a mock-mode Pulse server, in light and dark at both sizes. Backup polling off came from a fixed browser-side response. Requests that change data were blocked.",
+    "The notice that backup polling is off, with its Open Recovery settings link. No page scrolled sideways."
+  ],
+  "interactions": [
+    "Followed Open Recovery settings and confirmed it opens the page that has the Enable backup polling switch."
+  ]
+}
