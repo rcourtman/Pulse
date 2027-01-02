@@ -844,4 +844,42 @@ describe('AlertDeadManDestinationSection', () => {
     expect(setPingUrl).not.toHaveBeenCalled();
     expect(setHasUnsavedChanges).not.toHaveBeenCalled();
   });
+
+  it('offers one-click fixes for pasted curl snippets and Healthchecks dashboard URLs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const uuid = '11111111-2222-3333-4444-555555555555';
+    const [pingUrl, setPingUrl] = createSignal('');
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={pingUrl}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+
+    fireEvent.input(input, {
+      target: { value: `curl -fsS -m 10 --retry 5 -o /dev/null https://hc-ping.com/${uuid}` },
+    });
+    expect(screen.getByTestId('deadman-url-error')).toHaveTextContent(
+      'Paste only the ping URL, not the full command.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use URL' }));
+    expect(pingUrl()).toBe(`https://hc-ping.com/${uuid}`);
+    expect(screen.queryByTestId('deadman-url-error')).not.toBeInTheDocument();
+
+    fireEvent.input(input, {
+      target: { value: `https://healthchecks.io/checks/${uuid}/details/` },
+    });
+    expect(screen.getByTestId('deadman-url-error')).toHaveTextContent(
+      'Use the Healthchecks ping URL (hc-ping.com), not the web dashboard URL.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use ping URL' }));
+    expect(pingUrl()).toBe(`https://hc-ping.com/${uuid}`);
+    expect(screen.queryByTestId('deadman-url-error')).not.toBeInTheDocument();
+  });
 });

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "dcd709f8553aaf2e0ca1caaf5b8794b227d6714d",
+  "verified_at": "2027-01-02T10:20:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDeadManPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDeadManPresentation.ts": "85c42fe2bdb7921aebd926e06f9a9c23c6e054e783c1e6e5382335bf0556d1e2"
+  },
+  "routes": [
+    "/alerts/notifications#external-watchdog"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production Vite builds (base dcd709f8553 vs candidate) via pulse-worker-browser across desktop light (1440x900), phone light (390x844), and phone dark (390x844) with 0 console errors, 0 page errors, and 0 horizontal overflow; all 24 before/after PNGs visually inspected.",
+    "External watchdog input with pasted Healthchecks curl snippet, Healthchecks.io dashboard /checks/<uuid>/details/ URL, unreplaced <your-uuid> placeholder, Healthchecks UUID /0 exit-code suffix, cloud metadata host (metadata.google.internal), bare hc-ping.com root, wrapped quotes, and duplicated https://https:// scheme."
+  ],
+  "interactions": [
+    "Navigated to /alerts/notifications#external-watchdog and clicked Show on the Healthchecks-compatible success ping URL input.",
+    "Pasted a full Healthchecks curl snippet, verified the inline error and Use URL button, clicked Use URL, and confirmed the input repaired to https://hc-ping.com/11111111-2222-3333-4444-555555555555 with 0 errors.",
+    "Pasted a Healthchecks.io dashboard URL (/checks/<uuid>/details/), verified the inline error and Use ping URL button, clicked Use ping URL, and confirmed repair to https://hc-ping.com/<uuid> with 0 errors.",
+    "Entered placeholder https://hc-ping.com/<your-uuid>, cloud metadata host, and bare https://hc-ping.com/ and confirmed inline rejection.",
+    "Entered Healthchecks exit-code URL https://hc-ping.com/<uuid>/0, verified the inline error and Use base URL button, clicked Use base URL, and confirmed repair to https://hc-ping.com/<uuid> with 0 errors."
+  ]
+}
