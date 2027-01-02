@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -153,5 +154,53 @@ func TestApplyPersistedMetadataPreservesConfiguredHostURLWithoutManualOverride(t
 	got := monitor.applyPersistedMetadataToUnifiedResources([]unifiedresources.Resource{resource})
 	if got[0].CustomURL != "https://pbs-configured.internal" {
 		t.Fatalf("configured CustomURL = %q", got[0].CustomURL)
+	}
+}
+
+// Cloned machines share a machine ID, and the first one has it as its record ID.
+// Its web link must not appear on the clone, which has a record of its own.
+func TestApplyPersistedMetadataKeepsHostWebInterfaceOffClonedMachine(t *testing.T) {
+	const machineID = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+	monitor := newTestMonitor(t)
+	monitor.hostMetadataStore = config.NewHostMetadataStore(t.TempDir(), nil)
+	if err := monitor.hostMetadataStore.Set(machineID, &config.HostMetadata{CustomURL: "https://first.internal"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := monitor.dockerMetadataStore.SetHostMetadata(machineID, &config.DockerHostMetadata{CustomURL: "https://first-docker.internal"}); err != nil {
+		t.Fatal(err)
+	}
+	monitor.state.UpsertHost(models.Host{ID: machineID, MachineID: machineID, Hostname: "first"})
+	monitor.state.UpsertHost(models.Host{ID: machineID + "-860d7784", MachineID: machineID, Hostname: "clone"})
+	monitor.state.UpsertDockerHost(models.DockerHost{ID: machineID, MachineID: machineID, Hostname: "first"})
+	monitor.state.UpsertDockerHost(models.DockerHost{ID: machineID + "::token-b", MachineID: machineID, Hostname: "clone"})
+
+	agent := func(id, hostname string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: "agent-" + hostname, Type: unifiedresources.ResourceTypeAgent, Name: hostname,
+			Identity: unifiedresources.ResourceIdentity{MachineID: machineID},
+			Agent:    &unifiedresources.AgentData{AgentID: id, Hostname: hostname},
+		}
+	}
+	docker := func(id, hostname string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: "docker-" + hostname, Type: unifiedresources.ResourceTypeAgent, Technology: "docker", Name: hostname,
+			Identity: unifiedresources.ResourceIdentity{MachineID: machineID},
+			Docker:   &unifiedresources.DockerData{HostSourceID: id, Hostname: hostname},
+		}
+	}
+	got := monitor.applyPersistedMetadataToUnifiedResources([]unifiedresources.Resource{
+		agent(machineID, "first"),
+		agent(machineID+"-860d7784", "clone"),
+		// The same machine under a new record ID still finds its link.
+		agent("reinstalled", "first"),
+		docker(machineID, "first"),
+		docker(machineID+"::token-b", "clone"),
+	})
+	for i, want := range []string{
+		"https://first.internal", "", "https://first.internal", "https://first-docker.internal", "",
+	} {
+		if got[i].CustomURL != want {
+			t.Errorf("%s: CustomURL = %q, want %q", got[i].ID, got[i].CustomURL, want)
+		}
 	}
 }

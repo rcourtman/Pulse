@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Guests on ignored nodes and the cost of a report (1 January 2027)
+
+A guest poll records which guests are on nodes the connection ignores. Their backups on shared storage are left out of the backup list, and the record is dropped with the connection. `AppendHostIdentities` returns hosts in the order of `GetHosts` with only the identity fields filled in, so an accepted report does not copy every other host's disks, sensors and guests. Callers must not change what it returns.
+
 ### Proxmox readings follow what each version really sends (26 December 2026)
 
 A field Proxmox leaves out is an absent reading, never a zero. A node listed
@@ -3609,6 +3613,12 @@ last-known with their QGA provenance, metadata is not renewed, CPU advances,
 and guest metrics are not renewed. This is synthetic source/consuming-surface proof, not attribution of
 the original freeze or native thaw/restart recovery.
 
+Two uncertain completions in a row of the same command hold only that command
+for five minutes (`callGuestAgentCommand`), so one that never finishes cannot go
+first after every one-minute pause and starve the ones behind it. The hold sends
+less, never more: every command still passes the shared guard. Proof:
+`TestSlowGuestCommandDoesNotStarveTheOthers`.
+
 The success boundary also checks compatibility with the command sent, before
 postflight lock reads or release of shared admission. Present, non-null fields
 exclusive to another supported command (file content, OS identity, agent command
@@ -4197,6 +4207,28 @@ checks the actual saved probe and list handlers against never-polled and
 previously observed-but-failing runtime states. A synthetic successful login
 with a required pool-method failure is not attribution of the native #2382
 regression; the failing appliance/session method remains field evidence.
+
+### TrueNAS ended sessions and sign-in limits — issue #2382
+
+TrueNAS can end a sign-in and leave its WebSocket open. It then refuses every
+call with `ENOTAUTHENTICATED`. Such a session is unusable: discard it with the
+close reason `signed_out`, sign in again and repeat a read once. An action is
+not repeated; its error says it did not run, because TrueNAS checks the sign-in
+before it runs a method.
+
+TrueNAS allows 20 sign-ins a minute per method and source address and answers
+the rest with `EBUSY`, whatever the credentials are. That answer, and an
+internal error (`-32603`) during sign-in, are never classified as `auth`.
+One client starts at most 18 sign-ins in any minute. After an `EBUSY` answer it
+holds further sign-ins for a minute, and after a refused key or password for 30
+seconds, so the many reads of one poll do not each offer it again. A held
+sign-in returns the original reason without opening a socket.
+A changed saved connection makes a new client, so its first attempt is not held.
+
+`internal/truenas/session_recovery_test.go` covers ended sessions for reads,
+streams and actions, a revoked key, the TrueNAS limit and a connection that
+keeps dropping. `TestClassifyTrueNASError` covers the poll category. The wire
+shapes follow the public TrueNAS middleware source, not a reporter capture.
 
 ### TrueNAS app CPU JSON numbers preserve readings and sessions — issue #2400
 
@@ -5639,7 +5671,9 @@ state aggregation applies the identical doctrine one layer down.
 Storage risk assessment owns the wearout evidence boundary for every consumer.
 `storagehealth.WearoutReported` is the single authority for whether a wearout
 reading is evidence: `-1` is unreported, a positive value is always evidence,
-and `0` is evidence only from a non-rotational device. Callers must not
+and `0` is evidence only from a non-rotational device, or when the disk's
+`WearoutSpent` marker (`storagehealth.WearoutSpent`) records that a source proved
+it before a linked agent's `sata` or `sas` replaced the type. Callers must not
 recompute that boundary inline. Read-state projection of physical disks must
 also preserve the unreported sentinel rather than collapsing an absent facet
 onto the struct zero value, because `0` is a real reading meaning no endurance
@@ -10839,6 +10873,10 @@ shape and pins one full storage walk with no additional shared-size request.
 `TestCollectStorageUsageDecouplesFullDaemonScanFromLiveTelemetry` and
 `TestCollectStorageUsageThrottlesInitialTransientFailureWithoutRetry` pin the
 cadence, stale-result continuity, and no-retry boundary.
+Image digests for update checks are read once per image and reused for up to 15
+minutes, for running and stopped containers alike. A name or digest that changes
+in the live image list, another image ID, or a manual update check reads them
+again. `TestLocalImageDigestsAreReusedUntilTheImageCanDiffer` pins this.
 
 ### External dead-man proves canonical loop liveness across restarts
 
@@ -12252,6 +12290,7 @@ and empty lists preserve the default monitor-all behavior.
 - `pollPVEBackupsAndSnapshots` and `pollBackupTasksWithNodes` (`internal/monitoring/monitor_backups.go`, `internal/monitoring/backup_task_history.go`) pass the filtered allowed nodes into `(*proxmox.Client).GetBackupTaskHistoryForNodes` / `(*proxmox.ClusterClient).GetBackupTaskHistoryForNodes` (`pkg/proxmox/backup_history.go`) and `GetBackupTasksForNodes` (`pkg/proxmox/client.go`, `pkg/proxmox/cluster_client.go`), avoiding `/nodes/<excluded>/tasks` and `/access/permissions` queries and preventing excluded-node 403s from poisoning `BackupHistoryCollection` for allowed nodes; fallback `GetBackupTasks` adapters, `retainUnreadBackupTasks`, and `UpdateBackupTasksForInstance` also filter out excluded nodes before task-log synthesis and durable ingestion.
 - `reconcilePVENodeInventory`, `reconcileUncertainPVENodeInventory` (`internal/monitoring/monitor_pve_cluster.go`), and `markPVEInstanceNodesUnreachable` (`internal/monitoring/monitor_pve.go`) preserve unfiltered `ClusterEndpoints` for failover and UI node selection while omitting excluded nodes from published and unreachable/grace-retained node inventory; `placeholderNodesForInstance` mirrors the same rule without synthesizing a cluster-named fallback when all endpoints are excluded.
 - Cluster-wide `GetClusterResources(ctx, "vm")` (`internal/monitoring/monitor_pve_guest_poll.go`), `pollReplicationStatusOwned` (`internal/monitoring/monitor_pve_replication.go`), `maybePollPhysicalDisksAsync` (`internal/monitoring/monitor_pve.go`), and `pollStorageWithNodes` (`internal/monitoring/monitor_polling_storage.go`) filter live and carried-forward/prior-state records through `PVEInstance.AllowsNode` so newly excluded members' guests, replication jobs, disks, and storage drop immediately instead of being retained across grace or skip windows.
+- `getPVEReplicationStatus` asks for per-node job status only when the job's source node is allowed.
 
 Verified by `TestPVEInstanceNodeFilterHelpers`,
 `TestPVENodeFilterPersistenceRoundTripAndBackwardCompatibility`,

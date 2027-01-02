@@ -450,6 +450,17 @@ describe('alertWebhookPresentation', () => {
       suggestedUrl: 'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123456',
     });
     expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/botbot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+        'telegram',
+      ),
+    ).toEqual({
+      message:
+        'Telegram webhook URL has a duplicate "bot" prefix (/botbot…). Use /bot<BOT_TOKEN>/sendMessage.',
+      actionLabel: 'Remove duplicate "bot"',
+      suggestedUrl: 'https://api.telegram.org/bot123456:ABC-xyz/sendMessage?chat_id=-100123456',
+    });
+    expect(
       getAlertWebhookUrlIssue('https://api.telegram.org/sendMessage?chat_id=-100123', 'telegram')
         ?.message,
     ).toContain('/bot<BOT_TOKEN>/sendMessage');
@@ -465,9 +476,60 @@ describe('alertWebhookPresentation', () => {
         ?.message,
     ).toContain('Discord channel link');
     expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789/secret/slack', 'discord'),
+    ).toEqual({
+      message:
+        'Discord webhook URLs ending in /slack reject Pulse’s Discord embed payloads. Remove /slack.',
+      actionLabel: 'Remove /slack',
+      suggestedUrl: 'https://discord.com/api/webhooks/123456789/secret',
+    });
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://discord.com/api/webhooks/123456789/secret/github/',
+        'discord',
+      ),
+    ).toEqual({
+      message:
+        'Discord webhook URLs ending in /github reject Pulse’s Discord embed payloads. Remove /github.',
+      actionLabel: 'Remove /github',
+      suggestedUrl: 'https://discord.com/api/webhooks/123456789/secret',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/invite/pulse', 'discord')?.message,
+    ).toContain('Enter a Discord webhook URL');
+    expect(
       getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789/secret', 'discord'),
     ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/v10/webhooks/123456789/secret', 'discord'),
+    ).toBeNull();
     expect(getAlertWebhookUrlIssue('https://relay.example.com/channels/1', 'discord')).toBeNull();
+
+    expect(
+      getAlertWebhookUrlIssue('https://app.slack.com/client/T00/C00', 'slack')?.message,
+    ).toContain('Slack workspace or channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://myteam.slack.com/archives/C00', 'slack')?.message,
+    ).toContain('Slack workspace or channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://hooks.slack.com/services/', 'slack')?.message,
+    ).toContain('https://hooks.slack.com/services/');
+    expect(
+      getAlertWebhookUrlIssue('https://hooks.slack.com/services/T00/B00/XXX', 'slack'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://chat.internal/hooks/abc', 'slack')).toBeNull();
+
+    expect(
+      getAlertWebhookUrlIssue('https://gotify.example.com/message/message?token=abc', 'gotify'),
+    ).toEqual({
+      message:
+        'Gotify webhook URL repeats /message in the path (/message/message). Use a single /message endpoint.',
+      actionLabel: 'Remove duplicate "/message"',
+      suggestedUrl: 'https://gotify.example.com/message?token=abc',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://gotify.example.com/message?token=abc', 'gotify'),
+    ).toBeNull();
 
     expect(getAlertWebhookUrlIssue('https://ntfy.sh', 'ntfy')?.message).toContain('topic name');
     expect(getAlertWebhookUrlIssue('https://ntfy.sh/', 'ntfy')?.message).toContain('topic name');
@@ -530,6 +592,21 @@ describe('alertWebhookPresentation', () => {
       actionLabel: 'Switch to Teams (Adaptive)',
       suggestedService: 'teams-adaptive',
     });
+
+    // Cross-service mismatches offer one-click switch for specific service types too
+    expect(
+      getAlertWebhookUrlNotice('https://hooks.slack.com/services/T00/B00/XXX', 'discord'),
+    ).toMatchObject({ actionLabel: 'Switch to Slack', suggestedService: 'slack' });
+    expect(
+      getAlertWebhookUrlNotice('https://discord.com/api/webhooks/123/abc', 'slack'),
+    ).toMatchObject({ actionLabel: 'Switch to Discord', suggestedService: 'discord' });
+    // Discord's /slack compatibility endpoint accepts Slack payloads, so Slack should not nag.
+    expect(
+      getAlertWebhookUrlNotice('https://discord.com/api/webhooks/123/abc/slack', 'slack'),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlNotice('https://tenant.webhook.office.com/webhookb2/abc', 'teams'),
+    ).toBeNull();
 
     // Legacy MessageCard Teams selected with Power Automate / Workflows URL
     expect(

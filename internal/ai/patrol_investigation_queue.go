@@ -20,11 +20,30 @@ func (s *FindingsStore) DeferInvestigation(findingID string, now time.Time) bool
 	if _, waiting := s.deferredInvestigations[findingID]; waiting {
 		return true
 	}
-	if _, exists := s.findings[findingID]; !exists {
+	incoming, exists := s.findings[findingID]
+	if !exists || !incoming.IsActive() {
 		return false
 	}
 	if len(s.deferredInvestigations) >= maxDeferredInvestigations {
-		return false
+		var evictID string
+		var evictSince time.Time
+		for id, since := range s.deferredInvestigations {
+			f, ok := s.findings[id]
+			if !ok || !f.IsActive() {
+				delete(s.deferredInvestigations, id)
+				continue
+			}
+			if incoming.Severity == FindingSeverityCritical && f.Severity != FindingSeverityCritical &&
+				(evictID == "" || since.After(evictSince) || (since.Equal(evictSince) && id > evictID)) {
+				evictID, evictSince = id, since
+			}
+		}
+		if len(s.deferredInvestigations) >= maxDeferredInvestigations {
+			if evictID == "" {
+				return false
+			}
+			delete(s.deferredInvestigations, evictID)
+		}
 	}
 	if s.deferredInvestigations == nil {
 		s.deferredInvestigations = make(map[string]time.Time)
@@ -44,10 +63,8 @@ func (s *FindingsStore) TakeNextDeferredInvestigation() *Finding {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var (
-		next      *Finding
-		nextSince time.Time
-	)
+	var next *Finding
+	var nextSince time.Time
 	for id, since := range s.deferredInvestigations {
 		f, exists := s.findings[id]
 		if !exists {
@@ -55,18 +72,9 @@ func (s *FindingsStore) TakeNextDeferredInvestigation() *Finding {
 			continue
 		}
 		if next != nil {
-			critical := f.Severity == FindingSeverityCritical
-			nextCritical := next.Severity == FindingSeverityCritical
-			switch {
-			case critical != nextCritical:
-				if !critical {
-					continue
-				}
-			case !since.Equal(nextSince):
-				if since.After(nextSince) {
-					continue
-				}
-			case f.ID > next.ID:
+			critical, nextCritical := f.Severity == FindingSeverityCritical, next.Severity == FindingSeverityCritical
+			if (critical != nextCritical && !critical) ||
+				(critical == nextCritical && (since.After(nextSince) || (since.Equal(nextSince) && f.ID > next.ID))) {
 				continue
 			}
 		}

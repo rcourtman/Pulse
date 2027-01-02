@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	ur "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 )
 
 // On Docker fault set v1 D2, qwen3:8b read the crashed worker's logs, found
@@ -98,7 +100,7 @@ func TestInvestigationEndingInProseIsAskedOnceToProposeOrConclude(t *testing.T) 
 		if len(seen) < 2 {
 			t.Fatalf("the model was asked %d times, want a follow-up turn", len(seen))
 		}
-		for _, want := range []string{"Pulse can run these actions for vm:42: start, restart, update.", "propose the smallest one", agentcapabilities.PatrolConcludeInvestigationToolName} {
+		for _, want := range []string{"Pulse can run these actions for vm:42: start, restart, update.", "propose the smallest one", agentcapabilities.PatrolConcludeInvestigationToolName, "handoff_reason"} {
 			if !strings.Contains(seen[1].lastUser, want) {
 				t.Errorf("follow-up question lacks %q: %q", want, seen[1].lastUser)
 			}
@@ -113,16 +115,179 @@ func TestInvestigationEndingInProseIsAskedOnceToProposeOrConclude(t *testing.T) 
 	})
 
 	t.Run("already concluded", func(t *testing.T) {
-		seen, _ := run(t, func(callback providers.StreamCallback) {
+		seen, result := run(t, func(callback providers.StreamCallback) {
 			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
 				ID: "conclude-1", Name: agentcapabilities.PatrolConcludeInvestigationToolName,
-				Input: map[string]interface{}{"outcome": "needs_attention", "summary": "Only a person can fix this."},
+				Input: map[string]interface{}{"outcome": "needs_attention", "reason": "Only a person can fix this.", "handoff_reason": "human_decision"},
 			}}}})
 		}, []string{"start"}, 6)
+		if result.Conclusion == nil || result.Conclusion.Outcome != aicontracts.OutcomeNeedsAttention {
+			t.Fatalf("conclusion = %+v, want recorded needs_attention", result.Conclusion)
+		}
 		for _, request := range seen[1:] {
 			if strings.Contains(request.lastUser, "Before you finish") {
 				t.Fatalf("a run that recorded its conclusion was asked again: %q", request.lastUser)
 			}
+		}
+	})
+
+	t.Run("already proposed", func(t *testing.T) {
+		seen, result := run(t, func(callback providers.StreamCallback) {
+			callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
+				ID: "proposal-0", Name: agentcapabilities.PatrolProposeActionToolName,
+				Input: map[string]interface{}{"resource_id": "vm:42", "capability_name": "start", "reason": "The worker crashed and stays exited."},
+			}}}})
+		}, []string{"start"}, 6)
+		if result.Proposal == nil || result.Proposal.CapabilityName != "start" {
+			t.Fatalf("proposal = %+v, want recorded start", result.Proposal)
+		}
+		for _, request := range seen[1:] {
+			if strings.Contains(request.lastUser, "Before you finish") {
+				t.Fatalf("a run that persisted a proposal was asked again: %q", request.lastUser)
+			}
+		}
+	})
+
+	t.Run("rejected conclusion is still asked", func(t *testing.T) {
+		store, err := NewSessionStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var seen []requestSeen
+		provider := &stubStreamingProvider{}
+		provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
+			names := make([]string, 0, len(req.Tools))
+			for _, tool := range req.Tools {
+				names = append(names, tool.Name)
+			}
+			lastUser := ""
+			for _, msg := range req.Messages {
+				if msg.Role == "user" {
+					lastUser = msg.Content
+				}
+			}
+			seen = append(seen, requestSeen{tools: names, lastUser: lastUser, system: req.System})
+			switch len(seen) {
+			case 1:
+				// Missing required "reason" field ("summary" is rejected by patrol_conclude_investigation).
+				callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
+					ID: "conclude-bad", Name: agentcapabilities.PatrolConcludeInvestigationToolName,
+					Input: map[string]interface{}{"outcome": "needs_attention", "summary": "Only a person can fix this."},
+				}}}})
+			case 2:
+				// Model gives up in prose after the tool error without recording any decision.
+				endsInProse(callback)
+			case 3:
+				// Follow-up turn records a valid proposal.
+				callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
+					ID: "proposal-1", Name: agentcapabilities.PatrolProposeActionToolName,
+					Input: map[string]interface{}{"resource_id": "vm:42", "capability_name": "start", "reason": "The worker crashed and stays exited."},
+				}}}})
+			default:
+				endsInProse(callback)
+			}
+			return nil
+		}
+		service := &Service{
+			started: true, sessions: store,
+			executor:              tools.NewPulseToolExecutor(tools.ExecutorConfig{StateProvider: &mockStateProvider{}}),
+			cfg:                   &config.AIConfig{PatrolModel: "mock:model", ControlLevel: config.ControlLevelReadOnly},
+			patrolProviderFactory: func(string) (providers.StreamingProvider, error) { return provider, nil },
+		}
+		result, err := service.ExecuteInvestigationStream(context.Background(), InvestigationRunRequest{
+			SessionID: "rejected-conclusion", Prompt: "Investigate the crashed worker.", SystemPrompt: "Investigate.",
+			MaxTurns: 6, MaxEvidenceCalls: 3, ResourceType: "vm", ResourceID: "vm:42",
+			Identity: tools.ProposalIdentity{ProposalID: "request-1", FindingID: "finding-1", InvestigationID: "investigation-1"},
+			Planner: func(_ context.Context, p tools.CapturedProposal) (ur.ActionAuditRecord, error) {
+				return ur.ActionAuditRecord{ID: "act_1", State: ur.ActionStatePending}, nil
+			},
+			Catalog: func(context.Context, string) ([]ur.ResourceCapability, error) {
+				return []ur.ResourceCapability{{Name: "start"}}, nil
+			},
+		}, func(StreamEvent) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(seen) < 3 {
+			t.Fatalf("the model was asked %d times, want follow-up after rejected conclusion", len(seen))
+		}
+		if !strings.Contains(seen[2].lastUser, "Before you finish") {
+			t.Fatalf("turn 3 did not ask the follow-up question: %q", seen[2].lastUser)
+		}
+		if result.Proposal == nil || result.Proposal.CapabilityName != "start" {
+			t.Fatalf("proposal = %+v, want start recorded on follow-up", result.Proposal)
+		}
+	})
+
+	t.Run("rejected proposal is still asked", func(t *testing.T) {
+		store, err := NewSessionStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var seen []requestSeen
+		provider := &stubStreamingProvider{}
+		provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
+			names := make([]string, 0, len(req.Tools))
+			for _, tool := range req.Tools {
+				names = append(names, tool.Name)
+			}
+			lastUser := ""
+			for _, msg := range req.Messages {
+				if msg.Role == "user" {
+					lastUser = msg.Content
+				}
+			}
+			seen = append(seen, requestSeen{tools: names, lastUser: lastUser, system: req.System})
+			switch len(seen) {
+			case 1:
+				// Rejected proposal (planner refuses without persisting an action).
+				callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
+					ID: "proposal-bad", Name: agentcapabilities.PatrolProposeActionToolName,
+					Input: map[string]interface{}{"resource_id": "vm:42", "capability_name": "reboot", "reason": "Try rebooting."},
+				}}}})
+			case 2:
+				endsInProse(callback)
+			case 3:
+				callback(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{ToolCalls: []providers.ToolCall{{
+					ID: "conclude-ok", Name: agentcapabilities.PatrolConcludeInvestigationToolName,
+					Input: map[string]interface{}{"outcome": "needs_attention", "reason": "Reboot is unavailable; operator must inspect.", "handoff_reason": "unsupported_remediation"},
+				}}}})
+			default:
+				endsInProse(callback)
+			}
+			return nil
+		}
+		service := &Service{
+			started: true, sessions: store,
+			executor:              tools.NewPulseToolExecutor(tools.ExecutorConfig{StateProvider: &mockStateProvider{}}),
+			cfg:                   &config.AIConfig{PatrolModel: "mock:model", ControlLevel: config.ControlLevelReadOnly},
+			patrolProviderFactory: func(string) (providers.StreamingProvider, error) { return provider, nil },
+		}
+		result, err := service.ExecuteInvestigationStream(context.Background(), InvestigationRunRequest{
+			SessionID: "rejected-proposal", Prompt: "Investigate the crashed worker.", SystemPrompt: "Investigate.",
+			MaxTurns: 6, MaxEvidenceCalls: 3, ResourceType: "vm", ResourceID: "vm:42",
+			Identity: tools.ProposalIdentity{ProposalID: "request-1", FindingID: "finding-1", InvestigationID: "investigation-1"},
+			Planner: func(_ context.Context, p tools.CapturedProposal) (ur.ActionAuditRecord, error) {
+				if p.CapabilityName != "start" {
+					return ur.ActionAuditRecord{}, errors.New("capability not advertised")
+				}
+				return ur.ActionAuditRecord{ID: "act_1", State: ur.ActionStatePending}, nil
+			},
+			Catalog: func(context.Context, string) ([]ur.ResourceCapability, error) {
+				return []ur.ResourceCapability{{Name: "start"}}, nil
+			},
+		}, func(StreamEvent) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(seen) < 3 {
+			t.Fatalf("the model was asked %d times, want follow-up after rejected proposal", len(seen))
+		}
+		if !strings.Contains(seen[2].lastUser, "Before you finish") {
+			t.Fatalf("turn 3 did not ask the follow-up question: %q", seen[2].lastUser)
+		}
+		if result.Conclusion == nil || result.Conclusion.Outcome != aicontracts.OutcomeNeedsAttention || result.Conclusion.HandoffReason != aicontracts.HandoffUnsupportedRemediation {
+			t.Fatalf("conclusion = %+v, want needs_attention with unsupported_remediation", result.Conclusion)
 		}
 	})
 
@@ -155,7 +320,7 @@ func TestInvestigationEndingInProseIsAskedOnceToProposeOrConclude(t *testing.T) 
 			!strings.Contains(strings.Join(final.tools, ","), agentcapabilities.PatrolConcludeInvestigationToolName) {
 			t.Errorf("final turn offered %v, want the proposal and conclusion tools", final.tools)
 		}
-		for _, want := range []string{"This is the investigation's final turn.", "Pulse can run these actions for vm:42: start, restart."} {
+		for _, want := range []string{"This is the investigation's final turn.", "Pulse can run these actions for vm:42: start, restart.", "handoff_reason"} {
 			if !strings.Contains(final.system, want) {
 				t.Errorf("final-turn system note lacks %q", want)
 			}
@@ -172,6 +337,9 @@ func TestInvestigationEndingInProseIsAskedOnceToProposeOrConclude(t *testing.T) 
 		}
 		if strings.Contains(strings.Join(seen[1].tools, ","), agentcapabilities.PatrolProposeActionToolName) {
 			t.Errorf("with no actions and evidence left, the final turn offered a proposal: %v", seen[1].tools)
+		}
+		if !strings.Contains(seen[1].system, "handoff_reason") {
+			t.Errorf("final-turn conclusion note lacks handoff_reason guidance: %q", seen[1].system)
 		}
 	})
 }

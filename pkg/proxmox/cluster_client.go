@@ -1462,8 +1462,12 @@ func (cc *ClusterClient) GetTaskLog(ctx context.Context, node, upid string) ([]T
 }
 
 func (cc *ClusterClient) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, error) {
+	return cc.GetReplicationStatusForNodes(ctx, nil)
+}
+
+func (cc *ClusterClient) GetReplicationStatusForNodes(ctx context.Context, allowed func(node string) bool) ([]ReplicationJob, error) {
 	return readWithFailover(ctx, cc, func(client *Client) ([]ReplicationJob, error) {
-		return client.GetReplicationStatus(ctx)
+		return client.GetReplicationStatusForNodes(ctx, allowed)
 	})
 }
 

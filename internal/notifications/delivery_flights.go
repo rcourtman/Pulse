@@ -115,15 +115,24 @@ func (nq *NotificationQueue) noteEndedFlightsLocked(event notificationEvent, mat
 // finishDelivery gives up ownership and then settles what ended during the
 // send: a failed attempt is not repeated for an alert that is over, and a
 // delivered one has its receipt closed. An alert that is active again by now
-// keeps its message. Other sends in progress hold their own note.
+// keeps its message. Other sends in progress hold their own note. A recovery
+// settles only the rows of this send: the cancellation already took the others
+// that waited then, and one queued since says that the alert ended again.
 func (nq *NotificationQueue) finishDelivery(flight *deliveryFlight) {
 	nq.mu.Lock()
 	ended := flight.ended
 	flight.ended = nil
+	var only map[string]bool
+	if flight.event == eventResolved {
+		only = make(map[string]bool)
+	}
 	// Quiet hours can move the attempt to a child row, so go by the flight.
 	for id, owned := range nq.processingNotifications {
 		if owned == flight {
 			delete(nq.processingNotifications, id)
+			if only != nil {
+				only[id] = true
+			}
 		}
 	}
 	lifecycle := nq.occurrenceLifecycle
@@ -154,7 +163,7 @@ func (nq *NotificationQueue) finishDelivery(flight *deliveryFlight) {
 		if _, err := nq.cancelNotifications(ids, func(alert *alerts.Alert) bool {
 			_, found := over[occurrence{alert.ID, alert.StartTime.UnixNano()}]
 			return found
-		}, flight.event, false, nil, end.settle...); err != nil {
+		}, flight.event, only, false, nil, end.settle...); err != nil {
 			log.Error().Err(err).Str("id", flight.id).Msg("Failed to settle an alert that ended while its notification was being sent")
 		}
 	}

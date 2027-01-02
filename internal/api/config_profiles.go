@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rs/zerolog/log"
 )
 
@@ -177,6 +178,8 @@ func (h *ConfigProfileHandler) CreateProfile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	input.Name = strings.TrimSpace(input.Name)
+	input.ParentID = strings.TrimSpace(input.ParentID)
 	if input.Name == "" {
 		http.Error(w, "Name is required", http.StatusBadRequest)
 		return
@@ -211,6 +214,11 @@ func (h *ConfigProfileHandler) CreateProfile(w http.ResponseWriter, r *http.Requ
 	profiles, err := persistence.LoadAgentProfiles()
 	if err != nil {
 		http.Error(w, "Failed to load profiles", http.StatusInternalServerError)
+		return
+	}
+
+	if message := profileParentError(profiles, "", input.ParentID); message != "" {
+		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
 
@@ -257,15 +265,48 @@ func (h *ConfigProfileHandler) CreateProfile(w http.ResponseWriter, r *http.Requ
 		Timestamp:   time.Now(),
 		Details:     input.ChangeNote,
 	})
+	auditProfileChange(r, "agent_profile_created", fmt.Sprintf("profile_id=%s version=1", input.ID))
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(input.AgentProfile)
 }
 
-// getUsernameFromRequest extracts the username from the request context
+// getUsernameFromRequest returns the signed-in user making the change.
 func getUsernameFromRequest(r *http.Request) string {
-	if username, ok := r.Context().Value("username").(string); ok {
-		return username
+	return auth.GetUser(r.Context())
+}
+
+// auditProfileChange records a change to what agents run with. The router strips
+// the route's prefix from the request path, so it is put back here.
+func auditProfileChange(r *http.Request, event, details string) {
+	if record := getAPITokenRecordFromRequest(r); record != nil {
+		details += " token_id=" + record.ID
+	}
+	LogAuditEventForTenant(GetOrgID(r.Context()), event, getUsernameFromRequest(r), GetClientIP(r), "/api/admin/profiles"+r.URL.Path, true, details)
+}
+
+// profileParentError says why a profile can't inherit from parentID, or returns
+// an empty string when it can. id is empty for a profile not saved yet.
+func profileParentError(profiles []models.AgentProfile, id, parentID string) string {
+	if parentID == "" {
+		return ""
+	}
+	parents := make(map[string]string, len(profiles))
+	for _, profile := range profiles {
+		parents[profile.ID] = profile.ParentID
+	}
+	if _, ok := parents[parentID]; !ok {
+		return "Parent profile not found"
+	}
+	seen := make(map[string]struct{}, len(profiles))
+	for current := parentID; current != ""; current = parents[current] {
+		if current == id {
+			return "A profile can't inherit from itself, directly or through another profile"
+		}
+		if _, ok := seen[current]; ok {
+			break // An older loop that does not involve this profile.
+		}
+		seen[current] = struct{}{}
 	}
 	return ""
 }
@@ -283,6 +324,13 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	input.Name = strings.TrimSpace(input.Name)
+	input.ParentID = strings.TrimSpace(input.ParentID)
+	if input.Name == "" {
+		http.Error(w, "Name is required", http.StatusBadRequest)
 		return
 	}
 
@@ -315,6 +363,11 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 	profiles, err := persistence.LoadAgentProfiles()
 	if err != nil {
 		http.Error(w, "Failed to load profiles", http.StatusInternalServerError)
+		return
+	}
+
+	if message := profileParentError(profiles, id, input.ParentID); message != "" {
+		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
 
@@ -376,6 +429,7 @@ func (h *ConfigProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Requ
 		Timestamp:   time.Now(),
 		Details:     input.ChangeNote,
 	})
+	auditProfileChange(r, "agent_profile_updated", fmt.Sprintf("profile_id=%s version=%d", id, updatedProfile.Version))
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(updatedProfile)
@@ -406,6 +460,10 @@ func (h *ConfigProfileHandler) DeleteProfile(w http.ResponseWriter, r *http.Requ
 			newProfiles = append(newProfiles, p)
 		} else {
 			deletedProfile = &p
+		}
+		if p.ParentID == id && p.ID != id {
+			http.Error(w, fmt.Sprintf("Profile %q inherits from this one. Change or delete it first.", p.Name), http.StatusConflict)
+			return
 		}
 	}
 
@@ -454,6 +512,7 @@ func (h *ConfigProfileHandler) DeleteProfile(w http.ResponseWriter, r *http.Requ
 			User:        username,
 			Timestamp:   time.Now(),
 		})
+		auditProfileChange(r, "agent_profile_deleted", "profile_id="+id)
 	}
 
 	w.WriteHeader(http.StatusOK)
@@ -567,12 +626,7 @@ func (h *ConfigProfileHandler) AssignProfile(w http.ResponseWriter, r *http.Requ
 		Timestamp:   time.Now(),
 	})
 
-	tokenID := ""
-	if record := getAPITokenRecordFromRequest(r); record != nil {
-		tokenID = record.ID
-	}
-	LogAuditEventForTenant(GetOrgID(r.Context()), "agent_profile_assigned", username, GetClientIP(r), r.URL.Path, true,
-		fmt.Sprintf("agent_id=%s profile_id=%s token_id=%s", input.AgentID, input.ProfileID, tokenID))
+	auditProfileChange(r, "agent_profile_assigned", fmt.Sprintf("agent_id=%s profile_id=%s", input.AgentID, input.ProfileID))
 
 	json.NewEncoder(w).Encode(input)
 }
@@ -642,12 +696,7 @@ func (h *ConfigProfileHandler) UnassignProfile(w http.ResponseWriter, r *http.Re
 				Timestamp:   time.Now(),
 			})
 
-			tokenID := ""
-			if record := getAPITokenRecordFromRequest(r); record != nil {
-				tokenID = record.ID
-			}
-			LogAuditEventForTenant(GetOrgID(r.Context()), "agent_profile_unassigned", username, GetClientIP(r), r.URL.Path, true,
-				fmt.Sprintf("agent_id=%s profile_id=%s token_id=%s", agentID, removedAssignment.ProfileID, tokenID))
+			auditProfileChange(r, "agent_profile_unassigned", fmt.Sprintf("agent_id=%s profile_id=%s", agentID, removedAssignment.ProfileID))
 		}
 	}
 
@@ -928,6 +977,11 @@ func (h *ConfigProfileHandler) RollbackProfile(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if message := profileParentError(profiles, profileID, targetVersionData.ParentID); message != "" {
+		http.Error(w, message, http.StatusConflict)
+		return
+	}
+
 	username := getUsernameFromRequest(r)
 	found := false
 	var oldVersion int
@@ -986,6 +1040,7 @@ func (h *ConfigProfileHandler) RollbackProfile(w http.ResponseWriter, r *http.Re
 		Timestamp:   time.Now(),
 		Details:     fmt.Sprintf("Rolled back from version %d to version %d", oldVersion, targetVersion),
 	})
+	auditProfileChange(r, "agent_profile_rolled_back", fmt.Sprintf("profile_id=%s from_version=%d to_version=%d", profileID, oldVersion, targetVersion))
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(updatedProfile)

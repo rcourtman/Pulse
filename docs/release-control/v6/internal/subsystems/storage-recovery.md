@@ -2578,7 +2578,8 @@ The physical-disks surface consumes every page in the server-declared unified
 resource result, scopes same-named Proxmox nodes by instance, and never hides a
 disk behind a client-side page ceiling. Search includes vendor, WWN, transport,
 instance, controller, and member target. Explicit `0%` life remaining is a
-known critical value for SSD/NVMe media; absent or negative wearout remains the
+known critical value for SSD/NVMe media, and for any disk the server marks
+`wearoutSpent`; absent or negative wearout remains the
 neutral unknown state.
 The shared `internal/api/resourceapi/resources.go` registry builder may repair
 availability-check identity by replaying authoritative supplemental records.
@@ -2641,7 +2642,8 @@ metric target resolution.
 
 The Physical Disks surface reads wearout through the same evidence boundary the
 server applies. `-1` is unreported and renders as a muted placeholder, a `0`
-from an endurance-reporting device is a spent disk and renders critical, and a
+from an endurance-reporting device, or one marked `wearoutSpent`, is a spent disk
+and renders critical, and a
 `0` from a rotational or untyped disk is absence rather than a fault.
 
 An external availability probe that stops reporting contributes only
@@ -5692,6 +5694,8 @@ Server update-check freshness changes observation only. A refreshed availability
 result or an omitted publication date does not create a backup, perform rollback
 or establish recovery success. Existing update history and recovery authority
 remain independent of GET /api/updates/check.
+The reason given for a failed check describes release lookup only and says
+nothing about backup or recovery state.
 
 
 ### TrueNAS workflows hydrate only their owning inventory
@@ -8983,6 +8987,11 @@ is in `applyLicensedFeatureConfigSnapshot`
 (`pkg/server/telemetry_licensed_features.go`), pinned by
 `TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles`.
 
+Agent profile writes in `internal/api/config_profiles.go` now record their author
+and refuse missing or looping parents, blank names and intervals under one second.
+Saved profiles keep their stored form and are not rewritten, so an existing
+backup restores as before.
+
 ### Single-resource report AI narration requires POST
 
 `internal/api/metrics_reporting_handlers.go` now accepts `POST` with a JSON
@@ -8995,6 +9004,11 @@ only from an AI service that is already running
 service, whose construction opens that tenant's SQLite resource export store.
 Report content, backup and recovery enrichment, and tenant storage are
 otherwise unchanged.
+
+Reports now read peaks from the minimum and maximum already stored in metric
+rollups, and closed alerts from saved alert history. Nothing new is stored: a
+missed schedule uses the existing run status fields, and backup and recovery
+enrichment is unchanged.
 
 ### Audit-read activity is a bounded, content-free local history
 

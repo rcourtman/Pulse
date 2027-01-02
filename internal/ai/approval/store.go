@@ -754,13 +754,15 @@ func (s *Store) CleanupExpired() int {
 	// Remove old completed approvals (keep for 24 hours)
 	cutoff := now.Add(-24 * time.Hour)
 	for id, req := range s.approvals {
-		// Nobody answered an expired request, so its expiry stands in for the
-		// decision time.
-		closedAt := req.ExpiresAt
-		if req.DecidedAt != nil {
-			closedAt = *req.DecidedAt
+		if req.Status == StatusPending {
+			continue
 		}
-		if req.Status != StatusPending && closedAt.Before(cutoff) {
+		// A request nobody answered has no decision time; it ended when it expired.
+		endedAt := req.ExpiresAt
+		if req.DecidedAt != nil {
+			endedAt = *req.DecidedAt
+		}
+		if endedAt.Before(cutoff) {
 			delete(s.approvals, id)
 			cleaned++
 		}

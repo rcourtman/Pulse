@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "faf4d5ce334759cc5c8fffaa928e477da02b7e08",
+  "verified_at": "2027-01-02T08:08:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "7b3872ba724e87107e23774fa1d487e3eda965449cff87e40f1e6f36c1c16686"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/proxmox/overview?resource=site-a%3Anode1%3A100",
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite builds of main (faf4d5ce334, dist-before) and this tree (dist-after) served over loopback HTTP with matching API/WebSocket fixtures for Proxmox replication-failed alerts (#8048) via pulse-worker-browser at 1440x900 light, 390x844 light, and 390x844 dark.",
+    "Alerts Overview collapsed rows (/alerts/overview): replication-failed alerts for web and db render with warning severity, guest link, and summary without regression across all 3 viewports/themes.",
+    "Alerts Overview expanded replication-failed card for web: before showed only the guest link (/proxmox/overview?resource=...) and Snooze/Timeline/Monitoring actions with no path to Proxmox Replication or job ID; after adds the 'Open Proxmox Replication' link (/proxmox/replication, 44px min-h-11 touch target on phone) and names job 100-0 ('to inspect job 100-0, its schedule, and sync history.').",
+    "Alert History (/alerts/history) and Proxmox Guest Drawer (/proxmox/overview?resource=site-a%3Anode1%3A100): active and resolved replication-failed alerts render legibly on desktop and phone with zero overflow.",
+    "Zero horizontal overflow (scrollWidth === clientWidth), zero console errors, and zero page errors across all viewports/themes; matched before/after PNGs copied to the lane output directory and visually inspected."
+  ],
+  "interactions": [
+    "Open /alerts/overview, capture collapsed list, click the web replication-failed row disclosure to expand, and verify the 'Open Proxmox Replication' link and job ID text across 1440x900 light, 390x844 light, and 390x844 dark.",
+    "Click 'Open Proxmox Replication' from the expanded alert card on all 3 viewports/themes and verify navigation to /proxmox/replication with failing job 100-0 ('zfs send') rendered and zero horizontal overflow.",
+    "Inspect /alerts/history and /proxmox/overview?resource=site-a%3Anode1%3A100 at desktop and mobile viewports and visually review matched before/after PNG captures."
+  ]
+}

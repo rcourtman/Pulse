@@ -1184,3 +1184,66 @@ func TestPatrolRoundLinkedDisks(t *testing.T) {
 		})
 	}
 }
+
+// Proxmox still says that a machine runs when the agent on it has gone quiet.
+func TestPatrolRoundDoesNotVouchForASilentAgent(t *testing.T) {
+	agent := func() *unifiedresources.AgentData {
+		return &unifiedresources.AgentData{
+			OSName: "Debian GNU/Linux", OSVersion: "13", APTCheckState: "enabled",
+			Disks:          []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 100, Used: 40}},
+			PackageUpdates: &unifiedresources.AgentPackageUpdateMeta{Supported: true},
+		}
+	}
+	node := unifiedresources.Resource{
+		ID: "pve", Name: "pve", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		Proxmox: &unifiedresources.ProxmoxData{SourceID: "home-pve", NodeName: "pve"}, Agent: agent(),
+	}
+	vm := unifiedresources.Resource{
+		ID: "vm", Name: "web", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+		Proxmox: &unifiedresources.ProxmoxData{SourceID: "home:pve:200"},
+	}
+	inside := unifiedresources.Resource{
+		ID: "agent", Name: "web", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: agent(),
+	}
+	inside.Agent.LinkedVMID = "home:pve:200"
+	h := newRoundHarness(t, node, vm, inside)
+	h.round(0)
+	for _, id := range []string{"pve", "vm"} {
+		for _, check := range []PatrolRoundCheckID{PatrolRoundDisk, PatrolRoundSecurity} {
+			if got := h.check(id, check); got.State != PatrolRoundOK {
+				t.Errorf("%s, reporting: %+v", id, got)
+			}
+		}
+	}
+
+	h.resources[0].Agent.Stale, h.resources[2].Agent.Stale = true, true
+	h.resources[2].Status = unifiedresources.StatusOffline
+	h.round(30 * 24 * time.Hour)
+	for _, id := range []string{"pve", "vm"} {
+		if got := h.check(id, PatrolRoundDisk); got.State != PatrolRoundUnknown {
+			t.Errorf("%s: %+v", id, got)
+		}
+		if got := h.check(id, PatrolRoundSecurity); got.State != PatrolRoundUnknown || !strings.Contains(got.Summary, "stopped reporting") {
+			t.Errorf("%s: %+v", id, got)
+		}
+		// Its system doesn't change by itself.
+		if got := h.check(id, PatrolRoundSupport); got.State != PatrolRoundOK {
+			t.Errorf("%s: %+v", id, got)
+		}
+	}
+}
+
+func TestPatrolRoundDoesNotTrustABackupFromTheFuture(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	look := func(ahead time.Duration) PatrolRoundCheck {
+		h.resources[0].Proxmox.LastBackup = h.now.Add(ahead)
+		h.round(0)
+		return h.check("pihole", PatrolRoundBackup)
+	}
+	if check := look(time.Minute); check.State != PatrolRoundOK || check.Summary != "Just backed up." {
+		t.Errorf("clocks a minute apart: %+v", check)
+	}
+	if check := look(400 * 24 * time.Hour); check.State != PatrolRoundNote || !strings.HasPrefix(check.Summary, "Its last backup is dated in the future") {
+		t.Errorf("a year ahead: %+v", check)
+	}
+}

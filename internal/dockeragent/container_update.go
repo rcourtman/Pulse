@@ -594,8 +594,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		a.logger.Warn().Err(err).Msg("Could not record the container update; it cannot be recovered if the agent stops halfway")
 	}
 	// A rollback that did not succeed keeps its record, so it is tried again.
+	// So does a stop the daemon may still carry out.
+	stopMayFollow := false
 	defer func() {
-		if result.Success || !result.RollbackAttempted || result.RolledBack {
+		if !stopMayFollow && (result.Success || !result.RollbackAttempted || result.RolledBack) {
 			a.removeUpdateRecord(containerID)
 		}
 	}()
@@ -615,6 +617,12 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 			result.Error = fmt.Sprintf("Failed to stop container: %v", annotateDockerConnectionError(err))
 			a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to stop container")
 			a.settleFailedStop(ctx, containerID, &result)
+			if stopMayFollow = !result.RollbackAttempted && stopOutcomeUnknown(ctx, err); stopMayFollow {
+				record.StopDeadline = stopDeadline(current.Config)
+				if err := a.saveUpdateRecord(record); err != nil {
+					a.logger.Warn().Err(err).Msg("Could not extend the container update record after a stop was cut off")
+				}
+			}
 			return result
 		}
 
@@ -874,6 +882,14 @@ func (a *Agent) settleFailedStop(ctx context.Context, containerID string, result
 		return
 	}
 	result.RolledBack = true
+}
+
+// stopOutcomeUnknown reports whether a stop failed without an answer from the
+// daemon: the update was cancelled, the call timed out or the connection broke.
+// The daemon carries on with a stop it was asked for.
+func stopOutcomeUnknown(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || isTransientDockerError(err)
 }
 
 // settleFailedRename decides what a failed backup rename left behind. The

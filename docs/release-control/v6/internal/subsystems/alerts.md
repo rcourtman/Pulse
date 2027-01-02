@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Backups of guests on ignored Proxmox nodes (1 January 2027)
+
+`BackupInventoryScope.IgnoredPVEGuest` reports a guest on a node its connection ignores. Its backups on shared storage raise no backup-age or orphaned-backup alert. Backups of a guest that really was removed still do. Saved backup history is kept and counts again once the node is monitored.
+
 ### Overview alert rows keep the reason and Acknowledge in view (27 December 2026)
 
 `AlertOverviewAlertCard.tsx` shows the short reason and Acknowledge on the row,
@@ -320,6 +324,8 @@ list once while Pulse retries. Reserve the inbox check for sends that
 could have arrived. See `alertDestinationsPresentation.test.ts`.
 Keep each keyboard focus ring inside the scrolling activity list,
 including Technical details, the grouped alert and Open settings.
+Keep the group size visible before expansion, separate from the attempt
+count. The long-message browser case checks a group on phone and desktop.
 See `AlertDeliveryLogCard.test.tsx` and the delivery browser checks.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
@@ -1320,7 +1326,9 @@ two distinct absent states and one real zero: `-1` is the canonical unreported
 sentinel, and `0` is genuine evidence only from a device that reports endurance
 at all. Rotational disks never do, so a `0` from one is absence. Alert
 evaluation must gate on `storagehealth.WearoutReported` rather than carrying its
-own inline boundary. A wearout arm keyed on `> 0` silently exempts the single
+own inline boundary. A linked agent can replace `ssd` with a type that names only
+the link (`sata`, `sas`), so `WearoutSpent` on the disk also counts as proof of a
+`0`. A wearout arm keyed on `> 0` silently exempts the single
 worst reading a disk can publish, which let a spent SSD read critical on the
 Physical Disks surface while raising no alert at all.
 
@@ -3645,6 +3653,14 @@ alert that came back and then turned critical stayed unseen. It now decides on
 each reading. A value further away, or a critical one after a warning, is raised
 at once. Proof: `internal/alerts/returning_alert_test.go`.
 
+### A raised trigger is judged by the current reading
+
+Between the trigger and the clear level an open usage alert keeps the value of its last
+breach. `reevaluateActiveAlertsLocked` compares a raised trigger with the live reading in
+`MetricStatus` instead, so an alert at 88% closes when the trigger moves from 90% to 92%.
+A save that leaves the trigger alone, or lowers it, still uses the last breach and does
+not end the hold. Proof: `TestDiskAlertClosesOnceUsageIsBack`.
+
 ### A restart does not send alerts again (24 December 2026)
 
 Ten seconds after a restore, `scheduleRestoredCriticalAlert` announces a restored
@@ -3715,7 +3731,9 @@ server raises its open problems again under the new name.
 or PMG server raises about itself it is the exact resource ID, because a datastore resource can
 have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
 `Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
-connection's name or its cluster's. Package, requested and provider incident alerts have their
+connection's name or its cluster's. A Ceph pool read by a host agent holds the agent's hostname
+there instead, so a pool alert counts as PVE's only when its `cephSource` metadata says
+`proxmox-api`; one saved before that key existed stays open. Package, requested and provider incident alerts have their
 own owners and are left alone, as is anything read from another platform.
 
 Only PVE and PBS polls check the age of backups. A backup-age alert about a backup read from
@@ -3751,7 +3769,9 @@ A recreated container has a new runtime ID and so its own alerts. `CheckDockerHo
 closes what is gone before it evaluates what is there, so the last message about
 the container is the current one. When the new container still has the same
 health, state or pending update problem, the old alert closes with the
-`container_recreated` resolution instead of as a recovery.
+`container_recreated` resolution instead of as a recovery. The same goes for a
+pending update when the new container's image could not be checked yet. An image
+that is now pinned to a digest or built locally closes it as a recovery.
 
 A pending update belongs to the container's name and image
 (`dockerUpdateTrackingContainerKey`), not to its ID, so recreating it does not
@@ -4102,6 +4122,11 @@ summary disk ownership without a new agent report. Per-type defaults retain
 the existing normalization contract (zero is restored to the type default);
 this repair does not add a per-type Off setting. A nil effective filesystem
 threshold drops its pending run.
+
+`ClosedAlertsSince` in that file returns the saved history entries that had any
+activity since a given time and are no longer open, newest first. Reports use it
+because `GetRecentlyResolved` keeps only a few minutes. It only reads: it changes
+no alert, acknowledgement, history entry or notification.
 
 A node-side close is an ownership handover, not observed recovery: each released
 metric carries `moved_to_agent` and the identity/name of an agent actually

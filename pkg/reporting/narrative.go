@@ -185,6 +185,11 @@ func heuristicObservations(in NarrativeInput) []NarrativeBullet {
 
 	if stats, ok := in.MetricStats["memory"]; ok {
 		switch {
+		case in.Resource.memoryMayIncludeCache() && (stats.Avg > 85 || stats.Max > 95):
+			obs = append(obs, NarrativeBullet{
+				Text:     fmt.Sprintf("Memory averaged %.1f%% - Proxmox's reading can include cache the guest can reuse", stats.Avg),
+				Severity: NarrativeSeverityInfo,
+			})
 		case stats.Avg > 85:
 			obs = append(obs, NarrativeBullet{
 				Text:     fmt.Sprintf("Memory consistently high at %.1f%% avg - consider scaling", stats.Avg),
@@ -231,13 +236,13 @@ func heuristicObservations(in NarrativeInput) []NarrativeBullet {
 
 	resolved := 0
 	for _, alert := range in.Alerts {
-		if alert.Recovered() {
+		if alert.recoveredWithin(in.Period) {
 			resolved++
 		}
 	}
 	if resolved > 0 {
 		obs = append(obs, NarrativeBullet{
-			Text:     fmt.Sprintf("%d alerts were triggered and resolved during this period", resolved),
+			Text:     resolvedAlertsText(resolved, "this period"),
 			Severity: NarrativeSeverityInfo,
 		})
 	}
@@ -307,7 +312,7 @@ func heuristicRecommendations(in NarrativeInput) []string {
 	}
 
 	if stats, ok := in.MetricStats["memory"]; ok {
-		if stats.Avg > 85 {
+		if stats.Avg > 85 && !in.Resource.memoryMayIncludeCache() {
 			recs = append(recs, "Consider adding memory or optimizing memory-intensive workloads")
 		}
 	}

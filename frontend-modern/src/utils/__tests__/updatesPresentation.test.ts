@@ -189,6 +189,12 @@ describe('updatesPresentation', () => {
       expect(getUpdateCheckedLabel(0)).toBe('Not checked yet');
     });
 
+    it('does not call a failed check unchecked, and keeps the age of an earlier good one', () => {
+      const checkedAt = Date.parse('2026-10-11T04:00:00Z');
+      expect(getUpdateCheckedLabel(null, checkedAt, true)).toBe('');
+      expect(getUpdateCheckedLabel(checkedAt, checkedAt + 60_000, true)).toBe('Checked 1 min ago');
+    });
+
     it('states the age of the check the verdict came from', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-08-10T12:00:00Z'));

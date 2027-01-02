@@ -307,29 +307,55 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 		// Every Gotify send passes here so message is never blank (Gotify binds
 		// message as required and rejects empty strings with HTTP 400).
 		return fitGotifyPayload(jsonData), nil
+	case "connectwise":
+		// Every ConnectWise send passes here because ConnectWise refuses a
+		// ticket whose summary is longer than 100 characters.
+		return fitConnectWisePayload(jsonData), nil
 	default:
 		return jsonData, nil
 	}
 }
 
-// rendersValidJSON reports whether a custom template produces JSON as it is.
-// A template that fails to render counts as valid: the caller reports why.
-func rendersValidJSON(source string, data WebhookPayloadData) bool {
+// renderEscapedCustomTemplate renders a custom template that leaves jsonString
+// out, with every value it prints escaped. It returns false when the template
+// already produces JSON, or cannot be helped this way: the caller reports why.
+func renderEscapedCustomTemplate(source string, data WebhookPayloadData) (payload []byte, valid, escaped bool) {
 	tmpl, err := webhookPayloadTemplate(source)
 	if err != nil {
-		return true
+		return nil, true, false
 	}
-	payload, err := executeWebhookTemplate(tmpl, data)
-	return err != nil || json.Valid(payload)
+	payload, err = executeWebhookTemplate(tmpl, data)
+	if err != nil || json.Valid(payload) {
+		return nil, true, false
+	}
+	// A custom template is limited to one render, so parse it again.
+	if tmpl, err = parseCustomWebhookTemplate("webhook", source); err != nil {
+		return nil, false, false
+	}
+	for _, defined := range tmpl.Templates() {
+		if defined.Tree != nil {
+			escapeWebhookTemplateText(defined.Root)
+		}
+	}
+	payload, err = executeWebhookTemplate(tmpl, data)
+	var decoded any
+	return payload, false, err == nil && json.Unmarshal(payload, &decoded) == nil
 }
 
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
-		if webhook.Service != "ntfy" && !rendersValidJSON(webhook.Template, data) {
-			// The template puts the message into JSON without jsonString, so a
-			// line break or quote in it would lose the alert.
-			if escaped, err := json.Marshal(data.Message); err == nil {
-				data.Message = string(escaped[1 : len(escaped)-1])
+		if webhook.Service != "ntfy" {
+			// The template puts text into JSON without jsonString, so a line
+			// break or quote in a message or name would lose the alert.
+			payload, valid, escaped := renderEscapedCustomTemplate(webhook.Template, data)
+			if escaped {
+				return payload, nil
+			}
+			if !valid {
+				// It may also insert raw JSON, which must stay as it is.
+				if text, err := json.Marshal(data.Message); err == nil {
+					data.Message = string(text[1 : len(text)-1])
+				}
 			}
 		}
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
@@ -1219,6 +1245,7 @@ func templateFuncMap() template.FuncMap {
 		"slackText":    slackText,
 		"slackMention": slackMention,
 		"chatText":     chatText,
+		"tableText":    tableText,
 		"upper":        strings.ToUpper,
 		"lower":        strings.ToLower,
 		"printf":       fmt.Sprintf,
@@ -1283,7 +1310,7 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 	}
 
 	// A grouped message has several lines, which a URL cannot hold.
-	rendered := strings.ReplaceAll(strings.TrimSpace(string(output)), "\n", `\n`)
+	rendered := encodeWebhookURLText(strings.ReplaceAll(strings.TrimSpace(string(output)), "\n", `\n`))
 	if rendered == "" {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced empty URL")
 	}
@@ -1298,6 +1325,26 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 	}
 
 	return parsed.String(), nil
+}
+
+// encodeWebhookURLText percent-encodes what a URL cannot hold: spaces, control
+// characters, quotes, angle brackets, other scripts and a % that starts no
+// escape. A receiver refuses a request line with a space in it.
+func encodeWebhookURLText(raw string) string {
+	isHex := func(c byte) bool {
+		return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+	}
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if c <= ' ' || c >= 0x7f || strings.IndexByte(`"<>`, c) >= 0 ||
+			c == '%' && !(i+2 < len(raw) && isHex(raw[i+1]) && isHex(raw[i+2])) {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // formatWebhookDuration formats a duration in a human-readable way

@@ -78,6 +78,12 @@ type PatrolRuntimeFailureDiagnostic struct {
 	Recommendation string
 }
 
+// patrolOutputLimitReached reports whether the agentic loop gave up because
+// the model hit its output limit and no retry could finish the answer.
+func patrolOutputLimitReached(lower string) bool {
+	return strings.Contains(lower, "exhausted its output budget")
+}
+
 // patrolToolChoiceValueRejected reports whether the upstream error indicates
 // the provider rejected a tool_choice transport field. This is distinct from
 // the model truly lacking tool support: the provider accepted tools but not
@@ -327,6 +333,12 @@ func patrolRuntimeFailureFromErrorCtx(ctx context.Context, err error) patrolRunt
 		failure.Cause = PatrolFailureCauseProviderAuth
 		failure.Description = "Pulse Patrol cannot use your ChatGPT plan because the sign-in has ended or was withdrawn."
 		failure.Recommendation = "Open the Provider & Models settings page, sign in with ChatGPT again, then rerun Patrol."
+	case patrolOutputLimitReached(lower):
+		failure.Title = "Pulse Patrol: Model ran out of room to answer"
+		failure.Summary = "Model ran out of room to answer"
+		failure.Cause = PatrolFailureCauseOutputLimitReached
+		failure.Description = "The provider answered, but the model used its whole answer allowance before it reached a decision. This often happens when a model spends the allowance on thinking."
+		failure.Recommendation = "Under Settings, Pulse Intelligence, Patrol, AI model, set How much the model thinks to None or Low, then run Patrol again. If that does not help, choose a model that thinks less."
 	case patrolMalformedToolHistory(lower):
 		failure.Title = "Pulse Patrol: Malformed tool-call conversation history"
 		failure.Summary = "Malformed tool-call conversation history"
@@ -451,6 +463,8 @@ func summarizePatrolRuntimeFailureDetail(raw string, cancelled bool) string {
 	switch {
 	case cancelled:
 		return "The run was cancelled before the provider finished. This is not evidence of a provider or model fault."
+	case patrolOutputLimitReached(lower):
+		return strings.TrimSpace(redactPatrolRuntimeFailureDetail(raw))
 	case patrolMalformedToolHistory(lower):
 		return "Pulse sent a malformed tool-call conversation. Each Patrol run should be stateless; restart Pulse if the failure persists."
 	case patrolToolChoiceValueRejected(lower):

@@ -351,8 +351,9 @@ export function getUpdateCheckModeLabel(enabled: boolean, sourceBuild = false): 
 export function getUpdateCheckedLabel(
   lastCheckedMs: number | null | undefined,
   nowMs = Date.now(),
+  checkFailed = false,
 ): string {
-  if (!lastCheckedMs || lastCheckedMs <= 0) return 'Not checked yet';
+  if (!lastCheckedMs || lastCheckedMs <= 0) return checkFailed ? '' : 'Not checked yet';
   const relative = formatRelativeTime(lastCheckedMs, { now: nowMs });
   return relative ? `Checked ${relative}` : 'Not checked yet';
 }

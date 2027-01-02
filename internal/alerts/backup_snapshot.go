@@ -203,6 +203,9 @@ func observedBackupTime(at, now time.Time) bool {
 type BackupInventoryScope struct {
 	PVEOrphanInventoryReady map[string]map[string]bool
 	PVETemplateSubjects     map[string]struct{}
+	// IgnoredPVEGuest reports a guest that is on a node its connection ignores.
+	// An empty instance asks about any connection.
+	IgnoredPVEGuest func(instance, node, guestType string, vmid int) bool
 }
 
 func BuildBackupPVETemplateSubjectKey(instance, guestType, node string, vmid int) string {
@@ -315,6 +318,16 @@ func backupMatchesKnownPVETemplate(scope *BackupInventoryScope, record backupRec
 	}
 	_, exists := scope.PVETemplateSubjects[key]
 	return exists
+}
+
+// backupOfIgnoredPVEGuest reports a backup whose guest Pulse was told not to
+// monitor. Its history stays, but it is not the backup of a removed guest.
+func backupOfIgnoredPVEGuest(scope *BackupInventoryScope, record backupRecord) bool {
+	if scope == nil || scope.IgnoredPVEGuest == nil {
+		return false
+	}
+	vmid, err := strconv.Atoi(strings.TrimSpace(record.vmID))
+	return err == nil && vmid > 0 && scope.IgnoredPVEGuest(record.instance, record.node, record.subjectType, vmid)
 }
 
 func canonicalGuestResourceType(guestType string) unifiedresources.ResourceType {
@@ -1185,6 +1198,9 @@ func (m *Manager) evaluateBackups(
 		preserve := false
 		if record.vmID != "" && record.lookup.ResourceID == "" {
 			if backupMatchesKnownPVETemplate(inventoryScope, *record) {
+				continue
+			}
+			if backupOfIgnoredPVEGuest(inventoryScope, *record) {
 				continue
 			}
 			if !backupOrphanInventoryReady(inventoryScope, *record) {
