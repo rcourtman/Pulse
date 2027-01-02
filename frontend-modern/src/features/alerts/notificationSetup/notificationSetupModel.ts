@@ -51,6 +51,9 @@ export interface SetupService {
 const pastedLink = (values: Record<string, string>) => values.url.trim();
 
 const serverAddress = (value: string) => value.trim().replace(/\/+$/, '');
+const normalizeTelegramToken = (value: string) => value.trim().replace(/^bot(?=\d+:)/i, '');
+const normalizeNtfyTopic = (value: string) => value.trim().replace(/^\/+|\/+$/g, '');
+const normalizeGotifyServer = (value: string) => serverAddress(value).replace(/\/message$/i, '');
 
 /** Services that need only a link or a couple of values. The rest are on the Notifications tab. */
 export const SETUP_SERVICES: readonly SetupService[] = [
@@ -88,7 +91,7 @@ export const SETUP_SERVICES: readonly SetupService[] = [
       },
     ],
     url: ({ token, chat }) =>
-      `https://api.telegram.org/bot${token.trim()}/sendMessage?chat_id=${encodeURIComponent(chat.trim())}`,
+      `https://api.telegram.org/bot${normalizeTelegramToken(token)}/sendMessage?chat_id=${encodeURIComponent(chat.trim())}`,
   },
   {
     id: 'ntfy',
@@ -106,7 +109,8 @@ export const SETUP_SERVICES: readonly SetupService[] = [
         help: 'Change this only if you run your own.',
       },
     ],
-    url: ({ topic, server }) => `${serverAddress(server)}/${encodeURIComponent(topic.trim())}`,
+    url: ({ topic, server }) =>
+      `${serverAddress(server)}/${encodeURIComponent(normalizeNtfyTopic(topic))}`,
     contentType: 'text/plain',
   },
   {
@@ -148,7 +152,7 @@ export const SETUP_SERVICES: readonly SetupService[] = [
       { key: 'token', label: 'Application token' },
     ],
     url: ({ server, token }) =>
-      `${serverAddress(server)}/message?token=${encodeURIComponent(token.trim())}`,
+      `${normalizeGotifyServer(server)}/message?token=${encodeURIComponent(token.trim())}`,
   },
 ];
 
@@ -162,6 +166,22 @@ export function webhookSetupIssue(
 ): string | null {
   const blank = service.fields.find((field) => !values[field.key]?.trim());
   if (blank) return `Fill in “${blank.label}”.`;
+  if (service.id === 'telegram' && !/^\d+:[^\s/?#]+$/.test(normalizeTelegramToken(values.token))) {
+    return 'Enter only the Telegram bot token from @BotFather (for example, 123456789:AAE…).';
+  }
+  if (service.id === 'ntfy') {
+    const topic = normalizeNtfyTopic(values.topic);
+    if (!topic) return 'Fill in “Topic”.';
+    if (/[\s/?#]/.test(topic)) {
+      return 'Enter only the ntfy topic name, without a server address, slashes, or spaces.';
+    }
+    if (/[?#]/.test(values.server)) {
+      return 'Enter only the ntfy server address, without a query string or fragment.';
+    }
+  }
+  if (service.id === 'gotify' && /[?#]/.test(values.server)) {
+    return 'Enter only the Gotify server address, without ?token= or a query string.';
+  }
   return getAlertWebhookUrlIssue(service.url(values), service.id)?.message ?? null;
 }
 
