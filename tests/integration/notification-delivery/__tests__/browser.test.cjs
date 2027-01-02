@@ -19,13 +19,29 @@ test('a restart shows the retry count on the interrupted send alone', () => {
   const next = 'Sent\nLocal slack\nnext-target (CPU)';
   const recovery = 'Sent\nLocal slack\nResolved\nrestart-target (CPU)';
   const retry = first + '\n2 attempts';
-  checkRestartRows([recovery, next, retry], 'kill', true);
-  checkRestartRows([recovery, next, retry], 'kill-accepted', true);
+  const interrupted = 'Sent later\nLocal slack\nrestart-target (CPU)\nPossible duplicate';
+  const history = [recovery, next, retry, interrupted];
+  checkRestartRows(history, 'kill', true);
+  checkRestartRows(history, 'kill-accepted', true);
   checkRestartRows([recovery, next, first], 'graceful', true);
-  assert.throws(() => checkRestartRows([recovery, next, first], 'kill', true));
+  assert.throws(() => checkRestartRows([recovery, next, retry], 'kill', true));
+  assert.throws(() => checkRestartRows([recovery, next, first, interrupted], 'kill', true));
   assert.throws(() => checkRestartRows([recovery, next, retry], 'graceful', true));
-  assert.throws(() => checkRestartRows([recovery + '\n2 attempts', next, first], 'kill', true));
-  assert.throws(() => checkRestartRows([recovery, next + '\n2 attempts', retry], 'kill', true));
+  assert.throws(() => checkRestartRows([recovery, next, first, interrupted], 'graceful', true));
+  assert.throws(() =>
+    checkRestartRows([recovery + '\n2 attempts', next, retry, interrupted], 'kill', true),
+  );
+  assert.throws(() =>
+    checkRestartRows([recovery, next + '\n2 attempts', retry, interrupted], 'kill', true),
+  );
+  for (const wrong of [
+    interrupted.replace('slack', 'control'),
+    interrupted.replace('restart-target', 'next-target'),
+    interrupted.replace('Possible duplicate', 'Delivery unconfirmed'),
+    interrupted + '\nOpen settings',
+  ]) {
+    assert.throws(() => checkRestartRows([recovery, next, retry, wrong], 'kill', true));
+  }
 });
 
 test('the open alert must show the reason and deadline recorded by Pulse', () => {
