@@ -10968,6 +10968,11 @@ Retention considers a folder only when its name is the managed prefix followed b
 updater's own timestamp. Other `backup-…` folders in the data directory belong to the user.
 Proof: `TestPruneRetainedUpdateBackupsLeavesUserFoldersAlone`.
 
+Retention prunes after an update is installed, not after its snapshot is made. An update
+that fails while installing puts its agent scripts back and removes its own snapshot, so
+repeated failures cannot delete snapshots of earlier versions. The snapshot stays when the
+scripts cannot be put back. Proof: `TestApplyUpdateThatCannotInstallKeepsEarlierBackups`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

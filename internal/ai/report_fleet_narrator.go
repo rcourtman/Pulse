@@ -50,6 +50,7 @@ Pulse Patrol is the canonical detection layer for this product. Resources with c
     - findings > 0, OR
     - unhealthy_disks > 0 or storage_pools_high > 0, OR
     - a hard-threshold breach in its metrics (max_cpu > 90, avg_memory > 85, avg_disk > 85).
+- When a resource has memory_may_include_cache true, its memory figures can count cache the guest can reuse. High memory there is NOT a threshold breach: do not count it as memory pressure or recommend more memory because of it.
 - If a resource looks "trending" or "warm" in the metrics but has none of the above, you may include it as an "info" severity outlier or omit it. Do NOT classify it as warning or critical based on metric inference alone — Patrol owns that classification.
 - Cross-cutting patterns may describe what the data shows ("3 of 8 resources are above 80% memory"), but the same rule applies: classification at warning/critical severity must be backed by Patrol-visible signals, not metric inference alone.
 - Recommendations follow the same rule. Do not recommend remediation for inferred issues that have no finding, alert, or threshold breach to back them.
@@ -101,23 +102,24 @@ type reportFleetAggregate struct {
 }
 
 type reportFleetResourceSummary struct {
-	ResourceID       string  `json:"resource_id"`
-	ResourceName     string  `json:"resource_name,omitempty"`
-	ResourceType     string  `json:"resource_type"`
-	Status           string  `json:"status,omitempty"`
-	AvgCPU           float64 `json:"avg_cpu"`
-	MaxCPU           float64 `json:"max_cpu"`
-	AvgMemory        float64 `json:"avg_memory"`
-	MaxMemory        float64 `json:"max_memory"`
-	AvgDisk          float64 `json:"avg_disk"`
-	MaxDisk          float64 `json:"max_disk"`
-	ActiveAlerts     int     `json:"active_alerts"`
-	CriticalAlerts   int     `json:"critical_alerts"`
-	ResolvedAlerts   int     `json:"resolved_alerts"`
-	UnhealthyDisks   int     `json:"unhealthy_disks,omitempty"`
-	StoragePoolsHigh int     `json:"storage_pools_high,omitempty"`
-	Findings         int     `json:"findings,omitempty"`
-	NoMetrics        bool    `json:"no_metrics,omitempty"`
+	ResourceID            string  `json:"resource_id"`
+	ResourceName          string  `json:"resource_name,omitempty"`
+	ResourceType          string  `json:"resource_type"`
+	Status                string  `json:"status,omitempty"`
+	AvgCPU                float64 `json:"avg_cpu"`
+	MaxCPU                float64 `json:"max_cpu"`
+	AvgMemory             float64 `json:"avg_memory"`
+	MaxMemory             float64 `json:"max_memory"`
+	MemoryMayIncludeCache bool    `json:"memory_may_include_cache,omitempty"`
+	AvgDisk               float64 `json:"avg_disk"`
+	MaxDisk               float64 `json:"max_disk"`
+	ActiveAlerts          int     `json:"active_alerts"`
+	CriticalAlerts        int     `json:"critical_alerts"`
+	ResolvedAlerts        int     `json:"resolved_alerts"`
+	UnhealthyDisks        int     `json:"unhealthy_disks,omitempty"`
+	StoragePoolsHigh      int     `json:"storage_pools_high,omitempty"`
+	Findings              int     `json:"findings,omitempty"`
+	NoMetrics             bool    `json:"no_metrics,omitempty"`
 }
 
 type reportFleetResponse struct {
@@ -305,23 +307,24 @@ func buildReportFleetPayload(in reporting.FleetNarrativeInput) reportFleetPayloa
 	out.Resources = make([]reportFleetResourceSummary, 0, len(in.Resources))
 	for _, r := range in.Resources {
 		out.Resources = append(out.Resources, reportFleetResourceSummary{
-			ResourceID:       r.ResourceID,
-			ResourceName:     r.ResourceName,
-			ResourceType:     r.ResourceType,
-			Status:           r.Status,
-			AvgCPU:           r.AvgCPU,
-			MaxCPU:           r.MaxCPU,
-			AvgMemory:        r.AvgMemory,
-			MaxMemory:        r.MaxMemory,
-			AvgDisk:          r.AvgDisk,
-			MaxDisk:          r.MaxDisk,
-			ActiveAlerts:     r.ActiveAlerts,
-			CriticalAlerts:   r.CriticalAlerts,
-			ResolvedAlerts:   r.ResolvedAlerts,
-			UnhealthyDisks:   r.UnhealthyDisks,
-			StoragePoolsHigh: r.StoragePoolsHigh,
-			Findings:         r.Findings,
-			NoMetrics:        r.NoMetrics,
+			ResourceID:            r.ResourceID,
+			ResourceName:          r.ResourceName,
+			ResourceType:          r.ResourceType,
+			Status:                r.Status,
+			AvgCPU:                r.AvgCPU,
+			MaxCPU:                r.MaxCPU,
+			AvgMemory:             r.AvgMemory,
+			MaxMemory:             r.MaxMemory,
+			MemoryMayIncludeCache: r.MemoryMayIncludeCache,
+			AvgDisk:               r.AvgDisk,
+			MaxDisk:               r.MaxDisk,
+			ActiveAlerts:          r.ActiveAlerts,
+			CriticalAlerts:        r.CriticalAlerts,
+			ResolvedAlerts:        r.ResolvedAlerts,
+			UnhealthyDisks:        r.UnhealthyDisks,
+			StoragePoolsHigh:      r.StoragePoolsHigh,
+			Findings:              r.Findings,
+			NoMetrics:             r.NoMetrics,
 		})
 	}
 	return out

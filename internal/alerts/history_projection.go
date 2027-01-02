@@ -138,7 +138,14 @@ func (row *historyRow) materialize() Alert {
 // fall back to the JSON-backed history manager.
 func (m *Manager) AlertHistoryFromEvents(since time.Time, limit int) ([]Alert, bool) {
 	store := m.eventLogStore()
-	if store == nil || !m.eventHistoryAuthoritative.Load() {
+	if store == nil {
+		return nil, false
+	}
+	// A legacy file that cannot be loaded has nothing to fall back to: memory
+	// holds only what fired since this start. The log keeps the rest, and the
+	// durability status still reports the unimported file.
+	if !m.eventHistoryAuthoritative.Load() &&
+		(m.historyManager.StorageLoadError() == nil || m.historyManager.legacyEntriesLoaded) {
 		return nil, false
 	}
 	results, err := m.projectedHistory(store, since, limit)

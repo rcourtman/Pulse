@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -170,7 +171,7 @@ func (m *Monitor) applyVMGuestAgentFSInfo(ctx context.Context, instanceName stri
 		state.diskObservation.ObservedAt, state.diskReused = read.observedAt, read.reused
 		renewGuestAgentEvidence(&state.guestAgentEvidence, state.diskObservation.ObservedAt, state.diskObservation.ObservedAt)
 	}
-	if guestAgentDiskDeferred(state.diskStatusReason) {
+	if guestAgentDiskDeferred(state.diskStatusReason) && !read.held {
 		state.guestAgentStatus = "deferred"
 	}
 }
@@ -745,7 +746,7 @@ func (m *Monitor) fetchVMFSInfo(ctx context.Context, instanceName string, res pr
 		return entry.filesystems, "", true, read
 	}
 	// Use retry logic for guest agent calls to handle transient timeouts (refs #630)
-	fsInfoRaw, err := m.retryGuestAgentCall(ctx, m.guestAgentFSInfoTimeout, m.guestAgentRetries, func(ctx context.Context) (interface{}, error) {
+	fsInfoRaw, err := m.callGuestAgentCommand(ctx, instanceName, res.Node, res.VMID, guestAgentCommandFSInfo, m.guestAgentFSInfoTimeout, func(ctx context.Context) (interface{}, error) {
 		return client.GetVMFSInfo(ctx, res.Node, res.VMID)
 	})
 	var fsInfo []proxmox.VMFileSystem
@@ -753,6 +754,9 @@ func (m *Monitor) fetchVMFSInfo(ctx context.Context, instanceName string, res pr
 		if fs, ok := fsInfoRaw.([]proxmox.VMFileSystem); ok {
 			fsInfo = fs
 		}
+	}
+	if errors.Is(err, errGuestAgentCommandPaused) {
+		return nil, "agent-cooldown", false, vmFSInfoRead{held: true}
 	}
 	if err != nil {
 		if reason := proxmox.GuestAgentDeferredReason(err); reason != "" {

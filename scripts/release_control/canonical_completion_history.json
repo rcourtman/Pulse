@@ -185,6 +185,46 @@
       "incomplete_commit": "5717b8e683d58a0c73fab46492fdb17b7a3be57e",
       "completion_commit": "4c11f8c77ad5e26a54926557d9af3631b6f7a7cf",
       "reason": "Evaluate the event-timestamp AI cost history export and patrol ResponseModel adapter correction together with the follow-up commit that records its ai-runtime, api-contracts, agent-lifecycle, and storage-recovery subsystem contracts, as one reviewed completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "957074ace816cf18860a96129b8f0e834b582287",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the approval request clean-up together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "80dc8d1e8ff67783fe99610778599796ad38c63e",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the follow flag rule for log reads together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "6aa33af8a7aee3716bae22817101203fd8ff1633",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the refused package action result together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "d80d6bb39b538b6734d790f178b7139a466c2cba",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the permission list with conditions together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "6d7bc428d713a6001b63087a58ee1d52e79ac533",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the ignored-node backup rule together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "582d6ce6cf5fd7b6960ff416130809b19cd14487",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the hold for guest agent commands that never answer together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "750c67d46a80f50e9ca90ba3a3133e37c20011dc",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the empty Anthropic tool input together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "408d67e3be19c914a66d3b7a8b2860bda0c6edf1",
+      "completion_commit": "4fec80af8051992fe85ea2a62c62530e47834938",
+      "reason": "Evaluate the smaller host identity copy together with the follow-up commit that records it in the subsystem contracts, as one completion unit. No contract or proof gate is waived."
     }
   ]
 }

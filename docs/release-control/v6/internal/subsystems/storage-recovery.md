@@ -2578,7 +2578,8 @@ The physical-disks surface consumes every page in the server-declared unified
 resource result, scopes same-named Proxmox nodes by instance, and never hides a
 disk behind a client-side page ceiling. Search includes vendor, WWN, transport,
 instance, controller, and member target. Explicit `0%` life remaining is a
-known critical value for SSD/NVMe media; absent or negative wearout remains the
+known critical value for SSD/NVMe media, and for any disk the server marks
+`wearoutSpent`; absent or negative wearout remains the
 neutral unknown state.
 The shared `internal/api/resourceapi/resources.go` registry builder may repair
 availability-check identity by replaying authoritative supplemental records.
@@ -2641,7 +2642,8 @@ metric target resolution.
 
 The Physical Disks surface reads wearout through the same evidence boundary the
 server applies. `-1` is unreported and renders as a muted placeholder, a `0`
-from an endurance-reporting device is a spent disk and renders critical, and a
+from an endurance-reporting device, or one marked `wearoutSpent`, is a spent disk
+and renders critical, and a
 `0` from a rotational or untyped disk is absence rather than a fault.
 
 An external availability probe that stops reporting contributes only

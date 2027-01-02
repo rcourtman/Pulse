@@ -436,8 +436,9 @@ func (s *GuestMetadataStore) Get(guestID string) *GuestMetadata {
 // 3. node-vmid (e.g., "minipc-201") - standalone format
 func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node string, vmID int) *GuestMetadata {
 	s.mu.RLock()
-	if meta, exists := s.metadata[guestID]; exists {
-		result := cloneGuestMetadata(meta)
+	existing, exists := s.metadata[guestID]
+	if exists && hasGuestOperatorMetadata(existing) {
+		result := cloneGuestMetadata(existing)
 		s.mu.RUnlock()
 		return result
 	}
@@ -445,9 +446,10 @@ func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node stri
 	// queue behind an unrelated background snapshot's disk write.
 	vmIDText := strconv.Itoa(vmID)
 	hasSource := !s.closed.Load() && s.guestMigrationSourceLocked(guestID, instance, node, vmIDText) != ""
+	result := cloneGuestMetadata(existing)
 	s.mu.RUnlock()
 	if !hasSource {
-		return nil
+		return result
 	}
 
 	s.writeMu.Lock()
@@ -457,14 +459,15 @@ func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node stri
 	if s.closed.Load() {
 		return nil
 	}
-	if current, exists := s.metadata[guestID]; exists {
+	current := s.metadata[guestID]
+	if hasGuestOperatorMetadata(current) {
 		return cloneGuestMetadata(current)
 	}
 	// A concurrent mutation could have changed either key while we waited.
 	// Select again in the same order under both locks.
 	legacyID := s.guestMigrationSourceLocked(guestID, instance, node, vmIDText)
 	if legacyID == "" {
-		return nil
+		return cloneGuestMetadata(current)
 	}
 
 	log.Info().
@@ -474,6 +477,10 @@ func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node stri
 
 	migrated := cloneGuestMetadata(s.metadata[legacyID])
 	migrated.ID = guestID
+	if current != nil && current.LastKnownType != "" {
+		migrated.LastKnownName = current.LastKnownName
+		migrated.LastKnownType = current.LastKnownType
+	}
 	s.metadata[guestID] = migrated
 	delete(s.metadata, legacyID)
 	// Persist while holding the store lock. save() assumes locked access.
@@ -487,18 +494,35 @@ func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node stri
 	return cloneGuestMetadata(migrated)
 }
 
+// hasGuestOperatorMetadata reports whether a record holds anything a person
+// entered, as opposed to only the name and type remembered by polling.
+func hasGuestOperatorMetadata(meta *GuestMetadata) bool {
+	return meta != nil && (meta.CustomURL != "" || meta.Description != "" ||
+		len(meta.Tags) > 0 || len(meta.Notes) > 0 || len(meta.IgnoredMetrics) > 0)
+}
+
 // guestMigrationSourceLocked requires s.mu held for reading or writing.
+//
+// Releases before #1669 left a record behind on every node a guest had
+// visited, most of them holding only its name. Such a record under the current
+// key must not hide what the operator entered while the guest ran elsewhere,
+// so it gives way to a record that has operator fields.
 func (s *GuestMetadataStore) guestMigrationSourceLocked(guestID, instance, node, vmID string) string {
+	_, targetExists := s.metadata[guestID]
+	usable := func(id string) bool {
+		meta := s.metadata[id]
+		return meta != nil && (!targetExists || hasGuestOperatorMetadata(meta))
+	}
 	if instance != node {
-		if id := instance + "-" + node + "-" + vmID; s.metadata[id] != nil {
+		if id := instance + "-" + node + "-" + vmID; usable(id) {
 			return id
 		}
 	}
-	if id := instance + "-" + vmID; s.metadata[id] != nil {
+	if id := instance + "-" + vmID; usable(id) {
 		return id
 	}
 	if instance != node {
-		if id := node + "-" + vmID; s.metadata[id] != nil {
+		if id := node + "-" + vmID; usable(id) {
 			return id
 		}
 	}
@@ -507,11 +531,13 @@ func (s *GuestMetadataStore) guestMigrationSourceLocked(guestID, instance, node,
 	// consider node-scoped keys for this exact instance and VMID.
 	prefix := instance + ":"
 	suffix := ":" + vmID
-	for id, meta := range s.metadata {
-		if meta == nil || id == guestID || len(id) <= len(prefix)+len(suffix) {
+	best := ""
+	bestHasOperatorFields := false
+	for id := range s.metadata {
+		if id == guestID || len(id) <= len(prefix)+len(suffix) {
 			continue
 		}
-		if !strings.HasPrefix(id, prefix) || !strings.HasSuffix(id, suffix) {
+		if !strings.HasPrefix(id, prefix) || !strings.HasSuffix(id, suffix) || !usable(id) {
 			continue
 		}
 		// The middle segment must be exactly one node name: an ID with more
@@ -520,9 +546,14 @@ func (s *GuestMetadataStore) guestMigrationSourceLocked(guestID, instance, node,
 		if middle == "" || strings.Contains(middle, ":") {
 			continue
 		}
-		return id
+		// Prefer entered data over a name-only leftover, then a stable order.
+		hasOperatorFields := hasGuestOperatorMetadata(s.metadata[id])
+		if best == "" || (hasOperatorFields && !bestHasOperatorFields) ||
+			(hasOperatorFields == bestHasOperatorFields && id < best) {
+			best, bestHasOperatorFields = id, hasOperatorFields
+		}
 	}
-	return ""
+	return best
 }
 
 // GetAll retrieves all guest metadata
@@ -556,6 +587,9 @@ func (s *GuestMetadataStore) Set(guestID string, meta *GuestMetadata) error {
 	clone.ID = guestID
 	previous, existed := s.metadata[guestID]
 	s.metadata[guestID] = clone
+	if !hasGuestOperatorMetadata(clone) {
+		s.dropGuestLeftoversLocked(guestID)
+	}
 
 	// Save to disk. A record the file has no room for is not kept in memory
 	// either, or every later save would be refused along with it.
@@ -582,10 +616,31 @@ func (s *GuestMetadataStore) Delete(guestID string) error {
 		return ErrGuestMetadataStoreClosed
 	}
 
+	s.dropGuestLeftoversLocked(guestID)
 	delete(s.metadata, guestID)
 
 	// Save to disk
 	return s.save()
+}
+
+// dropGuestLeftoversLocked removes what earlier releases kept for a Proxmox
+// guest under other keys. Someone who clears a guest's fields has seen its
+// current record, so GetWithLegacyMigration must not bring older ones back.
+func (s *GuestMetadataStore) dropGuestLeftoversLocked(guestID string) {
+	parts := strings.Split(guestID, ":")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" {
+		return
+	}
+	if vmID, err := strconv.Atoi(parts[2]); err != nil || vmID <= 0 {
+		return
+	}
+	for {
+		id := s.guestMigrationSourceLocked(guestID, parts[0], parts[1], parts[2])
+		if id == "" {
+			return
+		}
+		delete(s.metadata, id)
+	}
 }
 
 // ReplaceAll replaces all metadata entries and persists them to disk.

@@ -107,12 +107,20 @@ type ResourceInfo struct {
 	CPUCores      int
 	CPUSockets    int
 	MemoryTotal   int64
-	DiskTotal     int64
-	LoadAverage   []float64
-	Temperature   *float64 // CPU temp if available
-	Tags          []string
-	ClusterName   string
-	IsCluster     bool
+	// MemoryMayIncludeCache means the guest's current memory reading comes from
+	// Proxmox and can count cache the guest can reuse, so a high percentage is
+	// not a sign of memory pressure.
+	MemoryMayIncludeCache bool
+	DiskTotal             int64
+	LoadAverage           []float64
+	Temperature           *float64 // CPU temp if available
+	Tags                  []string
+	ClusterName           string
+	IsCluster             bool
+}
+
+func (r *ResourceInfo) memoryMayIncludeCache() bool {
+	return r != nil && r.MemoryMayIncludeCache
 }
 
 // AlertInfo contains alert information for the report

@@ -5668,6 +5668,12 @@ unchanged. `internal/api/audit_handlers_test.go` pins both methods, duplicate
 aliases, preserved destinations, singleton compatibility and complete-body
 bounds. This proves configuration preservation, not external receiver delivery.
 
+The audit store keeps the accepted addresses in one `audit_config` value. A list
+holds them comma-separated, as every release reads it, unless one contains a
+comma itself: that list is saved as a JSON array, so each address survives a
+restart whole. Both forms are read. `pkg/audit/gap_webhook_settings_test.go`
+pins both.
+
 `isDirectLoopbackRequest` now also requires a local `Host` (`localhost`,
 `*.localhost` or a loopback literal), no reverse-proxy forwarding header and
 no browser request from another origin, and `GetClientIP` reads the right-most
@@ -12988,6 +12994,10 @@ transport, runner admission or durable receipts returns the existing
 same readiness. The executor has no raw-command fallback. Its typed receipt's
 `MutationCompleted` establishes execution completion separately from readback,
 and a status-only reboot read remains inconclusive.
+Without it, a receipt whose mutation started is execution `inconclusive` with
+`possible_partial_effect`, and one refused before that is `not_run` with the
+agent's refusal code. The agent reports a plain refusal by Proxmox and an
+interrupted command the same way, so neither is called `failed`.
  The node agent remains the executor, while the API
 composition root injects the tenant-scoped monitoring client as a direct
 Proxmox control-plane observer. Fresh, identity-matched control-plane reads use
@@ -16042,6 +16052,7 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 
 - `GET /api/config/nodes` always serializes normalized, non-null arrays (`[]` when unset) via `NodeResponse.NormalizeCollections()`.
 - `POST /api/config/nodes` and `PUT /api/config/nodes/{id}` validate entries (max 256 items, max 255 bytes per node name, no NUL/CR/LF control characters; invalid inputs return `400` without mutating saved config) and normalize via `config.NormalizePVENodeFilterList` (trim, drop empty, case-insensitive deduplication).
+- A rename to the name of another connection of the same type returns `409`, because readings, metrics and alerts are keyed by connection name (`Pulse#891`).
 - Omitting `includeNodes` or `excludeNodes` on `PUT` preserves existing saved filters for backward compatibility; sending `[]` or `null` explicitly clears the field.
 
 Verified by `TestPVENodeFilterCRUDAndValidation`.

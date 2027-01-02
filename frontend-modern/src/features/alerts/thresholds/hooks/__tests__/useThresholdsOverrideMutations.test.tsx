@@ -793,6 +793,51 @@ describe('useThresholdsOverrideMutations', () => {
     });
   });
 
+  // The row shows the mute it inherits from its Proxmox node. Saving a limit
+  // stores an override for the Machine, which must not turn its alerts on.
+  it('saveEdit keeps a Machine muted that inherits the mute from its node', () => {
+    const harness = buildTableProps(createSignal<any[]>([]));
+    const machine: TableResource = {
+      id: 'agent-1',
+      overrideStorageId: 'agent:agent-1',
+      overrideIdCandidates: ['agent:agent-1'],
+      name: 'pve1',
+      type: 'agent',
+      resourceType: 'System',
+      defaults: { cpu: 80 },
+      thresholds: {},
+      linkedMachine: true,
+      linkedNodeDisabled: true,
+      hasOverride: false,
+      disabled: true,
+    };
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: harness.props,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [machine],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [],
+          dockerContainersFlat: () => [],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({ cpu: 92 }),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result.saveEdit('agent-1');
+    expect(harness.rawOverridesConfig()).toEqual({
+      'agent:agent-1': { cpu: { clear: 87, trigger: 92 }, disabled: true },
+    });
+  });
+
   it('saveEdit uses dockerDisableConnectivity for Docker containers and avoids stamping disableConnectivity on threshold-only edits', () => {
     // Case 1: Docker offline alerts globally OFF, Proxmox guest offline alerts ON.
     // A Docker container with explicit poweredOffSeverity must keep disableConnectivity: false.

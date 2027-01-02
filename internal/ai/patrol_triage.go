@@ -26,6 +26,8 @@ type TriageFlag struct {
 	// under, empty when ResourceID resolves to no runtime resource. The
 	// triage tables show it so a model does not guess one.
 	ReportID string
+	// forecast is true for when a disk will be full, not how full it is.
+	forecast bool
 }
 
 // TriageResult is the output of deterministic triage.
@@ -93,7 +95,7 @@ func (p *PatrolService) runDeterministicTriageState(
 	}
 	flags = append(flags, triageThresholdChecksState(snap, scopedSet, thresholds)...)
 	flags = append(flags, triageAnomalyChecks(intel)...)
-	flags = append(flags, triageBackupChecksState(snap, scopedSet)...)
+	flags = append(flags, triageBackupChecks(p.withBackupHistory(patrolGuestInventoryRows(snap, scopedSet, nil)))...)
 	flags = append(flags, triageDiskHealthChecksState(snap, scopedSet)...)
 	flags = append(flags, triageContainerHealthChecksState(snap, scopedSet)...)
 	flags = append(flags, triageContainerRestartChecksState(snap, scopedSet)...)
@@ -389,16 +391,23 @@ func triageThresholdChecksState(snap patrolRuntimeState, scopedSet map[string]bo
 				Threshold:    threshold,
 			})
 		}
-		if sev, threshold := triageCriticalWarnWatchSeverity(guest.disk, thresholds.GuestDiskCrit, thresholds.GuestDiskWarn, thresholds.GuestDiskWatch); sev != "" {
+		disk, where := guest.disk, ""
+		if guest.fullest > disk {
+			disk = guest.fullest
+			if guest.fullestWhere != "" {
+				where = " on " + patrolSummaryInline(guest.fullestWhere)
+			}
+		}
+		if sev, threshold := triageCriticalWarnWatchSeverity(disk, thresholds.GuestDiskCrit, thresholds.GuestDiskWarn, thresholds.GuestDiskWatch); sev != "" {
 			flags = append(flags, TriageFlag{
 				ResourceID:   guest.id,
 				ResourceName: guest.name,
 				ResourceType: resourceType,
 				Category:     "capacity",
 				Severity:     sev,
-				Reason:       fmt.Sprintf("Disk at %.0f%% (threshold: %.0f%%)", guest.disk, threshold),
+				Reason:       fmt.Sprintf("Disk at %.0f%%%s (threshold: %.0f%%)", disk, where, threshold),
 				Metric:       "disk",
-				Value:        guest.disk,
+				Value:        disk,
 				Threshold:    threshold,
 			})
 		}
@@ -450,8 +459,13 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			resourceName = anomaly.ResourceID
 		}
 
-		current := triageNormalizePercent(anomaly.CurrentValue, anomaly.Metric)
-		baselineMean := triageNormalizePercent(anomaly.BaselineMean, anomaly.Metric)
+		current, baselineMean := anomaly.CurrentValue, anomaly.BaselineMean
+		// Both are fractions or neither is: an idle guest's half a percent
+		// beside a high reading is a percentage already.
+		if baselineMean <= 1 && current <= 1 {
+			current = triageNormalizePercent(current, anomaly.Metric)
+			baselineMean = triageNormalizePercent(baselineMean, anomaly.Metric)
+		}
 
 		flags = append(flags, TriageFlag{
 			ResourceID:   anomaly.ResourceID,
@@ -459,8 +473,8 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			ResourceType: triageResourceType(anomaly.ResourceType, anomaly.ResourceID),
 			Category:     "anomaly",
 			Severity:     flagSeverity,
-			Reason: fmt.Sprintf("%s at %.0f%% vs baseline %.0f%% (z-score %.1f)",
-				triageMetricLabel(anomaly.Metric), current, baselineMean, anomaly.ZScore),
+			Reason: fmt.Sprintf("%s at %.0f%% vs baseline %s (z-score %.1f)",
+				triageMetricLabel(anomaly.Metric), current, triageBaselinePercent(baselineMean), anomaly.ZScore),
 			Metric:    anomaly.Metric,
 			Value:     current,
 			Threshold: baselineMean,
@@ -485,19 +499,20 @@ func triageAnomalyChecks(intel seedIntelligence) []TriageFlag {
 			Severity:     severity,
 			Reason: fmt.Sprintf("%s will be full in %d days (%+.1f%%/day)",
 				triageMetricLabel(f.metric), f.daysToFull, f.dailyChange),
-			Metric: f.metric,
-			Value:  triageNormalizePercent(f.current, f.metric),
+			Metric:   f.metric,
+			Value:    triageNormalizePercent(f.current, f.metric),
+			forecast: true,
 		})
 	}
 
 	return flags
 }
 
-func triageBackupChecksState(snap patrolRuntimeState, scopedSet map[string]bool) []TriageFlag {
+func triageBackupChecks(guests []patrolGuestInventoryRow) []TriageFlag {
 	flags := make([]TriageFlag, 0)
 	now := time.Now()
-	for _, guest := range patrolGuestInventoryRows(snap, scopedSet, nil) {
-		if guest.backupsUnseen || !strings.EqualFold(guest.status, "running") {
+	for _, guest := range guests {
+		if guest.backupsUnseen || guest.backupsExcluded || !strings.EqualFold(guest.status, "running") {
 			continue
 		}
 		resourceType := "system-container"
@@ -695,9 +710,16 @@ func deduplicateTriageFlags(flags []TriageFlag) []TriageFlag {
 	for _, flag := range flags {
 		key := triageDedupKey(flag)
 		if idx, ok := indexByKey[key]; ok {
-			if triageSeverityRank(flag.Severity) > triageSeverityRank(result[idx].Severity) {
-				result[idx] = flag
+			kept, other := result[idx], flag
+			if triageSeverityRank(flag.Severity) > triageSeverityRank(kept.Severity) {
+				kept, other = flag, kept
 			}
+			if kept.forecast != other.forecast {
+				// How full it is and when it will be full are both worth telling.
+				kept.Reason += "; " + other.Reason
+				kept.forecast = false
+			}
+			result[idx] = kept
 			continue
 		}
 
@@ -1049,6 +1071,15 @@ func triageSeverityRank(severity string) int {
 	default:
 		return 0
 	}
+}
+
+// triageBaselinePercent keeps a decimal for an idle resource, whose baseline
+// would otherwise read as 0%.
+func triageBaselinePercent(mean float64) string {
+	if mean < 1 {
+		return fmt.Sprintf("%.1f%%", mean)
+	}
+	return fmt.Sprintf("%.0f%%", mean)
 }
 
 func triageNormalizePercent(value float64, metric string) float64 {

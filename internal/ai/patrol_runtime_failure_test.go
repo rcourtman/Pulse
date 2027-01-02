@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -604,5 +605,22 @@ func TestRunScopedPatrolResolvesPreviousRuntimeFailureOnSuccess(t *testing.T) {
 	}
 	if runs[0].ResolvedFindings != 1 {
 		t.Fatalf("expected scoped run to record resolved runtime finding, got %d", runs[0].ResolvedFindings)
+	}
+}
+
+func TestPatrolRuntimeFailureFromError_ExplainsOutputLimit(t *testing.T) {
+	t.Parallel()
+	// "max_tokens" must not read as a billing problem.
+	for _, stop := range []string{"length", "max_tokens"} {
+		failure := patrolRuntimeFailureFromError(fmt.Errorf("agentic patrol failed: Patrol model exhausted its output budget twice before completing a finding decision (last stop reason %q)", stop))
+		if failure.Cause != PatrolFailureCauseOutputLimitReached {
+			t.Fatalf("%s: cause = %q", stop, failure.Cause)
+		}
+		if !strings.Contains(failure.Recommendation, "How much the model thinks") {
+			t.Fatalf("%s: recommendation = %q", stop, failure.Recommendation)
+		}
+		if !strings.Contains(failure.Detail, stop) || strings.Contains(failure.Detail, "credits") {
+			t.Fatalf("%s: detail = %q", stop, failure.Detail)
+		}
 	}
 }

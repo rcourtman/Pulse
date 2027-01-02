@@ -283,7 +283,8 @@ const readNumberDefaults = <T extends Record<string, number>>(
 const buildTimeThresholds = (
   source?: Partial<Record<TimeThresholdKey, number>>,
 ): Record<TimeThresholdKey, number> => {
-  const out = {} as Record<TimeThresholdKey, number>;
+  // Keep delays this page does not know, such as "all": a save replaces the set.
+  const out = { ...source } as Record<TimeThresholdKey, number>;
   for (const key of TIME_THRESHOLD_KEYS) {
     out[key] = source?.[key] ?? DEFAULT_DELAY_SECONDS;
   }

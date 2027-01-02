@@ -28,6 +28,7 @@ type vmFSInfoCacheEntry struct {
 type vmFSInfoRead struct {
 	observedAt time.Time
 	reused     bool
+	held       bool // Only this command was held back; the guest's others may still run.
 }
 
 // Falling uptime means the guest restarted between polls, which no stopped

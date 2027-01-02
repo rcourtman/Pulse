@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -201,5 +203,57 @@ func TestClassifyClusterPeerFailure(t *testing.T) {
 				t.Fatalf("classifyClusterPeerFailure() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Runs the real command path against a stub ssh executable that follows
+// OpenSSH's identity rule (only -i identities are offered) and prints its
+// complaint about an unusable key on stderr, as OpenSSH does at
+// LogLevel=ERROR. The peer trusts only the RSA key, so its reading must
+// survive that warning.
+func TestCollectPeerSensors_StubSSHUsesTrustedKeyDespiteKeyWarning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stub ssh is a shell script")
+	}
+	dir := t.TempDir()
+	argsFile := filepath.Join(dir, "args")
+	stub := `#!/bin/sh
+printf '%s\n' "$*" >> "$STUB_SSH_ARGS"
+trusted=no
+while [ $# -gt 0 ]; do
+  if [ "$1" = -i ]; then
+    case "$2" in
+      */id_ed25519) echo "Permissions 0644 for '$2' are too open." >&2; echo "This private key will be ignored." >&2 ;;
+      */id_rsa) trusted=yes ;;
+    esac
+    shift
+  fi
+  shift
+done
+[ "$trusted" = yes ] || { echo "root@10.0.0.2: Permission denied (publickey,password)." >&2; exit 255; }
+echo '{"coretemp-isa-0000":{"Adapter":"ISA adapter","Package id 0":{"temp1_input":48.000}}}'
+`
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("STUB_SSH_ARGS", argsFile)
+
+	a := &Agent{logger: zerolog.Nop(), collector: &defaultCollector{}}
+	peer := clusterPeer{Name: "pve2", IP: "10.0.0.2", Online: true}
+
+	if _, err := a.collectPeerSensors(context.Background(), peer, []string{"/root/.ssh/id_ed25519"}); err == nil {
+		t.Fatal("the untrusted Ed25519 key alone must be refused")
+	}
+	got, err := a.collectPeerSensors(context.Background(), peer, []string{"/root/.ssh/id_ed25519", "/root/.ssh/id_rsa"})
+	if err != nil {
+		t.Fatalf("peer trusting only the RSA key: %v", err)
+	}
+	if got.TemperatureCelsius["cpu_package"] != 48 {
+		t.Fatalf("peer temperatures = %+v, want cpu_package 48", got.TemperatureCelsius)
+	}
+	args, _ := os.ReadFile(argsFile)
+	if !strings.Contains(string(args), "-i /root/.ssh/id_ed25519 -i /root/.ssh/id_rsa") {
+		t.Fatalf("ssh arguments = %s", args)
 	}
 }

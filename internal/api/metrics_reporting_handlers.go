@@ -1081,6 +1081,15 @@ func reportDiskTemperature(pd unifiedresources.PhysicalDiskMeta) int {
 	return pd.Temperature
 }
 
+// reportMemoryMayIncludeCache reads the guest's memory source as Patrol and
+// memory alerts do. Stored samples carry no source, so the current one speaks
+// for the report's period.
+func reportMemoryMayIncludeCache(memory models.Memory, kind unifiedresources.GuestMemoryKind) bool {
+	return unifiedresources.QualifyGuestMemoryForKind(
+		memory.Usage, memory.Observation, !memory.UsageUnavailable, kind, time.Now(),
+	).MayIncludeCache
+}
+
 // enrichVMReport adds VM-specific data to the report request
 func (h *ReportingHandlers) enrichVMReport(ctx context.Context, orgID string, req *reporting.MetricReportRequest, snapshot reportingEnrichmentSnapshot, start, end time.Time) {
 	// Find the VM
@@ -1097,18 +1106,19 @@ func (h *ReportingHandlers) enrichVMReport(ctx context.Context, orgID string, re
 
 	// Build resource info
 	req.Resource = &reporting.ResourceInfo{
-		Name:        vm.Name,
-		Status:      vm.Status,
-		Node:        vm.Node,
-		Instance:    vm.Instance,
-		Uptime:      vm.Uptime,
-		OSName:      vm.OSName,
-		OSVersion:   vm.OSVersion,
-		IPAddresses: vm.IPAddresses,
-		CPUCores:    vm.CPUs,
-		MemoryTotal: vm.Memory.Total,
-		DiskTotal:   vm.Disk.Total,
-		Tags:        vm.Tags,
+		Name:                  vm.Name,
+		Status:                vm.Status,
+		Node:                  vm.Node,
+		Instance:              vm.Instance,
+		Uptime:                vm.Uptime,
+		OSName:                vm.OSName,
+		OSVersion:             vm.OSVersion,
+		IPAddresses:           vm.IPAddresses,
+		CPUCores:              vm.CPUs,
+		MemoryTotal:           vm.Memory.Total,
+		MemoryMayIncludeCache: reportMemoryMayIncludeCache(vm.Memory, unifiedresources.GuestMemoryProxmoxVM),
+		DiskTotal:             vm.Disk.Total,
+		Tags:                  vm.Tags,
 	}
 
 	// Find alerts for this VM
@@ -1377,17 +1387,18 @@ func (h *ReportingHandlers) enrichContainerReport(ctx context.Context, orgID str
 
 	// Build resource info
 	req.Resource = &reporting.ResourceInfo{
-		Name:        ct.Name,
-		Status:      ct.Status,
-		Node:        ct.Node,
-		Instance:    ct.Instance,
-		Uptime:      ct.Uptime,
-		OSName:      ct.OSName,
-		IPAddresses: ct.IPAddresses,
-		CPUCores:    ct.CPUs,
-		MemoryTotal: ct.Memory.Total,
-		DiskTotal:   ct.Disk.Total,
-		Tags:        ct.Tags,
+		Name:                  ct.Name,
+		Status:                ct.Status,
+		Node:                  ct.Node,
+		Instance:              ct.Instance,
+		Uptime:                ct.Uptime,
+		OSName:                ct.OSName,
+		IPAddresses:           ct.IPAddresses,
+		CPUCores:              ct.CPUs,
+		MemoryTotal:           ct.Memory.Total,
+		MemoryMayIncludeCache: reportMemoryMayIncludeCache(ct.Memory, unifiedresources.GuestMemoryProxmoxContainer),
+		DiskTotal:             ct.Disk.Total,
+		Tags:                  ct.Tags,
 	}
 
 	// Find alerts for this container
