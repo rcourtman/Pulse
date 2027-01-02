@@ -22,6 +22,7 @@ import { getAIProviderDisplayName } from '@/utils/aiProviderPresentation';
 import {
   AI_COST_ASSISTANT_USE_CASE_LABEL,
   AI_COST_BUDGET_LABEL,
+  AI_COST_BUDGET_NO_ESTIMATE,
   AI_COST_DAILY_TOKEN_EMPTY_STATE,
   AI_COST_DAILY_USD_EMPTY_STATE,
   AI_COST_EMPTY_STATE,
@@ -32,6 +33,7 @@ import {
   AI_COST_RESET_HISTORY_LABEL,
   buildAICostExportFilename,
   getAICostBudgetNote,
+  getAICostBudgetReachedMessage,
   getAICostExportHistoryErrorMessage,
   getAICostLoadingState,
   getAICostRefreshErrorMessage,
@@ -59,6 +61,15 @@ const OptionalUSD: Component<{ value: number | null }> = (props) => (
     {usdFormatter.format(props.value ?? 0)}
   </Show>
 );
+
+const hasKnownPricing = (data: AICostSummary | null) =>
+  data?.provider_models.some((pm) => pm.pricing_known) ?? false;
+
+const knownSpendUSD = (data: AICostSummary | null) =>
+  data && hasKnownPricing(data) ? (data.totals.estimated_usd ?? 0) : null;
+
+// The window Pulse checks the budget over, whatever range is on screen.
+const BUDGET_DAYS = 30;
 
 const USE_CASE_CARDS = [
   { key: 'chat', label: AI_COST_ASSISTANT_USE_CASE_LABEL },
@@ -114,14 +125,13 @@ export const AICostDashboard: Component = () => {
   const [resetting, setResetting] = createSignal(false);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [summary, setSummary] = createSignal<AICostSummary | null>(null);
+  const [budgetSummary, setBudgetSummary] = createSignal<AICostSummary | null>(null);
   const [showAllModels, setShowAllModels] = createSignal(false);
   let requestSeq = 0;
   let disposed = false;
   const busy = () => loading() || resetting();
 
-  const anyPricingKnown = createMemo(
-    () => summary()?.provider_models.some((pm) => pm.pricing_known) ?? false,
-  );
+  const anyPricingKnown = createMemo(() => hasKnownPricing(summary()));
 
   const unpricedProviderModels = createMemo(() =>
     (summary()?.provider_models ?? []).filter(
@@ -129,10 +139,7 @@ export const AICostDashboard: Component = () => {
     ),
   );
 
-  const estimatedTotalUSD = createMemo(() => {
-    const data = summary();
-    return data && anyPricingKnown() ? (data.totals.estimated_usd ?? 0) : null;
-  });
+  const estimatedTotalUSD = createMemo(() => knownSpendUSD(summary()));
 
   const useCaseMap = createMemo(() => {
     const map = new Map<string, { tokens: number; usd: number; pricingKnown: boolean }>();
@@ -195,9 +202,13 @@ export const AICostDashboard: Component = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await AIAPI.getCostSummary(rangeDays);
+      const [data, budgetData] = await Promise.all([
+        AIAPI.getCostSummary(rangeDays),
+        rangeDays === BUDGET_DAYS ? null : AIAPI.getCostSummary(BUDGET_DAYS),
+      ]);
       if (disposed || seq !== requestSeq || (getOrgID() || 'default') !== expectedOrg) return;
       setSummary(data);
+      setBudgetSummary(budgetData ?? data);
     } catch (err) {
       if (disposed || seq !== requestSeq || (getOrgID() || 'default') !== expectedOrg) return;
       logger.error('[AICostDashboard] Failed to load cost summary:', err);
@@ -219,6 +230,7 @@ export const AICostDashboard: Component = () => {
   const unsubscribeOrg = eventBus.on('org_switched', () => {
     ++requestSeq;
     setSummary(null);
+    setBudgetSummary(null);
     setLoadError(null);
     setShowAllModels(false);
     void loadSummary(days());
@@ -241,19 +253,12 @@ export const AICostDashboard: Component = () => {
     return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
   });
 
-  // Effective window of the figures on screen: retention-clamped, and kept on
-  // the last loaded range when a newly clicked range fails to load.
-  const shownDays = () => summary()?.effective_days || summary()?.days || days();
-
-  const budgetForRange = createMemo(() => {
-    const budget30d = parsedBudgetUSD30d();
-    return budget30d == null ? null : (budget30d * shownDays()) / 30;
-  });
-
-  // Match backend enforceBudget, which pauses AI calls once spend reaches budget.
+  // Match backend enforceBudget, which pauses AI calls once the last 30 days of
+  // spend reach the whole budget.
+  const budgetSpendUSD = createMemo(() => knownSpendUSD(budgetSummary()));
   const budgetReached = createMemo(() => {
-    const budget = budgetForRange();
-    const usd = estimatedTotalUSD();
+    const budget = parsedBudgetUSD30d();
+    const usd = budgetSpendUSD();
     return budget != null && usd != null && usd >= budget;
   });
 
@@ -374,9 +379,10 @@ export const AICostDashboard: Component = () => {
             role="alert"
             class="text-xs px-3 py-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25 text-red-900 dark:text-red-100"
           >
-            Estimated spend ({formatUSD(estimatedTotalUSD() ?? 0)}){' '}
-            {(estimatedTotalUSD() ?? 0) > (budgetForRange() ?? 0) ? 'is above' : 'has reached'} your
-            budget ({formatUSD(budgetForRange() ?? 0)}).
+            {getAICostBudgetReachedMessage(
+              formatUSD(budgetSpendUSD() ?? 0),
+              formatUSD(parsedBudgetUSD30d() ?? 0),
+            )}
           </div>
         </Show>
 
@@ -438,8 +444,10 @@ export const AICostDashboard: Component = () => {
                     <OptionalUSD value={parsedBudgetUSD30d()} />
                   </div>
                   <div class="text-[11px] text-muted mt-0.5">
-                    <Show when={budgetForRange() != null} fallback={<span>No budget set</span>}>
-                      {getAICostBudgetNote(shownDays())} {formatUSD(budgetForRange() ?? 0)}
+                    <Show when={parsedBudgetUSD30d() != null} fallback="No budget set">
+                      {budgetSpendUSD() == null
+                        ? AI_COST_BUDGET_NO_ESTIMATE
+                        : getAICostBudgetNote(formatUSD(budgetSpendUSD() ?? 0))}
                     </Show>
                   </div>
                 </div>
