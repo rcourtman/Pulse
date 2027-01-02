@@ -91,6 +91,8 @@ export interface AISettings {
   oauth_connected: boolean; // true if legacy OAuth tokens are stored
   // Patrol settings for token efficiency
   patrol_interval_minutes?: number; // Patrol interval in minutes (0 = disabled, minimum 10)
+  patrol_time_of_day?: string; // Local time ("15:04") Patrol runs at; absent when it runs on the interval alone
+  patrol_timezone?: string; // IANA zone of patrol_time_of_day
   patrol_enabled?: boolean; // Legacy/server-authored patrol runtime toggle still surfaced by the API
   alert_triggered_analysis?: boolean; // true if AI should analyze when alerts fire
   patrol_event_triggers_enabled?: boolean; // legacy aggregate toggle, true if any scoped Patrol trigger source is enabled
@@ -233,6 +235,8 @@ export interface AISettingsUpdateRequest {
   auto_fix_model?: string; // Model for Patrol fix actions
   // Patrol settings for token efficiency
   patrol_interval_minutes?: number; // Custom interval in minutes (0 = disabled, minimum 10)
+  patrol_time_of_day?: string; // Needs an interval of whole days; '' clears it
+  patrol_timezone?: string; // IANA zone of patrol_time_of_day
   patrol_enabled?: boolean; // Legacy/server-authored patrol runtime toggle still accepted by the API
   alert_triggered_analysis?: boolean; // true if AI should analyze when alerts fire
   patrol_event_triggers_enabled?: boolean; // legacy aggregate toggle, applies to both scoped Patrol trigger sources

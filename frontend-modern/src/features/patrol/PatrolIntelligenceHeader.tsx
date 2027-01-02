@@ -323,7 +323,12 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
                   <span>{selectedAutonomyPolicy().detail}</span>
                 </div>
               </Show>
-              <Show when={!state.shouldShowPatrolSetupOnly() && recency().timestamp}>
+              <Show
+                when={
+                  !state.shouldShowPatrolSetupOnly() &&
+                  (recency().timestamp || state.patrolStatus()?.next_patrol_at)
+                }
+              >
                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug text-muted">
                   <span>
                     {recency().label}:{' '}

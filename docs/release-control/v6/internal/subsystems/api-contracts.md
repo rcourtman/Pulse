@@ -1195,6 +1195,17 @@ boundary; full configapi PTY/tool/privacy/caller tests exercise the commands.
 Browser acceptance must use the actual producer fields through their existing
 setup/agent consumers, not a frontend-file guard skip or fabricated commands.
 
+### AI settings carry an optional Patrol time of day
+
+`patrol_time_of_day` (24-hour `HH:MM`) and `patrol_timezone` (IANA, never
+`Local`) are optional on `/api/settings/ai` and its update. They are valid only
+with a `patrol_interval_minutes` of whole days: sending a time with any other
+interval, or a time or zone that does not parse, returns `400` and saves nothing.
+A later change to such an interval clears both. Responses omit them when unset,
+so installs on a plain interval see the same payload as before. The next run
+stays `next_patrol_at` on `/api/ai/patrol/status`, and `patrol_enabled` keeps its
+meaning. `TestAISettingsHandler_PatrolTimeOfDay` pins this.
+
 ### Patrol setup panel reuses existing AI endpoints
 
 The Patrol page setup panel adds no endpoint or payload field. It calls

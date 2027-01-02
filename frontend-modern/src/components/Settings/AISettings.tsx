@@ -7,6 +7,8 @@ import {
 } from '@/components/Settings/AIModelSelectionSection';
 import { AIProviderRuntimeControlsSection } from '@/components/Settings/AIRuntimeControlsSection';
 import { AISettingsStatusAndActions } from '@/components/Settings/AISettingsStatusAndActions';
+import { patrolIntervalAllowsTimeOfDay } from '@/components/Settings/aiSettingsModel';
+import { PatrolTimeOfDaySetting } from '@/components/Settings/PatrolTimeOfDaySetting';
 import {
   normalizePatrolReasoningEffort,
   useAISettingsState,
@@ -194,6 +196,15 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           <p class="text-xs font-medium text-base-content">Current setting</p>
           <p class="mt-1 text-sm text-muted">
             {formatPatrolInterval(props.state.form.patrolIntervalMinutes)}
+            <Show
+              when={
+                props.state.form.patrolTimeOfDay &&
+                patrolIntervalAllowsTimeOfDay(props.state.form.patrolIntervalMinutes)
+              }
+            >
+              {' '}
+              at {props.state.form.patrolTimeOfDay} ({props.state.form.patrolTimezone})
+            </Show>
           </p>
           <Show when={getPatrolCostPresentation(props.state.patrolCostPreview())}>
             {(cost) => (
@@ -219,6 +230,8 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
             )}
           </Show>
         </div>
+
+        <PatrolTimeOfDaySetting state={props.state} />
       </div>
 
       <div class="space-y-3">

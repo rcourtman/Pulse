@@ -94,6 +94,22 @@ describe('docsLinks', () => {
     expect(instructions).toContain('Skip the stopped-container copy below.');
   });
 
+  it('explains a set Patrol time in the AI guide and its API fields', () => {
+    const section = (guide: string, heading: string) => {
+      const article = document.createElement('article');
+      const body = shippedGuide(guide).split(`### ${heading}\n`)[1].split('\n### ')[0];
+      article.innerHTML = renderDocMarkdown(`### ${heading}\n${body}`, guide.replace('.md', ''));
+      return article;
+    };
+    expect(shippedGuide('AI.md')).toContain('(#run-at-a-set-time)');
+    expect(
+      section('AI.md', 'Run at a set time').querySelector('#run-at-a-set-time'),
+    ).not.toBeNull();
+    const fields = section('API.md', 'Update AI Settings').textContent;
+    expect(fields).toContain('patrol_time_of_day');
+    expect(fields).toContain('patrol_timezone');
+  });
+
   const memoryFAQ = () => {
     const faq = readFileSync(path.join(repoRoot, 'docs', 'FAQ.md'), 'utf8');
     const article = document.createElement('article');

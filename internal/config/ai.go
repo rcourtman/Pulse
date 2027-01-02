@@ -75,6 +75,8 @@ type AIConfig struct {
 	// Patrol settings for background AI monitoring
 	PatrolEnabled          bool   `json:"patrol_enabled"`                     // Enable background AI health patrol
 	PatrolIntervalMinutes  int    `json:"patrol_interval_minutes"`            // How often to run quick patrols (default: 360 = 6 hours)
+	PatrolTimeOfDay        string `json:"patrol_time_of_day,omitempty"`       // Local time ("15:04") to run at, when the interval is a whole number of days
+	PatrolTimezone         string `json:"patrol_timezone,omitempty"`          // IANA zone PatrolTimeOfDay is in
 	PatrolAnalyzeNodes     bool   `json:"patrol_analyze_nodes"`               // Include Proxmox nodes in patrol
 	PatrolAnalyzeGuests    bool   `json:"patrol_analyze_guests"`              // Include VMs/containers in patrol
 	PatrolAnalyzeDocker    bool   `json:"patrol_analyze_docker"`              // Include Docker hosts in patrol
@@ -894,6 +896,43 @@ func (c *AIConfig) GetPatrolInterval() time.Duration {
 	}
 
 	return 6 * time.Hour // default to 6 hours
+}
+
+// PatrolIntervalAllowsTimeOfDay reports whether an interval is a whole number
+// of days, the only ones that come round at the same local time.
+func PatrolIntervalAllowsTimeOfDay(minutes int) bool {
+	return minutes > 0 && minutes%(24*60) == 0
+}
+
+// ParsePatrolTimeOfDay returns the minute of the day for an "15:04" time.
+func ParsePatrolTimeOfDay(value string) (int, error) {
+	parsed, err := time.Parse("15:04", value)
+	if err != nil || len(value) != len("15:04") {
+		return 0, fmt.Errorf("patrol time of day %q is not a 24-hour HH:MM time", value)
+	}
+	return parsed.Hour()*60 + parsed.Minute(), nil
+}
+
+// LoadPatrolTimezone loads an IANA zone. "Local" is refused, because it would
+// follow the server, which in a container is rarely where the operator is.
+func LoadPatrolTimezone(name string) (*time.Location, error) {
+	if name == "" || name == "Local" {
+		return nil, fmt.Errorf("patrol timezone %q is not an IANA time zone", name)
+	}
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("patrol timezone %q: %w", name, err)
+	}
+	return location, nil
+}
+
+// GetPatrolTimeOfDay returns the local time Patrol is pinned to and its zone,
+// or empty strings when it runs on the interval alone.
+func (c *AIConfig) GetPatrolTimeOfDay() (timeOfDay, timezone string) {
+	if c.PatrolTimeOfDay == "" || !PatrolIntervalAllowsTimeOfDay(c.PatrolIntervalMinutes) {
+		return "", ""
+	}
+	return c.PatrolTimeOfDay, c.PatrolTimezone
 }
 
 // IsPatrolEnabled returns true if patrol should run

@@ -355,6 +355,10 @@ export const createInitialProviderHealth = (): Record<AIProvider, ProviderHealth
 });
 
 /** Hosted Pulse leaves ChatGPT out of its registry, because OpenAI allows this sign-in only for self-hosted apps. */
+/** Only an interval of whole days comes round at the same local time. */
+export const patrolIntervalAllowsTimeOfDay = (minutes: number): boolean =>
+  minutes > 0 && minutes % (24 * 60) === 0;
+
 export const isChatGPTSignInOffered = (settings: AISettingsType | null): boolean =>
   Boolean(settings?.providers?.some((provider) => provider.id === 'chatgpt'));
 

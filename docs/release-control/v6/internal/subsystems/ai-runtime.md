@@ -278,9 +278,19 @@ Scoped checks and capped run-history retention cannot move an existing deadline.
 Older stores without a cursor resume from the last successful full run and the
 current interval. Disabled preparation never checkpoints a check that did not run.
 
+An interval of whole days can be pinned to a local time of day in an IANA zone
+(`patrol_schedule.go`). Every deadline is then computed from the calendar day, so
+it keeps its local time across clock changes: a skipped time runs at the end of
+the gap and a repeated time runs once, the first time. A checkpointed deadline is
+resumed, overdue included, only if it is one of the pinned times; otherwise the
+timer takes the next pinned time. The first check waits for the pinned time
+too. Changing the time or zone resets the running timer. A zone that cannot be
+loaded falls back to the plain interval with a warning.
+
 `patrol_schedule_test.go` exercises the real timer loop with Go simulated time,
 including repeated restarts, due/overdue execution, interval changes and first
-startup. History adapter and configuration tests verify file reconstruction,
+startup. `patrol_schedule_pin_test.go` does the same for a pinned time and tables
+both clock changes in several zones. History adapter and configuration tests verify file reconstruction,
 failed-write retry and concurrent history/deadline preservation. Live native
 Patrol and independent workload observations remain necessary for operational
 outcome qualification.

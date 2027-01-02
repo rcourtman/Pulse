@@ -1903,7 +1903,7 @@ func TestInitialPatrolSchedule_IgnoresRecentScopedErrorRun(t *testing.T) {
 		ID: "scoped-error", Type: "scoped", TriggerReason: "alert_fired",
 		CompletedAt: now.Add(-5 * time.Minute), ErrorCount: 1, Status: "error",
 	})
-	next, trigger := p.initialPatrolSchedule(now, 15*time.Minute)
+	next, trigger := p.initialPatrolSchedule(now, patrolSchedule{interval: 15 * time.Minute})
 	if trigger != TriggerReasonStartup || !next.Equal(now) {
 		t.Fatalf("scoped error postponed initial full patrol: next=%v trigger=%s", next, trigger)
 	}
@@ -1917,7 +1917,7 @@ func TestInitialPatrolSchedule_ResumesAfterRecentSuccessfulFullRun(t *testing.T)
 		ID: "full-success", Type: "patrol", TriggerReason: "scheduled",
 		CompletedAt: now.Add(-10 * time.Minute), ResourcesChecked: 1, Status: "healthy",
 	})
-	next, trigger := p.initialPatrolSchedule(now, 15*time.Minute)
+	next, trigger := p.initialPatrolSchedule(now, patrolSchedule{interval: 15 * time.Minute})
 	if trigger != TriggerReasonScheduled || !next.Equal(now.Add(5*time.Minute)) {
 		t.Fatalf("full patrol cadence was not resumed: next=%v trigger=%s", next, trigger)
 	}

@@ -1716,6 +1716,8 @@ suppress stale healthy summary headlines such as `Health A · 100/100` even if
 the last summary payload still looks healthy. Legacy `/ai` entry points must
 redirect into that same Patrol-owned shell rather than preserving a second
 canonical route.
+The header recency line also appears before the first check when the server
+reports a next one, because a schedule pinned to a time of day waits for it.
 That same browser proof now covers where Patrol settings are saved. The
 Patrol page has no settings drawer or popover: Patrol schedule, triggers, and
 the Patrol model override live on Settings > Pulse Intelligence > Patrol

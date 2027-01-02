@@ -1059,6 +1059,7 @@ func (s *Service) patrolConfigFromAIConfig(cfg *config.AIConfig) PatrolConfig {
 
 	patrolCfg.Enabled = cfg.IsPatrolEnabled()
 	patrolCfg.Interval = s.getEffectivePatrolInterval(cfg)
+	patrolCfg.TimeOfDay, patrolCfg.Timezone = cfg.GetPatrolTimeOfDay()
 	patrolCfg.AnalyzeNodes = cfg.PatrolAnalyzeNodes
 	patrolCfg.AnalyzeGuests = cfg.PatrolAnalyzeGuests
 	patrolCfg.AnalyzeDocker = cfg.PatrolAnalyzeDocker

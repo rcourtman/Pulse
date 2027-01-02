@@ -14,6 +14,7 @@ const getModelsMock = vi.fn();
 const testProviderMock = vi.fn();
 const testConnectionMock = vi.fn();
 const runPatrolModelReadinessMock = vi.fn();
+const getPatrolStatusMock = vi.fn();
 const getPatrolCostPreviewMock = vi.fn();
 const getPatrolModelGuidanceMock = vi.fn();
 const fetchAgentCapabilitiesManifestMock = vi.fn();
@@ -56,6 +57,7 @@ vi.mock('@/api/ai', () => ({
 }));
 
 vi.mock('@/api/patrol', () => ({
+  getPatrolStatus: (...args: unknown[]) => getPatrolStatusMock(...args),
   runPatrolModelReadiness: (...args: unknown[]) => runPatrolModelReadinessMock(...args),
 }));
 
@@ -156,6 +158,7 @@ const resetAllMocks = () => {
   testProviderMock.mockReset();
   testConnectionMock.mockReset();
   runPatrolModelReadinessMock.mockReset();
+  getPatrolStatusMock.mockReset().mockResolvedValue({});
   getPatrolCostPreviewMock.mockReset();
   getPatrolModelGuidanceMock.mockReset();
   fetchAgentCapabilitiesManifestMock.mockReset();
@@ -1348,6 +1351,91 @@ describe('AISettings saved values outside the usual choices', () => {
     expect(screen.getByText('Current setting').parentElement).toHaveTextContent('Daily');
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(schedule).toHaveValue('90');
+  });
+
+  describe('a set time of day', () => {
+    const daily = {
+      ...baseSettings(),
+      patrol_interval_minutes: 1440,
+      patrol_time_of_day: '03:00',
+      patrol_timezone: 'America/Toronto',
+    };
+    const saveWith = (settings: Record<string, unknown>) => {
+      getSettingsMock.mockResolvedValue(settings);
+      updateSettingsMock.mockImplementation(async (payload: Record<string, unknown>) => ({
+        ...settings,
+        ...payload,
+      }));
+      renderComponent('patrol');
+    };
+    const save = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
+      await waitFor(() => expect(updateSettingsMock).toHaveBeenCalled());
+      return updateSettingsMock.mock.calls[0][0] as Record<string, unknown>;
+    };
+
+    it('is offered only for whole days and starts at 03:00 in the browser zone', async () => {
+      saveWith({ ...baseSettings(), patrol_interval_minutes: 360 });
+      const schedule = await screen.findByLabelText('How often');
+      await waitFor(() => expect(schedule).toHaveValue('360'));
+      expect(screen.queryByLabelText('Check at a set time')).toBeNull();
+
+      fireEvent.change(schedule, { target: { value: '1440' } });
+      expect(screen.queryByLabelText('Time')).toBeNull();
+      fireEvent.click(screen.getByLabelText('Check at a set time'));
+      expect(screen.getByLabelText('Time')).toHaveValue('03:00');
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '04:30' } });
+      fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Europe/London' } });
+      expect(screen.getByText('Current setting').parentElement).toHaveTextContent(
+        'Daily at 04:30 (Europe/London)',
+      );
+
+      expect(await save()).toMatchObject({
+        patrol_interval_minutes: 1440,
+        patrol_time_of_day: '04:30',
+        patrol_timezone: 'Europe/London',
+      });
+    });
+
+    it('shows the next check the server reports, until the time is edited', async () => {
+      const next = new Date();
+      next.setUTCFullYear(next.getUTCFullYear() + 1, 0, 15);
+      next.setUTCHours(8, 0, 0, 0);
+      getPatrolStatusMock.mockResolvedValue({ next_patrol_at: next.toISOString() });
+      saveWith(daily);
+      expect(await screen.findByTestId('patrol-next-check')).toHaveTextContent(/15.*0?3:00/);
+
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '05:00' } });
+      expect(screen.queryByTestId('patrol-next-check')).toBeNull();
+    });
+
+    it('is left out of a save that does not change it', async () => {
+      saveWith(daily);
+      await screen.findByLabelText('Time');
+      fireEvent.change(screen.getByLabelText('Look right away for'), {
+        target: { value: 'warning' },
+      });
+      const payload = await save();
+      expect(payload).not.toHaveProperty('patrol_time_of_day');
+      expect(payload).not.toHaveProperty('patrol_timezone');
+    });
+
+    it('is cleared by turning it off or choosing a shorter interval', async () => {
+      saveWith(daily);
+      await screen.findByLabelText('Time');
+      fireEvent.click(screen.getByLabelText('Check at a set time'));
+      expect(await save()).toMatchObject({ patrol_time_of_day: '' });
+      cleanup();
+
+      updateSettingsMock.mockClear();
+      saveWith(daily);
+      await screen.findByLabelText('Time');
+      fireEvent.change(screen.getByLabelText('How often'), { target: { value: '720' } });
+      expect(await save()).toMatchObject({
+        patrol_interval_minutes: 720,
+        patrol_time_of_day: '',
+      });
+    });
   });
 
   it('checks the shared default model when Patrol has none of its own', async () => {

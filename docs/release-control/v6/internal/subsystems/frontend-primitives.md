@@ -10856,7 +10856,10 @@ per-run assumption with tokens explained once, 30-day spend against budget,
 and the schedule recommendation. The Patrol schedule select prices each
 preset from the same projection and the schedule card explains a schedule
 that Pulse slowed for a per-token model; a schedule the install already
-chose is never changed. Dollars and prices never derive from model names in
+chose is never changed. For intervals of whole days
+`PatrolTimeOfDaySetting.tsx` also offers a local time and zone, with the zone
+list quiet hours uses, and shows the server's next check only while the form
+matches what is saved. Dollars and prices never derive from model names in
 the settings surface; `useAISettingsState` fetches
 `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` and
 `aiPatrolCostPresentation.ts` owns the copy. `AIModelPicker.test.tsx`,
