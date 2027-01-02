@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "749b8666620b73a311d203f65c2b83c088e5887e",
+  "verified_at": "2027-01-02T03:25:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/AICostDashboard.tsx",
+    "frontend-modern/src/utils/aiCostPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/AICostDashboard.tsx": "aadf02f2a2d0a24e954111fd984afcaafb17bf9cbdf0c5c96b85a2ee4c8301ec",
+    "frontend-modern/src/utils/aiCostPresentation.ts": "8aa31a6bed074392242c972d3651f6e4648b1705d91ff8b319f52008f852bc5a"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/provider"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real Pulse server builds of a22425828e9b (before) and 749b8666620b (after) in Chromium with seeded ai_usage_history.json and a $10 30-day budget at 1440x900 light, 390x844 light, and 390x844 dark. Pulse Intelligence was off and no provider was configured.",
+    "Busy day ($2 today, $4 over 30 days) on 1d: no false warning, and the budget card reads US$4.00 spent in the last 30 days. Before, it warned Estimated spend (US$2.00) is above your budget (US$0.33) and showed Pro-rated for 1d: US$0.33.",
+    "Used up ($0.50 over 7 days, $12 over 30 days) on 7d: red alert banner warns AI calls are paused with 30-day spend (US$12.00) vs budget (US$10.00) and how to resume, and the budget card reads US$12.00 spent in the last 30 days. Before, no warning appeared on 7d.",
+    "Zero horizontal overflow and zero page errors across all 12 before and 12 after readings; all 12 screenshots visually inspected."
+  ],
+  "interactions": [
+    "Signed into real Pulse instances, set the $10 30-day budget via PUT /api/settings/ai/update, navigated to /settings/pulse-intelligence/provider, verified 30d baseline readings, and clicked the Cost range segmented control to switch from 30d to 1d (busy-day) and 30d to 7d (used-up) at 1440 light, 390 light, and 390 dark."
+  ]
+}
