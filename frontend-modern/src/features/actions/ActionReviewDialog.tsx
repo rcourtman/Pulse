@@ -417,8 +417,9 @@ export const ActionReviewDialog: Component<{
   };
 
   const execute = async (approve = false) => {
+    const reviewed = props.detail;
     const action = audit();
-    if (!action || busy()) return;
+    if (!reviewed || !action || busy()) return;
     setPending('execution');
     setError('');
     setReceiptWaitingNote('');
@@ -432,12 +433,24 @@ export const ActionReviewDialog: Component<{
           'Operator approved from Actions review.',
         );
       }
-      await ResourceActionsAPI.executeAction(
+      const outcome = await ResourceActionsAPI.executeAction(
         action.id,
         hash,
         'Operator confirmed execution from Actions review.',
       );
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        const latest = await ResourceActionsAPI.getAction(action.id).catch(() => undefined);
+        if (!latest) {
+          setError(
+            'The action ran, but its latest details could not be loaded. Refresh the action history.',
+          );
+        }
+        // The run answered with its own record. Show it, so that the review
+        // does not offer to approve and run the same action again.
+        await props.onChanged?.(latest ?? { ...reviewed, audit: outcome.audit });
+      }
       notificationStore.success(
         approve
           ? 'Action approved and dispatched. Review the recorded outcome below.'

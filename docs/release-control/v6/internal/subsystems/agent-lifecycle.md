@@ -6627,6 +6627,15 @@ had broken updates on the action runner as well. Proofs: `package_updates_test.g
 The earlier note below still holds for stop, shutdown and reboot: a collector
 is not a runner, and no surface offers a step that connects one.
 
+**A lost connection.** When the connection drops before a guest action's answer
+arrives, Pulse asks the agent for its stored receipt and never sends the action
+again. The attempt does not record which kind of session carried it, so the
+collector's rule applies to every recovered action: the agent's reading is
+evidence, and only Pulse's own Proxmox check confirms the guest's state. A check
+that shows another state proves nothing this late and is left out. Without that
+confirmation Pulse waits until the original request can no longer be checking the
+guest. Proof: `internal/api/proxmox_guest_reconcile_test.go`.
+
 ### A missing action runner is reported, not treated as commands off
 
 A Proxmox guest action refused because no action runner is connected on the
