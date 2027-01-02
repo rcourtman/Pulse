@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Guests on ignored nodes and the cost of a report (1 January 2027)
+
+A guest poll records which guests are on nodes the connection ignores. Their backups on shared storage are left out of the backup list, and the record is dropped with the connection. `AppendHostIdentities` returns hosts in the order of `GetHosts` with only the identity fields filled in, so an accepted report does not copy every other host's disks, sensors and guests. Callers must not change what it returns.
+
 ### Proxmox readings follow what each version really sends (26 December 2026)
 
 A field Proxmox leaves out is an absent reading, never a zero. A node listed

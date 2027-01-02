@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Backups of guests on ignored Proxmox nodes (1 January 2027)
+
+`BackupInventoryScope.IgnoredPVEGuest` reports a guest on a node its connection ignores. Its backups on shared storage raise no backup-age or orphaned-backup alert. Backups of a guest that really was removed still do. Saved backup history is kept and counts again once the node is monitored.
+
 ### Overview alert rows keep the reason and Acknowledge in view (27 December 2026)
 
 `AlertOverviewAlertCard.tsx` shows the short reason and Acknowledge on the row,
