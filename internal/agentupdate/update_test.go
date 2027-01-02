@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"github.com/rs/zerolog"
 )
 
@@ -570,7 +571,7 @@ func TestResolveExecutablePath(t *testing.T) {
 	t.Run("falls back to absolute argv0 when os.Executable is empty", func(t *testing.T) {
 		dir := t.TempDir()
 		bin := filepath.Join(dir, "pulse-agent")
-		if err := os.WriteFile(bin, []byte("x"), 0o755); err != nil {
+		if err := execfile.Write(bin, []byte("x"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		osExecutableFn = func() (string, error) { return "", nil }

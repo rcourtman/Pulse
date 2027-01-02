@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "59c341ed043e22300989640cfb82a7e516713690",
+  "verified_at": "2027-01-02T04:25:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts": "3019118409a2bd61bca1bbb000240567620202c3905a5dbe06ad96c1f89d6813",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "f77dfc383262c12fc6d6c326d32b6223d776b7b5896a0e204dbd358e744338a4"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Embedded production builds (vite build into internal/api/frontend-modern/dist, go build) of parent main (a22425828e9) and this tree, each started as a real Pulse server with DEMO_MODE=true and a fresh data directory; the same Playwright script ran against both via pulse-worker-browser at 1440x900 light, 390x844 light, and 390x844 dark, stubbing only POST /api/notifications/webhooks/test to capture outbound test URLs.",
+    "Guided Telegram setup with bot-prefixed token (bot123456789:AAE-test-token): this tree normalized to /bot123456789:AAE-test-token/sendMessage?chat_id=-100123456 (parent sent /botbot123456789:AAE-test-token/...). Pasted full Telegram URL in Bot token field: this tree blocked send (sentCount=0) with inline alert 'Enter only the Telegram bot token from @BotFather (for example, 123456789:AAE\u2026).' (parent sent /bothttps://...).",
+    "Guided Gotify setup with /message/ suffix: this tree normalized to https://gotify.example.com/message?token=app-token-1 (parent sent /message/message?token=app-token-1). Pasted ?token=old query string in server address: this tree blocked send (sentCount=0) with inline alert 'Enter only the Gotify server address, without ?token= or a query string.' (parent sent /message?token=old/message?token=app-token-1).",
+    "Guided ntfy setup with leading slash (/pulse-alerts-x7k2): this tree normalized to https://ntfy.sh/pulse-alerts-x7k2 (parent sent /%2Fpulse-alerts-x7k2). Pasted full URL (https://ntfy.sh/pulse-alerts-x7k2) in Topic field: this tree blocked send (sentCount=0) with inline alert 'Enter only the ntfy topic name, without a server address, slashes, or spaces.' (parent sent /https%3A%2F%2Fntfy.sh%2Fpulse-alerts-x7k2 and showed 'Test sent. Check ntfy.').",
+    "Webhooks editor (/alerts/notifications) with duplicate /botbot... Telegram URL: this tree rendered inline alert 'This Telegram webhook URL repeats \"bot\" before the token, so Telegram rejects it with 404 Not Found.' and 'Remove duplicate \"bot\"' quick-fix button (parent showed no error or fix button). Clicking the quick-fix button rewrote the URL to /bot123456789:AAE-test/sendMessage?chat_id=-100123456 and cleared the alert.",
+    "Zero horizontal overflow (scrollWidth === clientWidth) and zero page errors across all 3 viewports/themes on both parent and this tree; all 12 before/after PNGs visually inspected."
+  ],
+  "interactions": [
+    "Open /alerts/overview?setup=notifications, switch between Telegram, Gotify, and ntfy service tabs, fill Bot token / Server address / Topic inputs, click Send test, and inspect captured webhook URLs and inline role=alert errors.",
+    "Open /alerts/notifications, expand Webhooks section, click Add Webhook, select Telegram service, paste a /botbot... URL into Webhook URL, inspect inline error banner, and click 'Remove duplicate \"bot\"' to verify URL repair and error dismissal.",
+    "Captured and visually reviewed matched before/after PNG pairs at 1440x900 light, 390x844 light, and 390x844 dark."
+  ]
+}

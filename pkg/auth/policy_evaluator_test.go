@@ -390,6 +390,35 @@ func TestMatchesResource(t *testing.T) {
 	}
 }
 
+func TestDenyOfAnyActionCoversEveryAction(t *testing.T) {
+	t.Parallel()
+	m, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.SaveRole(Role{ID: "reader", Name: "Reader", Permissions: []Permission{
+		{Action: "admin", Resource: "nodes"},
+		{Action: "read", Resource: "*"},
+		{Action: "*", Resource: "nodes", Effect: EffectDeny},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UpdateUserRoles("sam", []string{"reader"}); err != nil {
+		t.Fatal(err)
+	}
+	evaluator := NewPolicyEvaluator(m)
+	ctx := WithUser(context.Background(), "sam")
+	for _, action := range []string{"read", "write", "delete", "admin", "approve"} {
+		if allowed, err := evaluator.Authorize(ctx, action, "nodes"); err != nil || allowed {
+			t.Errorf("%s on nodes = %v, %v; want denied", action, allowed, err)
+		}
+	}
+	if allowed, err := evaluator.Authorize(ctx, "read", "alerts"); err != nil || !allowed {
+		t.Errorf("read on alerts = %v, %v; the deny names nodes only", allowed, err)
+	}
+}
+
 func TestMatchesAction(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

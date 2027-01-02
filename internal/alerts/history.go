@@ -66,6 +66,14 @@ type HistoryManager struct {
 	// overwritten or retired as an empty history before an operator can recover
 	// it. It is immutable after construction.
 	storageLoadErr error
+	// legacyEntriesLoaded reports that the file's entries are in memory, which
+	// can be true beside a load error (an entry without an alert identity).
+	// Immutable after construction.
+	legacyEntriesLoaded bool
+	// primaryDamaged marks a history file that was replaced by its backup on
+	// load. Guarded by saveMu: until a save has written a good file, the
+	// backup is the only complete copy and must not be rotated away.
+	primaryDamaged bool
 }
 
 func historyIdentityKey(alert *Alert) string {
@@ -569,7 +577,9 @@ func (hm *HistoryManager) GetAllHistory(limit int) []Alert {
 func (hm *HistoryManager) loadHistory() error {
 	// Try loading from main file first
 	data, mainErr := readLimitedRegularFile(hm.historyFile, maxAlertHistoryFileSizeBytes)
-	if mainErr != nil {
+	if mainErr == nil {
+		data = hm.preferReadableBackup(data, hm.backupFile)
+	} else {
 		if !os.IsNotExist(mainErr) {
 			log.Warn().Err(mainErr).Str("file", hm.historyFile).Msg("Failed to read history file")
 		}
@@ -586,6 +596,8 @@ func (hm *HistoryManager) loadHistory() error {
 				data, importedErr = readLimitedRegularFile(hm.historyFile+".imported", maxAlertHistoryFileSizeBytes)
 				if importedErr != nil {
 					data, importedErr = readLimitedRegularFile(hm.backupFile+".imported", maxAlertHistoryFileSizeBytes)
+				} else {
+					data = hm.preferReadableBackup(data, hm.backupFile+".imported")
 				}
 				if importedErr != nil {
 					if os.IsNotExist(importedErr) {
@@ -624,6 +636,7 @@ func (hm *HistoryManager) loadHistory() error {
 	}
 
 	hm.history = history
+	hm.legacyEntriesLoaded = true
 	log.Info().Int("count", len(history)).Msg("Loaded alert history")
 
 	// A syntactically valid file can still contain an occurrence the event
@@ -643,6 +656,27 @@ func (hm *HistoryManager) loadHistory() error {
 	hm.cleanOldEntries()
 	hm.deduplicateHistory()
 	return identityErr
+}
+
+// preferReadableBackup returns the backup's contents when the primary is damaged
+// and the backup is not. Releases up to v5 moved the history aside and then
+// wrote the new file in place, so a stop during that write leaves a cut-off
+// primary beside the complete previous copy. Without a usable backup the
+// primary is returned unchanged and its damage is reported as before.
+func (hm *HistoryManager) preferReadableBackup(primary []byte, backupFile string) []byte {
+	var entries []HistoryEntry
+	primaryErr := json.Unmarshal(primary, &entries)
+	if primaryErr == nil {
+		return primary
+	}
+	backup, err := readLimitedRegularFile(backupFile, maxAlertHistoryFileSizeBytes)
+	if err != nil || json.Unmarshal(backup, &entries) != nil {
+		return primary
+	}
+	hm.primaryDamaged = true
+	log.Warn().Err(primaryErr).Str("backup", backupFile).
+		Msg("alert history file is damaged; loaded alert history from its backup")
+	return backup
 }
 
 // saveHistory saves history to disk with retry logic
@@ -704,7 +738,7 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 	// Create backup of existing file once before any write attempts.
 	// This ensures we don't lose data if all retries fail.
 	backupCreated := false
-	if _, err := os.Stat(historyFile); err == nil {
+	if _, err := os.Stat(historyFile); err == nil && !hm.primaryDamaged {
 		if err := os.Remove(backupFile); err != nil && !os.IsNotExist(err) {
 			diagnostics.add("Failed to remove existing backup file before save", log.Warn().Err(err).Str("file", backupFile))
 		}
@@ -770,6 +804,8 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 		if err := syncDir(filepath.Dir(historyFile)); err != nil {
 			diagnostics.add("Failed to sync history directory", log.Warn().Err(err).Str("dir", filepath.Dir(historyFile)))
 		}
+
+		hm.primaryDamaged = false
 
 		// Success - remove backup file now that we've successfully written
 		if backupCreated {

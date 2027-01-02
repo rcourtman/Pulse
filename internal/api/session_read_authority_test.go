@@ -241,6 +241,7 @@ func TestSessionReadLogoutAssistantStreams(t *testing.T) {
 }
 
 func TestSessionReadIdleExpiry(t *testing.T) {
+	recheckIdleStreamsQuickly(t)
 	InitSessionStore(t.TempDir())
 	const raw = "synthetic-idle-session"
 	GetSessionStore().CreateSession(raw, time.Hour, "fixture", "127.0.0.1", "operator")

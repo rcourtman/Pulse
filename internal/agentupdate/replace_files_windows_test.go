@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Go opens files without FILE_SHARE_DELETE, so an open handle refuses a rename
@@ -17,7 +19,7 @@ import (
 func TestNativeRenameWaitsForAnOpenHandle(t *testing.T) {
 	dir := t.TempDir()
 	staged, service := filepath.Join(dir, "pulse-agent-1.exe"), filepath.Join(dir, "pulse-agent.exe")
-	if err := os.WriteFile(staged, []byte("new"), 0o755); err != nil {
+	if err := execfile.Write(staged, []byte("new"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	held, err := os.Open(staged)
@@ -48,7 +50,7 @@ func TestNativeProbeWaitsForAWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "staged agent.exe")
-	if err := os.WriteFile(path, body, 0o755); err != nil {
+	if err := execfile.Write(path, body, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	held, err := os.OpenFile(path, os.O_WRONLY, 0)
@@ -85,10 +87,10 @@ func TestNativeRollbackReplacesARunningExecutableInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := filepath.Join(t.TempDir(), "pulse agent 日本語.exe")
-	if err := os.WriteFile(service, body, 0o755); err != nil {
+	if err := execfile.Write(service, body, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(service+".backup", []byte("previous"), 0o755); err != nil {
+	if err := execfile.Write(service+".backup", []byte("previous"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	child := exec.Command(service, "-test.run=^TestNativeRollbackReplacesARunningExecutableInPlace$")
@@ -102,19 +104,26 @@ func TestNativeRollbackReplacesARunningExecutableInPlace(t *testing.T) {
 	}
 	original := renameFn
 	t.Cleanup(func() { renameFn = original })
-	attempts := 0
+	renames := 0
 	renameFn = func(from, to string) error {
-		attempts++
 		if from != service+".backup" || to != service {
 			t.Fatalf("unexpected intermediate rename: %s to %s", from, to)
 		}
-		return original(from, to)
+		err := original(from, to)
+		// A scanner can hold the new files for a moment. The rollback then
+		// tries the same rename again, and nothing has moved.
+		if err == nil {
+			renames++
+		} else if !isWindowsFileContention(err) {
+			t.Errorf("rename refused: %v", err)
+		}
+		return err
 	}
 	if err := restorePreviousExecutable(service, service+".backup"); err != nil {
 		t.Fatalf("rollback: %v", err)
 	}
-	if attempts != 1 {
-		t.Fatalf("renames = %d, want one", attempts)
+	if renames != 1 {
+		t.Fatalf("renames = %d, want one", renames)
 	}
 	requireFile(t, service, "previous")
 	requireMissing(t, service+".backup")

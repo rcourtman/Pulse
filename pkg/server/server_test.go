@@ -64,11 +64,15 @@ func TestAgentIngestHandler(t *testing.T) {
 		{"/api/agents/agent/lookup", true, http.StatusOK},
 		{"/api/agents/agent/config", true, http.StatusOK},
 		{"/api/agent/ws", true, http.StatusOK},
+		{"/api/agent/proxmox-proxy/ws", true, http.StatusOK},
+		{"/api/auto-register", true, http.StatusOK},
 		{"/api/agent/version", true, http.StatusOK},
 		{"/api/server/info", true, http.StatusOK},
 		{"/install.sh", true, http.StatusOK},
 		{"/install.ps1", true, http.StatusOK},
 		{"/download/pulse-agent", true, http.StatusOK},
+		{"/download/pulse-agent-helper", true, http.StatusOK},
+		{"/download/pulse-agent-runner", true, http.StatusOK},
 		// Everything outside the agent-ingest surface must be rejected so the
 		// dedicated port never exposes the web UI or the rest of the REST API.
 		{"/", false, http.StatusNotFound},
@@ -80,6 +84,10 @@ func TestAgentIngestHandler(t *testing.T) {
 		{"/api/agents/../security/status", false, http.StatusNotFound},
 		{"/api/agents//agent/report", false, http.StatusNotFound},
 		{"/api/agent/ws/extra", false, http.StatusNotFound},
+		{"/api/agent/proxmox-proxy", false, http.StatusNotFound},
+		{"/api/auto-unregister", false, http.StatusNotFound},
+		{"/api/setup-script", false, http.StatusNotFound},
+		{"/download/", false, http.StatusNotFound},
 		{"/install.sh/extra", false, http.StatusNotFound},
 	}
 	for _, tc := range cases {

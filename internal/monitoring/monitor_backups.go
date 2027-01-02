@@ -177,6 +177,7 @@ func (m *Monitor) backupInventoryScopeForAlerts() *alerts.BackupInventoryScope {
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	scope.IgnoredPVEGuest = m.ignoredPVEGuestLookupLocked()
 	for instance, readyByType := range m.pveBackupInventoryReady {
 		if len(readyByType) == 0 {
 			continue
@@ -312,6 +313,11 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 
 	// Capture this connection's archive evidence for an incomplete read.
 	previousBackups := m.state.GetPVEStorageBackupsForInstance(instanceName)
+	if m.getInstanceConfig(instanceName).HasNodeFilter() {
+		previousBackups = slices.DeleteFunc(previousBackups, func(backup models.StorageBackup) bool {
+			return m.ignoresPVEGuest(instanceName, backup.Node, backup.Type, backup.VMID)
+		})
+	}
 	// Build guest lookup map to find actual node for each VMID
 	guestInfo := buildProxmoxGuestInfoIndex(readState)
 	guestNodeMap := make(map[int]string) // VMID -> actual node name
@@ -557,6 +563,12 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 						Str("storage", storage.Storage).
 						Str("volid", content.Volid).
 						Msg("Skipping PBS backup from PVE storage - PBS direct connection is authoritative")
+					continue
+				}
+
+				// Shared storage also lists the guests of ignored nodes. Without
+				// this they would look like removed guests of the queried node.
+				if content.VMID > 0 && m.ignoresPVEGuest(instanceName, "", backupType, content.VMID) {
 					continue
 				}
 

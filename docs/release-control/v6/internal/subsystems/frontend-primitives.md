@@ -2673,7 +2673,7 @@ its own canonical resource ID while History uses the selected host target.
 Presentation helpers that mirror a server-side classification must name the
 predicate they mirror and expose it as a single exported function rather than
 inlining the boundary at each call site. `isPhysicalDiskWearoutReported` mirrors
-`storagehealth.WearoutReported`, and both the health-status and life-column
+`storagehealth.WearoutReported` and the server's `wearoutSpent` marker, and both the health-status and life-column
 helpers gate on it, so a wearout reading cannot be classified one way in a
 status label and another way in the cell beside it.
 
@@ -7855,6 +7855,10 @@ search-row, filter-row, and inline-leading-slot layout surface. Monitoring
 pages that need workspace tabs or count chips next to search should route that
 through the shared `searchLeading` slot instead of recreating a second local
 header strip above the control bar.
+
+A schedule row in `ReportingPanel.tsx` shows the backend's
+`last_report_data_message` whenever one is present, for every schedule kind, and
+does not decide from the kind whether the message matters.
 
 Pages that filter a list-of-resources surface (Workloads, Storage, and the
 Proxmox Backups tab) compose the chip-based
@@ -13139,3 +13143,30 @@ Collection scope on PVE connections (`Pulse#2439`). It remains available when VM
 what is lost. The guest drawer shows guest agent readings as **Turned off** and names
 the setting unless lock or backup warnings take priority. Proof: `NodeModalMonitoringSection.test.tsx`,
 `GuestDrawerOverview.agent-state.test.tsx`.
+
+### Connected systems on a phone (1 January 2027)
+
+Below its table width, `InfrastructureSourceManager.tsx` lists connected systems as ruled
+rows with three aligned columns: system, status and when last seen. The row is one button
+that opens the rest in place: how it connects, what it reads, its nodes, the link to its
+data and Manage. A sole system is open from the start.
+
+Systems with a fault come first in a "Needs attention" section, whatever their platform.
+Each names the fault in a few words, such as "Unauthorized" or "1 node stale", beside one
+next step: fix the sign-in, check the agent, check the connection, or view the nodes when
+only a node behind a working connection is at fault.
+
+Rows never print a full error sentence. On a phone the explanation heads the opened row; in
+the desktop table the fault badge is a button that opens it beneath the row. A row does not
+repeat in text what its badge or button already says.
+
+Read-only sessions see the fault, without the steps that change anything. Agent updates
+and Proxmox hosts without an agent are one counted line each. Platform groups follow.
+
+The posture line is one row. Agent Doctor and discovery controls sit behind its Tools
+button once a system is connected; discovered systems to review and discovery errors stay
+above the list. The filter shows from six systems.
+
+`border-subtle` equals the surface colour in the dark theme, so a line drawn with it on a
+card or row does not show. Settings lists, dividers and nested cards use `border`. No
+shared primitive changed. Proof: `InfrastructureSourceManager.test.tsx`.

@@ -31,6 +31,10 @@ func init() {
 
 var errNilSnapshot = errors.New("truenas provider fetcher returned nil snapshot")
 
+// ErrRefreshAfterAppAction marks an app action that TrueNAS accepted but whose
+// result could not be read back.
+var ErrRefreshAfterAppAction = errors.New("truenas accepted the app action, but its new state could not be read")
+
 // IsFeatureEnabled returns whether the TrueNAS API-backed platform integration
 // is enabled.
 func IsFeatureEnabled() bool {
@@ -265,7 +269,7 @@ func (p *Provider) ControlApp(ctx context.Context, appID, action string) (*Fixtu
 	}
 
 	if err := p.Refresh(ctx); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrRefreshAfterAppAction, err)
 	}
 	return p.Snapshot(), nil
 }

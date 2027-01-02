@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -128,14 +129,14 @@ func TestAgentInstalledProfileRecoveryBinaryIsBoundToOwnedTransaction(t *testing
 	if err := os.WriteFile(filepath.Join(root, "current.env"), pointer, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("predecessor"), 0o755); err != nil {
+	if err := execfile.Write(path, []byte("predecessor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	before := nativeProfileRecoveryBinary(t, root)
 	if !before.Present || before.Hash != secureRuntimeHash([]byte("predecessor")) || before.Mode != 0o755 {
 		t.Fatal("saved recovery identity did not bind bytes and metadata")
 	}
-	if err := os.WriteFile(path, []byte("replacement"), 0o755); err != nil {
+	if err := execfile.Write(path, []byte("replacement"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if before == nativeProfileRecoveryBinary(t, root) {
@@ -237,7 +238,7 @@ func TestAgentInstalledProfileLifecycleRequiresProtectedInstallParent(t *testing
 		t.Fatal(err)
 	}
 	binary := filepath.Join(parent, "pulse-agent")
-	if err := os.WriteFile(binary, []byte("fixture executable\n"), 0o755); err != nil {
+	if err := execfile.Write(binary, []byte("fixture executable\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	functions := ""

@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Exercise the actual copied recipes without hardware access, remote SSH or
@@ -202,13 +204,13 @@ func TestTemperatureGuidanceReadingCommandsArePrivateAndBounded(t *testing.T) {
 					wantExit = 137
 				case "temporary directory failure":
 					wantExit = 42
-					if err := os.WriteFile(filepath.Join(bin, "mktemp"), []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
+					if err := execfile.Write(filepath.Join(bin, "mktemp"), []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
 						t.Fatal(err)
 					}
 				case "missing timeout":
 					wantExit = 1
 				}
-				if err := os.WriteFile(filepath.Join(bin, tool), []byte(stub), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, tool), []byte(stub), 0700); err != nil {
 					t.Fatal(err)
 				}
 				env := []string{"TEMP_ARGV=" + capture, "TMPDIR=" + tmp}
@@ -317,7 +319,7 @@ func TestTemperatureGuidanceCleanupDownloadPreservesFilesAndTrust(t *testing.T) 
 				}
 			case "mkdir failure", "chmod failure":
 				tool := strings.Fields(scenario)[0]
-				if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 42\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -326,7 +328,7 @@ func TestTemperatureGuidanceCleanupDownloadPreservesFilesAndTrust(t *testing.T) 
 				t.Fatal(err)
 			}
 			stub := "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$TEMP_ARGV\"\nexec \"$TEMP_CURL\" \"$@\"\n"
-			if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(stub), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "curl"), []byte(stub), 0700); err != nil {
 				t.Fatal(err)
 			}
 			requests := make(chan string, 4)

@@ -244,6 +244,11 @@ class ServiceDiscovery(unittest.TestCase):
                 (f / name).mkdir(parents=True)
             (f / "bin/systemctl").write_text(SYSTEMCTL)
             (f / "bin/systemctl").chmod(0o755)
+            # The installer flushes the whole filesystem to disk. On a busy
+            # machine that waits for every other process's writes, and can take
+            # longer than this fixture's deadline. Nothing here checks it.
+            (f / "bin/sync").write_text("#!/bin/sh\nexit 0\n")
+            (f / "bin/sync").chmod(0o755)
             old = b"#!/bin/sh\necho 'Pulse v6.5.0'\n"
             new = b"#!/bin/sh\necho 'Pulse v6.6.0'\n"
             if binary_present:

@@ -1041,6 +1041,8 @@ CR, or LF, with invalid values returning `400`) updates the outbound proxy agent
 binding. Omitting `proxyAgentId` preserves the saved binding, while sending
 `""` clears it and re-enables direct outbound checks on `host`.
 
+Renaming a connection to the name of another one of the same type returns `409`.
+
 A saved password or token value is never sent to a new address. A request that
 changes the scheme, host or port of `host`, or sets a cluster member's
 connection address, must include `password` or `tokenValue` again. Otherwise

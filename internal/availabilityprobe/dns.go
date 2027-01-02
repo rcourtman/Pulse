@@ -126,6 +126,25 @@ func dnsRcodeLabel(rcode int) string {
 	return fmt.Sprintf("RCODE_%d", rcode)
 }
 
+// IsDNSFailureCode reports whether code is one a DNS check can produce, so a
+// result reported by an agent cannot carry arbitrary text.
+func IsDNSFailureCode(code string) bool {
+	switch code {
+	case "dns_no_records", "dns_value_mismatch":
+		return true
+	}
+	label, ok := strings.CutPrefix(code, "dns_rcode_")
+	if !ok {
+		return false
+	}
+	if number, ok := strings.CutPrefix(label, "rcode_"); ok {
+		_, err := strconv.ParseUint(number, 10, 16)
+		return err == nil
+	}
+	_, known := dns.StringToRcode[strings.ToUpper(label)]
+	return known
+}
+
 func extractDNSAnswerValues(answers []dns.RR, qtype uint16) []string {
 	values := make([]string, 0, len(answers))
 	for _, rr := range answers {

@@ -271,8 +271,10 @@ async function main() {
     });
     const list = activity.locator('ul[tabindex="0"]');
     const rows = list.locator('li');
+    const interrupted = scenario !== 'graceful';
     const first = rows.filter({ hasText: 'restart-target', hasNotText: 'Resolved' });
-    const slack = first.filter({ hasText: 'Local slack' });
+    const original = first.filter({ hasText: 'Local slack' });
+    const slack = original.filter({ hasNotText: 'Possible duplicate' });
     const check = async (filtered) =>
       checkRestartRows(await rows.allInnerTexts(), scenario, filtered);
     for (const [width, height] of overviewSizes) {
@@ -283,9 +285,22 @@ async function main() {
       await filter.hover();
       await filter.focus();
       await filter.press('Escape');
-      await filter.selectOption({ label: 'Local slack (3)' });
+      await filter.selectOption({ label: interrupted ? 'Local slack (4)' : 'Local slack (3)' });
       await record('attempts-filtered', slack);
       await check(true);
+      if (interrupted) {
+        const earlier = original.filter({ hasText: 'Possible duplicate' });
+        const summary = earlier.locator('summary');
+        await summary.hover();
+        await focusInActivity(summary, 2);
+        await summary.press('Enter');
+        const why = earlier.locator('details p');
+        assert.equal(await why.innerText(), 'Pulse restarted before it could confirm delivery.');
+        await record('interruption', why);
+        await summary.press('Space');
+        assert.equal(await why.isVisible(), false);
+        assert(await summary.evaluate((el) => document.activeElement === el));
+      }
       const refresh = activity.getByRole('button', { name: 'Refresh delivery status' });
       const reply = page.waitForResponse(
         (res) => new URL(res.url()).pathname === '/api/notifications/delivery-log' && res.ok(),
@@ -296,6 +311,17 @@ async function main() {
       await check(true);
       await filter.selectOption('');
       await check(false);
+      if (interrupted) {
+        await activity.getByRole('button', { name: /^Failures & retries/ }).click();
+        assert.equal(await rows.count(), 9);
+        assert.equal(await rows.filter({ hasText: 'Possible duplicate' }).count(), 9);
+        await record('interrupted-only', rows.first());
+        await activity.getByRole('button', { name: /^Sent \(/ }).click();
+        assert.equal(await rows.count(), 30);
+        assert.equal(await rows.filter({ hasText: 'Possible duplicate' }).count(), 0);
+        await activity.getByRole('button', { name: /^All \(/ }).click();
+        await check(false);
+      }
     }
     await page.reload();
     await slack.waitFor();
@@ -745,27 +771,40 @@ function checkReadback(stage, rows, steps, label, scenario) {
     }
   }
 }
-// A restart can leave only one saved response for two attempts. The
-// control, next incident and recovery must still show first-try success.
+// A restart leaves one recorded reply for two attempts. Keep the earlier
+// uncertainty separate from the retry, next incident, recovery and control.
 function checkRestartRows(rows, scenario, filtered) {
   const count = filtered ? 1 : 10;
-  assert.equal(rows.length, count * 3);
+  const interrupted = scenario === 'graceful' ? 0 : filtered ? 1 : 9;
+  const sent = rows.filter((row) => row.startsWith('Sent\n'));
+  const previous = rows.filter((row) => row.startsWith('Sent later\n'));
+  assert.equal(sent.length, count * 3);
+  assert.equal(previous.length, interrupted, 'missing or extra interrupted attempt');
+  assert.equal(rows.length, sent.length + previous.length);
   const targets = new Set();
-  for (const row of rows) {
-    assert.match(row, /^Sent\n/);
-    assert.doesNotMatch(row, /Open settings/);
+  const retried = new Set();
+  for (const row of sent) {
+    assert.doesNotMatch(row, /Open settings|Possible duplicate/);
     const destination = row.split('\n')[1];
     if (filtered) assert.equal(destination, 'Local slack');
     const firing = row.includes('restart-target') && !row.includes('Resolved');
     if (firing) targets.add(destination);
     if (firing && scenario !== 'graceful' && destination !== 'Local control') {
       assert.match(row, /\b2 attempts\b/);
+      retried.add(destination);
     } else {
       assert.doesNotMatch(row, /\battempts?\b/);
     }
   }
   assert.equal(targets.size, count);
   if (!filtered) assert(targets.has('Local control'));
+  for (const row of previous) {
+    assert(retried.delete(row.split('\n')[1]), 'warning belongs to the wrong destination');
+    assert.match(row, /restart-target/);
+    assert.match(row, /Possible duplicate/);
+    assert.doesNotMatch(row, /Resolved|Open settings|Retrying|\battempts?\b/);
+  }
+  assert.equal(retried.size, 0);
 }
 
 module.exports = { checkHold, checkReadback, checkRestartRows };

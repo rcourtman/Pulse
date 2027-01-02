@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -205,6 +206,92 @@ func (e *RPCAuthError) Error() string {
 	return fmt.Sprintf("truenas rpc %s authentication failed: response_type=%q", e.Mechanism, e.ResponseType)
 }
 
+// RPCSignInHeldError means no sign-in took place, so it says nothing about the
+// saved key or password. Either TrueNAS refused to look at another sign-in
+// from this address, or Pulse stopped just short of that limit.
+type RPCSignInHeldError struct {
+	Err error // the TrueNAS refusal, nil when Pulse stopped by itself
+}
+
+func (e *RPCSignInHeldError) Error() string {
+	if e.Err != nil {
+		return "TrueNAS is limiting how often it can be signed in to from this address, so the saved key or password was not checked; Pulse waits a minute before it signs in again"
+	}
+	return "the TrueNAS session kept dropping, so Pulse is waiting up to a minute before it signs in again to stay under the TrueNAS sign-in limit"
+}
+
+func (e *RPCSignInHeldError) Unwrap() error { return e.Err }
+
+const (
+	// TrueNAS answers 20 sign-ins a minute per method and source address, then
+	// refuses the rest with EBUSY whatever the credentials are.
+	rpcSignInWindow = time.Minute
+	rpcSignInLimit  = 18
+	// One poll makes many reads. Without a hold, each of them would offer a
+	// refused key again and use up the same limit.
+	rpcSignInRefusedHold = 30 * time.Second
+)
+
+// rpcSignInGate spaces out sign-ins for one client. Guarded by rpcMu.
+type rpcSignInGate struct {
+	recent    []time.Time
+	heldUntil time.Time
+	heldErr   error
+}
+
+func (g *rpcSignInGate) check(now time.Time) error {
+	if g.heldErr != nil && now.Before(g.heldUntil) {
+		return g.heldErr
+	}
+	g.heldErr = nil
+	g.recent = slices.DeleteFunc(g.recent, func(at time.Time) bool { return now.Sub(at) >= rpcSignInWindow })
+	if len(g.recent) >= rpcSignInLimit {
+		return &RPCSignInHeldError{}
+	}
+	return nil
+}
+
+// finish records why a sign-in failed and returns the error to report.
+func (g *rpcSignInGate) finish(now time.Time, err error) error {
+	var authErr *RPCAuthError
+	var rpcErr *RPCError
+	switch {
+	case errors.As(err, &authErr):
+		g.heldErr, g.heldUntil = err, now.Add(rpcSignInRefusedHold)
+	case errors.As(err, &rpcErr) && strings.EqualFold(rpcErr.Errname, "EBUSY"):
+		err = &RPCSignInHeldError{Err: err}
+		g.heldErr, g.heldUntil = err, now.Add(rpcSignInWindow)
+	}
+	return err
+}
+
+// isRPCSessionSignedOut reports a call refused because TrueNAS ended the
+// sign-in (it expired, or the key changed) and left the socket open. Only a new
+// session can recover. TrueNAS checks this before it runs the method.
+func isRPCSessionSignedOut(err error) bool {
+	var rpcErr *RPCError
+	if !errors.As(err, &rpcErr) {
+		return false
+	}
+	// Match the whole reason: a method that did run can mention a remote
+	// system that is "not authenticated".
+	reason := strings.TrimSpace(strings.TrimPrefix(rpcErr.Reason, "[ENOTAUTHENTICATED]"))
+	return strings.EqualFold(rpcErr.Errname, "ENOTAUTHENTICATED") || strings.EqualFold(reason, "Not authenticated")
+}
+
+// rpcSessionUnusable reports an exchange that needs a new session.
+func rpcSessionUnusable(err error) bool {
+	var transportErr *RPCTransportError
+	return errors.As(err, &transportErr) || isRPCSessionSignedOut(err)
+}
+
+func rpcSessionDiscardReason(err error) string {
+	if isRPCSessionSignedOut(err) {
+		return "signed_out"
+	}
+	return "transport_error"
+}
+
 // TransportStatus returns a secret-free snapshot. It never waits for an
 // in-flight API call.
 func (c *Client) TransportStatus() TransportStatus {
@@ -332,6 +419,9 @@ func (c *Client) ensureTransportLocked(ctx context.Context) (TransportMode, erro
 }
 
 func (c *Client) openAuthenticatedRPC(ctx context.Context) (*trueNASRPCClient, string, error) {
+	if err := c.signIns.check(time.Now()); err != nil {
+		return nil, "", err
+	}
 	conn, err := c.dialRPC(ctx)
 	if err != nil {
 		return nil, "", err
@@ -341,10 +431,11 @@ func (c *Client) openAuthenticatedRPC(ctx context.Context) (*trueNASRPCClient, s
 		return nil, "", fmt.Errorf("truenas JSON-RPC credentials require TLS; configure an https endpoint (certificate verification can be pinned or explicitly disabled)")
 	}
 	rpc := &trueNASRPCClient{conn: conn, nextID: 1}
+	c.signIns.recent = append(c.signIns.recent, time.Now())
 	authMechanism, err := rpc.authenticate(ctx, c.config)
 	if err != nil {
 		_ = conn.Close()
-		return nil, "", err
+		return nil, "", c.signIns.finish(time.Now(), err)
 	}
 	rpc.openedAt = time.Now()
 	rpc.startKeepalive(25 * time.Second)
@@ -385,12 +476,11 @@ func (c *Client) withRPC(ctx context.Context, operation func(context.Context, *t
 			c.recordTransportError(err)
 			return err
 		}
-		var transportErr *RPCTransportError
-		if !errors.As(err, &transportErr) {
+		if !rpcSessionUnusable(err) {
 			c.recordRPCOperationError(err)
 			return err
 		}
-		c.discardRPCLocked("transport_error", err)
+		c.discardRPCLocked(rpcSessionDiscardReason(err), err)
 		c.recordTransportError(err)
 		if err := c.waitReconnectBackoff(ctx); err != nil {
 			return err
@@ -417,12 +507,11 @@ func (c *Client) withRPC(ctx context.Context, operation func(context.Context, *t
 				return nil
 			}
 			var secondDiscardErr *discardRPCSessionError
-			var secondTransportErr *RPCTransportError
 			if errors.As(err, &secondDiscardErr) {
 				c.discardRPCLocked("stream_error", err)
 				c.recordTransportError(err)
-			} else if errors.As(err, &secondTransportErr) {
-				c.discardRPCLocked("transport_error", err)
+			} else if rpcSessionUnusable(err) {
+				c.discardRPCLocked(rpcSessionDiscardReason(err), err)
 				c.recordTransportError(err)
 			} else {
 				c.recordRPCOperationError(err)
@@ -466,15 +555,17 @@ func (c *Client) callRPCWithRetry(ctx context.Context, method string, params any
 		})
 		return nil
 	}
-	var transportErr *RPCTransportError
-	if !errors.As(err, &transportErr) {
+	if !rpcSessionUnusable(err) {
 		c.recordRPCOperationError(err)
 		return err
 	}
 
-	c.discardRPCLocked("transport_error", err)
+	c.discardRPCLocked(rpcSessionDiscardReason(err), err)
 	c.recordTransportError(err)
 	if !retryRead {
+		if isRPCSessionSignedOut(err) {
+			return fmt.Errorf("truenas action %s did not run because the TrueNAS session had ended; try it again: %w", method, err)
+		}
 		return fmt.Errorf("truenas action %s transport failed after dispatch; outcome is unknown and Pulse will not replay it: %w", method, err)
 	}
 
@@ -498,9 +589,8 @@ func (c *Client) callRPCWithRetry(ctx context.Context, method string, params any
 		status.LastError = ""
 	})
 	if err := c.rpc.call(ctx, method, params, result); err != nil {
-		var secondTransportErr *RPCTransportError
-		if errors.As(err, &secondTransportErr) {
-			c.discardRPCLocked("transport_error", err)
+		if rpcSessionUnusable(err) {
+			c.discardRPCLocked(rpcSessionDiscardReason(err), err)
 			c.recordTransportError(err)
 		} else {
 			c.recordRPCOperationError(err)

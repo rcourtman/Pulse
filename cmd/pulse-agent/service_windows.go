@@ -29,6 +29,10 @@ type windowsService struct {
 	eventLog *eventlog.Log
 }
 
+// Execute runs the modules until Windows stops the service or one of them fails.
+// On failure it returns an exit code and does not report Stopped itself: svc
+// reports that with the code, and Windows restarts the service only for a code
+// other than 0. A Stopped sent from here always carries 0.
 func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, changes chan<- svc.Status) (ssec bool, errno uint32) {
 	const cmdsAccepted = svc.AcceptStop | svc.AcceptShutdown
 
@@ -114,6 +118,14 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// profile as legacy, which follows the server's desired command
 			// state and would let it enable commands on a monitoring-only service.
 			CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,
+
+			// The other local choices install.ps1 and the PULSE_* variables offer.
+			Maintenance:    maintenance,
+			EnableCommands: ws.cfg.EnableCommands,
+			DiskExclude:    ws.cfg.DiskExclude,
+			DiskInclude:    ws.cfg.DiskInclude,
+			ReportIP:       ws.cfg.ReportIP,
+			DisableCeph:    ws.cfg.DisableCeph,
 		}
 		wireUpdaterHooks(&hostCfg, updater)
 		agent, err := hostagent.New(hostCfg)
@@ -122,7 +134,6 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			if ws.eventLog != nil {
 				ws.eventLog.Error(1, fmt.Sprintf("Failed to create host agent: %v", err))
 			}
-			changes <- svc.Status{State: svc.Stopped}
 			return true, 1
 		}
 		remoteConfigAppliers = append(remoteConfigAppliers, agent)
@@ -167,6 +178,10 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, cha
 			// Local opt-outs restrict the service as they do the foreground runtime.
 			DisableUpdateChecks:        ws.cfg.DisableDockerUpdateChecks,
 			DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,
+
+			Runtime:     ws.cfg.DockerRuntime,
+			DiskExclude: ws.cfg.DiskExclude,
+			DiskInclude: ws.cfg.DiskInclude,
 		}
 
 		agent, err := dockeragent.New(dockerCfg)
@@ -294,7 +309,6 @@ loop:
 				if ws.eventLog != nil {
 					ws.eventLog.Error(1, fmt.Sprintf("Pulse Agent error: %v", err))
 				}
-				changes <- svc.Status{State: svc.Stopped}
 				return true, 1
 			}
 			break loop
@@ -318,8 +332,9 @@ loop:
 				if ws.eventLog != nil {
 					ws.eventLog.Error(1, fmt.Sprintf("Pulse Agent shutdown error: %v", err))
 				}
+				// Windows asked for this stop, so it must not restart the service.
 				changes <- svc.Status{State: svc.Stopped}
-				return true, 1
+				return false, 0
 			}
 			ws.logger.Info().Msg("Agents stopped gracefully")
 			if ws.eventLog != nil {

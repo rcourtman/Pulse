@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenthelper"
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -474,7 +475,7 @@ func rootfulQualPrepareFixture(t *testing.T, daemon rootfulQualDaemon) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(daemon.fixture, "busybox"), busybox, 0o700); err != nil {
+	if err := execfile.Write(filepath.Join(daemon.fixture, "busybox"), busybox, 0o700); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -694,7 +695,7 @@ while True:
     c, _ = s.accept()
     threading.Thread(target=hold, args=(c,), daemon=True).start()
 `
-	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
+	if err := execfile.Write(scriptPath, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	rootlessQualCommand(t, 20*time.Second, "systemd-run", "--quiet", "--collect", "--unit", rootfulQualHungUnit(daemon.runtime), "--property=Type=exec", "--",
@@ -1104,7 +1105,7 @@ case "$*" in
     ;;
 esac
 `
-	if err := os.WriteFile(fakeDocker, []byte(fake), 0o700); err != nil {
+	if err := execfile.Write(fakeDocker, []byte(fake), 0o700); err != nil {
 		t.Fatal(err)
 	}
 

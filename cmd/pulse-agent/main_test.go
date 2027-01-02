@@ -3194,14 +3194,30 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 	// runtime: a dropped command authority profile is read as legacy, which
 	// lets server configuration enable commands on a monitoring-only service.
 	normalized := strings.Join(strings.Fields(text), " ")
-	localRestrictions := []string{
+	localSettings := []string{
 		`CommandAuthorityProfile: ws.cfg.CommandAuthorityProfile,`,
 		`DisableUpdateChecks: ws.cfg.DisableDockerUpdateChecks,`,
 		`DisableRegistryCredentials: ws.cfg.DisableRegistryCredentials,`,
+		`EnableCommands: ws.cfg.EnableCommands,`,
+		`ReportIP: ws.cfg.ReportIP,`,
+		`DisableCeph: ws.cfg.DisableCeph,`,
+		`Runtime: ws.cfg.DockerRuntime,`,
 	}
-	for _, want := range localRestrictions {
+	for _, want := range localSettings {
 		if !strings.Contains(normalized, want) {
 			t.Fatalf("expected Windows service runtime to include %q", want)
+		}
+	}
+	// The host and the Docker module each take these.
+	if got := strings.Count(normalized, `Maintenance: maintenance,`); got != 3 {
+		t.Fatalf("the updater, host and Docker modules must share the maintenance lock, got %d of 3", got)
+	}
+	for _, want := range []string{
+		`DiskExclude: ws.cfg.DiskExclude,`,
+		`DiskInclude: ws.cfg.DiskInclude,`,
+	} {
+		if strings.Count(normalized, want) != 2 {
+			t.Fatalf("expected both Windows service modules to include %q", want)
 		}
 	}
 }

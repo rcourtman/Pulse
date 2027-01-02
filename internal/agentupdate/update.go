@@ -130,6 +130,7 @@ var (
 	writeFileFn                  = os.WriteFile
 	retrySleepFn                 = sleepWithContext
 	updateRequestNowFn           = time.Now
+	proxyFromEnvironmentFn       = http.ProxyFromEnvironment
 )
 
 // Config holds the configuration for the updater.
@@ -236,6 +237,7 @@ func New(cfg Config) *Updater {
 			Msg("Invalid agent TLS configuration; refusing to create update client")
 	} else {
 		transport := &http.Transport{
+			Proxy:           updateProxy,
 			TLSClientConfig: tlsConfig,
 		}
 		client = &http.Client{
@@ -275,6 +277,16 @@ func New(cfg Config) *Updater {
 	u.newTicker = time.NewTicker
 	u.nudgeCh = make(chan struct{}, 1)
 	return u
+}
+
+// updateProxy reaches Pulse the way the agent's reports do: through the
+// operator's proxy for HTTPS, and directly for plain HTTP so that no proxy sees
+// the token.
+func updateProxy(request *http.Request) (*url.URL, error) {
+	if strings.EqualFold(request.URL.Scheme, "http") {
+		return nil, nil
+	}
+	return proxyFromEnvironmentFn(request)
 }
 
 // Snapshot returns a concurrency-safe copy of the current update state.
@@ -374,6 +386,7 @@ func (u *Updater) RunLoop(ctx context.Context) {
 	}
 
 	shortage := u.checkAndUpdate(ctx)
+	capacityWait := stagingCheckInterval
 	ticker := u.newTicker(u.cfg.CheckInterval)
 	defer ticker.Stop()
 
@@ -383,8 +396,9 @@ func (u *Updater) RunLoop(ctx context.Context) {
 		// between checks, then ask the server for the current version again.
 		var capacityCheck <-chan time.Time
 		if shortage != nil {
-			capacityCheck = time.After(30 * time.Second)
+			capacityCheck = time.After(capacityWait)
 		}
+		spaceReturned := false
 		select {
 		case <-ctx.Done():
 			return
@@ -394,8 +408,17 @@ func (u *Updater) RunLoop(ctx context.Context) {
 			if !shortage.resolved(ctx) {
 				continue
 			}
+			spaceReturned = true
 		}
 		shortage = u.checkAndUpdate(ctx)
+		if spaceReturned && shortage != nil && shortage.cause != nil {
+			// The volume reported room and was still full, as with a quota or
+			// btrfs metadata. Its free space changes all the time, so do not
+			// download the whole agent again at every change.
+			capacityWait = min(2*capacityWait, max(u.cfg.CheckInterval, stagingCheckInterval))
+		} else {
+			capacityWait = stagingCheckInterval
+		}
 	}
 }
 

@@ -350,6 +350,12 @@ func TestSSOOIDCCallbackAcceptsSignedUserInfo(t *testing.T) {
 }
 
 func TestSSOOIDCCallbackDoesNotWaitForSlowUserInfo(t *testing.T) {
+	productTimeout := oidcUserInfoTimeout
+	if productTimeout != 5*time.Second {
+		t.Fatalf("sign-in waits %s for userinfo, want 5s", productTimeout)
+	}
+	oidcUserInfoTimeout = 250 * time.Millisecond
+	t.Cleanup(func() { oidcUserInfoTimeout = productTimeout })
 	key := userInfoTestKey(t)
 	for name, handler := range map[string]http.HandlerFunc{
 		"no answer": func(_ http.ResponseWriter, req *http.Request) { <-req.Context().Done() },

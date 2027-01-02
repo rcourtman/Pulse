@@ -18,6 +18,7 @@ import (
 // way a slow APT upgrade simulation holds report assembly.
 type gatedPackageReporter struct {
 	calls    atomic.Int32
+	started  chan struct{}
 	release  chan struct{}
 	mu       sync.Mutex
 	pending  int
@@ -25,7 +26,7 @@ type gatedPackageReporter struct {
 }
 
 func newGatedPackageReporter() *gatedPackageReporter {
-	return &gatedPackageReporter{release: make(chan struct{})}
+	return &gatedPackageReporter{started: make(chan struct{}, 8), release: make(chan struct{})}
 }
 
 func (r *gatedPackageReporter) Snapshot(ctx context.Context, force bool) agentexec.HostPackageUpdateSnapshot {
@@ -34,6 +35,7 @@ func (r *gatedPackageReporter) Snapshot(ctx context.Context, force bool) agentex
 	r.mu.Lock()
 	r.sawCtxOK = hasDeadline && !force
 	r.mu.Unlock()
+	r.started <- struct{}{}
 	select {
 	case <-r.release:
 	case <-ctx.Done():
@@ -53,6 +55,17 @@ func (r *gatedPackageReporter) Snapshot(ctx context.Context, force bool) agentex
 }
 
 func (r *gatedPackageReporter) finishOne() { r.release <- struct{}{} }
+
+// awaitStart waits for the next inspection to begin. A report starts it in the
+// background and may be built before it has run at all.
+func (r *gatedPackageReporter) awaitStart(t *testing.T) {
+	t.Helper()
+	select {
+	case <-r.started:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the report did not start a package inspection")
+	}
+}
 
 type instantPackageReporter struct{ calls atomic.Int32 }
 
@@ -75,6 +88,7 @@ func newReportInspectionTestAgent(t *testing.T, reporter packageUpdateReporter, 
 	agent, err := New(Config{
 		APIToken:  "token",
 		AgentID:   "agent-slow-apt",
+		StateDir:  t.TempDir(),
 		AgentType: "unified",
 		LogLevel:  zerolog.InfoLevel,
 		Collector: mc,
@@ -95,6 +109,10 @@ func TestBuildReportDoesNotWaitForSlowPackageInspection(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Finish one cleanup inspection first, so the report has a completed one to
+	// carry however slowly the machine runs the next.
+	<-agent.beginStorageCleanupInspection(ctx)
+
 	started := time.Now()
 	first, err := agent.buildReport(ctx)
 	if err != nil {
@@ -107,8 +125,9 @@ func TestBuildReportDoesNotWaitForSlowPackageInspection(t *testing.T) {
 		t.Fatalf("first report package status = %+v, want omitted (unknown) until inspection completes", first.Host.PackageUpdates)
 	}
 	if first.Host.StorageCleanup == nil {
-		t.Fatal("fast storage cleanup inspection was not carried in the first report")
+		t.Fatal("completed storage cleanup inspection was not carried in the first report")
 	}
+	reporter.awaitStart(t)
 
 	// A second report while the first inspection is still running must not
 	// start another one or wait on it.
@@ -143,6 +162,7 @@ func TestBuildReportDoesNotWaitForSlowPackageInspection(t *testing.T) {
 	if len(status.Packages) != 1 || status.Packages[0].Name != "openssl" || status.Packages[0].AvailableVersion != "3.0.2" {
 		t.Fatalf("third report packages = %+v", status.Packages)
 	}
+	reporter.awaitStart(t)
 	if got := reporter.calls.Load(); got != 2 {
 		t.Fatalf("package inspections after completion = %d, want 2", got)
 	}

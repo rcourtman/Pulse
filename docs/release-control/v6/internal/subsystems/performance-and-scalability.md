@@ -4521,6 +4521,12 @@ pins the interspersed-gap backfill in
 `TestStoreRollupTierBackfillsInterspersedGap` and keeps
 `TestStoreRollupTierEmptyWindowPreservesCheckpoint`.
 
+A checkpoint ahead of the cutoff means the clock ran ahead and was corrected.
+`rollupTier` then resumes from the newest rolled up bucket that is not ahead of
+the cutoff, because waiting for real time to catch up would let retention delete
+samples that were never rolled up. Existing buckets are left as they are.
+`TestStoreRollupRecoversAfterClockRanAhead` pins this.
+
 ### Metrics-store retries match the SQLite driver error code
 
 Transient write and read retries must classify SQLite lock errors by the

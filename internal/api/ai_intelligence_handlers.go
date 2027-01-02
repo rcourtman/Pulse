@@ -24,6 +24,7 @@ type proxmoxWorkload interface {
 	Status() unifiedresources.ResourceStatus
 	Template() bool
 	MemoryPercent() float64
+	MemoryEvidence(now time.Time) unifiedresources.GuestMemoryEvidence
 	CPUPercent() float64
 	DiskPercent() float64
 }
@@ -36,8 +37,10 @@ func anomalyResourceMatchesFilter(filterID, canonicalID, sourceID string) bool {
 }
 
 func proxmoxWorkloadAnomalyMetrics(workload proxmoxWorkload) map[string]float64 {
-	metrics := map[string]float64{
-		"memory": workload.MemoryPercent(),
+	metrics := map[string]float64{}
+	// A reading that may count reusable cache is not a sign of memory pressure.
+	if !workload.MemoryEvidence(time.Now()).MayIncludeCache {
+		metrics["memory"] = workload.MemoryPercent()
 	}
 	if cpu := workload.CPUPercent(); cpu > 0 {
 		metrics["cpu"] = cpu

@@ -920,6 +920,34 @@ func (m *Monitor) markPVEInstanceNodesUnreachable(instanceName string) {
 	preserved := m.preserveOrExpireNodes(prevInstanceNodes)
 	m.expireUnreadableHAStates(instanceName, preserved)
 	m.state.UpdateNodesForInstance(instanceName, preserved)
+	m.interruptUnreachablePVEMetricRuns(instanceName, preserved)
+}
+
+// interruptUnreachablePVEMetricRuns keeps the time in which an instance did not
+// answer out of the sustained-for delays of its offline nodes and their guests.
+// Nothing evaluates them meanwhile, so the first reading after the outage would
+// otherwise complete a delay that began before it.
+func (m *Monitor) interruptUnreachablePVEMetricRuns(instanceName string, nodes []models.Node) {
+	if m.alertManager == nil {
+		return
+	}
+	offline := make(map[string]struct{})
+	for _, node := range nodes {
+		if node.Status == "offline" {
+			offline[node.Name] = struct{}{}
+			m.alertManager.InterruptNodeMetricRuns(node.ID)
+		}
+	}
+	if len(offline) == 0 {
+		return
+	}
+	vms, containers := m.state.GuestObservationsForNodes(instanceName, offline)
+	for i := range vms {
+		m.alertManager.InterruptUnreachableGuestMetricRuns(vms[i].ID)
+	}
+	for i := range containers {
+		m.alertManager.InterruptUnreachableGuestMetricRuns(containers[i].ID)
+	}
 }
 
 // expireUnreadableHAStates drops last-known HA state from nodes carried through
@@ -1498,6 +1526,11 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 
 		// Preserve existing disk data for nodes that weren't polled (offline or error)
 		for _, existingDisk := range existingDisksMap {
+			// nodeStatus also names members missing from the node list. A node
+			// in neither has left, and its disks go with it.
+			if _, known := nodeStatus[existingDisk.Node]; !known && len(nodeStatus) > 0 {
+				continue
+			}
 			// Only preserve if we didn't poll this node
 			if !polledNodes[existingDisk.Node] {
 				// Keep the existing disk data but update the LastChecked to indicate it's stale
@@ -1739,6 +1772,7 @@ func physicalDisksFromHostAgentSMART(inst, nodeName string, smartEntries []model
 			Size:            smart.SizeBytes,
 			Health:          health,
 			Wearout:         deriveWearoutFromSMARTAttributes(smart.Attributes),
+			WearoutSpent:    deriveWearoutFromSMARTAttributes(smart.Attributes) == 0,
 			Temperature:     smart.Temperature,
 			StorageGroup:    strings.TrimSpace(smart.Pool),
 			IO:              cloneDiskIO(smart.IO),
@@ -1949,6 +1983,7 @@ func proxmoxDiskFromPhysicalDisk(disk models.PhysicalDisk) proxmox.Disk {
 		Health:          disk.Health,
 		Wearout:         disk.Wearout,
 		WearoutVerified: disk.SmartAttributes != nil && disk.SmartAttributes.PercentageUsed != nil,
+		WearoutSpent:    disk.WearoutSpent,
 		Size:            disk.Size,
 		RPM:             disk.RPM,
 		Used:            disk.Used,

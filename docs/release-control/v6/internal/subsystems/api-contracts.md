@@ -5669,6 +5669,12 @@ unchanged. `internal/api/audit_handlers_test.go` pins both methods, duplicate
 aliases, preserved destinations, singleton compatibility and complete-body
 bounds. This proves configuration preservation, not external receiver delivery.
 
+The audit store keeps the accepted addresses in one `audit_config` value. A list
+holds them comma-separated, as every release reads it, unless one contains a
+comma itself: that list is saved as a JSON array, so each address survives a
+restart whole. Both forms are read. `pkg/audit/gap_webhook_settings_test.go`
+pins both.
+
 `isDirectLoopbackRequest` now also requires a local `Host` (`localhost`,
 `*.localhost` or a loopback literal), no reverse-proxy forwarding header and
 no browser request from another origin, and `GetClientIP` reads the right-most
@@ -10267,6 +10273,23 @@ identity splits, updater/module state, removed-agent blocks, and supported
 repair handoff hints, but it must not mutate configuration, enqueue remote
 commands, or become the canonical `/api/connections` fleet row source.
 
+A scheduled run missed by more than a day is recorded as `failed` for that
+occurrence, with the date it was due, so it can be retried instead of passing
+unnoticed. Due runs wait three minutes after startup, while sources reconnect.
+`last_report_data_state` and `last_report_data_message` apply to every schedule
+kind: a `resources` run that leaves out a resource Pulse no longer has is
+`partial` and names it.
+
+Report figures describe the requested period. `pkg/reporting` takes peaks and
+lows from a rollup's own minimum and maximum, not from its averages. Alert
+sections read saved history through `ClosedAlertsSince`, limited to alerts
+active in the period. Availability for a past period ignores what came after it.
+A metric with no samples is absent, never zero. Times use the schedule's zone,
+or the server's for a report made on demand, and the document names the zone.
+Proof: `pkg/reporting/report_accuracy_test.go`,
+`internal/api/report_schedules_test.go` and
+`internal/api/reporting_availability_test.go`.
+
 The response is a versioned additive payload. `schemaVersion` identifies the
 diagnostic schema, `serverVersion` describes the running application, and
 `agentUpdateTargetVersion` separately carries the canonical release target
@@ -10896,8 +10919,10 @@ request/response surface is the Pulse Unified Agent route family, while
 handler naming, router-owned state, or proof labels as if it were a second
 product-facing API surface.
 The optional split listener must carry that report family and the exact agent
-lifecycle routes `/api/agent/ws`, `/api/agent/version`, `/api/server/info`,
-`/install.sh`, `/install.ps1`, and `/download/pulse-agent`; allowing reports
+lifecycle routes `/api/agent/ws`, `/api/agent/proxmox-proxy/ws`,
+`/api/auto-register`, `/api/agent/version`, `/api/server/info`, `/install.sh`,
+`/install.ps1`, `/download/pulse-agent`, `/download/pulse-agent-helper`, and
+`/download/pulse-agent-runner`; allowing reports
 while returning `404` for the command WebSocket is an invalid partial control
 plane. The connections response must not infer `fleet.remoteControl="enabled"`
 from the report flag alone. It projects `disconnected` when command policy is
@@ -12972,6 +12997,10 @@ transport, runner admission or durable receipts returns the existing
 same readiness. The executor has no raw-command fallback. Its typed receipt's
 `MutationCompleted` establishes execution completion separately from readback,
 and a status-only reboot read remains inconclusive.
+Without it, a receipt whose mutation started is execution `inconclusive` with
+`possible_partial_effect`, and one refused before that is `not_run` with the
+agent's refusal code. The agent reports a plain refusal by Proxmox and an
+interrupted command the same way, so neither is called `failed`.
  The node agent remains the executor, while the API
 composition root injects the tenant-scoped monitoring client as a direct
 Proxmox control-plane observer. Fresh, identity-matched control-plane reads use
@@ -16026,6 +16055,7 @@ and `internal/api/configapi/config_node_handlers.go` add optional PVE-only
 
 - `GET /api/config/nodes` always serializes normalized, non-null arrays (`[]` when unset) via `NodeResponse.NormalizeCollections()`.
 - `POST /api/config/nodes` and `PUT /api/config/nodes/{id}` validate entries (max 256 items, max 255 bytes per node name, no NUL/CR/LF control characters; invalid inputs return `400` without mutating saved config) and normalize via `config.NormalizePVENodeFilterList` (trim, drop empty, case-insensitive deduplication).
+- A rename to the name of another connection of the same type returns `409`, because readings, metrics and alerts are keyed by connection name (`Pulse#891`).
 - Omitting `includeNodes` or `excludeNodes` on `PUT` preserves existing saved filters for backward compatibility; sending `[]` or `null` explicitly clears the field.
 
 Verified by `TestPVENodeFilterCRUDAndValidation`.

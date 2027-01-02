@@ -1255,6 +1255,60 @@ func TestHandleSAMLACS_CompletesLoginStartedInThisBrowser(t *testing.T) {
 	assertSAMLLoginSucceeded(t, postSAMLTestACS(router, fields, token), "/alerts?range=7d&saml=success&tab=history", "repost with login cookie")
 }
 
+// The identity provider vouches for everyone in its directory. Who of them may
+// sign in to Pulse is the provider's group, domain and address restrictions.
+func TestHandleSAMLACS_AppliesSignInRestrictions(t *testing.T) {
+	idp := newSAMLManualCertTestIdP(t)
+	groups := func(p *config.SSOProvider) { p.AllowedGroups = []string{"pulse-admins"} }
+	domains := func(p *config.SSOProvider) { p.AllowedDomains = []string{"corp.example.test"} }
+	emails := func(p *config.SSOProvider) { p.AllowedEmails = []string{"alice@corp.example.test"} }
+	for _, tc := range []struct {
+		name         string
+		restrict     func(*config.SSOProvider)
+		email, group string
+		refused      string
+	}{
+		{"group, member", groups, "", "pulse-admins", ""},
+		{"group, not a member", groups, "", "staff", "group_restricted"},
+		{"group, none asserted", groups, "", "", "group_restricted"},
+		{"domain, inside", domains, "alice@corp.example.test", "", ""},
+		{"domain, outside", domains, "alice@elsewhere.example.test", "", "domain_restricted"},
+		{"domain, lookalike", domains, "alice@notcorp.example.test", "", "domain_restricted"},
+		{"domain, no address asserted", domains, "", "", "domain_restricted"},
+		{"address, listed", emails, "alice@corp.example.test", "", ""},
+		{"address, another in the domain", emails, "mallory@corp.example.test", "", "email_restricted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router, service := newSAMLACSTestRouter(t, idp, false)
+			service.config.EmailAttr, service.config.GroupsAttr = "mail", "groups"
+			tc.restrict(&router.ssoConfig.Providers[0])
+			requestID, token := startSAMLTestLogin(t, router, "", "/alerts")
+			response := idp.signedResponseXML(t, service, requestID, "alice", func(a *saml.Assertion) {
+				var attributes []saml.Attribute
+				for name, value := range map[string]string{"mail": tc.email, "groups": tc.group} {
+					if value != "" {
+						attributes = append(attributes, saml.Attribute{Name: name, Values: []saml.AttributeValue{{Value: value}}})
+					}
+				}
+				a.AttributeStatements = []saml.AttributeStatement{{Attributes: attributes}}
+			})
+			rec := deliverSAMLTestResponse(t, router, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(response)}}, token)
+			if tc.refused == "" {
+				assertSAMLLoginSucceeded(t, rec, "/alerts?saml=success", tc.name)
+				return
+			}
+			if location := rec.Header().Get("Location"); !strings.Contains(location, "saml_error="+tc.refused) {
+				t.Errorf("redirected to %q, want the %s error", location, tc.refused)
+			}
+			for _, cookie := range rec.Result().Cookies() {
+				if cookie.Name == cookieNameSession && cookie.Value != "" {
+					t.Error("a refused sign-in was given a session")
+				}
+			}
+		})
+	}
+}
+
 // Each AuthnRequest is answered once, and only in the browser that started it.
 // A Response answering another browser's request, an unknown request or none
 // is refused, and refusing another browser leaves that browser's login intact.

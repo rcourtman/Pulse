@@ -590,6 +590,29 @@ func fitGotifyPayload(payload []byte) []byte {
 	return encoded
 }
 
+// connectWiseSummaryLimit is the longest ticket summary ConnectWise accepts.
+const connectWiseSummaryLimit = 100
+
+// fitConnectWisePayload shortens a ticket summary ConnectWise would refuse. The
+// built-in description still names the client, resource and node in full. A
+// body with a shorter summary is returned unchanged byte for byte.
+func fitConnectWisePayload(payload []byte) []byte {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
+		return payload
+	}
+	summary, _ := body["summary"].(string)
+	cut, truncated := truncateWebhookText(summary, connectWiseSummaryLimit, webhookBudgetTruncationMarker)
+	if !truncated {
+		return payload
+	}
+	body["summary"] = cut
+	if encoded, ok := encodeWebhookJSONBody(body); ok {
+		return encoded
+	}
+	return payload
+}
+
 func decodeWebhookJSONBody(payload []byte) (map[string]any, bool) {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()

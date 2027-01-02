@@ -113,6 +113,9 @@ type ResourceIterator interface {
 type ResourceInfo struct {
 	ID   string
 	Name string
+	// MemoryMayIncludeCache means the memory reading may count cache the guest
+	// can reuse, so its trend is not a memory forecast.
+	MemoryMayIncludeCache bool
 }
 
 // Service provides forecasting capabilities
@@ -513,22 +516,22 @@ func (s *Service) FormatKeyForecasts() string {
 
 	// Check VMs for concerning trends
 	for _, vm := range vms {
-		s.checkResourceForecasts(vm.ID, vm.Name, "vm", cfg, provider, &concerns)
+		s.checkResourceForecasts(vm, "vm", cfg, provider, &concerns)
 	}
 
 	// Check containers for concerning trends
 	for _, ct := range containers {
-		s.checkResourceForecasts(ct.ID, ct.Name, "system-container", cfg, provider, &concerns)
+		s.checkResourceForecasts(ct, "system-container", cfg, provider, &concerns)
 	}
 
 	// Check nodes for concerning trends
 	for _, node := range nodes {
-		s.checkResourceForecasts(node.ID, node.Name, "node", cfg, provider, &concerns)
+		s.checkResourceForecasts(node, "node", cfg, provider, &concerns)
 	}
 
 	// Check storage for concerning disk trends
 	for _, storage := range storagePools {
-		s.checkResourceForecasts(storage.ID, storage.Name, "storage", cfg, provider, &concerns)
+		s.checkResourceForecasts(storage, "storage", cfg, provider, &concerns)
 	}
 
 	if len(concerns) == 0 {
@@ -545,11 +548,15 @@ func (s *Service) FormatKeyForecasts() string {
 }
 
 // checkResourceForecasts checks a resource for concerning forecast trends
-func (s *Service) checkResourceForecasts(resourceID, resourceName, resourceType string, cfg ForecastConfig, provider DataProvider, concerns *[]string) {
+func (s *Service) checkResourceForecasts(resource ResourceInfo, resourceType string, cfg ForecastConfig, provider DataProvider, concerns *[]string) {
 	now := time.Now()
 	metricsToCheck := []string{"cpu", "memory", "disk"}
+	resourceID, resourceName := resource.ID, resource.Name
 
 	for _, metric := range metricsToCheck {
+		if metric == "memory" && resource.MemoryMayIncludeCache {
+			continue
+		}
 		data, err := provider.GetMetricHistory(resourceID, metric, now.Add(-cfg.MediumTermWindow), now)
 		if err != nil || len(data) < 2 {
 			continue
@@ -729,6 +736,9 @@ func (s *Service) ForecastAll(metric string, horizon time.Duration, threshold fl
 
 	// Process VMs
 	for _, vm := range vms {
+		if metric == "memory" && vm.MemoryMayIncludeCache {
+			continue
+		}
 		forecast, err := s.Forecast(vm.ID, vm.Name, metric, horizon, threshold)
 		if err != nil {
 			log.Debug().Str("resource", vm.ID).Str("metric", metric).Err(err).Msg("skipping VM forecast")
@@ -739,6 +749,9 @@ func (s *Service) ForecastAll(metric string, horizon time.Duration, threshold fl
 
 	// Process Containers
 	for _, ct := range containers {
+		if metric == "memory" && ct.MemoryMayIncludeCache {
+			continue
+		}
 		forecast, err := s.Forecast(ct.ID, ct.Name, metric, horizon, threshold)
 		if err != nil {
 			log.Debug().Str("resource", ct.ID).Str("metric", metric).Err(err).Msg("skipping container forecast")

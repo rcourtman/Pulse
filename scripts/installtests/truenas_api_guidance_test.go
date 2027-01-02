@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 func trueNASAPIBlocks(doc string) ([]string, error) {
@@ -117,7 +119,7 @@ func TestTrueNASAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			edited := filepath.Join(home, "editor-started")
-			if err := os.WriteFile(filepath.Join(bin, "vi"), []byte("#!/bin/sh\nprintf 'started' > \"$EDITOR_STARTED\"\n"), 0700); err != nil {
+			if err := execfile.Write(filepath.Join(bin, "vi"), []byte("#!/bin/sh\nprintf 'started' > \"$EDITOR_STARTED\"\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			dir := filepath.Join(home, ".config", "pulse")
@@ -161,7 +163,7 @@ func TestTrueNASAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 				}
 			}
 			if strings.HasSuffix(mode, " failure") {
-				if err := os.WriteFile(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, strings.TrimSuffix(mode, " failure")), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -272,7 +274,7 @@ func TestTrueNASAPIGuidanceCopiedRequestsKeepSecretsPrivate(t *testing.T) {
 				capture := filepath.Join(home, "argv")
 				trace := filepath.Join(home, "must-not-trace")
 				wrapper := "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$TN_ARGV\"\nexec \"$TN_CURL\" \"$@\"\n"
-				if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(bin, "curl"), []byte(wrapper), 0700); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(home, ".curlrc"), []byte("insecure\nlocation\ntrace = "+trace+"\n"), 0600); err != nil {

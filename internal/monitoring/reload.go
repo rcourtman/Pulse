@@ -114,7 +114,19 @@ type ReloadableMonitor struct {
 	pendingMu sync.Mutex
 	parentCtx context.Context
 	pending   *pendingReload
+
+	// recoveryNeeded is set while a reload has stopped the previous runtime
+	// but not replaced it, so nothing is monitored until one completes.
+	recoveryNeeded bool
+	onRecovered    func()
 }
+
+// A runtime that outlasts the shutdown wait usually finishes moments later.
+// The watcher retries the replacement at these intervals until it succeeds.
+const (
+	reloadRecoveryInitialDelay = time.Second
+	reloadRecoveryMaximumDelay = 30 * time.Second
+)
 
 // pendingReload is one requested reload and the callers waiting for it. The
 // caller that created it hands reply to the watcher and publishes the result.
@@ -211,12 +223,55 @@ func (rm *ReloadableMonitor) Reload() error {
 	}
 }
 
+// SetRecoveredHook registers what must run after the watcher itself completes
+// a reload that had failed. No Reload caller is left to refresh the holders of
+// the previous monitor by then.
+func (rm *ReloadableMonitor) SetRecoveredHook(fn func()) {
+	rm.mu.Lock()
+	defer rm.mu.Unlock()
+	rm.onRecovered = fn
+}
+
+// retryIncompleteReload finishes a reload that stopped monitoring without
+// replacing it. It reports whether another attempt is needed.
+func (rm *ReloadableMonitor) retryIncompleteReload(ctx context.Context) bool {
+	if !rm.needsRecovery() {
+		return false
+	}
+	if err := rm.doReload(ctx); err != nil {
+		log.Warn().Err(err).Msg("monitoring is still stopped after an incomplete reload; will retry")
+		return true
+	}
+	log.Info().Msg("monitoring resumed after an incomplete reload")
+	rm.mu.RLock()
+	onRecovered := rm.onRecovered
+	rm.mu.RUnlock()
+	if onRecovered != nil {
+		onRecovered()
+	}
+	return false
+}
+
+func (rm *ReloadableMonitor) needsRecovery() bool {
+	rm.mu.RLock()
+	defer rm.mu.RUnlock()
+	return rm.recoveryNeeded
+}
+
 // watchReload watches for reload signals
 func (rm *ReloadableMonitor) watchReload(ctx context.Context) {
+	var retry <-chan time.Time
+	retryDelay := reloadRecoveryInitialDelay
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-retry:
+			retry = nil
+			if rm.retryIncompleteReload(ctx) {
+				retryDelay = min(retryDelay*2, reloadRecoveryMaximumDelay)
+				retry = time.After(retryDelay)
+			}
 		case done := <-rm.reloadChan:
 			// Keep routine log writes outside the runtime lock. The current
 			// monitor is still serving while this start diagnostic is written.
@@ -229,6 +284,10 @@ func (rm *ReloadableMonitor) watchReload(ctx context.Context) {
 				log.Error().Err(err).Msg("failed to reload monitor")
 			} else {
 				log.Info().Msg("monitor reloaded successfully")
+			}
+			retry, retryDelay = nil, reloadRecoveryInitialDelay
+			if rm.needsRecovery() {
+				retry = time.After(retryDelay)
 			}
 		}
 	}
@@ -264,6 +323,7 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 	}
 
 	// Cancel current monitor
+	rm.recoveryNeeded = true
 	if rm.cancel != nil {
 		rm.cancel()
 	}
@@ -274,8 +334,8 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 		if err := rm.mtMonitor.stop(); err != nil {
 			// Keep the retired manager as the owner of its incomplete loops and
 			// writers. Do not refresh the shared config or open replacement
-			// runtimes over their saved state. A later reload can finish cleanup
-			// once that independently owned work has actually returned.
+			// runtimes over their saved state. The watcher retries, and finishes
+			// cleanup once that independently owned work has actually returned.
 			return fmt.Errorf("reloadable monitor stop previous runtime: %w", err)
 		}
 	}
@@ -438,6 +498,7 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 
 	// Replace monitor
 	rm.mtMonitor = newMTMonitor
+	rm.recoveryNeeded = false
 
 	// Start new monitor context (individual monitors are lazy loaded/started)
 	rm.ctx, rm.cancel = context.WithCancel(ctx)
@@ -678,6 +739,8 @@ func (rm *ReloadableMonitor) Stop() {
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
+	// Nothing may bring monitoring back after shutdown.
+	rm.recoveryNeeded = false
 	if rm.cancel != nil {
 		rm.cancel()
 	}

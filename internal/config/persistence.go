@@ -1519,38 +1519,12 @@ func (c *ConfigPersistence) SaveAlertConfig(config alerts.AlertConfig) error {
 	return nil
 }
 
-// LoadAlertConfig loads alert configuration from file
-func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	data, err := readLimitedRegularFileFS(c.fs, c.alertFile, maxConfigSliceFileSizeBytes)
-	if err != nil {
-		if os.IsNotExist(err) {
-			// A fresh install has no alerts.json yet. It starts from the alert
-			// manager's factory configuration; a second literal here left out
-			// Docker container thresholds, so they loaded as Off. Activation
-			// is a stored decision, not a factory value: leaving it unset lets
-			// UpdateConfig keep a running manager's state.
-			config := alerts.DefaultAlertConfig()
-			config.ActivationState = ""
-			return &config, nil
-		}
-		return nil, err
-	}
-
-	var config alerts.AlertConfig
-	if err := json.Unmarshal(data, &config); err != nil {
-		return nil, err
-	}
-
-	// For empty config files ({}), enable alerts by default
-	// This handles the case where the file exists but is empty
-	if string(data) == "{}" {
-		config.Enabled = true
-	}
-
-	// Load-specific: back-fill legacy alert schedule defaults for configs saved
+// backfillLegacyAlertFields fills in alert settings that raw, the JSON config was
+// decoded from, was written without. It applies to a saved alerts.json and to
+// the alerts section of a configuration backup: both come from older releases,
+// and saving a decoded copy turns every missing field into an explicit zero.
+func backfillLegacyAlertFields(raw []byte, config *alerts.AlertConfig) {
+	// Back-fill legacy alert schedule defaults for configs saved
 	// before these fields existed (pre-5.1.12). Because Go unmarshals a missing
 	// field to its zero value, we probe the raw JSON to distinguish "field
 	// absent" (apply default) from "explicitly set to 0/false" (preserve it).
@@ -1570,7 +1544,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	}
 	var presence alertSchedulePresence
 	// Ignore error here as we've already unmarshaled successfully above.
-	if json.Unmarshal(data, &presence) == nil {
+	if json.Unmarshal(raw, &presence) == nil {
 		sched := presence.Schedule
 		if sched == nil || sched.Cooldown == nil {
 			config.Schedule.Cooldown = defaultSchedule.Cooldown
@@ -1601,7 +1575,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 			}
 		}
 
-		// Load-specific one-time recovery for flapping detection and alert TTL
+		// One-time recovery for flapping detection and alert TTL
 		// cleanup. Before f7ac26b573, every Thresholds-page save omitted these
 		// fields (the UI has no controls for them) and persisted false/0/0/0 to
 		// alerts.json. Recover factory noise-protection defaults once for
@@ -1626,24 +1600,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		}
 	}
 
-	// Load-specific: NodeDefaults.Temperature normalization
-	config.NodeDefaults.Temperature = alerts.NormalizeHysteresisThreshold(config.NodeDefaults.Temperature, 80, 75, "node.temperature")
-
-	// Shared normalization (storage, host defaults, time thresholds, snapshots, backups, etc.)
-	normalizeAlertDefaults(&config)
-
-	// Load-specific: Default indicator thresholds for dashboard
-	if config.BackupDefaults.FreshHours <= 0 {
-		config.BackupDefaults.FreshHours = 24
-	}
-	if config.BackupDefaults.StaleHours <= 0 {
-		config.BackupDefaults.StaleHours = 72
-	}
-	if config.BackupDefaults.StaleHours < config.BackupDefaults.FreshHours {
-		config.BackupDefaults.StaleHours = config.BackupDefaults.FreshHours
-	}
-
-	// Load-specific migration: Set I/O metrics to Off (0) if they have old default
+	// One-time migration: Set I/O metrics to Off (0) if they have old default
 	// values. Every save writes the marker, so in a marked file these numbers are
 	// the user's own choice and must survive a restart.
 	if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
@@ -1659,6 +1616,58 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
 			config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
 		}
+	}
+}
+
+// LoadAlertConfig loads alert configuration from file
+func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	data, err := readLimitedRegularFileFS(c.fs, c.alertFile, maxConfigSliceFileSizeBytes)
+	if err != nil {
+		if os.IsNotExist(err) {
+			// A fresh install has no alerts.json yet. It starts from the alert
+			// manager's factory configuration; a second literal here left out
+			// Docker container thresholds, so they loaded as Off. Activation
+			// is a stored decision, not a factory value: leaving it unset lets
+			// UpdateConfig keep a running manager's state.
+			config := alerts.DefaultAlertConfig()
+			config.ActivationState = ""
+			return &config, nil
+		}
+		return nil, err
+	}
+	data = alerts.MigrateLegacyHostKeys(data)
+
+	var config alerts.AlertConfig
+	if err := json.Unmarshal(data, &config); err != nil {
+		return nil, err
+	}
+
+	// For empty config files ({}), enable alerts by default
+	// This handles the case where the file exists but is empty
+	if string(data) == "{}" {
+		config.Enabled = true
+	}
+
+	backfillLegacyAlertFields(data, &config)
+
+	// Load-specific: NodeDefaults.Temperature normalization
+	config.NodeDefaults.Temperature = alerts.NormalizeHysteresisThreshold(config.NodeDefaults.Temperature, 80, 75, "node.temperature")
+
+	// Shared normalization (storage, host defaults, time thresholds, snapshots, backups, etc.)
+	normalizeAlertDefaults(&config)
+
+	// Load-specific: Default indicator thresholds for dashboard
+	if config.BackupDefaults.FreshHours <= 0 {
+		config.BackupDefaults.FreshHours = 24
+	}
+	if config.BackupDefaults.StaleHours <= 0 {
+		config.BackupDefaults.StaleHours = 72
+	}
+	if config.BackupDefaults.StaleHours < config.BackupDefaults.FreshHours {
+		config.BackupDefaults.StaleHours = config.BackupDefaults.FreshHours
 	}
 
 	// A saved file without an activation state predates activation, when alerts
@@ -2436,6 +2445,9 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 	}
 
 	plaintextMigrated := false
+	// Set while an unreadable file is still in place. It may be the only good
+	// copy of the connections, so nothing here may write over it.
+	unreadableInPlace := false
 	// Decrypt if crypto manager is available
 	if c.crypto != nil {
 		decrypted, err := c.crypto.Decrypt(data)
@@ -2465,13 +2477,17 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 						// Move corrupted file out of the way with timestamp
 						corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
 						if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-							log.Warn().Err(renameErr).Msg("Failed to rename corrupted file")
+							log.Warn().Err(renameErr).Str("backup", backupFile).
+								Msg("Failed to rename corrupted file. Leaving it in place and running from the backup")
+							unreadableInPlace = true
 						} else {
 							log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
 						}
 
 						// Restore backup as current file
-						if writeErr := c.fs.WriteFile(c.nodesFile, backupData, 0600); writeErr != nil {
+						if unreadableInPlace {
+							// Keep it: the right encryption key may still open it.
+						} else if writeErr := c.fs.WriteFile(c.nodesFile, backupData, 0600); writeErr != nil {
 							log.Error().Err(writeErr).Msg("Failed to restore backup as current file")
 						} else {
 							log.Info().Msg("Successfully restored nodes config from backup")
@@ -2488,15 +2504,15 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 
 						// Move corrupted file with timestamp for forensics
 						corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
+						// Create empty but valid config so system can start. Save it only
+						// once the unreadable file is out of the way.
+						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 						if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-							log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
+							log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery. Leaving it in place")
 						} else {
 							log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+							c.persistEmptyRecoveryConfig(&emptyConfig)
 						}
-
-						// Create empty but valid config so system can start
-						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
-						c.persistEmptyRecoveryConfig(&emptyConfig)
 
 						return &emptyConfig, false, nil
 					}
@@ -2510,15 +2526,15 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 
 					// Move corrupted file with timestamp for forensics
 					corruptedFile := fmt.Sprintf("%s.corrupted-%s", c.nodesFile, time.Now().Format("20060102-150405"))
+					// Create empty but valid config so system can start. Save it only
+					// once the unreadable file is out of the way.
+					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 					if renameErr := c.fs.Rename(c.nodesFile, corruptedFile); renameErr != nil {
-						log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery")
+						log.Warn().Err(renameErr).Msg("Failed to rename corrupted nodes config during recovery. Leaving it in place")
 					} else {
 						log.Warn().Str("corruptedFile", corruptedFile).Msg("Moved corrupted nodes config")
+						c.persistEmptyRecoveryConfig(&emptyConfig)
 					}
-
-					// Create empty but valid config so system can start
-					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
-					c.persistEmptyRecoveryConfig(&emptyConfig)
 
 					return &emptyConfig, false, nil
 				}
@@ -2684,7 +2700,7 @@ func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) 
 		Bool("encrypted", c.crypto != nil).
 		Msg("Nodes configuration loaded")
 
-	return &config, migrationApplied, nil
+	return &config, migrationApplied && !unreadableInPlace, nil
 }
 
 // InitializeSystemSettings creates first-run settings without replacing existing
@@ -3403,41 +3419,31 @@ type AISuppressionRuleRecord struct {
 	FindingID       string    `json:"finding_id,omitempty"`   // Original finding ID (if derived)
 }
 
-// AICapacityForecastRecord is a persisted ai.CapacityForecast.
-type AICapacityForecastRecord struct {
-	Metric      string  `json:"metric,omitempty"`
-	CurrentPct  float64 `json:"current_pct"`
-	DailyChange float64 `json:"daily_change"`
-	DaysToFull  int     `json:"days_to_full"`
-}
-
 // AIFindingRecord is a persisted finding with full history
 type AIFindingRecord struct {
-	ID                         string     `json:"id"`
-	Key                        string     `json:"key,omitempty"`
-	Severity                   string     `json:"severity"`
-	Category                   string     `json:"category"`
-	ResourceID                 string     `json:"resource_id"`
-	ResourceName               string     `json:"resource_name"`
-	ResourceType               string     `json:"resource_type"`
-	ResourceCriticality        string     `json:"resource_criticality,omitempty"`
-	Node                       string     `json:"node,omitempty"`
-	Title                      string     `json:"title"`
-	Description                string     `json:"description"`
-	Impact                     string     `json:"impact,omitempty"`
-	PreviousResolvedFixSummary string     `json:"previous_resolved_fix_summary,omitempty"`
-	Recommendation             string     `json:"recommendation,omitempty"`
-	Evidence                   string     `json:"evidence,omitempty"`
-	FailureCause               string     `json:"failure_cause,omitempty"`
-	Source                     string     `json:"source,omitempty"`
-	DetectedAt                 time.Time  `json:"detected_at"`
-	LastSeenAt                 time.Time  `json:"last_seen_at"`
-	ResolvedAt                 *time.Time `json:"resolved_at,omitempty"`
-	AutoResolved               bool       `json:"auto_resolved"`
-	ResolveReason              string     `json:"resolve_reason,omitempty"`
-	AcknowledgedAt             *time.Time `json:"acknowledged_at,omitempty"`
-	SnoozedUntil               *time.Time `json:"snoozed_until,omitempty"`
-	AlertIdentifier            string     `json:"-"`
+	ID                  string     `json:"id"`
+	Key                 string     `json:"key,omitempty"`
+	Severity            string     `json:"severity"`
+	Category            string     `json:"category"`
+	ResourceID          string     `json:"resource_id"`
+	ResourceName        string     `json:"resource_name"`
+	ResourceType        string     `json:"resource_type"`
+	ResourceCriticality string     `json:"resource_criticality,omitempty"`
+	Node                string     `json:"node,omitempty"`
+	Title               string     `json:"title"`
+	Description         string     `json:"description"`
+	Recommendation      string     `json:"recommendation,omitempty"`
+	Evidence            string     `json:"evidence,omitempty"`
+	FailureCause        string     `json:"failure_cause,omitempty"`
+	Source              string     `json:"source,omitempty"`
+	DetectedAt          time.Time  `json:"detected_at"`
+	LastSeenAt          time.Time  `json:"last_seen_at"`
+	ResolvedAt          *time.Time `json:"resolved_at,omitempty"`
+	AutoResolved        bool       `json:"auto_resolved"`
+	ResolveReason       string     `json:"resolve_reason,omitempty"`
+	AcknowledgedAt      *time.Time `json:"acknowledged_at,omitempty"`
+	SnoozedUntil        *time.Time `json:"snoozed_until,omitempty"`
+	AlertIdentifier     string     `json:"-"`
 	// User feedback fields - enables persistence of dismissal state
 	DismissedReason string     `json:"dismissed_reason,omitempty"`
 	UserNote        string     `json:"user_note,omitempty"`
@@ -3462,14 +3468,34 @@ type AIFindingRecord struct {
 		To       string            `json:"to,omitempty"`
 		Metadata map[string]string `json:"metadata,omitempty"`
 	} `json:"lifecycle,omitempty"`
-	RegressionCount  int                                 `json:"regression_count,omitempty"`
-	LastRegressionAt *time.Time                          `json:"last_regression_at,omitempty"`
-	CapacityForecast *AICapacityForecastRecord           `json:"capacity_forecast,omitempty"`
-	ObjectiveContext *aicontracts.PatrolObjectiveContext `json:"objective_context,omitempty"`
+	RegressionCount  int        `json:"regression_count,omitempty"`
+	LastRegressionAt *time.Time `json:"last_regression_at,omitempty"`
 	// What people have been told about the finding (ai.FindingNotice).
 	NoticeSeverity string    `json:"notice_severity,omitempty"`
 	NoticeOwed     string    `json:"notice_owed,omitempty"`
 	NoticeAt       time.Time `json:"notice_at,omitzero"`
+
+	Impact                     string                              `json:"impact,omitempty"`
+	PreviousResolvedFixSummary string                              `json:"previous_resolved_fix_summary,omitempty"`
+	CapacityForecast           *CapacityForecastRecord             `json:"capacity_forecast,omitempty"`
+	ObjectiveContext           *aicontracts.PatrolObjectiveContext `json:"objective_context,omitempty"`
+}
+
+// CapacityForecastRecord stores ai.CapacityForecast.
+type CapacityForecastRecord struct {
+	Metric      string  `json:"metric,omitempty"`
+	CurrentPct  float64 `json:"current_pct"`
+	DailyChange float64 `json:"daily_change"`
+	DaysToFull  int     `json:"days_to_full"`
+}
+
+// PatrolFindingAssessmentRecord stores ai.PatrolFindingAssessment.
+type PatrolFindingAssessmentRecord struct {
+	FindingID  string    `json:"finding_id"`
+	Verdict    string    `json:"verdict"`
+	Evidence   string    `json:"evidence"`
+	Reason     string    `json:"reason"`
+	AssessedAt time.Time `json:"assessed_at"`
 }
 
 type aiFindingRecordAlias AIFindingRecord
@@ -3911,11 +3937,13 @@ type PatrolRunRecord struct {
 	ResolvedFindings int      `json:"resolved_findings"`
 	FindingsSummary  string   `json:"findings_summary"`
 	FindingIDs       []string `json:"finding_ids"`
-	ErrorCount       int      `json:"error_count"`
-	Status           string   `json:"status"` // "healthy", "issues_found", "critical", "error"
-	ErrorCode        string   `json:"error_code,omitempty"`
-	ErrorSummary     string   `json:"error_summary,omitempty"`
-	ErrorDetail      string   `json:"error_detail,omitempty"`
+	// What Patrol concluded about each finding it reviewed
+	FindingAssessments []PatrolFindingAssessmentRecord `json:"finding_assessments,omitempty"`
+	ErrorCount         int                             `json:"error_count"`
+	Status             string                          `json:"status"` // "healthy", "issues_found", "critical", "error"
+	ErrorCode          string                          `json:"error_code,omitempty"`
+	ErrorSummary       string                          `json:"error_summary,omitempty"`
+	ErrorDetail        string                          `json:"error_detail,omitempty"`
 	// Triage stats
 	TriageFlags      int  `json:"triage_flags"`
 	TriageSkippedLLM bool `json:"triage_skipped_llm,omitempty"`
@@ -3961,6 +3989,7 @@ type patrolRunRecordJSON struct {
 	ResolvedFindings          int                                 `json:"resolved_findings"`
 	FindingsSummary           string                              `json:"findings_summary"`
 	FindingIDs                []string                            `json:"finding_ids"`
+	FindingAssessments        []PatrolFindingAssessmentRecord     `json:"finding_assessments,omitempty"`
 	ErrorCount                int                                 `json:"error_count"`
 	Status                    string                              `json:"status"`
 	ErrorCode                 string                              `json:"error_code,omitempty"`
@@ -4055,6 +4084,7 @@ func (r PatrolRunRecord) MarshalJSON() ([]byte, error) {
 		ResolvedFindings:          normalized.ResolvedFindings,
 		FindingsSummary:           normalized.FindingsSummary,
 		FindingIDs:                normalized.FindingIDs,
+		FindingAssessments:        normalized.FindingAssessments,
 		ErrorCount:                normalized.ErrorCount,
 		Status:                    normalized.Status,
 		ErrorCode:                 normalized.ErrorCode,
@@ -4110,6 +4140,7 @@ func (r *PatrolRunRecord) UnmarshalJSON(data []byte) error {
 		ResolvedFindings:          payload.ResolvedFindings,
 		FindingsSummary:           payload.FindingsSummary,
 		FindingIDs:                payload.FindingIDs,
+		FindingAssessments:        payload.FindingAssessments,
 		ErrorCount:                payload.ErrorCount,
 		Status:                    payload.Status,
 		ErrorCode:                 payload.ErrorCode,
@@ -4164,6 +4195,7 @@ type AIUsageEventRecord struct {
 	TargetType               string    `json:"target_type,omitempty"`
 	TargetID                 string    `json:"target_id,omitempty"`
 	FindingID                string    `json:"finding_id,omitempty"`
+	SessionID                string    `json:"session_id,omitempty"`
 }
 
 const (

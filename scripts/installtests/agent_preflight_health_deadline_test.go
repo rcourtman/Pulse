@@ -25,6 +25,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/testutil/execfile"
 )
 
 // Run the complete non-mutating installer entry with real curl and TLS. Only
@@ -171,7 +173,7 @@ func TestAgentInstallerPreflightHealthDeadline(t *testing.T) {
 				"uname":     "#!/bin/sh\ncase \"$1\" in -s) echo Linux;; -m) echo x86_64;; *) exit 1;; esac\n",
 				"systemctl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$SERVICE_LOG\"\n[ \"$*\" = 'is-active --quiet pulse-agent' ] || exit 92\nexit 3\n",
 			} {
-				if err := os.WriteFile(filepath.Join(tools, name), []byte(body), 0700); err != nil {
+				if err := execfile.Write(filepath.Join(tools, name), []byte(body), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}

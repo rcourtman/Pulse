@@ -1124,5 +1124,70 @@ describe('Pulse system-alert overview scope', () => {
       openAlertRows();
       expect(screen.getByText('Alert level 85%')).toBeVisible();
     });
+
+    it('links expanded Proxmox replication alerts to Proxmox Replication and names the job id', () => {
+      const replicationAlert = makeSystemAlert('replication-failed', {
+        id: 'site-a:node1:100-replication:100-0',
+        resourceId: 'site-a:node1:100',
+        resourceName: 'web',
+        node: 'node1',
+        summary: 'Replication to node2 failed 3 times in a row.',
+        message: "VM 'web': Replication to node2 failed 3 times in a row.",
+        metadata: {
+          resourceType: 'vm',
+          replicationJobId: '100-0',
+          targetNode: 'node2',
+        },
+      });
+      render(() => (
+        <AlertOverviewAlertCard
+          alert={replicationAlert}
+          state={state}
+          timelineState={timelineState}
+        />
+      ));
+      expect(screen.queryByRole('link', { name: 'Open Proxmox Replication' })).toBeNull();
+      openAlertRows();
+      const link = screen.getByRole('link', { name: 'Open Proxmox Replication' });
+      expect(link).toHaveAttribute('href', '/proxmox/replication');
+      expect(link.className).toContain('min-h-11');
+      expect(
+        screen.getByText('to inspect job 100-0, its schedule, and sync history.'),
+      ).toBeVisible();
+    });
+
+    it('omits the Proxmox Replication link for non-Proxmox alerts and falls back cleanly without replicationJobId', () => {
+      const withoutJobId = makeSystemAlert('replication-late', {
+        id: 'site-a:node1:102-replication-late:102-0',
+        resourceId: 'site-a:node1:102',
+        resourceName: 'db',
+        metadata: { resourceType: 'vm' },
+      });
+      render(() => (
+        <AlertOverviewAlertCard alert={withoutJobId} state={state} timelineState={timelineState} />
+      ));
+      openAlertRows();
+      expect(screen.getByRole('link', { name: 'Open Proxmox Replication' })).toHaveAttribute(
+        'href',
+        '/proxmox/replication',
+      );
+      expect(
+        screen.getByText('to inspect replication schedules, routes, and sync history.'),
+      ).toBeVisible();
+
+      cleanup();
+
+      const nonProxmox = makeSystemAlert('replication-failed', {
+        id: 'truenas-repl-1',
+        resourceId: 'truenas:nas-1',
+        resourceName: 'nas-1',
+        metadata: { resourceType: 'truenas-system', platformType: 'truenas' },
+      });
+      render(() => (
+        <AlertOverviewAlertCard alert={nonProxmox} state={state} timelineState={timelineState} />
+      ));
+      openAlertRows();
+      expect(screen.queryByRole('link', { name: 'Open Proxmox Replication' })).toBeNull();
+    });
   });
 });

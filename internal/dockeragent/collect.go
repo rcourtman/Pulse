@@ -397,6 +397,8 @@ func (a *Agent) collectImages(ctx context.Context, usageImages []image.Summary) 
 		return nil, annotateDockerConnectionError(err)
 	}
 
+	a.registryChecker.noteListedImages(list)
+
 	images := make([]agentsdocker.Image, 0, len(list))
 	for _, summary := range list {
 		sharedSize := summary.SharedSize
@@ -1135,6 +1137,7 @@ func (a *Agent) clearStorageUsage() {
 
 func (a *Agent) clearDockerCollectionCaches() {
 	a.clearStorageUsage()
+	a.registryChecker.expireLocalImages()
 
 	a.inactiveInspectMu.Lock()
 	a.inactiveInspects = nil
@@ -1200,14 +1203,20 @@ func (a *Agent) getImageRepoDigests(ctx context.Context, imageID, imageName stri
 }
 
 // localImageDigestsForUpdateCheck returns the local digests to compare against
-// the registry. Image inspect shares the per-container collection budget, so it
+// the registry. They are read once per image and reused until the image list
+// shows other names or digests for it, or the refresh interval ends: every
+// container, stopped ones included, asks on every report (#1729).
+// Image inspect shares the per-container collection budget, so it
 // can time out on a busy host; the last successful inspect of the same image
 // ID stands in, since an image ID names immutable content. known is false only
 // when neither is available.
 func (a *Agent) localImageDigestsForUpdateCheck(ctx context.Context, imageID, imageName string) (localImageDigests, bool) {
+	if local, ok := a.registryChecker.freshLocalImage(imageID, imageName); ok {
+		return local, true
+	}
 	local, err := a.inspectLocalImageDigests(ctx, imageID, imageName)
 	if err == nil {
-		a.registryChecker.rememberLocalImage(imageID, local)
+		a.registryChecker.rememberLocalImage(imageID, imageName, local)
 		return local, true
 	}
 	return a.registryChecker.lastLocalImage(imageID)

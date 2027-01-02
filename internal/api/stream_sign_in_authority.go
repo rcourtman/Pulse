@@ -66,6 +66,10 @@ const (
 	streamForInstanceAdmin
 )
 
+// streamAuthorityRecheckInterval bounds how long a live stream with nothing to
+// write stays open after its token, sign-in or role was withdrawn.
+var streamAuthorityRecheckInterval = 15 * time.Second
+
 // adminRoleRecheckInterval bounds how long a live stream keeps writing after
 // its user loses the administrator role. Streams check before every write, so
 // a granted decision is reused for this long instead of reading the saved

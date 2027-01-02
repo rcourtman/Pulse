@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import {
   cleanup,
   fireEvent,
@@ -199,9 +200,12 @@ describe('InfrastructureSourceManager setup summary', () => {
       });
       const { ledger, onOpenConnection } = renderReadState();
       const source = (name: string) => {
-        const container = screen
-          .getByRole('link', { name })
-          .closest<HTMLElement>(width === 1440 ? 'tr' : 'article');
+        const wide = width === 1440;
+        const heading = wide
+          ? screen.getByRole('link', { name })
+          : screen.getByRole('button', { name: new RegExp(`^${name}`) });
+        if (!wide && heading.getAttribute('aria-expanded') === 'false') fireEvent.click(heading);
+        const container = heading.closest<HTMLElement>(wide ? 'tr' : 'article');
         if (!container) throw new Error('Missing source row');
         return within(container);
       };
@@ -530,7 +534,7 @@ describe('InfrastructureSourceManager setup summary', () => {
     expect(
       screen.queryByRole('button', { name: /open Agent Doctor for Fleet alpha/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText(width < 1024 ? `${label} available` : label)).toBeInTheDocument();
   });
 
   it('keeps manual discovery observable while a scan is running', () => {
@@ -1005,9 +1009,9 @@ describe('InfrastructureSourceManager setup summary', () => {
     expect(screen.getByText('1 host has limited coverage')).toBeInTheDocument();
     expect(screen.getByText('1 node needs host telemetry')).toBeInTheDocument();
     const clusterInstallAction = screen.getByRole('button', {
-      name: 'Install node agents on 1 uncovered node in Remote cluster',
+      name: 'Install agents on 1 uncovered node in Remote cluster',
     });
-    expect(clusterInstallAction).toHaveTextContent('Install node agents');
+    expect(clusterInstallAction).toHaveTextContent('Install agents');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 nodes for Remote cluster' }));
     expect(screen.queryByRole('button', { name: 'Install agent on pve-a' })).toBeNull();
@@ -1236,12 +1240,250 @@ describe('InfrastructureSourceManager setup summary', () => {
       />
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 node for Mobile cluster' }));
+    // The only system is open from the start.
+    expect(screen.getByRole('button', { name: /^Mobile cluster/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     const memberAction = screen.getByRole('button', { name: 'Install agent on pve-mobile' });
     expect(memberAction).toHaveClass('min-h-11');
     fireEvent.click(memberAction);
 
     expect(onAddSourceStep).toHaveBeenCalledWith('linux-host');
+  });
+
+  it('lists healthy systems on a phone as short rows that open for the rest', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const [rows, setRows] = createSignal([
+      row({ id: 'one', name: 'alpha' }),
+      row({ id: 'two', name: 'bravo', lastActivityText: '5s ago' }),
+    ]);
+    const onOpenConnection = vi.fn();
+    render(() => (
+      <InfrastructureSourceManager
+        rows={rows}
+        discoveredNodes={() => []}
+        discoveryEnabled={false}
+        discoveryScanStatus={() => ({ scanning: false })}
+        readOnly={false}
+        onAddSource={vi.fn()}
+        onOpenConnection={onOpenConnection}
+      />
+    ));
+
+    expect(screen.getByRole('region', { name: 'Connection posture' })).toHaveTextContent(
+      '2 systems · all active',
+    );
+    expect(screen.queryByRole('region', { name: 'Needs attention' })).toBeNull();
+    // A short list needs no filter.
+    expect(screen.queryByPlaceholderText(/Filter/)).toBeNull();
+    const group = screen.getByRole('region', { name: 'Pulse Agent hosts' });
+    const systems = within(group).getAllByRole('article');
+    expect(systems).toHaveLength(2);
+    // `border-subtle` equals the surface colour in the dark theme, so a row
+    // ruled with it has no visible line.
+    for (const system of systems) {
+      expect(system).toHaveClass('border-b', 'border-border');
+      expect(system.innerHTML).not.toContain('border-subtle');
+    }
+
+    expect(screen.queryByRole('button', { name: 'Manage bravo' })).toBeNull();
+    const bravo = screen.getByRole('button', { name: /^bravo/ });
+    expect(bravo).toHaveAttribute('aria-expanded', 'false');
+    bravo.focus();
+    fireEvent.click(bravo);
+    expect(bravo).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage bravo' }));
+    expect(onOpenConnection).toHaveBeenCalledOnce();
+
+    // A poll brings new row objects; the open row and its focus stay.
+    setRows([
+      row({ id: 'one', name: 'alpha' }),
+      row({ id: 'two', name: 'bravo', lastActivityText: '20s ago' }),
+    ]);
+    expect(bravo).toHaveTextContent('20s ago');
+    expect(bravo).toHaveFocus();
+    expect(bravo).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([false, true])(
+    'puts phone systems that need attention first with their fix (read-only %s)',
+    (readOnly) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      const onOpenAgentDoctor = vi.fn();
+      const onOpenConnection = vi.fn();
+      const refused = row({
+        id: 'pbs:refused',
+        ownerType: 'pbs',
+        name: 'refused',
+        isAgent: false,
+        canEdit: true,
+        statusLabel: 'Unauthorized',
+        lastErrorMessage: 'Authentication failed.',
+        connection: connectionFixture({ id: 'pbs:refused', type: 'pbs', state: 'unauthorized' }),
+      });
+      const silent = row({
+        id: 'agent:silent',
+        name: 'silent',
+        statusLabel: 'Stale',
+        connection: connectionFixture({ id: 'agent:silent', state: 'stale' }),
+      });
+      const vcenter = row({
+        id: 'vmware:vc',
+        ownerType: 'vmware',
+        name: 'vcenter',
+        isAgent: false,
+        connection: connectionFixture({ id: 'vmware:vc', type: 'vmware' }),
+        members: [member({ name: 'esxi-07', statusLabel: 'Stale', agentConnection: undefined })],
+      });
+      const paused = row({ id: 'agent:paused', name: 'paused', statusLabel: 'Paused' });
+      render(() => (
+        <InfrastructureSourceManager
+          rows={() => [paused, vcenter, silent, refused]}
+          discoveredNodes={() => []}
+          discoveryEnabled={false}
+          discoveryScanStatus={() => ({ scanning: false })}
+          readOnly={readOnly}
+          onOpenConnection={onOpenConnection}
+          onOpenAgentDoctor={onOpenAgentDoctor}
+        />
+      ));
+
+      expect(screen.getByRole('region', { name: 'Connection posture' })).toHaveTextContent(
+        '4 systems · 3 need attention',
+      );
+      const attention = within(screen.getByRole('region', { name: 'Needs attention' }));
+      expect(attention.getAllByRole('article')).toHaveLength(3);
+      expect(attention.queryByRole('button', { name: /^paused/ })).toBeNull();
+      expect(screen.getByRole('button', { name: /^paused/ })).toBeInTheDocument();
+      // A row names its fault in a few words. The explanation is in the opened row.
+      expect(attention.getByText('1 host stale')).toBeInTheDocument();
+      expect(attention.queryByText('Authentication failed.')).toBeNull();
+      expect(attention.queryByText('The agent stopped reporting.')).toBeNull();
+      const refusedRow = attention.getByRole('button', { name: /^refused\s*Unauthorized/ });
+      fireEvent.click(refusedRow);
+      const explanation = attention.getByText('Authentication failed.');
+      expect(document.getElementById(refusedRow.getAttribute('aria-controls')!)).toContainElement(
+        explanation,
+      );
+      fireEvent.click(refusedRow);
+      expect(attention.queryByText('Authentication failed.')).toBeNull();
+      expect(attention.getByRole('link', { name: 'View hosts for vcenter' })).toHaveAttribute(
+        'href',
+      );
+
+      if (readOnly) {
+        expect(attention.queryByRole('button', { name: /^(Fix|Check)/ })).toBeNull();
+        return;
+      }
+      fireEvent.click(attention.getByRole('button', { name: 'Fix sign-in for refused' }));
+      expect(onOpenConnection.mock.calls[0][0].id).toBe('pbs:refused');
+      fireEvent.click(attention.getByRole('button', { name: 'Check agent for silent' }));
+      expect(onOpenAgentDoctor).toHaveBeenCalledWith(['agent:silent']);
+    },
+  );
+
+  it('names a table row fault in a few words and opens the explanation on request', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    const problem = {
+      tone: 'warning' as const,
+      label: 'Config drift',
+      detail: 'Desired and applied fingerprints differ.',
+    };
+    render(() => (
+      <InfrastructureSourceManager
+        rows={() => [
+          row({ id: 'one', name: 'alpha', problem }),
+          row({
+            id: 'two',
+            name: 'bravo',
+            statusLabel: 'Unauthorized',
+            lastErrorMessage: 'Authentication failed. Check the token.',
+            lastErrorTone: 'critical',
+          }),
+        ]}
+        discoveredNodes={() => []}
+        discoveryEnabled={false}
+        discoveryScanStatus={() => ({ scanning: false })}
+        readOnly
+      />
+    ));
+    // A fault on a working connection adds to its status; otherwise the status is the fault.
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getAllByText('Unauthorized')).toHaveLength(1);
+    expect(screen.queryByText('Authentication failed. Check the token.')).toBeNull();
+    expect(screen.queryByText(/fingerprints differ/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Config drift: show details for alpha' }));
+    expect(
+      screen.getByText('Config drift: Desired and applied fingerprints differ.'),
+    ).toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: 'Unauthorized: show details for bravo' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveTextContent(
+      'Authentication failed. Check the token.',
+    );
+    fireEvent.click(toggle);
+    expect(screen.queryByText('Authentication failed. Check the token.')).toBeNull();
+  });
+
+  it('keeps phone tools behind one button and discovery results above the list', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const onReviewDiscoveredSource = vi.fn();
+    const candidate = { ip: '192.0.2.1', port: 8006, type: 'pve' as const, version: '8.4' };
+    const [status, setStatus] = createSignal<{ scanning: boolean; errors?: string[] }>({
+      scanning: false,
+    });
+    render(() => (
+      <InfrastructureSourceManager
+        rows={() => [row({ name: 'alpha' })]}
+        discoveredNodes={() => [candidate]}
+        discoveryEnabled
+        discoveryScanStatus={status}
+        readOnly={false}
+        onRunDiscovery={vi.fn()}
+        onOpenAgentDoctor={vi.fn()}
+        onReviewDiscoveredSource={onReviewDiscoveredSource}
+      />
+    ));
+
+    const notice = screen.getByText('1 discovered system to review').closest('div')!;
+    fireEvent.click(within(notice).getByRole('button', { name: 'Review' }));
+    expect(onReviewDiscoveredSource).toHaveBeenCalledWith(candidate);
+
+    const tools = screen.getByRole('button', { name: 'Tools' });
+    expect(tools).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Run discovery' })).toBeNull();
+    fireEvent.click(tools);
+    expect(tools).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Run discovery' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Agent Doctor' })).toBeInTheDocument();
+    fireEvent.click(tools);
+    expect(screen.queryByRole('button', { name: 'Run discovery' })).toBeNull();
+
+    setStatus({ scanning: false, errors: ['192.0.2.0/24 timed out'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(tools).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('192.0.2.0/24 timed out').length).toBeGreaterThan(0);
+  });
+
+  it('shows discovery without the tools button until a system is connected', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(() => (
+      <InfrastructureSourceManager
+        rows={() => []}
+        discoveredNodes={() => []}
+        discoveryEnabled={false}
+        discoveryScanStatus={() => ({ scanning: false })}
+        readOnly={false}
+        onOpenDiscoverySettings={vi.fn()}
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Tools' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Configure discovery' })).toBeInTheDocument();
   });
 
   it('labels vSphere member composition as hosts, not cluster nodes', () => {
