@@ -57,17 +57,8 @@ func (m *Manager) CheckNode(node models.Node) {
 		// Clear resource alerts and drop pending sustained-for runs if node is
 		// offline/unreachable. This prevents stale alerts or pre-outage timing
 		// runs from persisting when we can't get new data.
-		metrics := []string{"cpu", "memory", "disk", "temperature"}
-		m.mu.Lock()
-		intentChanged := false
-		for _, metric := range metrics {
-			intentChanged = m.interruptMetricRunNoLock(node.ID, canonicalMetricSpecID(node.ID, metric), canonicalMetricStateID(node.ID, metric)) || intentChanged
-		}
-		m.mu.Unlock()
-		if intentChanged {
-			m.saveActiveAlertsAsync("node offline")
-		}
-		for _, metric := range metrics {
+		m.InterruptNodeMetricRuns(node.ID)
+		for _, metric := range nodeUsageMetrics {
 			m.clearAlert(canonicalMetricStateID(node.ID, metric))
 		}
 		return
@@ -243,6 +234,23 @@ func (m *Manager) checkNodeOffline(node models.Node) {
 	thresholds := m.resolveResourceThresholds("node", node.ID)
 	m.mu.RUnlock()
 	m.checkNodeOfflineWithThresholds(node, thresholds)
+}
+
+var nodeUsageMetrics = []string{"cpu", "memory", "disk", "temperature"}
+
+// InterruptNodeMetricRuns drops a node's pending sustained-for runs without
+// resolving its open alerts, so time in which the node could not be read never
+// counts toward a metric delay.
+func (m *Manager) InterruptNodeMetricRuns(nodeID string) {
+	m.mu.Lock()
+	intentChanged := false
+	for _, metric := range nodeUsageMetrics {
+		intentChanged = m.interruptMetricRunNoLock(nodeID, canonicalMetricSpecID(nodeID, metric), canonicalMetricStateID(nodeID, metric)) || intentChanged
+	}
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync("node offline")
+	}
 }
 
 func (m *Manager) checkNodeOfflineWithThresholds(node models.Node, thresholds ThresholdConfig) {

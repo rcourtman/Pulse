@@ -578,6 +578,8 @@ export interface ResourcePhysicalDiskMeta {
   sizeBytes?: number;
   health?: string;
   wearout?: number;
+  /** Wearout is 0 and a source proved it, whatever the disk type says. */
+  wearoutSpent?: boolean;
   temperature?: number;
   rpm?: number;
   used?: string;

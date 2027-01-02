@@ -50,8 +50,8 @@ func TestHeuristicNarrator_MovedAlertIsNotARecovery(t *testing.T) {
 
 	var movedBullet *NarrativeBullet
 	for i, bullet := range out.Observations {
-		if strings.Contains(bullet.Text, "triggered and resolved") {
-			t.Fatalf("moved alert counted as triggered and resolved: %+v", out.Observations)
+		if strings.Contains(bullet.Text, "resolved during") {
+			t.Fatalf("moved alert counted as resolved: %+v", out.Observations)
 		}
 		if bullet.Text == movedAlertSummary {
 			movedBullet = &out.Observations[i]

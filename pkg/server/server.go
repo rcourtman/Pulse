@@ -956,7 +956,7 @@ func ShouldAutoImport() bool {
 		return false
 	}
 
-	if err := checkAutoImportDestination(config.ResolveRuntimeDataDir("")); err != nil {
+	if err := checkAutoImportDestination(config.ConfiguredRuntimeDataDir()); err != nil {
 		log.Warn().Err(err).Msg("Startup auto-import skipped; destination state is retained")
 		return false
 	}
@@ -1064,7 +1064,8 @@ func PerformAutoImport() error {
 		return fmt.Errorf("no config data provided")
 	}
 
-	configPath := config.ResolveRuntimeDataDir("")
+	// A linked data directory is refused here, so the named path is the real one.
+	configPath := config.ConfiguredRuntimeDataDir()
 	// Do not rely on an earlier ShouldAutoImport result or a caller using it.
 	// This is a pre-write recheck, not a lock against another Pulse process;
 	// provisioning still requires an isolated destination.

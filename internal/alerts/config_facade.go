@@ -52,6 +52,12 @@ const (
 	MaxMetricEvaluationWindowSeconds      = alertconfig.MaxMetricEvaluationWindowSeconds
 )
 
+// MigrateLegacyHostKeys renames the host settings of a stored v4 or v5 alert
+// configuration to the agent names used since v6.
+func MigrateLegacyHostKeys(data []byte) []byte {
+	return alertconfig.MigrateLegacyHostKeys(data)
+}
+
 func NewAlertIntentPolicyDocument() AlertIntentPolicyDocument {
 	return alertconfig.NewAlertIntentPolicyDocument()
 }

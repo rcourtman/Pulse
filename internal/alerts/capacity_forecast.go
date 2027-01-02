@@ -217,6 +217,7 @@ func (m *Manager) evaluateStorageCapacity(storage models.Storage, thresholds Thr
 	input := &UnifiedResourceInput{
 		ID:             storage.ID,
 		StorageAliases: storage.AliasIDs,
+		CephSource:     storage.CephSource,
 		Type:           "storage",
 		Name:           storage.Name,
 		Node:           storage.Node,
@@ -380,6 +381,9 @@ func (m *Manager) evaluateCapacityForecast(input *UnifiedResourceInput, threshol
 	}
 	if len(input.Tags) > 0 {
 		metadata["tags"] = append([]string(nil), input.Tags...)
+	}
+	if input.CephSource != "" {
+		metadata[alertCephSourceKey] = input.CephSource
 	}
 	if platformType := unifiedAlertPlatformType(input.Type); platformType != "" {
 		metadata[alertPlatformTypeKey] = platformType

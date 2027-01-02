@@ -173,7 +173,9 @@ func webSocketOverTunnel(t *testing.T, tunnel *tunnelConn) *websocket.Conn {
 	t.Helper()
 	shim := &handshakeShim{tunnelConn: tunnel}
 	target, _ := url.Parse("ws://relay.example.test/ws")
-	conn, _, err := websocket.NewClient(shim, target, nil, 1024, 1024)
+	// A page that fills the tunnel's queue is cut off, so send a large message in
+	// fewer pieces than the queue holds.
+	conn, _, err := websocket.NewClient(shim, target, nil, 1024, 64*1024)
 	if err != nil {
 		t.Fatal(err)
 	}

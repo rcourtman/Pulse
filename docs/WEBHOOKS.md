@@ -116,7 +116,7 @@ for the JSON payload. Clear the template to use **Default JSON** again.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
 - **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting. The **Mention** field (`@channel`, `@all`, or `@username`) goes at the top of both alert and recovery messages. Versions up to v6.12.0-beta.1 added it to recoveries only.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
-- **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
+- **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. ConnectWise accepts at most 100 characters in `summary`, so Pulse ends a longer one with `…`. The description holds the full text. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
 **Example Payload:**
 ```json
@@ -132,8 +132,14 @@ containing quotes, backslashes or newlines produces invalid or altered JSON.
 
 The message of a grouped notification has several lines. With `jsonString` each
 one arrives as its own line. If a template leaves `jsonString` out and the
-result is not valid JSON, Pulse escapes the message and tries once more, so the
-alert is not lost. Other values are not escaped for you.
+result is not valid JSON, Pulse escapes the values and tries once more, so a
+quote in a name or message does not lose the alert. A template that already
+renders valid JSON is sent as it is.
+
+**Text in the URL:** pass each value through `urlquery` after the `?` and through
+`urlpath` before it, for example `?text={{.Message | urlquery}}`. Pulse encodes
+spaces and other characters a URL cannot hold, but without the helper a `&` or
+`#` in an alert still cuts the text short.
 
 This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)

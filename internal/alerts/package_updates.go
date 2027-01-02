@@ -179,9 +179,18 @@ func (c packageCheck) sameReporter(other packageCheck) bool {
 	return c.agentID == other.agentID && c.machineID == other.machineID
 }
 
+func (c packageCheck) hasReporter() bool {
+	return c.agentID != "" || c.machineID != ""
+}
+
 // preparePackageCheckNoLock runs under the evaluator lock, after the policy has
 // admitted the check. It reports false for one that is older than the last.
 func (m *Manager) preparePackageCheckNoLock(id string, next packageCheck, logs *notificationPolicyDiagnostics) bool {
+	if !next.hasReporter() && next.checkedAt.IsZero() {
+		// Proxmox counted these, and its agent has not reported yet, as after a
+		// restart. That is no other reporter.
+		return true
+	}
 	prev, tracked := m.packageChecks[id]
 	switch {
 	case tracked && !prev.sameReporter(next):
@@ -636,9 +645,8 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 			// After a restart, a machine isn't listed until it reports again.
 			return !tracked && now.Sub(m.packageSyncStarted) < packageRestoreHold
 		}
-		hasReporter := observation.check.agentID != "" || observation.check.machineID != ""
 		return !(observation.withdrawn && !observation.updates.known) &&
-			!(tracked && hasReporter && !previous.sameReporter(observation.check))
+			!(tracked && observation.check.hasReporter() && !previous.sameReporter(observation.check))
 	})
 	for id := range m.packageChecks {
 		if _, present := seen[id]; !present {

@@ -376,6 +376,14 @@ Distinguish these other results before choosing an action:
   [polling checks](#stale-truenas-data) and existing observation times instead
   of changing credentials or treating the test time as recovered freshness.
 
+### "TrueNAS is limiting how often it can be signed in to"
+
+TrueNAS accepts 20 sign-ins a minute from one address, then refuses more
+without checking the key or password. Your saved key can be fine. Pulse waits a
+minute and tries again, so leave the connection as it is and avoid repeated
+tests. If the message keeps coming back, look for another program that signs in
+to TrueNAS from the same address, or a proxy that keeps closing the connection.
+
 ### No data appearing after adding connection
 - Allow one configured polling cycle (60 seconds by default), not a fixed
   30-second wait. Check that the saved connection is enabled.

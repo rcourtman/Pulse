@@ -1,6 +1,8 @@
 import { Component, For, Show, createResource, createSignal } from 'solid-js';
 import HistoryIcon from 'lucide-solid/icons/history';
 import { UpdatesAPI, type UpdateHistoryEntry } from '@/api/updates';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanApplySystemUpdates } from '@/stores/sessionSettingsCapabilities';
 import { updateStore } from '@/stores/updates';
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
@@ -61,6 +63,7 @@ export const UpdateHistorySection: Component = () => {
   const [history, { refetch }] = createResource(() => UpdatesAPI.listUpdateHistory(HISTORY_LIMIT));
   const [confirmEntry, setConfirmEntry] = createSignal<UpdateHistoryEntry | null>(null);
   const [isStartingRollback, setIsStartingRollback] = createSignal(false);
+  const canStartRollback = () => !presentationPolicyIsReadOnly() && sessionCanApplySystemUpdates();
 
   const startRollback = async () => {
     const entry = confirmEntry();
@@ -166,7 +169,7 @@ export const UpdateHistorySection: Component = () => {
                             {status.label}
                           </div>
                           <div class="col-start-2 row-start-2 row-span-2 self-center justify-self-end md:col-auto md:row-auto md:row-span-1 md:justify-self-auto md:px-3 md:py-2 md:text-right">
-                            <Show when={canRollBack(entry)}>
+                            <Show when={canStartRollback() && canRollBack(entry)}>
                               <Button
                                 variant="dangerOutline"
                                 size="xs"

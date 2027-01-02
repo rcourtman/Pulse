@@ -59,6 +59,24 @@ func updateCheckErrorOutcome(err error) string {
 	return UpdateCheckOutcomeError
 }
 
+const gitHubRateLimitMessage = "Update check temporarily unavailable because GitHub rate limit was reached. Try again in a few minutes."
+
+// UpdateCheckFailureMessage says why a check failed and what to do next. It is
+// safe to show: the error itself can name a private update server or carry a
+// remote response, so only its category is used.
+func UpdateCheckFailureMessage(err error) string {
+	switch updateCheckErrorOutcome(err) {
+	case UpdateCheckOutcomeRateLimited:
+		return gitHubRateLimitMessage
+	case UpdateCheckOutcomeNetworkError:
+		return "Pulse could not get the release list. Check that the Pulse server can reach api.github.com, then try again."
+	case UpdateCheckOutcomeMetadataError:
+		return "Pulse could not read the release list it received. Try again later. The Pulse log has the details."
+	default:
+		return "Pulse could not check for updates. Try again later. The Pulse log has the details."
+	}
+}
+
 // recordUpdateCheck stores the outcome of a check on the effective channel.
 // Checks that preview another channel (an explicit UI override) are ignored so
 // the observation always describes what the install itself would be offered.

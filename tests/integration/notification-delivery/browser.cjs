@@ -438,8 +438,27 @@ async function main() {
       const batch = activity.locator('li button[aria-expanded]').first();
       if (await batch.count()) {
         await focusInActivity(batch, 2);
+        if (scenario === 'long') {
+          const compact = await batch.evaluate(
+            (el) => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+          );
+          assert(compact, 'a group name pushed the delivery details down');
+        }
         await batch.press('Enter');
         await record('group', batch);
+        if (scenario === 'long') {
+          const members = await batch.evaluate((el) => {
+            const panel = document.getElementById(el.getAttribute('aria-controls'));
+            return [...panel.children].map((child) => child.textContent);
+          });
+          const count = batch.getByText(`+${members.length - 1} more`, { exact: true });
+          assert(await count.isVisible(), 'missing group size');
+          assert(
+            await count.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            'clipped group size',
+          );
+          assert((await batch.textContent()).includes(members[0]), 'first member missing');
+        }
         await batch.press('Space');
       }
       if (full) {

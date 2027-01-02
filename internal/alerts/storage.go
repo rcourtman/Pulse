@@ -443,7 +443,12 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 	// an I/O-only alert. Device evaluation below remains independent.
 	switch {
 	case damaged > 0 && pool.DataErrors == 0 && !pool.DataErrorsRead:
+		m.holdAlert(stateID)
 	case totalErrors > 0:
+		// ZFS keeps its counts until somebody clears them. The pool was checked
+		// and still has errors, so the cleanup of alerts nothing checks may not
+		// close this one and let the next poll send it again.
+		m.holdAlert(stateID)
 		if !exists || float64(totalErrors) > existingValue || (damaged > 0) != (pool.DataErrors > 0) {
 			errorMetadata := map[string]interface{}{
 				"pool_name":         pool.Name,

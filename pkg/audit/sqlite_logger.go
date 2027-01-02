@@ -2,6 +2,7 @@ package audit
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
@@ -35,8 +35,9 @@ type SQLiteLogger struct {
 	db              *sql.DB
 	dbPath          string
 	signer          *Signer
-	webhookDelivery atomic.Pointer[WebhookDelivery]
-	webhookUpdateMu sync.Mutex // serializes saving the webhook list and replacing webhookDelivery
+	webhookUpdateMu sync.Mutex   // serializes saving the webhook list and replacing webhookDelivery
+	webhookMu       sync.RWMutex // guards the webhookDelivery pointer
+	webhookDelivery *WebhookDelivery
 	retentionDays   int
 	cleanupInterval time.Duration
 	stopChan        chan struct{}
@@ -243,9 +244,8 @@ func NewSQLiteLogger(cfg SQLiteLoggerConfig) (*SQLiteLogger, error) {
 	// Load webhook URLs from config table
 	urls := l.loadWebhookURLs()
 	if len(urls) > 0 {
-		delivery := NewWebhookDelivery(urls)
-		delivery.Start()
-		l.webhookDelivery.Store(delivery)
+		l.webhookDelivery = NewWebhookDelivery(urls)
+		l.webhookDelivery.Start()
 	}
 
 	// Start retention worker if retention is enabled
@@ -602,9 +602,11 @@ func (l *SQLiteLogger) Record(event Event) error {
 	}
 
 	// Send to webhooks if configured
-	if delivery := l.webhookDelivery.Load(); delivery != nil {
-		delivery.Enqueue(event)
+	l.webhookMu.RLock()
+	if l.webhookDelivery != nil {
+		l.webhookDelivery.Enqueue(event)
 	}
+	l.webhookMu.RUnlock()
 
 	return nil
 }
@@ -885,7 +887,10 @@ func countAuditEvents(reader auditSQLReader, filter QueryFilter) (int, error) {
 
 // GetWebhookURLs returns the configured webhook URLs.
 func (l *SQLiteLogger) GetWebhookURLs() []string {
-	if delivery := l.webhookDelivery.Load(); delivery != nil {
+	l.webhookMu.RLock()
+	delivery := l.webhookDelivery
+	l.webhookMu.RUnlock()
+	if delivery != nil {
 		return delivery.GetURLs()
 	}
 	return l.loadWebhookURLs()
@@ -897,8 +902,10 @@ func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 	defer l.webhookUpdateMu.Unlock()
 
 	// Save to config table
-	value := strings.Join(urls, ",")
-	var err error
+	value, err := encodeWebhookURLs(urls)
+	if err != nil {
+		return fmt.Errorf("failed to encode webhook URLs: %w", err)
+	}
 	err = withSQLiteRetry("update_webhook_urls", func() error {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -913,19 +920,23 @@ func (l *SQLiteLogger) UpdateWebhookURLs(urls []string) error {
 		return fmt.Errorf("failed to save webhook URLs: %w", err)
 	}
 
-	// Update delivery worker
-	delivery := l.webhookDelivery.Load()
+	// Update delivery worker. Record reads it from other goroutines. Stop can
+	// wait for deliveries in progress, so call it without holding the lock.
+	var stopped *WebhookDelivery
+	l.webhookMu.Lock()
 	if len(urls) > 0 {
-		if delivery == nil {
-			delivery = NewWebhookDelivery(urls)
-			delivery.Start()
-			l.webhookDelivery.Store(delivery)
+		if l.webhookDelivery == nil {
+			l.webhookDelivery = NewWebhookDelivery(urls)
+			l.webhookDelivery.Start()
 		} else {
-			delivery.UpdateURLs(urls)
+			l.webhookDelivery.UpdateURLs(urls)
 		}
-	} else if delivery != nil {
-		l.webhookDelivery.Store(nil)
-		delivery.Stop()
+	} else {
+		stopped, l.webhookDelivery = l.webhookDelivery, nil
+	}
+	l.webhookMu.Unlock()
+	if stopped != nil {
+		stopped.Stop()
 	}
 
 	return nil
@@ -944,7 +955,10 @@ func (l *SQLiteLogger) Close() error {
 		// Held until the database is closed, so a late update cannot start new workers.
 		l.webhookUpdateMu.Lock()
 		defer l.webhookUpdateMu.Unlock()
-		if delivery := l.webhookDelivery.Load(); delivery != nil {
+		l.webhookMu.RLock()
+		delivery := l.webhookDelivery
+		l.webhookMu.RUnlock()
+		if delivery != nil {
 			delivery.Stop()
 		}
 
@@ -967,6 +981,31 @@ func (l *SQLiteLogger) loadWebhookURLs() []string {
 	err := l.db.QueryRow(`SELECT value FROM audit_config WHERE key = 'webhook_urls'`).Scan(&value)
 	if err != nil || value == "" {
 		return nil
+	}
+	return decodeWebhookURLs(value)
+}
+
+// encodeWebhookURLs keeps the comma-separated form that every version reads.
+// A comma is also valid inside a URL, so a list holding one is saved as a JSON
+// array, which no saved URL can be mistaken for: each starts with its scheme.
+func encodeWebhookURLs(urls []string) (string, error) {
+	for _, url := range urls {
+		if strings.Contains(url, ",") {
+			encoded, err := json.Marshal(urls)
+			return string(encoded), err
+		}
+	}
+	return strings.Join(urls, ","), nil
+}
+
+func decodeWebhookURLs(value string) []string {
+	if strings.HasPrefix(value, "[") {
+		var urls []string
+		if err := json.Unmarshal([]byte(value), &urls); err != nil {
+			log.Error().Err(err).Msg("Failed to read saved audit webhook URLs")
+			return nil
+		}
+		return urls
 	}
 	return strings.Split(value, ",")
 }

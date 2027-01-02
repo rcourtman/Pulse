@@ -486,7 +486,9 @@ its version or configuration does not provide the filesystem command. Pulse keep
 reading everything else that agent supports. This differs from **guest reads
 paused**: after a read that times out or gets an unclear reply, Pulse sends that
 VM no guest agent command for a minute, because a late reply could disturb a
-backup's thaw.
+backup's thaw. If the same command fails that way twice in a row, Pulse holds only
+that command for five minutes, so the VM's other readings still arrive. It then
+tries again by itself, once every five minutes until the command works.
 
 An existing linked Pulse Agent can supply current filesystem readings while
 Proxmox guest reads are deferred. Conversely, a stale agent can leave retained

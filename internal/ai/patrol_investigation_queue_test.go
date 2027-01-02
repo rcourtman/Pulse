@@ -287,3 +287,85 @@ func TestInvestigationQueue_NextIsCriticalThenLongestWaiting(t *testing.T) {
 		}
 	}
 }
+
+func TestInvestigationQueue_DeferPrunesInactiveAndEvictsWarningForCritical(t *testing.T) {
+	t.Parallel()
+	base := time.Now()
+
+	t.Run("critical finding evicts newest warning when full", func(t *testing.T) {
+		store := NewFindingsStore()
+		for i := 0; i < maxDeferredInvestigations; i++ {
+			f := queueTestFinding("w"+string(rune('a'+i/26))+string(rune('a'+i%26)), FindingSeverityWarning)
+			store.Add(f)
+			if !store.DeferInvestigation(f.ID, base.Add(time.Duration(i)*time.Second)) {
+				t.Fatalf("failed to queue warning %d", i)
+			}
+		}
+
+		extraWarn := queueTestFinding("w-extra", FindingSeverityWarning)
+		store.Add(extraWarn)
+		if store.DeferInvestigation(extraWarn.ID, base.Add(time.Hour)) {
+			t.Fatal("extra warning should not evict an existing active warning")
+		}
+
+		crit := queueTestFinding("c-urgent", FindingSeverityCritical)
+		store.Add(crit)
+		if !store.DeferInvestigation(crit.ID, base.Add(time.Hour)) {
+			t.Fatal("critical finding was dropped while queue held lower-priority warnings")
+		}
+
+		first := store.TakeNextDeferredInvestigation()
+		if first == nil || first.ID != crit.ID {
+			t.Fatalf("first taken = %v, want %s", first, crit.ID)
+		}
+		taken := 1
+		for f := store.TakeNextDeferredInvestigation(); f != nil; f = store.TakeNextDeferredInvestigation() {
+			if f.ID == "w"+string(rune('a'+(maxDeferredInvestigations-1)/26))+string(rune('a'+(maxDeferredInvestigations-1)%26)) {
+				t.Fatalf("expected newest warning to be evicted for critical finding, but %s remained", f.ID)
+			}
+			taken++
+		}
+		if taken != maxDeferredInvestigations {
+			t.Fatalf("taken = %d, want %d", taken, maxDeferredInvestigations)
+		}
+	})
+
+	t.Run("resolved waiting entries do not block new findings", func(t *testing.T) {
+		store := NewFindingsStore()
+		var firstID string
+		for i := 0; i < maxDeferredInvestigations; i++ {
+			id := "r" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+			if i == 0 {
+				firstID = id
+			}
+			f := queueTestFinding(id, FindingSeverityWarning)
+			store.Add(f)
+			store.DeferInvestigation(f.ID, base.Add(time.Duration(i)*time.Second))
+		}
+		if !store.Resolve(firstID, true) {
+			t.Fatal("failed to resolve waiting finding")
+		}
+
+		incoming := queueTestFinding("w-after-resolve", FindingSeverityWarning)
+		store.Add(incoming)
+		if !store.DeferInvestigation(incoming.ID, base.Add(time.Hour)) {
+			t.Fatal("resolved waiting entry blocked a new active finding")
+		}
+	})
+
+	t.Run("full critical queue stays bounded", func(t *testing.T) {
+		store := NewFindingsStore()
+		for i := 0; i < maxDeferredInvestigations; i++ {
+			f := queueTestFinding("c"+string(rune('a'+i/26))+string(rune('a'+i%26)), FindingSeverityCritical)
+			store.Add(f)
+			if !store.DeferInvestigation(f.ID, base.Add(time.Duration(i)*time.Second)) {
+				t.Fatalf("failed to queue critical %d", i)
+			}
+		}
+		overflow := queueTestFinding("c-overflow", FindingSeverityCritical)
+		store.Add(overflow)
+		if store.DeferInvestigation(overflow.ID, base.Add(time.Hour)) {
+			t.Fatal("critical overflow should not evict an existing active critical finding")
+		}
+	})
+}

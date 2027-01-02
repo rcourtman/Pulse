@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_COST_ASSISTANT_USE_CASE_LABEL,
   AI_COST_BUDGET_LABEL,
+  AI_COST_BUDGET_NO_ESTIMATE,
   AI_COST_DAILY_TOKEN_EMPTY_STATE,
   AI_COST_DAILY_USD_EMPTY_STATE,
   AI_COST_EMPTY_STATE,
@@ -11,6 +12,7 @@ import {
   AI_COST_RESET_HISTORY_LABEL,
   buildAICostExportFilename,
   getAICostBudgetNote,
+  getAICostBudgetReachedMessage,
   getAICostExportHistoryErrorMessage,
   getAICostLoadingState,
   getAICostRefreshErrorMessage,
@@ -42,8 +44,10 @@ describe('aiCostPresentation', () => {
       text: 'Loading provider usage…',
     });
     expect(getAICostRefreshErrorMessage()).toBe('Failed to refresh provider usage summary');
-    expect(getAICostBudgetNote(7)).toBe(
-      'Configured in Provider & Models settings. Pro-rated for 7d:',
+    expect(AI_COST_BUDGET_NO_ESTIMATE).toBe('No cost estimate for the last 30 days');
+    expect(getAICostBudgetNote('$4.00')).toBe('$4.00 spent in the last 30 days');
+    expect(getAICostBudgetReachedMessage('$12.00', '$10.00')).toBe(
+      'AI calls are paused. Estimated spend in the last 30 days ($12.00) has reached your budget ($10.00). To resume now, raise the 30-day Budget on this page.',
     );
     expect(getAICostResetHistoryConfirmationMessage()).toBe(
       'Reset provider usage history? A backup will be created in the Pulse config directory.',
