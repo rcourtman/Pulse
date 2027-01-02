@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -461,6 +462,15 @@ func TestGetLatestReleaseForChannelDoesNotMaskMalformedMetadata(t *testing.T) {
 }
 
 func TestGetLatestReleaseForChannelRateLimitFallbackIncludesRuntimeAsset(t *testing.T) {
+	// GitHub answers a rate-limited request with either status.
+	for _, limited := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		t.Run(strconv.Itoa(limited), func(t *testing.T) {
+			testRateLimitFallbackIncludesRuntimeAsset(t, limited)
+		})
+	}
+}
+
+func testRateLimitFallbackIncludesRuntimeAsset(t *testing.T, limited int) {
 	setRetrySettingsForTest(t, 1, time.Millisecond, time.Millisecond)
 	withBuildVersion(t, "6.4.0-rc.10")
 	expectedAsset, supported := updateReleaseAssetForRuntime("v6.4.0-rc.11")
@@ -484,7 +494,7 @@ func TestGetLatestReleaseForChannelRateLimitFallbackIncludesRuntimeAsset(t *test
 		header := http.Header{"Content-Type": []string{"text/plain"}}
 		switch req.URL.String() {
 		case "https://api.github.com/repos/rcourtman/Pulse/releases":
-			status = http.StatusForbidden
+			status = limited
 			body = `{"message":"API rate limit exceeded"}`
 			header.Set("X-RateLimit-Remaining", "0")
 		case "https://github.com/rcourtman/Pulse/releases.atom":

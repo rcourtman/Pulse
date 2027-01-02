@@ -1433,6 +1433,16 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 				Err(err).
 				Str("session_id", sessionID).
 				Msg("[AgenticLoop] Provider error")
+			// The user has read this part, so the chat keeps it. Its tool calls
+			// never ran and are left out.
+			if partial := cleanToolCallArtifacts(contentBuilder.String()); strings.TrimSpace(partial) != "" && !a.currentExecutionProfile().NonInteractive() {
+				resultMessages = append(resultMessages, Message{
+					ID:        uuid.New().String(),
+					Role:      "assistant",
+					Content:   partial,
+					Timestamp: time.Now(),
+				})
+			}
 			return resultMessages, fmt.Errorf("provider error: %w", err)
 		}
 		a.totalModelTurns++

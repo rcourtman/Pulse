@@ -1736,3 +1736,54 @@ update_service_stays_up pulse`
 		})
 	}
 }
+
+func TestPerformUpdateSkipsAVersionTheUserRolledBackFrom(t *testing.T) {
+	t.Parallel()
+	const update = `{"event_id":"1","action":"update","version_from":"6.10.0","version_to":"6.11.0","status":"rolled_back"}`
+	rollback := func(status string) string {
+		return `{"event_id":"2","action":"rollback","version_from":"6.11.0","version_to":"6.10.0","status":"` + status + `"}`
+	}
+	for _, tc := range []struct {
+		name, history, target string
+		skipped               bool
+	}{
+		{"rolled_back", update + "\n" + rollback("success") + "\n", "v6.11.0", true},
+		{"unreadable_line", "{\"event_id\n" + rollback("success") + "\n", "v6.11.0", true},
+		{"newer_release", update + "\n" + rollback("success") + "\n", "v6.11.1", false},
+		{"rollback_failed", rollback("failed") + "\n", "v6.11.0", false},
+		{"update_failed", `{"action":"update","version_from":"6.10.0","version_to":"6.11.0","status":"failed"}`, "v6.11.0", false},
+		{"no_history", "", "v6.11.0", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			installDir, configDir := t.TempDir(), t.TempDir()
+			if err := os.WriteFile(filepath.Join(installDir, "pulse"), []byte("#!/bin/sh\necho 'Pulse v6.10.0'\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.history != "" {
+				if err := os.WriteFile(filepath.Join(configDir, "update-history.jsonl"), []byte(tc.history), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("bash", "-c", `source ../pulse-auto-update.sh
+log() { :; }
+detect_service_name() { echo pulse; }
+# The first step after every admission check; nothing is installed here.
+read_update_service_state() { echo ADMITTED >&2; return 1; }
+if perform_update "$1"; then status=0; else status=$?; fi
+echo "STATUS=$status"`, "bash", tc.target)
+			cmd.Env = append(os.Environ(), "PULSE_INSTALL_DIR="+installDir, "PULSE_CONFIG_DIR="+configDir)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("bash: %v\n%s", err, out)
+			}
+			want := "ADMITTED\nSTATUS=1"
+			if tc.skipped {
+				want = "STATUS=3"
+			}
+			if got := strings.TrimSpace(string(out)); got != want {
+				t.Fatalf("update to %s: got %q, want %q", tc.target, got, want)
+			}
+		})
+	}
+}

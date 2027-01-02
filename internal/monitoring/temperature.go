@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -664,6 +665,7 @@ func (tc *TemperatureCollector) parseSensorsJSON(jsonStr string) (*models.Temper
 	}
 
 	foundCPUChip := false
+	var cpuChips []string
 
 	// Parse each sensor chip
 	for chipName, chipData := range sensorsData {
@@ -700,7 +702,7 @@ func (tc *TemperatureCollector) parseSensorsJSON(jsonStr string) (*models.Temper
 			log.Debug().
 				Str("chip", chipName).
 				Msg("Detected CPU temperature chip")
-			tc.parseCPUTemps(chipMap, temp)
+			cpuChips = append(cpuChips, chipName)
 		}
 
 		// Handle NVMe temperature sensors
@@ -724,6 +726,8 @@ func (tc *TemperatureCollector) parseSensorsJSON(jsonStr string) (*models.Temper
 			tc.parseNouveauGPUTemps(chipName, chipMap, temp)
 		}
 	}
+
+	tc.parseCPUChips(cpuChips, sensorsData, temp)
 
 	// If we got CPU temps, calculate max from cores if package not available
 	if temp.CPUPackage == 0 && len(temp.Cores) > 0 {
@@ -772,13 +776,55 @@ func (tc *TemperatureCollector) parseSensorsJSON(jsonStr string) (*models.Temper
 	return temp, nil
 }
 
+// cpuSensorChipRank orders chips by how directly they measure the CPU: its own
+// sensor, then the CPU input of a mainboard chip, then a board-level zone.
+func cpuSensorChipRank(chipName string) int {
+	chipLower := strings.ToLower(chipName)
+	for _, chip := range []string{"coretemp", "k10temp", "zenpower", "k8temp", "cpu_thermal", "rpitemp"} {
+		if strings.Contains(chipLower, chip) {
+			return 0
+		}
+	}
+	if strings.Contains(chipLower, "acpitz") || strings.Contains(chipLower, "rp1_adc") {
+		return 2
+	}
+	return 1
+}
+
+// parseCPUChips reads the CPU temperature from the most direct chips that have
+// one. A mainboard chip's CPU input is often unconnected and reads far off, so
+// it must not replace the CPU's own sensor. The order is fixed because map
+// order would make the reading jump between chips from one poll to the next.
+func (tc *TemperatureCollector) parseCPUChips(chips []string, sensorsData map[string]interface{}, temp *models.Temperature) {
+	sort.Slice(chips, func(i, j int) bool {
+		if a, b := cpuSensorChipRank(chips[i]), cpuSensorChipRank(chips[j]); a != b {
+			return a < b
+		}
+		return chips[i] < chips[j]
+	})
+	for i, chip := range chips {
+		if i > 0 && cpuSensorChipRank(chip) != cpuSensorChipRank(chips[i-1]) && (temp.CPUPackage > 0 || len(temp.Cores) > 0) {
+			return
+		}
+		if chipMap, ok := sensorsData[chip].(map[string]interface{}); ok {
+			tc.parseCPUTemps(chipMap, temp)
+		}
+	}
+}
+
 // parseCPUTemps extracts CPU temperature data from a sensor chip
 func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, temp *models.Temperature) {
 	foundPackageTemp := false
 	var chipletTemps []float64 // Store AMD Tccd chiplet temps for fallback
 
-	for sensorName, sensorData := range chipMap {
-		sensorMap, ok := sensorData.(map[string]interface{})
+	sensorNames := make([]string, 0, len(chipMap))
+	for sensorName := range chipMap {
+		sensorNames = append(sensorNames, sensorName)
+	}
+	sort.Strings(sensorNames)
+
+	for _, sensorName := range sensorNames {
+		sensorMap, ok := chipMap[sensorName].(map[string]interface{})
 		if !ok {
 			continue
 		}
@@ -793,7 +839,8 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 			strings.Contains(sensorName, "Tdie") ||
 			strings.Contains(sensorNameLower, "tctl") {
 			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) {
-				temp.CPUPackage = tempVal
+				// Each socket is a chip of its own: report the hottest.
+				temp.CPUPackage = math.Max(temp.CPUPackage, tempVal)
 				foundPackageTemp = true
 				if tempVal > temp.CPUMax {
 					temp.CPUMax = tempVal
@@ -824,7 +871,7 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 			strings.Contains(sensorNameLower, "cpu temperature") ||
 			(strings.Contains(sensorNameLower, "temp") && strings.Contains(sensorNameLower, "cpu")) {
 			if tempVal := sensors.ExtractTempInput(sensorMap); !math.IsNaN(tempVal) && tempVal > 0 {
-				if !foundPackageTemp {
+				if !foundPackageTemp && temp.CPUPackage <= 0 {
 					temp.CPUPackage = tempVal
 					foundPackageTemp = true
 				}
@@ -873,8 +920,8 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 
 	// If no package temperature was found (e.g., Raspberry Pi), look for generic temp sensors
 	if !foundPackageTemp {
-		for sensorName, sensorData := range chipMap {
-			sensorMap, ok := sensorData.(map[string]interface{})
+		for _, sensorName := range sensorNames {
+			sensorMap, ok := chipMap[sensorName].(map[string]interface{})
 			if !ok {
 				continue
 			}

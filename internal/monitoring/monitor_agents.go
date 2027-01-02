@@ -290,6 +290,15 @@ func advanceHostReportOrder(
 	return order, accepted
 }
 
+// retiredReportStreamLive reports whether a refused report proves that the
+// process of a retired stream still runs: it was authored after the report that
+// replaced it. Two machines then share the record. A late delivery from an
+// agent that has since restarted was authored before.
+func retiredReportStreamLive(order hostReportOrder, sequenceID string, authoredAt time.Time) bool {
+	streamID, _, sequenced := agentshost.ParseReportSequenceID(sequenceID)
+	return sequenced && containsHostReportStream(order.RetiredStreamIDs, streamID) && authoredAt.After(order.ObservedAt)
+}
+
 // agentAuthoredCounterClock names the reporting machine's own clock, on which
 // an agent authors each report's collection time.
 const agentAuthoredCounterClock = "agent-authored"
@@ -2635,6 +2644,14 @@ func (m *Monitor) applyRejectedHostReportLiveness(
 		// A rejected report does not hydrate live telemetry after a restart.
 		// Leave the saved enrollment in its bounded first-report projection.
 	}
+	// A clone refused here never reaches the conflict check an accepted report
+	// gets, and would go unmonitored with no warning.
+	if exists && retiredReportStreamLive(order, report.SequenceID, report.Timestamp) {
+		if conflict := m.trackHostAgentIdentity(hostID, report.Host.Hostname, report.Host.ReportIP, receivedAt); conflict != nil {
+			host.IdentityConflict = conflict
+			m.state.SetHostIdentityConflict(hostID, conflict)
+		}
+	}
 
 	// An authenticated arrival proves the transport is reachable, but a report
 	// rejected by the authored-state watermark must not extend Host.LastSeen,
@@ -3395,13 +3412,19 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	if handover != nil || (!hasPrevious && m.dockerReportStreamRetired(identifier, report)) {
 		m.forgetDockerReportStreams(identifier)
 	}
-	if _, accepted := m.reserveDockerReportOrder(identifier, report, tokenRecord, receivedAt); !accepted {
+	if order, accepted := m.reserveDockerReportOrder(identifier, report, tokenRecord, receivedAt); !accepted {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
 		}
 		existing, _ := m.GetDockerHost(identifier)
 		if existing.ID != "" {
 			m.state.SetConnectionHealth(dockerConnectionPrefix+existing.ID, true)
+			if retiredReportStreamLive(order, report.SequenceID, report.Timestamp) {
+				if conflict := m.trackDockerHostIdentity(identifier, hostname, strings.TrimSpace(report.Host.MachineID), receivedAt); conflict != nil {
+					existing.IdentityConflict = conflict
+					m.state.SetDockerHostIdentityConflict(existing.ID, conflict)
+				}
+			}
 		}
 		m.refreshUnifiedResourceStoreAfterAgentReport()
 		log.Debug().

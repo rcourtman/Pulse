@@ -403,7 +403,7 @@ func (e *ReportEngine) queryMetrics(req MetricReportRequest) (*ReportData, error
 			stats.Max = max(stats.Max, p.Max)
 		}
 
-		stats.Avg = sum / float64(len(points))
+		stats.Avg = timeWeightedMean(points, sum/float64(len(points)))
 		stats.Current = points[len(points)-1].Value
 		data.TotalPoints += len(points)
 		data.Metrics[metricType] = dataPoints

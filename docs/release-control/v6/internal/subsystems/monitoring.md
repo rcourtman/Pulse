@@ -1905,6 +1905,12 @@ Any partial result returned with an error is discarded. Other guests in the
 same cycle still accept fresh or empty listings normally, and another instance's
 inventory is untouched. A later successful empty reply still establishes removal.
 
+A guest that left the inventory keeps its rows too, because it may only be
+unread. Each poll asks its last node for its snapshots, and only the node's
+answer that it holds no configuration for that guest (`IsGuestConfigMissing`)
+removes them, their alert and their Recovery points. Any other reply keeps them.
+`TestSnapshotsOfDeletedGuestGoOnceProxmoxConfirmsIt` pins this.
+
 `TestSnapshotCollectionFailureIsNotRemoval` exercises both guest kinds, repeated
 errors, partial replies, independent guest/instance membership and warning
 occurrence/acknowledgement continuity through the actual poller and served state.
@@ -5418,6 +5424,15 @@ published as `models.Host.IdentityConflict` carrying the flapping values so
 downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity here either; the remedy belongs to the operator.
+Current agents stamp a process stream on each report, and the report order
+retires one clone's stream once the other reports. Its later reports are refused,
+so both trackers also watch a refused report of a retired stream that was
+authored after the report that replaced it. Only the conflict is published:
+readings, last seen and the report lease stay those of the accepted report. A
+late delivery from an agent that has since restarted was authored before it and
+is not a sign of a second machine
+(`TestApplyHostReportFlagsClonesWithReportStreams`,
+`TestApplyDockerReportFlagsClonesWithReportStreams`).
 Unified Agent module projection is report-authored and additive. When one
 agent sends host and Docker reports for the same machine identity, monitoring
 must refresh one canonical machine carrying both facets so the Hosts and
@@ -10565,7 +10580,9 @@ resolves hostname endpoints through the process-global cached resolver that
 because the resolver caches lookup failures as well as answers, repeat poll
 cycles cost a cache hit rather than a query — roughly one query per endpoint
 host per DNS cache refresh, whose interval operators set through
-`DNS_CACHE_TIMEOUT`. There is deliberately no second, policy-level verdict
+`DNS_CACHE_TIMEOUT`. While DNS cannot answer, that refresh keeps a host's last
+address (`dns_last_answer.go`); an answer that the name does not exist still
+removes it. There is deliberately no second, policy-level verdict
 cache: it would buy nothing on top of the resolver cache, would make the
 verdict trail the configuration, and would freeze a fail-open
 resolution-failed verdict in place for the length of its window. The effective

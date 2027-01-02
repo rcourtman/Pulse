@@ -42,7 +42,8 @@ func newVMView(id string, name string, vmid int) *ur.VMView {
 		Name: name,
 		Type: ur.ResourceTypeVM,
 		Proxmox: &ur.ProxmoxData{
-			VMID: vmid,
+			VMID:     vmid,
+			SourceID: fmt.Sprintf("pve1:node1:%d", vmid),
 		},
 	}
 	v := ur.NewVMView(r)
@@ -55,7 +56,8 @@ func newContainerView(id string, name string, vmid int) *ur.ContainerView {
 		Name: name,
 		Type: ur.ResourceTypeSystemContainer,
 		Proxmox: &ur.ProxmoxData{
-			VMID: vmid,
+			VMID:     vmid,
+			SourceID: fmt.Sprintf("pve1:node1:%d", vmid),
 		},
 	}
 	v := ur.NewContainerView(r)
@@ -127,7 +129,7 @@ func TestMetricsSummaryWithReadState(t *testing.T) {
 	now := time.Now()
 	source := &fakeMetricsSource{
 		guest: map[string]map[string][]RawMetricPoint{
-			"100": {
+			"pve1:node1:100": {
 				"cpu":    {{Value: 10, Timestamp: now}, {Value: 20, Timestamp: now.Add(time.Minute)}},
 				"memory": {{Value: 30, Timestamp: now}},
 			},
@@ -158,11 +160,11 @@ func TestMetricsSummaryWithReadState(t *testing.T) {
 	if len(summary) != 2 {
 		t.Fatalf("expected 2 summaries (vm + node), got %d", len(summary))
 	}
-	if summary["100"].ResourceName != "vm1" {
-		t.Fatalf("expected vm name 'vm1', got %q", summary["100"].ResourceName)
+	if summary["vm-100"].ResourceName != "vm1" {
+		t.Fatalf("expected vm name 'vm1', got %q", summary["vm-100"].ResourceName)
 	}
-	if summary["node1"].ResourceName != "node-1" {
-		t.Fatalf("expected node name 'node-1', got %q", summary["node1"].ResourceName)
+	if summary["reg-node-hash"].ResourceName != "node-1" {
+		t.Fatalf("expected node name 'node-1', got %q", summary["reg-node-hash"].ResourceName)
 	}
 }
 
@@ -174,7 +176,7 @@ func TestMetricsSummaryReadStateVMsOnly(t *testing.T) {
 	}
 	source := &fakeMetricsSource{
 		guest: map[string]map[string][]RawMetricPoint{
-			"100": {"cpu": {{Value: 10, Timestamp: now}}},
+			"pve1:node1:100": {"cpu": {{Value: 10, Timestamp: now}}},
 		},
 	}
 	adapter := NewMetricsHistoryToolAdapter(source, rs)
@@ -188,8 +190,8 @@ func TestMetricsSummaryReadStateVMsOnly(t *testing.T) {
 	if len(summary) != 1 {
 		t.Fatalf("expected 1 summary (vm only, nodes skipped), got %d", len(summary))
 	}
-	if summary["100"].ResourceName != "vm1" {
-		t.Fatalf("expected vm name 'vm1', got %q", summary["100"].ResourceName)
+	if summary["vm-100"].ResourceName != "vm1" {
+		t.Fatalf("expected vm name 'vm1', got %q", summary["vm-100"].ResourceName)
 	}
 }
 
@@ -312,7 +314,7 @@ func TestMetricsSummaryNodeEmptySourceIDSkipped(t *testing.T) {
 	now := time.Now()
 	source := &fakeMetricsSource{
 		guest: map[string]map[string][]RawMetricPoint{
-			"100": {"cpu": {{Value: 10, Timestamp: now}}},
+			"pve1:node1:100": {"cpu": {{Value: 10, Timestamp: now}}},
 		},
 	}
 

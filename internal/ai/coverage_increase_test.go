@@ -224,10 +224,21 @@ func TestService_BuildEnrichedResourceContext(t *testing.T) {
 		{Value: 50, Timestamp: now},
 	}
 
+	// Disk history is a percentage too: 60% -> 62% in a day.
+	mockMH.metrics["res1:disk"] = []models.MetricPoint{
+		{Value: 60, Timestamp: tsOld},
+		{Value: 61, Timestamp: tsOld.Add(12 * time.Hour)},
+		{Value: 62, Timestamp: now},
+	}
+
 	ps.SetMetricsHistoryProvider(mockMH)
 
 	ctx = s.buildEnrichedResourceContext("res1", "node", metrics)
 	t.Logf("Enriched context (trends): %s", ctx)
+
+	if !strings.Contains(ctx, "**Disk** growing 2.0%/day") {
+		t.Error("Expected disk growth in percent per day")
+	}
 
 	if !strings.Contains(ctx, "CPU") || !strings.Contains(ctx, "increasing") {
 		t.Error("Expected 'CPU' and 'increasing' trend in context")

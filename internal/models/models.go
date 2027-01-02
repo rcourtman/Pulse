@@ -5376,6 +5376,21 @@ func (s *State) SetDockerHostStatus(hostID, status string) bool {
 	return changed
 }
 
+// SetDockerHostIdentityConflict records that several machines report as one
+// Docker host, without touching the readings of the report that was accepted.
+func (s *State) SetDockerHostIdentityConflict(hostID string, conflict *DockerHostIdentityConflict) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.DockerHosts {
+		if s.DockerHosts[i].ID == hostID {
+			s.DockerHosts[i].IdentityConflict = cloneDockerHostIdentityConflict(conflict)
+			s.LastUpdate = time.Now()
+			return
+		}
+	}
+}
+
 // SetDockerHostHidden updates the hidden status of a docker host and returns the updated host.
 func (s *State) SetDockerHostHidden(hostID string, hidden bool) (DockerHost, bool) {
 	s.mu.Lock()
@@ -6186,6 +6201,21 @@ func (s *State) SetHostStatus(hostID, status string) bool {
 		}
 	}
 	return false
+}
+
+// SetHostIdentityConflict records that several machines report as one host,
+// without touching the readings of the report that was accepted.
+func (s *State) SetHostIdentityConflict(hostID string, conflict *HostIdentityConflict) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.Hosts {
+		if s.Hosts[i].ID == hostID {
+			s.Hosts[i].IdentityConflict = cloneHostIdentityConflict(conflict)
+			s.LastUpdate = time.Now()
+			return
+		}
+	}
 }
 
 // ExpireHostTelemetry marks a host offline and clears transient operation

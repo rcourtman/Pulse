@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 func TestTrackDockerHostIdentityTranslatesConflict(t *testing.T) {
@@ -134,4 +136,39 @@ func TestApplyDockerReportIdentityConflictClearedOnHostRemoval(t *testing.T) {
 		t.Fatal("expected flap tracker to be cleared")
 	}
 	monitor.mu.Unlock()
+}
+
+func TestApplyDockerReportFlagsClonesWithReportStreams(t *testing.T) {
+	m := newTestMonitor(t)
+	start := time.Now().Add(-10 * time.Minute)
+	report := func(clone string, seq uint64, at time.Time) {
+		t.Helper()
+		if _, err := m.ApplyDockerReport(agentsdocker.Report{
+			Agent:      agentsdocker.AgentInfo{ID: "machine-duplicate", Type: "unified", IntervalSeconds: 30},
+			Host:       agentsdocker.HostInfo{Hostname: clone, MachineID: "machine-duplicate"},
+			Timestamp:  at,
+			SequenceID: agentshost.FormatReportSequenceID("stream-"+clone, seq),
+		}, nil); err != nil {
+			t.Fatalf("report %s/%d: %v", clone, seq, err)
+		}
+	}
+	conflict := func() *models.DockerHostIdentityConflict {
+		t.Helper()
+		hosts := m.state.GetDockerHosts()
+		if len(hosts) != 1 {
+			t.Fatalf("docker hosts = %d, want 1", len(hosts))
+		}
+		return hosts[0].IdentityConflict
+	}
+
+	report("clone-a", 1, start)
+	report("clone-b", 1, start.Add(15*time.Second))
+	report("clone-a", 2, start.Add(10*time.Second))
+	if got := conflict(); got != nil {
+		t.Fatalf("late report flagged a conflict: %+v", got)
+	}
+	report("clone-a", 3, start.Add(30*time.Second))
+	if got := conflict(); got == nil || len(got.Hostnames) != 2 {
+		t.Fatalf("conflict = %+v, want both hostnames", got)
+	}
 }

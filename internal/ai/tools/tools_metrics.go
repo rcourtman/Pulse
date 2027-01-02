@@ -301,8 +301,14 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 
 	if resourceID != "" {
 		response.ResourceID = resourceID
+		baselineIDs := e.baselineLookupIDs(resourceID, resourceType)
 		for _, metric := range []string{"cpu", "memory", "disk"} {
-			learned := e.baselineProvider.GetBaseline(resourceID, metric)
+			var learned *MetricBaseline
+			for _, id := range baselineIDs {
+				if learned = e.baselineProvider.GetBaseline(id, metric); learned != nil {
+					break
+				}
+			}
 			if learned == nil {
 				continue
 			}
@@ -378,6 +384,27 @@ func (e *PulseToolExecutor) executeGetBaselines(_ context.Context, args map[stri
 	}
 
 	return NewJSONResult(response.NormalizeCollections()), nil
+}
+
+// baselineLookupIDs lists the IDs a resource's baselines can be stored under.
+// They are learned from metrics history, so under its source ID, while the
+// other tools hand out canonical IDs.
+func (e *PulseToolExecutor) baselineLookupIDs(resourceID, resourceType string) []string {
+	ids := []string{resourceID}
+	if e.unifiedResourceProvider == nil {
+		return ids
+	}
+	resource, err := e.resolvePerformanceResource(resourceID, resourceType)
+	if err != nil {
+		return ids
+	}
+	if resource.Proxmox != nil {
+		ids = append(ids, strings.TrimSpace(resource.Proxmox.SourceID))
+	}
+	if target := e.resourceMetricsTarget(resource); target != nil {
+		ids = append(ids, strings.TrimSpace(target.ResourceID))
+	}
+	return append(ids, resource.ID)
 }
 
 func canonicalMetricsResourceType(raw string) string {
@@ -776,6 +803,8 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 	healthFilter, _ := args["health"].(string)
 	typeFilter, _ := args["disk_type"].(string)
 	limit := intArg(args, "limit", 100)
+	offset := intArg(args, "offset", 0)
+	instanceFilter = strings.TrimSpace(instanceFilter)
 
 	// Prefer unified resources when available
 	if e.unifiedResourceProvider != nil {
@@ -785,7 +814,6 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 		}
 
 		var disks []PhysicalDiskSummary
-		totalCount := 0
 
 		for _, r := range resources {
 			pd := r.PhysicalDisk
@@ -797,16 +825,11 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 
 			// Apply filters
 			if instanceFilter != "" {
-				// Instance is encoded in the resource ID as "{instance}-{node}-..."
-				// Skip if no match found in tags or ID
-				matched := false
-				for _, tag := range r.Tags {
-					if strings.EqualFold(tag, instanceFilter) {
-						matched = true
-						break
-					}
+				instance := ""
+				if r.Proxmox != nil {
+					instance = r.Proxmox.Instance
 				}
-				if !matched && !strings.HasPrefix(r.ID, instanceFilter) {
+				if !strings.EqualFold(strings.TrimSpace(instance), instanceFilter) && !containsFold(r.Tags, instanceFilter) {
 					continue
 				}
 			}
@@ -820,22 +843,15 @@ func (e *PulseToolExecutor) executeListPhysicalDisks(_ context.Context, args map
 				continue
 			}
 
-			totalCount++
-			if len(disks) >= limit {
-				continue
-			}
-
 			disks = append(disks, physicalDiskSummaryFromResource(r))
 		}
-
-		if disks == nil {
-			disks = []PhysicalDiskSummary{}
-		}
+		// A fixed order, so that pages do not repeat or miss a disk.
+		sort.Slice(disks, func(i, j int) bool { return disks[i].ID < disks[j].ID })
 
 		response := EmptyPhysicalDisksResponse()
-		response.Disks = disks
+		response.Disks = append([]PhysicalDiskSummary{}, pageOf(disks, limit, offset)...)
 		response.Total = len(resources)
-		response.Filtered = totalCount
+		response.Filtered = len(disks)
 		return NewJSONResult(response.NormalizeCollections()), nil
 	}
 

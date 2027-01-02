@@ -25,6 +25,63 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Same-named storages on different nodes are separate findings (1 January 2027)
+
+Every Proxmox node has a storage called `local`. Patrol records the node on a
+storage finding when it is filed, and findings on different resource IDs and
+different nodes are not merged for having the same name. A storage the nodes
+share carries no node, and a node's short and full names count as one node, so
+one pool listed under two IDs stays one finding. A finding without a node
+takes one only from a report on its own resource.
+
+### Findings keep their impact and context after a restart (1 January 2027)
+
+`AIFindingRecord` stores the impact statement, the earlier fix summary, the
+capacity forecast and the objective context along with the rest of a finding.
+The fields are optional, so older files load unchanged.
+`TestFindingKeepsEveryFieldAcrossARestart` fails for any new field that is
+neither saved nor listed there as worked out again.
+
+### A manual suppression rule also stops a resolved finding returning (1 January 2027)
+
+A rule used to block only findings that were new, so one raised before the
+rule came back after it was resolved. While a rule matches, a resolved finding
+stays resolved, with no regression counted and no message sent. Deleting the
+rule lets it return. A finding that is open when the rule is made stays open
+until it is resolved or dismissed.
+
+### List tools count every match and page in a fixed order (1 January 2027)
+
+`pulse_alerts` `action=resolved` filters, sorts newest first and then applies
+the advertised `limit` (default 100) and `offset`. Its `total` is the number
+of alerts that match the filters.
+
+`pulse_metrics` `type=disks` matches `instance` against the Proxmox connection
+a disk was read from, ignoring case, or one of its tags. Disks are ordered by
+ID before `limit` and `offset` apply.
+
+`pulse_storage` `backup_tasks` and `snapshots` read the newest 10,000 recovery
+points and count every match among them, whatever the page size. `backup_tasks`
+honours `offset`. `pulse_kubernetes` `deployments` counts every match too.
+
+`pulse_pmg` `mail_stats`, `queues` and `spam` without an `instance` answer for
+every mail gateway. Several gateways come back under `instances`, and one
+comes back in the same shape as before.
+
+### A tool call without arguments is an empty input (1 January 2027)
+
+Providers stream no argument text for a tool that needs none.
+`ProviderToolInputOrRaw` turns blank text into an empty object, and only
+malformed or cut text keeps the `raw` fallback, which the registry rejects.
+Anthropic requires `input` on every replayed `tool_use`, so an empty one is
+sent as `{}`.
+
+### An interrupted answer stays in the chat (1 January 2027)
+
+When the user stops an Assistant answer or its stream fails, the text already
+shown is saved as an assistant message, without the tool calls that never ran.
+Patrol and other unattended runs still keep nothing from an unfinished turn.
+
 ### Approval clean-up, bounded log reads and empty tool input (1 January 2027)
 
 An approval request nobody answered leaves the saved file 24 hours after it expired; an answered one still leaves 24 hours after the decision. A pending request is never removed by clean-up. The rule that refuses reads which never end also recognises a follow flag combined with other short options, such as `journalctl -xef` and `docker logs -tf`. Letters that belong to an option's value are not flags, and a line count or a timeout still bounds the read. An Anthropic `tool_use` block that is sent back always carries `input`, as an empty object when the call had no arguments.
@@ -32,6 +89,14 @@ An approval request nobody answered leaves the saved file 24 hours after it expi
 ### Saved notes are replaced whole (24 December 2026)
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
+
+### Remembered notes are kept side by side (1 January 2027)
+
+`pulse_knowledge` `remember` has no title, so each different note is added
+beside the earlier ones through `Store.AddNote`. The same text in the same
+category is stored once. The resource keeps its stored name and type. Every
+note of a resource has its own ID, and files that hold a repeated ID are
+corrected when they are loaded, so a delete removes the note that was chosen.
 
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
@@ -972,8 +1037,13 @@ metrics target. The retained SQLite metrics store supplies the requested window
 across backend restarts. An available store error remains an error, with no
 silent downgrade to a shorter in-memory history. The in-memory-only adapter
 remains a compatibility boundary for installations without a retained store.
-Unscoped `pulse_metrics` performance and baseline paths still use their existing
-providers and are a modernization residual, not proof of retained-history coverage.
+Unscoped `pulse_metrics` performance reads every node, VM and system container
+by its source ID from the same retained store, in five-minute steps for a day
+and hourly steps for longer. Averages come from the steps and peaks are kept.
+The summary is keyed by canonical ID. Unscoped baseline paths still use their
+existing provider and are a modernization residual.
+A baseline read for one `resource_id` accepts the canonical ID and looks up the
+source ID the baseline was learned under.
 `TestPerformanceMetricsRetainedAcrossRestart` verifies native store coordinates,
 canonical response identity, node/agent/guest families, restart retention and
 store failure. The `node` get alias resolves to canonical `agent`, whose CPU
@@ -7395,9 +7465,10 @@ the compile-time `resourceMetricsTargetResolver` pin on the monitor adapter
 hold this behavior.
 
 Both modes return statistics with units, retained point counts, first/latest
-observation timestamps and the largest gap between returned points. Means are
-unweighted means of retained values, which may themselves be retention
-aggregates. Extrema retain bucket minima/maxima. Neither the requested range
+observation timestamps and the largest gap between returned points. Means, in
+reports too, weigh each retained value by the time it covers, because a long
+window mixes daily buckets with minute values for the latest hours. A value may
+itself be a retention aggregate. Extrema retain bucket minima/maxima. Neither the requested range
 nor the first-to-last span proves continuous coverage. Empty metrics remain an
 empty evidence map. Store errors and unavailable evidence capabilities return
 errors, never a healthy verdict or heuristic fallback. Fleet reads fail visibly

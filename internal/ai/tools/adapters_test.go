@@ -289,11 +289,11 @@ func TestMetricsSummaryAndHelpers(t *testing.T) {
 	now := time.Now()
 	source := &fakeMetricsSource{
 		guest: map[string]map[string][]RawMetricPoint{
-			"100": {
+			"pve1:node1:100": {
 				"cpu":    {{Value: 10, Timestamp: now}, {Value: 20, Timestamp: now.Add(time.Minute)}},
 				"memory": {{Value: 30, Timestamp: now}},
 			},
-			"200": {
+			"pve1:node1:200": {
 				"cpu":    {{Value: 5, Timestamp: now}},
 				"memory": {{Value: 15, Timestamp: now}},
 			},
@@ -320,11 +320,11 @@ func TestMetricsSummaryAndHelpers(t *testing.T) {
 	if len(summary) != 3 {
 		t.Fatalf("expected summaries for vm, system-container, and node, got %d", len(summary))
 	}
-	if summary["100"].ResourceName != "vm1" || summary["node1"].ResourceName != "node-1" {
+	if summary["vm-100"].ResourceName != "vm1" || summary["reg-node-hash"].ResourceName != "node-1" {
 		t.Fatalf("unexpected summary names: %+v", summary)
 	}
-	if summary["200"].ResourceType != "system-container" {
-		t.Fatalf("expected canonical system-container type for container summary, got %q", summary["200"].ResourceType)
+	if summary["ct-200"].ResourceType != "system-container" {
+		t.Fatalf("expected canonical system-container type for container summary, got %q", summary["ct-200"].ResourceType)
 	}
 
 	merged := mergeMetricsByTimestamp(map[string][]RawMetricPoint{

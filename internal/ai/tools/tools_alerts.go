@@ -3,10 +3,12 @@ package tools
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -397,10 +399,21 @@ func (e *PulseToolExecutor) executeDismissFinding(_ context.Context, args map[st
 
 // ========== Resolved Alerts Tool Implementation ==========
 
+// pageOf returns the items a limit and offset select. A limit that is not
+// positive means the documented default of 100.
+func pageOf[T any](items []T, limit, offset int) []T {
+	if limit <= 0 {
+		limit = 100
+	}
+	items = items[min(max(offset, 0), len(items)):]
+	return items[:min(limit, len(items))]
+}
+
 func (e *PulseToolExecutor) executeListResolvedAlerts(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	typeFilter, _ := args["type"].(string)
 	levelFilter, _ := args["level"].(string)
-	limit := intArg(args, "limit", 50)
+	limit := intArg(args, "limit", 100)
+	offset := intArg(args, "offset", 0)
 
 	if e.alertProvider == nil {
 		return NewTextResult("Alert provider not available."), nil
@@ -412,8 +425,7 @@ func (e *PulseToolExecutor) executeListResolvedAlerts(_ context.Context, args ma
 		return NewTextResult("No recently resolved alerts."), nil
 	}
 
-	var alerts []ResolvedAlertSummary
-
+	var matching []models.ResolvedAlert
 	for _, alert := range recentlyResolved {
 		// Apply filters
 		if typeFilter != "" && !strings.EqualFold(alert.Type, typeFilter) {
@@ -423,10 +435,18 @@ func (e *PulseToolExecutor) executeListResolvedAlerts(_ context.Context, args ma
 			continue
 		}
 
-		if len(alerts) >= limit {
-			break
+		matching = append(matching, alert)
+	}
+	// The manager returns them in no particular order.
+	sort.Slice(matching, func(i, j int) bool {
+		if !matching[i].ResolvedTime.Equal(matching[j].ResolvedTime) {
+			return matching[i].ResolvedTime.After(matching[j].ResolvedTime)
 		}
+		return matching[i].ID < matching[j].ID
+	})
 
+	alerts := []ResolvedAlertSummary{}
+	for _, alert := range pageOf(matching, limit, offset) {
 		summary := ResolvedAlertSummary{
 			ID:           alert.ID,
 			Type:         alert.Type,
@@ -448,13 +468,9 @@ func (e *PulseToolExecutor) executeListResolvedAlerts(_ context.Context, args ma
 		alerts = append(alerts, summary)
 	}
 
-	if alerts == nil {
-		alerts = []ResolvedAlertSummary{}
-	}
-
 	response := EmptyResolvedAlertsResponse()
 	response.Alerts = alerts
-	response.Total = len(recentlyResolved)
+	response.Total = len(matching)
 
 	return NewJSONResult(response.NormalizeCollections()), nil
 }

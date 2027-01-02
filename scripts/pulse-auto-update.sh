@@ -941,6 +941,19 @@ perform_update() {
         return 3  # Distinct no-change result; main must not claim installation.
     fi
 
+    # Installing a release again the night after the user rolled it back would
+    # undo that choice. Wait for a newer one. Read line by line, so one damaged
+    # history entry does not hide the others.
+    if [[ -f "$CONFIG_DIR/update-history.jsonl" ]] &&
+       jq -Rne --arg version "${new_version#v}" '
+           any(inputs | fromjson? | objects;
+               .action == "rollback" and .status == "success"
+               and (.version_from | tostring | ltrimstr("v")) == $version)
+       ' "$CONFIG_DIR/update-history.jsonl" >/dev/null 2>&1 {update_lock_fd}<&-; then
+        log info "Pulse $new_version was rolled back on this host; waiting for a newer release. Install it from Settings to use it again."
+        return 3
+    fi
+
     # Re-verify persisted consent and channel under the lock so disabling
     # auto-updates or switching channels during discovery cancels installation.
     if [[ "${AUTO_UPDATE_RECHECK_CONSENT:-false}" == "true" ]] && [[ -e "$CONFIG_DIR/system.json" || -L "$CONFIG_DIR/system.json" ]]; then

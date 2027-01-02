@@ -658,6 +658,7 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 		ResourceID:       input.ResourceID,
 		ResourceName:     input.ResourceName,
 		ResourceType:     input.ResourceType,
+		Node:             a.storageNode(input.ResourceID),
 		Title:            input.Title,
 		Description:      input.Description,
 		Impact:           input.Impact,
@@ -723,6 +724,33 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 	}
 
 	return id, isNew, nil
+}
+
+// storageNode is the node a storage is on, or "" when resourceID is not a
+// storage, its node is unknown, or the nodes share it.
+func (a *patrolFindingCreatorAdapter) storageNode(resourceID string) string {
+	token := canonicalPatrolScopeToken(resourceID)
+	if token == "" {
+		return ""
+	}
+	if rs := a.snap.readState; rs != nil {
+		for _, storage := range rs.StoragePools() {
+			if canonicalPatrolScopeToken(storage.ID()) != token && canonicalPatrolScopeToken(storage.SourceID()) != token {
+				continue
+			}
+			if storage.Shared() {
+				return ""
+			}
+			return storage.Node()
+		}
+		return ""
+	}
+	for _, storage := range a.snap.Storage {
+		if canonicalPatrolScopeToken(storage.ID) == token && !storage.Shared {
+			return strings.TrimSpace(storage.Node)
+		}
+	}
+	return ""
 }
 
 // validateFindingResourceIdentity rejects a model-authored resource ID/name

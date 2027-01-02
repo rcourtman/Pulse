@@ -262,7 +262,10 @@ func (p *ProxmoxSetup) probePVEPrivilege(ctx context.Context, privilege string) 
 	roleName := privProbeRoleName(privilege)
 
 	// If privilege doesn't exist on this PVE version, pveum will fail with a non-zero exit code.
-	if _, err := p.collector.CommandCombinedOutput(ctx, "pveum", "role", "add", roleName, "-privs", privilege); err != nil {
+	// A role that is already there was accepted before: another cluster node is
+	// probing now, or an earlier probe was cut short. Roles are shared by the
+	// cluster, so reading that as unsupported would take the privilege from every node.
+	if out, err := p.collector.CommandCombinedOutput(ctx, "pveum", "role", "add", roleName, "-privs", privilege); err != nil && !tokenAlreadyExists(err, out) {
 		return false
 	}
 	if _, err := p.collector.CommandCombinedOutput(ctx, "pveum", "role", "delete", roleName); err != nil {

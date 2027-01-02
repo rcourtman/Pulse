@@ -1493,6 +1493,9 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		node      string
 		guestType string
 		vmid      int
+		// unlisted guests have saved snapshots but left the guest inventory.
+		// They are read only to learn whether Proxmox still has them.
+		unlisted bool
 	}
 
 	targets := make([]guestSnapshotPollTarget, 0, activeGuests)
@@ -1519,6 +1522,21 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			guestType: "lxc",
 			vmid:      ct.VMID(),
 		})
+	}
+
+	listedVMIDs := make(map[int]struct{}, len(vms)+len(containers))
+	for _, vm := range vms {
+		listedVMIDs[vm.VMID()] = struct{}{}
+	}
+	for _, ct := range containers {
+		listedVMIDs[ct.VMID()] = struct{}{}
+	}
+	var unlisted []guestSnapshotPollTarget
+	for _, prev := range previousSnapshots {
+		target := guestSnapshotPollTarget{node: prev.Node, guestType: prev.Type, vmid: prev.VMID, unlisted: true}
+		if _, listed := listedVMIDs[prev.VMID]; !listed && !slices.Contains(unlisted, target) {
+			unlisted = append(unlisted, target)
+		}
 	}
 
 	type guestSnapshotPollResult struct {
@@ -1559,7 +1577,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	queue := make(chan guestSnapshotPollTarget)
 	results := make(chan guestSnapshotPollResult, pveGuestSnapshotFetchWorkers)
 	var wg sync.WaitGroup
-	for i := 0; i < min(len(targets), pveGuestSnapshotFetchWorkers); i++ {
+	for i := 0; i < min(len(targets)+len(unlisted), pveGuestSnapshotFetchWorkers); i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -1602,13 +1620,36 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 				return
 			}
 		}
+		for _, target := range unlisted {
+			select {
+			case queue <- target:
+			case <-snapshotCtx.Done():
+				return
+			}
+		}
 	}()
 	go func() {
 		wg.Wait()
 		close(results)
 	}()
 
+	// A guest absent from the inventory may only be unread. It is deleted when
+	// every node it was last seen on says that it has no such guest.
+	deletedVMIDs := make(map[int]struct{})
+	unconfirmed := make(map[int]int)
+	for _, target := range unlisted {
+		unconfirmed[target.vmid]++
+	}
 	for result := range results {
+		if result.target.unlisted {
+			if !proxmox.IsGuestConfigMissing(result.err) {
+				continue
+			}
+			if unconfirmed[result.target.vmid]--; unconfirmed[result.target.vmid] == 0 {
+				deletedVMIDs[result.target.vmid] = struct{}{}
+			}
+			continue
+		}
 		if result.polled {
 			polledGuestKeys[result.target.key] = struct{}{}
 			polledVMIDs[result.target.vmid] = struct{}{}
@@ -1661,6 +1702,9 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		// A VMID is unique on its connection, so a listing also replaces what
 		// was read on the node the guest has since migrated from.
 		if _, polled := polledVMIDs[prev.VMID]; polled {
+			continue
+		}
+		if _, deleted := deletedVMIDs[prev.VMID]; deleted {
 			continue
 		}
 		allSnapshots = append(allSnapshots, prev)
@@ -1734,7 +1778,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			Err(evidenceErr).
 			Str("instance", instanceName).
 			Msg("Failed to attach PVE snapshot recovery evidence; preserving existing points")
-	} else if len(targets) > 0 && len(polledGuestKeys) == len(targets) &&
+	} else if len(targets)+len(deletedVMIDs) > 0 && len(polledGuestKeys) == len(targets) &&
 		carriedForward == 0 && snapshotCtx.Err() == nil {
 		// Success for every loaded guest establishes absence for those guests
 		// only. After monitor replacement even the live carry-forward can be
@@ -1746,7 +1790,13 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			}
 		}
 		readGuests := make(map[recoverystore.PVESnapshotGuest]struct{}, len(targets))
-		for _, target := range targets {
+		readTargets := targets
+		for _, target := range unlisted {
+			if _, deleted := deletedVMIDs[target.vmid]; deleted {
+				readTargets = append(readTargets, target)
+			}
+		}
+		for _, target := range readTargets {
 			readGuests[recoverystore.PVESnapshotGuest{Node: target.node, Kind: target.guestType, VMID: target.vmid}] = struct{}{}
 			// The guest is on this node only, so what is stored for it under
 			// the connection's other nodes dates from before it migrated.

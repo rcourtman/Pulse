@@ -2121,8 +2121,7 @@ func (w *knowledgeStoreProviderWrapper) SaveNote(resourceID, note, category stri
 	if w.store == nil {
 		return fmt.Errorf("knowledge store not available")
 	}
-	// Use resourceID as both guestID and guestName, with a generic type and category
-	return w.store.SaveNote(resourceID, resourceID, "resource", category, "Note", note)
+	return w.store.AddNote(resourceID, category, "Note", note)
 }
 
 func (w *knowledgeStoreProviderWrapper) GetKnowledge(resourceID string, category string) []tools.KnowledgeEntry {

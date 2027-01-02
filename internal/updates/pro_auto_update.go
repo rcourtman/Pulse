@@ -343,6 +343,12 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 	checkCancel()
 	if err != nil {
 		log.Warn().Err(err).Str("channel", channel).Msg("Unattended Pulse Pro update check failed")
+		// A refused licence stays refused; only an outage is worth asking about
+		// again a minute later.
+		if isProBrokerRefusal(err) {
+			state.LastAttemptDate = today
+			_ = saveProAutoUpdateState(statePath, state)
+		}
 		return err
 	}
 
@@ -366,6 +372,13 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 			Str("version", targetVersion).
 			Str("reason", state.SuppressedReason).
 			Msg("Skipping suppressed Pulse Pro update version until a newer release ships")
+		_ = saveProAutoUpdateState(statePath, state)
+		return nil
+	}
+	if m.userRolledBackFrom(targetVersion) {
+		log.Info().
+			Str("version", targetVersion).
+			Msg("Skipping Pulse Pro update version that was rolled back until a newer release ships")
 		_ = saveProAutoUpdateState(statePath, state)
 		return nil
 	}
@@ -428,6 +441,20 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 		return applyErr
 	}
 	return nil
+}
+
+// userRolledBackFrom reports whether Update History holds a finished rollback
+// that left this version. The community updater script applies the same rule.
+func (m *Manager) userRolledBackFrom(version string) bool {
+	if m.history == nil {
+		return false
+	}
+	for _, entry := range m.history.ListEntries(HistoryFilter{Action: "rollback", Status: StatusSuccess}) {
+		if strings.TrimPrefix(strings.TrimSpace(entry.VersionFrom), "v") == version {
+			return true
+		}
+	}
+	return false
 }
 
 // shouldSuppressFailedProVersion reports whether a failure says something about

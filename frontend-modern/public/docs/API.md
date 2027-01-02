@@ -2377,7 +2377,8 @@ reading.
 - `GET /api/updates/history/entry?id=<event_id>` (`settings:read`): returns one
   update history entry (`400` without `id`, `404` if not found, `503` if
   unavailable). Both history responses include `rollback_blocked_reason`
-  for a successful update with a retained pre-v6 backup. Preserve the saved
+  for a successful update with a retained pre-v6 backup and, from `v6.13.0`, one
+  whose backup is no longer on disk. For a pre-v6 backup, preserve the saved
   installation and restore its matching data and keys. See the
   [v5 recovery instructions](AUTO_UPDATE.md#manual-rollback).
 - `GET /api/updates/pro-runtime` (`settings:read`): whether this community build

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -287,6 +289,43 @@ func TestCollectProxmoxLXCFilesystemsDegradesWhenConfiguredProviderReturnsNoInve
 	status := requirePrivilegeHelperModuleStatus(t, agent.currentModuleStatus())
 	if status.State != "degraded" || !strings.Contains(status.LastError, "no Proxmox LXC filesystem inventory") {
 		t.Fatalf("configured Proxmox helper status = %+v", status)
+	}
+}
+
+// Proxmox Backup Server has no containers, so a helper without an inventory of
+// them is healthy there.
+func TestCollectProxmoxLXCFilesystemsExpectsNoneOnBackupServer(t *testing.T) {
+	t.Parallel()
+	tools := func(installed ...string) func(string) (string, error) {
+		return func(name string) (string, error) {
+			if slices.Contains(installed, name) {
+				return "/usr/sbin/" + name, nil
+			}
+			return "", os.ErrNotExist
+		}
+	}
+	for name, tc := range map[string]struct {
+		proxmoxType string
+		lookPath    func(string) (string, error)
+		degraded    bool
+	}{
+		"backup server":                   {"", tools("proxmox-backup-manager"), false},
+		"backup server by setting":        {"pbs", tools(), false},
+		"backup server on a VE node":      {"", tools("proxmox-backup-manager", "pvesh"), true},
+		"VE node by setting, no commands": {"pve", tools("proxmox-backup-manager"), true},
+	} {
+		agent := &Agent{
+			cfg:                   Config{EnableProxmox: true, ProxmoxType: tc.proxmoxType},
+			collector:             &mockCollector{goos: "linux", lookPathFn: tc.lookPath},
+			privilegedTelemetry:   &fakePrivilegedTelemetry{proxmoxErr: errPrivilegeHelperProxmoxInventoryUnavailable},
+			privilegeHelperHealth: NewPrivilegeHelperStatus(),
+			logger:                zerolog.Nop(),
+		}
+		agent.collectProxmoxLXCFilesystemsForReport(context.Background())
+		status := requirePrivilegeHelperModuleStatus(t, agent.currentModuleStatus())
+		if got := status.State == "degraded"; got != tc.degraded {
+			t.Errorf("%s: helper status = %+v, want degraded %t", name, status, tc.degraded)
+		}
 	}
 }
 

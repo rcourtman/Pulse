@@ -294,63 +294,121 @@ func (a *MetricsHistoryToolAdapter) GetResourceMetrics(resourceID string, period
 	return mergeMetricsByTimestamp(allMetrics), nil
 }
 
-// GetAllMetricsSummary implements MetricsHistoryProvider.
-// Uses ReadState to iterate VMs, Containers, and Nodes.
+// GetAllMetricsSummary implements MetricsHistoryProvider. Metrics are read by
+// source ID, which is what they are recorded under. Results are keyed by
+// canonical ID, because two clusters can use the same VMID.
 func (a *MetricsHistoryToolAdapter) GetAllMetricsSummary(period time.Duration) (map[string]ResourceMetricsSummary, error) {
 	if a.metricsSource == nil || a.readState == nil {
 		return nil, nil
 	}
 
-	result := make(map[string]ResourceMetricsSummary)
-
+	var vms, containers, nodes []summarySubject
 	for _, vm := range a.readState.VMs() {
-		vmID := fmt.Sprintf("%d", vm.VMID())
-		if summary := a.computeSummary(vmID, vm.Name(), "vm", period); summary != nil {
-			result[vmID] = *summary
-		}
+		vms = append(vms, summarySubject{vm.ID(), vm.SourceID(), vm.Name()})
 	}
 	for _, ct := range a.readState.Containers() {
-		ctID := fmt.Sprintf("%d", ct.VMID())
-		if summary := a.computeSummary(ctID, ct.Name(), "system-container", period); summary != nil {
-			result[ctID] = *summary
-		}
+		containers = append(containers, summarySubject{ct.ID(), ct.SourceID(), ct.Name()})
 	}
-	// Nodes: SourceID() returns the legacy node ID that MetricsSource indexes by.
 	for _, node := range a.readState.Nodes() {
-		nodeID := node.SourceID()
-		if nodeID == "" {
-			continue
+		nodes = append(nodes, summarySubject{node.ID(), node.SourceID(), node.Name()})
+	}
+
+	result := make(map[string]ResourceMetricsSummary)
+	for _, family := range []struct {
+		resourceType, storeType string
+		subjects                []summarySubject
+	}{
+		{"vm", "vm", vms},
+		{"system-container", "container", containers},
+		{"node", "node", nodes},
+	} {
+		retained, err := a.retainedSummaryPoints(family.storeType, family.subjects, period)
+		if err != nil {
+			return nil, err
 		}
-		if summary := a.computeSummary(nodeID, node.Name(), "node", period); summary != nil {
-			result[nodeID] = *summary
+		for _, subject := range family.subjects {
+			if subject.sourceID == "" {
+				continue
+			}
+			var summary *ResourceMetricsSummary
+			if a.retainedMetrics != nil {
+				summary = summarizeRetained(retained[subject.sourceID])
+			} else {
+				summary = a.summarizeInMemory(subject.sourceID, family.resourceType, period)
+			}
+			if summary == nil {
+				continue
+			}
+			summary.ResourceID = subject.id
+			summary.ResourceName = subject.name
+			summary.ResourceType = family.resourceType
+			result[subject.id] = *summary
 		}
 	}
 
 	return result, nil
 }
 
-func (a *MetricsHistoryToolAdapter) computeSummary(resourceID, resourceName, resourceType string, period time.Duration) *ResourceMetricsSummary {
-	var cpuPoints, memPoints []RawMetricPoint
+// summarySubject is one resource in a fleet summary.
+type summarySubject struct {
+	id, sourceID, name string
+}
 
-	if resourceType == "node" {
-		cpuPoints = a.metricsSource.GetNodeMetrics(resourceID, "cpu", period)
-		memPoints = a.metricsSource.GetNodeMetrics(resourceID, "memory", period)
-	} else {
-		cpuPoints = a.metricsSource.GetGuestMetrics(resourceID, "cpu", period)
-		memPoints = a.metricsSource.GetGuestMetrics(resourceID, "memory", period)
+func (a *MetricsHistoryToolAdapter) retainedSummaryPoints(storeType string, subjects []summarySubject, period time.Duration) (map[string]map[string][]metrics.MetricPoint, error) {
+	if a.retainedMetrics == nil {
+		return nil, nil
 	}
+	ids := make([]string, 0, len(subjects))
+	for _, subject := range subjects {
+		if subject.sourceID != "" {
+			ids = append(ids, subject.sourceID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// The store averages each step, so a whole fleet's week stays small to
+	// read. Each step keeps its peak.
+	step := int64(300)
+	if period > 24*time.Hour {
+		step = 3600
+	}
+	end := time.Now()
+	return a.retainedMetrics.QueryMetricTypesBatch(storeType, ids, []string{"cpu", "memory"}, end.Add(-period), end, step)
+}
 
+func summarizeRetained(series map[string][]metrics.MetricPoint) *ResourceMetricsSummary {
+	averages := func(metric string) ([]RawMetricPoint, float64) {
+		points := make([]RawMetricPoint, 0, len(series[metric]))
+		peak := 0.0
+		for _, point := range series[metric] {
+			points = append(points, RawMetricPoint{Value: point.Value, Timestamp: point.Timestamp})
+			peak = max(peak, point.Value, point.Max)
+		}
+		return points, peak
+	}
+	cpuPoints, cpuPeak := averages("cpu")
+	memPoints, memPeak := averages("memory")
+	summary := summarizePoints(cpuPoints, memPoints)
+	if summary != nil {
+		summary.MaxCPU, summary.MaxMemory = cpuPeak, memPeak
+	}
+	return summary
+}
+
+func (a *MetricsHistoryToolAdapter) summarizeInMemory(sourceID, resourceType string, period time.Duration) *ResourceMetricsSummary {
+	read := a.metricsSource.GetGuestMetrics
+	if resourceType == "node" {
+		read = a.metricsSource.GetNodeMetrics
+	}
+	return summarizePoints(read(sourceID, "cpu", period), read(sourceID, "memory", period))
+}
+
+func summarizePoints(cpuPoints, memPoints []RawMetricPoint) *ResourceMetricsSummary {
 	if len(cpuPoints) == 0 && len(memPoints) == 0 {
 		return nil
 	}
-
-	summary := &ResourceMetricsSummary{
-		ResourceID:   resourceID,
-		ResourceName: resourceName,
-		ResourceType: resourceType,
-		Trend:        "stable",
-	}
-
+	summary := &ResourceMetricsSummary{Trend: "stable"}
 	if len(cpuPoints) > 0 {
 		summary.AvgCPU, summary.MaxCPU = computeStats(cpuPoints)
 		summary.Trend = computeTrend(cpuPoints)
@@ -358,7 +416,6 @@ func (a *MetricsHistoryToolAdapter) computeSummary(resourceID, resourceName, res
 	if len(memPoints) > 0 {
 		summary.AvgMemory, summary.MaxMemory = computeStats(memPoints)
 	}
-
 	return summary
 }
 

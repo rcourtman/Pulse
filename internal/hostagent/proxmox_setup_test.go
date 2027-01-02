@@ -1199,6 +1199,31 @@ func TestProxmoxSetup_ProbePVEPrivilege_ReturnsFalseOnAddError(t *testing.T) {
 	}
 }
 
+// Roles are shared by a cluster, so another node's probe can hold the name.
+func TestMonitorRoleKeepsPrivilegesWhenAProbeRoleExists(t *testing.T) {
+	var privileges string
+	collector := &mockCollector{commandCombinedOutputFn: func(_ context.Context, _ string, arg ...string) (string, error) {
+		if len(arg) < 3 || arg[0] != "role" {
+			return "", nil
+		}
+		if arg[1] == "add" && strings.HasPrefix(arg[2], "PulseTmpPrivCheck_") {
+			if strings.Contains(arg[2], "GuestAgent") {
+				return "invalid privilege", fmt.Errorf("exit status 255")
+			}
+			return "role '" + arg[2] + "' already exists", fmt.Errorf("exit status 255")
+		}
+		if arg[1] == "modify" {
+			privileges = arg[len(arg)-1]
+		}
+		return "", nil
+	}}
+	setup := &ProxmoxSetup{logger: zerolog.Nop(), collector: collector}
+	setup.configurePVEPermissions(context.Background(), "pulse-monitor@pve!pulse-node-1")
+	if privileges != "Sys.Audit,VM.Monitor,Datastore.Audit" {
+		t.Fatalf("PulseMonitor privileges = %q, want every supported one", privileges)
+	}
+}
+
 func TestProxmoxSetup_ConfigurePVEPermissions_PrefersGuestAgentPrivileges(t *testing.T) {
 	mc := &mockCollector{}
 	var pulseMonitorPrivs string

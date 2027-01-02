@@ -96,6 +96,10 @@ func (p *PatrolService) noticeFinding(before, stored *Finding) {
 	if findingSeverityRank(stored.Severity) < findingSeverityRank(FindingSeverityWarning) {
 		return
 	}
+	// A suppression rule kept it resolved, so there is nothing to say.
+	if stored.ResolvedAt != nil {
+		return
+	}
 	p.noticeMu.Lock()
 	defer p.noticeMu.Unlock()
 	switch {

@@ -1966,16 +1966,38 @@ func extractPMGFacts(input map[string]interface{}, resultText string) []FactEntr
 	case "status":
 		return extractPMGStatusFacts(resultText)
 	case "mail_stats":
-		return extractPMGMailStatsFacts(resultText)
+		return pmgFactsPerGateway(resultText, extractPMGMailStatsFacts)
 	case "queues":
-		return extractPMGQueuesFacts(resultText)
+		return pmgFactsPerGateway(resultText, extractPMGQueuesFacts)
 	case "spam":
-		return extractPMGSpamFacts(resultText)
+		return pmgFactsPerGateway(resultText, extractPMGSpamFacts)
 	default:
 		log.Debug().Str("tool", "pulse_pmg").Str("action", action).
 			Msg("[KnowledgeExtractor] No extractor for action")
 		return nil
 	}
+}
+
+// pmgFactsPerGateway notes every gateway when an answer covers several. Their
+// keys are the same, so the values are joined into one fact.
+func pmgFactsPerGateway(resultText string, extract func(string) []FactEntry) []FactEntry {
+	var resp struct {
+		Instances []json.RawMessage `json:"instances"`
+	}
+	if err := json.Unmarshal([]byte(resultText), &resp); err != nil || len(resp.Instances) == 0 {
+		return extract(resultText)
+	}
+	var joined []FactEntry
+	for _, instance := range resp.Instances {
+		for _, fact := range extract(string(instance)) {
+			if len(joined) == 0 {
+				joined = append(joined, fact)
+			} else {
+				joined[0].Value = truncateValue(joined[0].Value + "; " + fact.Value)
+			}
+		}
+	}
+	return joined
 }
 
 func extractPMGStatusFacts(resultText string) []FactEntry {

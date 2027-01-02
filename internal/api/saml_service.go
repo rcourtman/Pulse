@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/beevik/etree"
@@ -37,6 +38,10 @@ type SAMLService struct {
 	baseURL     string
 	lastRefresh time.Time
 
+	refreshMu       sync.Mutex  // held while a login refreshes URL metadata
+	lastRefreshTry  time.Time   // guarded by refreshMu
+	responseRefused atomic.Bool // an IdP response failed validation since the last refresh
+
 	// authnRequests holds the SP-initiated AuthnRequests still waiting for
 	// the IdP's Response, each bound to the browser that started the login.
 	authnRequests samlRequestStore
@@ -50,6 +55,11 @@ const (
 	// login or logout may take, matching the OIDC login state lifetime.
 	samlRequestTTL        = 10 * time.Minute
 	maxSAMLRequestEntries = 1024
+
+	// IdP metadata loaded from a URL is fetched again at login start.
+	samlMetadataRefreshInterval     = time.Hour
+	samlMetadataRefreshAfterRefusal = time.Minute
+	samlMetadataRefreshTimeout      = 5 * time.Second
 )
 
 // errSAMLLogoutResponseUnbound marks a LogoutResponse that verified but does
@@ -82,6 +92,12 @@ type samlRequestRecord struct {
 	// returnTo is the local path an SP-initiated login returns to.
 	returnTo  string
 	expiresAt time.Time
+}
+
+func (s *samlRequestStore) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entries = nil
 }
 
 func (s *samlRequestStore) put(requestID string, record samlRequestRecord, now time.Time) {
@@ -855,6 +871,7 @@ func (s *SAMLService) ProcessResponse(r *http.Request, browserKey string) (*SAML
 	sp.SignatureVerifier = signed
 	assertion, err := sp.ParseResponse(r, possibleRequestIDs)
 	if err != nil {
+		s.responseRefused.Store(true)
 		return nil, relayState, fmt.Errorf("failed to validate saml response: %w", err)
 	}
 	// crewjam/saml v0.6.5 allows an assertion whose Subject omits NameID
@@ -1305,6 +1322,60 @@ func validateSAMLRedirectTarget(rawURL string, allowedEndpoints []saml.Endpoint)
 		}
 	}
 	return "", fmt.Errorf("redirect target does not match configured SAML endpoint")
+}
+
+// refreshMetadataForLogin reloads metadata that came from a URL before a new
+// login uses it, so that Pulse follows a changed IdP signing certificate. It
+// runs hourly, or a minute after the last try once a response was refused. When
+// the IdP does not answer, the login goes on with the metadata already loaded.
+func (s *SAMLService) refreshMetadataForLogin(ctx context.Context, now time.Time) {
+	if s.config.IDPMetadataURL == "" || !s.refreshMu.TryLock() {
+		return // nothing to fetch, or another login is fetching it
+	}
+	defer s.refreshMu.Unlock()
+
+	s.mu.RLock()
+	last := s.lastRefresh
+	s.mu.RUnlock()
+	if s.lastRefreshTry.After(last) {
+		last = s.lastRefreshTry
+	}
+	wait := samlMetadataRefreshInterval
+	if s.responseRefused.Load() {
+		wait = samlMetadataRefreshAfterRefusal
+	}
+	if now.Sub(last) < wait {
+		return
+	}
+	s.lastRefreshTry = now
+
+	ctx, cancel := context.WithTimeout(ctx, samlMetadataRefreshTimeout)
+	defer cancel()
+	// The fetch must not hold mu: that would stop callbacks and policy changes.
+	metadata, err := s.fetchIDPMetadataFromURL(ctx, s.config.IDPMetadataURL)
+	if err != nil {
+		log.Warn().Err(err).Str("provider_id", s.providerID).Msg("Could not refresh SAML IdP metadata; using the copy already loaded")
+		return
+	}
+	s.responseRefused.Store(false)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastRefresh = now
+	previous := s.idpMetadata
+	if reflect.DeepEqual(previous, metadata) {
+		return // publishing another SP would refuse a callback being validated
+	}
+	s.idpMetadata = metadata
+	if err := s.initServiceProviderLocked(); err != nil {
+		s.idpMetadata = previous
+		log.Warn().Err(err).Str("provider_id", s.providerID).Msg("Could not use refreshed SAML IdP metadata; keeping the previous copy")
+		return
+	}
+	// Requests sent under the old trust are not answered under the new one.
+	s.authnRequests.clear()
+	s.logoutRequests.clear()
+	log.Info().Str("provider_id", s.providerID).Msg("SAML IdP metadata changed; using the new copy")
 }
 
 // RefreshMetadata reloads IdP metadata (useful for key rotation)

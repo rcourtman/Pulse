@@ -1161,7 +1161,8 @@ func (m *Manager) getLatestReleaseForChannel(ctx context.Context, channel string
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusForbidden {
+	// GitHub documents both statuses for a rate-limited request.
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		detail := strings.TrimSpace(string(body))
 		if detail == "" {
@@ -2357,6 +2358,13 @@ func validateRetainedBackupDir(raw string) (string, error) {
 		return "", fmt.Errorf("backup path is not a directory: %s", cleaned)
 	}
 	return cleaned, nil
+}
+
+// CheckRetainedBackup reports why the backup recorded in Update History cannot
+// be restored, for example because it was kept in /tmp and the host restarted.
+func CheckRetainedBackup(backupPath string) error {
+	_, err := validateRetainedBackupDir(backupPath)
+	return err
 }
 
 // ErrIncompatibleRollback is returned before a download or restore can put an

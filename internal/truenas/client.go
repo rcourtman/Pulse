@@ -33,6 +33,11 @@ const defaultHTTPTimeout = 30 * time.Second
 
 const maxResponseBodyBytes int64 = 4 * 1024 * 1024
 
+// maxListResponseBodyBytes bounds the legacy REST dataset and snapshot lists.
+// They are read whole and carry every ZFS property of every entry, so
+// a few thousand entries pass the ordinary limit. It matches the JSON-RPC limit.
+const maxListResponseBodyBytes = maxRPCWebSocketMessageBytes
+
 // maxRPCWebSocketMessageBytes bounds a single TrueNAS JSON-RPC WebSocket frame
 // so a compromised or misbehaving appliance cannot exhaust process memory with
 // one oversized message while leaving room for large snapshot or dataset lists.
@@ -4804,7 +4809,11 @@ func (c *Client) requestJSON(ctx context.Context, method string, path string, bo
 		}
 	}
 
-	return decodeJSONResponseWithLimit(response.Body, method, path, destination)
+	limit := maxResponseBodyBytes
+	if path == "/pool/dataset" || path == "/zfs/snapshot" {
+		limit = maxListResponseBodyBytes
+	}
+	return decodeJSONResponseWithLimit(response.Body, limit, method, path, destination)
 }
 
 func (c *Client) newRequestWithBody(ctx context.Context, method string, path string, body io.Reader) (*http.Request, error) {
@@ -4944,13 +4953,13 @@ func splitHostPort(rawHost string) (string, string, error) {
 	return "", "", fmt.Errorf("invalid truenas host %q: %w", rawHost, err)
 }
 
-func decodeJSONResponseWithLimit(body io.Reader, method string, path string, destination any) error {
-	responseBody, err := io.ReadAll(io.LimitReader(body, maxResponseBodyBytes+1))
+func decodeJSONResponseWithLimit(body io.Reader, limit int64, method string, path string, destination any) error {
+	responseBody, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
 		return fmt.Errorf("read truenas response for %s %s: %w", method, path, err)
 	}
-	if int64(len(responseBody)) > maxResponseBodyBytes {
-		return fmt.Errorf("decode truenas response for %s %s: response body exceeds %d bytes", method, path, maxResponseBodyBytes)
+	if int64(len(responseBody)) > limit {
+		return fmt.Errorf("decode truenas response for %s %s: response body exceeds %d bytes", method, path, limit)
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(responseBody))

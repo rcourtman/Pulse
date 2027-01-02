@@ -819,6 +819,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 
 		guestFailureReason := guestAgentTerminalFailureReason(path, guestAgentFailureBody(resp.Status, body))
 		return nil, &apiResponseError{
+			guestConfigMissing:   resp.StatusCode == http.StatusInternalServerError && guestConfigMissing(path, guestAgentFailureBody(resp.Status, body)),
 			statusCode:           resp.StatusCode,
 			guestCommandRejected: resp.StatusCode == http.StatusInternalServerError && guestFailureReason != "",
 			guestFailureReason:   guestFailureReason,

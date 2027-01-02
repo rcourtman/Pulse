@@ -3,7 +3,11 @@ package updates
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -261,5 +265,134 @@ func TestProAutoUpdate_AttemptIsRecordedBeforeItStarts(t *testing.T) {
 	}
 	if state.SuppressedVersion != "" {
 		t.Fatalf("a full disk suppressed version %s", state.SuppressedVersion)
+	}
+}
+
+func TestProAutoUpdate_DoesNotReinstallAVersionTheUserRolledBackFrom(t *testing.T) {
+	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "true")
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+	withBuildVersion(t, "6.11.0")
+
+	m := NewManager(&config.Config{
+		DataPath:             dataDir,
+		UpdateChannel:        "stable",
+		AutoUpdateEnabled:    true,
+		AutoUpdateProConsent: true,
+	})
+	defer m.Close()
+	m.SetProUpdateCredentialSource(func() (ProUpdateCredentials, bool) {
+		return ProUpdateCredentials{LicenseServerURL: "https://license.pulserelay.pro", InstallationToken: "tok"}, true
+	})
+	history, err := NewUpdateHistory(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetHistory(history)
+
+	// The overnight update to 6.11.0 landed, and the user then rolled it back.
+	backupDir := filepath.Join(dataDir, "backup-20261130-031500")
+	useFakeServerBinary(t, m, backupDir, "6.10.0")
+	eventID, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
+		Action: "update", Status: StatusSuccess, VersionFrom: "6.10.0", VersionTo: "6.11.0", BackupPath: backupDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RollbackToBackup(context.Background(), RollbackRequest{EventID: eventID}); err != nil {
+		t.Fatalf("RollbackToBackup: %v", err)
+	}
+
+	// The restarted server reads its history back from disk.
+	history, err = NewUpdateHistory(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetHistory(history)
+
+	var applied []string
+	night := func(day int, offered string) {
+		t.Helper()
+		if err := m.runProAutoUpdateOnce(context.Background(), ProAutoUpdateDeps{
+			Now:   func() time.Time { return time.Date(2026, 12, day, 3, 15, 0, 0, time.Local) },
+			IsPro: func() bool { return true },
+			GetVersion: func() (*VersionInfo, error) {
+				return &VersionInfo{Version: "6.10.0", DeploymentType: "systemd"}, nil
+			},
+			CheckForUpdate: func(context.Context, string) (*UpdateInfo, error) {
+				return &UpdateInfo{Available: true, LatestVersion: offered, DownloadURL: "https://license.pulserelay.pro/v1/downloads/pulse-pro"}, nil
+			},
+			ApplyUpdate: func(_ context.Context, req ApplyUpdateRequest) error {
+				applied = append(applied, req.ExpectedVersion)
+				return nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	night(1, "6.11.0")
+	if len(applied) != 0 {
+		t.Fatalf("overnight update reinstalled %v right after the user rolled it back", applied)
+	}
+	night(2, "6.11.1")
+	if len(applied) != 1 || applied[0] != "6.11.1" {
+		t.Fatalf("applied %v, want the newer release 6.11.1", applied)
+	}
+}
+
+func TestProAutoUpdate_RefusedLicenceIsCheckedOncePerNight(t *testing.T) {
+	withBuildVersion(t, "6.10.0")
+	setRetrySettingsForTest(t, 1, time.Millisecond, time.Millisecond)
+
+	for _, tc := range []struct {
+		status int
+		want   int32
+	}{
+		{http.StatusForbidden, 1},
+		{http.StatusBadGateway, 2}, // An outage is worth another try.
+	} {
+		var requests atomic.Int32
+		broker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(tc.status)
+		}))
+		defer broker.Close()
+
+		m := NewManager(&config.Config{
+			DataPath:             t.TempDir(),
+			UpdateChannel:        "stable",
+			AutoUpdateEnabled:    true,
+			AutoUpdateProConsent: true,
+		})
+		defer m.Close()
+		m.SetProUpdateCredentialSource(func() (ProUpdateCredentials, bool) {
+			return ProUpdateCredentials{LicenseServerURL: broker.URL, InstallationToken: "tok"}, true
+		})
+		if err := saveProAutoUpdateState(m.proAutoUpdateStatePath(), ProAutoUpdateState{InstallID: "install-abc"}); err != nil {
+			t.Fatal(err)
+		}
+
+		now := time.Date(2026, 11, 30, 2, 0, 0, 0, time.Local).
+			Add(time.Duration(proAutoUpdateSlotMinute("install-abc")) * time.Minute)
+		info := &VersionInfo{Version: "6.10.0", DeploymentType: "systemd"}
+		current, err := ParseVersion(info.Version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps := ProAutoUpdateDeps{
+			Now:        func() time.Time { return now },
+			IsPro:      func() bool { return true },
+			GetVersion: func() (*VersionInfo, error) { return info, nil },
+			CheckForUpdate: func(ctx context.Context, channel string) (*UpdateInfo, error) {
+				return m.checkProUpdates(ctx, channel, info, current)
+			},
+		}
+		m.maybeRunProAutoUpdate(context.Background(), deps)
+		now = now.Add(time.Minute)
+		m.maybeRunProAutoUpdate(context.Background(), deps)
+		if got := requests.Load(); got != tc.want {
+			t.Errorf("status %d: %d licence server requests in two minutes, want %d", tc.status, got, tc.want)
+		}
 	}
 }

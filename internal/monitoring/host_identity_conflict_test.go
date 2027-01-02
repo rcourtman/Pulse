@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -175,4 +177,44 @@ func TestApplyHostReportIdentityConflictClearedOnHostRemoval(t *testing.T) {
 		t.Fatal("expected flap tracker to be cleared on host removal")
 	}
 	monitor.mu.Unlock()
+}
+
+// Current agents stamp reports with a per-process stream, and a report from a
+// new stream retires the other machine's. The refused reports still show that
+// two machines are live behind the record.
+func TestApplyHostReportFlagsClonesWithReportStreams(t *testing.T) {
+	m := newHostRemovalLifecycleMonitor(t, t.TempDir())
+	start := time.Now().Add(-10 * time.Minute)
+	token := &config.APITokenRecord{ID: "token-template"}
+	report := func(stream, ip string, seq uint64, at time.Time) (models.Host, bool) {
+		t.Helper()
+		r := hostRemovalLifecycleReport("machine-shared", "machine-shared", "machine-shared", "pve01", "linux", at)
+		r.Host.ReportIP = ip
+		r.SequenceID = agentshost.FormatReportSequenceID(stream, seq)
+		host, accepted, err := m.ApplyHostReportWithStatus(r, token)
+		if err != nil {
+			t.Fatalf("report %s/%d: %v", stream, seq, err)
+		}
+		return host, accepted
+	}
+
+	report("site-a", "192.0.2.10", 1, start)
+	report("site-b", "198.51.100.10", 1, start.Add(15*time.Second))
+	// Sent before the other machine's report and delivered after it: no proof
+	// that this process is still running.
+	if host, accepted := report("site-a", "192.0.2.10", 2, start.Add(10*time.Second)); accepted || host.IdentityConflict != nil {
+		t.Fatalf("late report: accepted %v, conflict %+v", accepted, host.IdentityConflict)
+	}
+	before, _ := m.state.GetHost("machine-shared")
+	report("site-a", "192.0.2.10", 3, start.Add(30*time.Second))
+	stored, _ := m.state.GetHost("machine-shared")
+	if stored.IdentityConflict == nil || len(stored.IdentityConflict.ReportIPs) != 2 {
+		t.Fatalf("stored conflict = %+v, want both report IPs", stored.IdentityConflict)
+	}
+	if !stored.LastSeen.Equal(before.LastSeen) || stored.ReportIP != "198.51.100.10" {
+		t.Fatalf("refused report changed the record: last seen %v, report IP %q", stored.LastSeen, stored.ReportIP)
+	}
+	if host, accepted := report("site-b", "198.51.100.10", 2, start.Add(45*time.Second)); !accepted || host.IdentityConflict == nil {
+		t.Fatalf("next accepted report: accepted %v, conflict %+v", accepted, host.IdentityConflict)
+	}
 }

@@ -310,7 +310,7 @@ func TestExecuteGetMailQueuesFallback(t *testing.T) {
 	assert.Equal(t, "No mail queue data available from any PMG instance.", result.Content[0].Text)
 }
 
-func TestExecuteGetMailStatsUsesFirstInstance(t *testing.T) {
+func TestExecuteGetMailStatsCoversEveryInstance(t *testing.T) {
 	ctx := context.Background()
 	state := models.StateSnapshot{
 		PMGInstances: []models.PMGInstance{
@@ -339,10 +339,13 @@ func TestExecuteGetMailStatsUsesFirstInstance(t *testing.T) {
 	result, err := exec.executeGetMailStats(ctx, map[string]interface{}{})
 	require.NoError(t, err)
 
-	var resp MailStatsResponse
+	var resp struct {
+		Instances []MailStatsResponse `json:"instances"`
+	}
 	require.NoError(t, json.Unmarshal([]byte(result.Content[0].Text), &resp))
-	assert.Equal(t, "gateway-1", resp.Instance)
-	assert.Equal(t, 3.0, resp.Stats.TotalIn)
+	require.Len(t, resp.Instances, 2)
+	assert.Equal(t, 3.0, resp.Instances[0].Stats.TotalIn)
+	assert.Equal(t, 5.0, resp.Instances[1].Stats.TotalIn)
 }
 
 func TestExecuteGetPMGStatusNodesEmpty(t *testing.T) {
