@@ -33,6 +33,8 @@ const SELF_HOSTED_SECURITY_STATUS = {
     auditWebhooksRead: true,
     relayRead: true,
     relayWrite: true,
+    // The server sends this for every instance administrator.
+    systemSettingsRead: true,
   },
 };
 

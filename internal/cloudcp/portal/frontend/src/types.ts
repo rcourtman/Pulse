@@ -9,6 +9,8 @@ export interface PortalWorkspaceSummary {
   agent_token_count?: number;
   unused_agent_token_count?: number;
   last_agent_seen_at?: string;
+  // Set when the workspace refuses its members and agents. Separate from state.
+  org_status?: string;
   alert_route_count?: number;
   disabled_alert_route_count?: number;
   active_critical_alert_count?: number;
@@ -153,7 +155,7 @@ export interface PortalMutationState {
 export interface PortalWorkspaceMutationState extends PortalMutationState {
   workspaceID?: string;
   workspaceName?: string;
-  action?: 'suspend' | 'delete';
+  action?: 'suspend' | 'resume' | 'delete';
   outcome?: 'rejected' | 'unknown' | 'accepted';
   recoveryRequired?: boolean;
   refreshing?: boolean;

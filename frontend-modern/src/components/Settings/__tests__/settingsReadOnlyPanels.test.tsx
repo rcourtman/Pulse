@@ -20,6 +20,7 @@ const loggerErrorMock = vi.fn();
 const presentationPolicyHidesUpgradePromptsMock = vi.fn();
 
 vi.mock('@/stores/license', () => ({
+  isHostedModeEnabled: () => false,
   hasFeature: (...args: unknown[]) => hasFeatureMock(...args),
   runtimeCapabilitiesLoaded: () => true,
   loadRuntimeCapabilities: (...args: unknown[]) => loadLicenseStatusMock(...args),

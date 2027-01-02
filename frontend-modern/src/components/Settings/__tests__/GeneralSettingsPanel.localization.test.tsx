@@ -224,5 +224,18 @@ describe('GeneralSettingsPanel localization', () => {
     expect(screen.getByText('Current cadence: 30 seconds (under a minute)')).toBeInTheDocument();
     expect(screen.queryByText('Usage data and privacy')).not.toBeInTheDocument();
     expect(screen.queryByText('Docker / Podman updates')).not.toBeInTheDocument();
+    expect(screen.getByText('Application branding')).toBeInTheDocument();
+  });
+
+  it('does not offer branding to a viewer, whose save would be refused', () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false, systemSettingsRead: false } as never,
+    });
+
+    renderGeneralSettingsPanel();
+
+    expect(screen.getByText('Appearance')).toBeInTheDocument();
+    expect(screen.queryByText('Application branding')).not.toBeInTheDocument();
   });
 });

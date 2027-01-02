@@ -1002,6 +1002,46 @@ describe('useAppRuntimeState', () => {
     dispose();
   });
 
+  it('opens the organization a notification link names, once', async () => {
+    isMultiTenantEnabledMock.mockReturnValue(true);
+    getOrgIDMock.mockReturnValue('acme');
+    orgsListMock.mockResolvedValue([
+      { id: 'acme', displayName: 'Acme' },
+      { id: 'birch', displayName: 'Birch' },
+    ]);
+    window.history.replaceState({}, '', '/alerts/history?org=birch&alert=a-1');
+    const routerSaw: string[] = [];
+    const onPopState = () => routerSaw.push(window.location.search);
+    window.addEventListener('popstate', onPopState);
+    const { hookState, dispose } = mountHook();
+
+    await waitFor(() => expect(hookState.activeOrgID()).toBe('birch'));
+    expect(setOrgIDMock).toHaveBeenCalledWith('birch');
+    expect(window.location.search).toBe('?alert=a-1');
+    expect(routerSaw).toEqual(['?alert=a-1']);
+
+    window.removeEventListener('popstate', onPopState);
+    dispose();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('keeps the current organization when a link names one the reader is not in', async () => {
+    isMultiTenantEnabledMock.mockReturnValue(true);
+    getOrgIDMock.mockReturnValue('birch');
+    orgsListMock.mockResolvedValue([
+      { id: 'acme', displayName: 'Acme' },
+      { id: 'birch', displayName: 'Birch' },
+    ]);
+    window.history.replaceState({}, '', '/alerts/history?org=castle&alert=a-1');
+    const { hookState, dispose } = mountHook();
+
+    await waitFor(() => expect(hookState.organizations()).toHaveLength(2));
+    expect(hookState.activeOrgID()).toBe('birch');
+
+    dispose();
+    window.history.replaceState({}, '', '/');
+  });
+
   it('syncs demo mode from security status session capabilities during bootstrap', async () => {
     isMultiTenantEnabledMock.mockReturnValue(true);
     apiFetchMock.mockImplementation(async (url: string) => {

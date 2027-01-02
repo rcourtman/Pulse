@@ -6,6 +6,7 @@ import { controlClass, formField, formHelpText, labelClass } from '@/components/
 import { getAPITokenManagementLocationMessage } from '@/utils/apiTokenPresentation';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { getShippedDocUrl } from '@/utils/docsLinks';
+import { isMultiTenantEnabled } from '@/stores/license';
 
 interface BackupTransferDialogsProps {
   exportPassphrase: Accessor<string>;
@@ -49,6 +50,12 @@ export const BackupTransferDialogs: Component<BackupTransferDialogsProps> = (pro
             <p class="mb-4 text-sm text-muted break-all">
               Workspace ID: <strong class="text-base-content">{props.transferOrgID()}</strong>
             </p>
+            <Show when={isMultiTenantEnabled()}>
+              <p class="mb-4 text-sm text-muted">
+                This backup holds only this organization. Export each of the others separately, or
+                back up the whole Pulse data folder.
+              </p>
+            </Show>
             <Show when={props.transferError() && !props.showApiTokenModal()}>
               <p role="alert" class="mb-4 text-sm text-red-700 dark:text-red-300">
                 {props.transferError()}

@@ -299,11 +299,19 @@ export function getAlertHistoryFocusNotice(options: {
   alertTitle?: string;
   resourceName?: string;
   missing: boolean;
+  /** Links in alert messages do not say which organization sent them. */
+  severalOrganizations?: boolean;
   liveAlertsUnavailable?: boolean;
 }) {
   const clearLabel = 'Show all alerts';
   if (options.liveAlertsUnavailable) {
     return { text: getAlertOverviewHydrationState('unavailable').title, clearLabel } as const;
+  }
+  if (options.missing && options.severalOrganizations) {
+    return {
+      text: "That alert is not in this organization's history. If another organization sent it, select that organization at the top of the page.",
+      clearLabel,
+    } as const;
   }
   if (options.missing) {
     return { text: "That alert is no longer in Pulse's alert history.", clearLabel } as const;

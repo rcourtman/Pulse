@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	cpDocker "github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/docker"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,7 +52,7 @@ func EnforceStorageAdmission(ctx context.Context, cfg *CPConfig, dockerUsage Sto
 	if report.OK {
 		return nil
 	}
-	return fmt.Errorf("storage admission failed: %s", strings.Join(report.Failures, "; "))
+	return fmt.Errorf("%w: %s", registry.ErrStorageAdmission, strings.Join(report.Failures, "; "))
 }
 
 func CheckStorageGuardrails(ctx context.Context, cfg *CPConfig, dockerUsage StorageDockerUsageProvider) (*StorageGuardrailReport, error) {

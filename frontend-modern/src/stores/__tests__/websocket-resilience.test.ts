@@ -1395,4 +1395,54 @@ describe('websocket store resilience', () => {
       }
     },
   );
+
+  describe('with another organization selected in another tab', () => {
+    const welcome = (orgId: string) =>
+      currentInstance!.onmessage?.({
+        data: JSON.stringify({ type: 'welcome', data: { orgId } }),
+      } as MessageEvent);
+    const orgCookie = () => document.cookie.match(/pulse_org_id=([^;]*)/)?.[1];
+    afterEach(async () => {
+      const { setOrgID } = await import('@/utils/apiClient');
+      setOrgID(null);
+    });
+
+    it('reconnects to its own selection, not the one the shared cookie names', async () => {
+      const { setOrgID } = await import('@/utils/apiClient');
+      setOrgID('acme');
+      const { dispose } = await createStoreHarness();
+      vi.advanceTimersByTime(0);
+      welcome('acme');
+      document.cookie = 'pulse_org_id=castle; Path=/';
+      currentInstance!.onclose?.({ code: 1006, reason: '' } as CloseEvent);
+      vi.advanceTimersByTime(60_000);
+      expect(instances.length).toBeGreaterThan(1);
+      expect(orgCookie()).toBe('acme');
+      dispose();
+    });
+
+    it('shows nothing from a connection that opened another organization', async () => {
+      const { setOrgID } = await import('@/utils/apiClient');
+      setOrgID('acme');
+      const { store, dispose } = await createStoreHarness();
+      vi.advanceTimersByTime(0);
+      const wrong = currentInstance!;
+      const receive = wrong.onmessage!;
+      welcome('castle');
+      expect(wrong.close).toHaveBeenCalled();
+      expect(store.connected()).toBe(false);
+      receive({
+        data: JSON.stringify({
+          type: 'initialState',
+          data: { resources: [{ id: 'castle-host', type: 'agent', name: 'castle' }] },
+        }),
+      } as MessageEvent);
+      expect(store.state.resources).toEqual([]);
+      vi.advanceTimersByTime(60_000);
+      expect(instances).toHaveLength(2);
+      welcome('acme');
+      expect(store.connected()).toBe(true);
+      dispose();
+    });
+  });
 });

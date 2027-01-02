@@ -25,6 +25,7 @@ vi.mock('@/api/orgs', () => ({
 }));
 
 vi.mock('@/stores/license', () => ({
+  isHostedModeEnabled: () => false,
   isMultiTenantEnabled: (...args: unknown[]) => isMultiTenantEnabledMock(...args),
 }));
 

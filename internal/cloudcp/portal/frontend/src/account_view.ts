@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { normalizePortalRole, portalRoleCapabilityCopy, portalRoleLabel } from './account_roles';
 import {
+  isWorkspaceSuspended,
   workspaceActiveAlertLabel,
   workspaceActiveAlertState,
   workspaceActiveAlertsUpdatedLabel,
@@ -22,6 +23,7 @@ import {
   workspaceSetupLabel,
   workspaceSetupSteps,
   workspaceStatusCopy,
+  workspaceStateLabel,
 } from './workspace_presentation';
 
 type FormValueElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -41,7 +43,7 @@ export function focusElement(id: string): void {
 
 function workspaceActionLabel(workspace: PortalWorkspaceSummary, clientLanguage = false): string {
   var entity = clientLanguage ? 'client' : 'workspace';
-  if (workspace.state === 'active') return 'Suspend ' + entity;
+  if (workspace.state === 'active') return 'Pause ' + entity;
   if (workspace.state === 'suspended' || workspace.state === 'failed') return 'Delete ' + entity;
   return 'Review current state';
 }
@@ -95,9 +97,8 @@ function setupCountLabel(value: unknown, singular: string, plural: string): stri
 }
 
 function workspaceMeta(workspace: PortalWorkspaceSummary): string {
-  var parts = [workspace.state];
-  var health = workspaceHealthState(workspace);
-  if (health) parts.push(health);
+  var parts = [workspaceStateLabel(workspace)];
+  if (workspace.state !== 'suspended') parts.push(workspaceHealthState(workspace));
   if (workspace.created_at) {
     var date = new Date(workspace.created_at);
     if (!Number.isNaN(date.getTime())) {
@@ -141,7 +142,7 @@ function setWorkspaceHandoffForm(
   pending = false
 ): void {
   if (!form || !button) return;
-  var canOpen = workspace.state === 'active' && !!accountAPIBasePath;
+  var canOpen = workspace.state === 'active' && !isWorkspaceSuspended(workspace) && !!accountAPIBasePath;
   if (canOpen) {
     form.action = workspaceHandoffActionPath(accountAPIBasePath, accountID, workspace.id, targetPath);
   } else {
@@ -242,7 +243,7 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   title.textContent = workspace.display_name;
   meta.textContent = (entry.manageWorkspace.recoveryRequired ? 'Last loaded: ' : '') + workspaceMeta(workspace);
   summary.textContent = workspaceStatusCopy(workspace);
-  health.textContent = healthStatus === 'stale'
+  health.textContent = healthStatus === 'paused' ? workspaceHealthLabel(workspace) : healthStatus === 'stale'
     ? workspaceHealthLabel(workspace) + (checkAge ? ' ago' : '')
     : checkAge
       ? workspaceHealthLabel(workspace) + ' · ' + checkAge + ' ago'
@@ -308,6 +309,13 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   actionButton.setAttribute('data-workspace-name', workspace.display_name);
   if (canAct) actionButton.setAttribute('data-workspace-action', workspace.state === 'active' ? 'suspend' : 'delete');
   else actionButton.removeAttribute('data-workspace-action');
+  var resumeButton = getElement<HTMLButtonElement>('workspace-management-resume-' + account.id);
+  if (resumeButton) {
+    resumeButton.hidden = !account.can_manage || workspace.state !== 'suspended';
+    resumeButton.disabled = blocked;
+    resumeButton.setAttribute('data-workspace-id', workspace.id);
+    resumeButton.setAttribute('data-workspace-name', workspace.display_name);
+  }
   closeButton.disabled = false;
   setWorkspaceHandoffForm(openForm, openButton, accountAPIBasePath, account.id, workspace, '', blocked);
   setWorkspaceHandoffForm(installForm, installButton, accountAPIBasePath, account.id, workspace, WORKSPACE_INSTALL_TARGET_PATH, blocked);

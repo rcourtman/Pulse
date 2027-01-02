@@ -46,6 +46,8 @@ vi.mock('@/api/orgs', () => ({
 
 vi.mock('@/stores/license', () => ({
   isMultiTenantEnabled: (...args: unknown[]) => isMultiTenantEnabledMock(...args),
+  isHostedModeEnabled: () => false,
+  getCloudPortalUrl: () => '',
 }));
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
@@ -309,6 +311,36 @@ describe('OrganizationAccessPanel', () => {
       expect(declineMyInvitationMock).not.toHaveBeenCalled();
     },
   );
+
+  it('asks before you give up your own admin role, and not for anyone else', async () => {
+    listMembersMock.mockResolvedValue([
+      { userId: 'user-1', role: 'owner', addedAt: '2026-11-01T12:00:00Z' },
+      { userId: 'user-2', role: 'admin', addedAt: '2026-11-01T12:00:00Z' },
+      { userId: 'user-3', role: 'admin', addedAt: '2026-11-01T12:00:00Z' },
+    ]);
+    orgGetMock.mockResolvedValue({
+      ...baseOrg,
+      members: [
+        { userId: 'user-1', role: 'owner' },
+        { userId: 'user-2', role: 'admin' },
+        { userId: 'user-3', role: 'admin' },
+      ],
+    });
+    vi.mocked(confirm).mockReturnValue(false);
+    render(() => <OrganizationAccessPanel currentUser="user-2" />);
+
+    const own = await screen.findByRole('combobox', { name: 'Role for user-2' });
+    fireEvent.change(own, { target: { value: 'viewer' } });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(vi.mocked(confirm).mock.calls[0][0]).toContain('Change your own role');
+    expect(updateMemberRoleMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Role for user-3' }), {
+      target: { value: 'viewer' },
+    });
+    await waitFor(() => expect(updateMemberRoleMock).toHaveBeenCalledOnce());
+    expect(confirm).toHaveBeenCalledOnce();
+  });
 
   it.each(['user-2', 'user-3'])(
     'names member removal for %s and keeps the existing confirmation',

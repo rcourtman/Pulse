@@ -16816,3 +16816,19 @@ The Proxmox connection editor sends `disableGuestAgentReads` on edits only
 when touched. Saving an unrelated edit in an older form cannot turn reads
 back on. Guided setup omits this option. Verified by `nodes.test.ts`,
 `NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.
+
+### Client workspace sign-in and refused pages (1 January 2027)
+
+The public tier of `GET /api/security/status` adds optional `portalSignInURL`. It is
+present only on a hosted runtime without a local login whose portal host is the parent
+of its own host, and holds nothing but the portal address. The sign-in page uses it to
+offer the portal instead of a password form that no hosted member can complete.
+
+A browser form post to `POST /api/cloud/handoff/exchange` that is refused is redirected
+(`303`) to `/login?error=handoff_invalid`, `handoff_replayed` or `handoff_denied`. Other
+callers keep the previous statuses and bodies. A page request to a suspended organization
+gets an HTML page with the same `403`, and API requests keep the `org_suspended` JSON.
+The tenant request limit counts `/api` and `/ws` requests only, as the server-wide one does.
+
+Proof: `internal/api/hosted_portal_sign_in_test.go`,
+`internal/api/ratelimit_tenant_page_files_test.go`, `PortalSignIn.test.tsx`.

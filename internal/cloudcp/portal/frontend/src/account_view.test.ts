@@ -450,7 +450,7 @@ describe('account view', function() {
     expect(document.getElementById('workspace-management-check-alerts-acct_1')?.textContent).toContain('Pending');
     expect(document.getElementById('workspace-management-check-reports-acct_1')?.textContent).toContain('Pending');
     expect(document.getElementById('workspace-management-check-access-acct_1')?.textContent).toContain('Available');
-    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Suspend client');
+    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Pause client');
     expect((document.getElementById('workspace-management-open-form-acct_1') as HTMLFormElement).action).toContain('/api/accounts/acct_1/tenants/ws_1/handoff');
     expect((document.getElementById('workspace-management-install-form-acct_1') as HTMLFormElement).action).toContain('/api/accounts/acct_1/tenants/ws_1/handoff?target_path=%2Fsettings%2Finfrastructure%3Fadd%3Dlinux-host');
     expect((document.getElementById('workspace-management-reporting-form-acct_1') as HTMLFormElement).action).toContain('/api/accounts/acct_1/tenants/ws_1/handoff?target_path=%2Fsettings%2Fsupport%2Freporting');
@@ -507,7 +507,7 @@ describe('account view', function() {
       '/api/accounts',
     );
 
-    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Suspend workspace');
+    expect(document.getElementById('workspace-management-action-acct_1')?.textContent).toContain('Pause workspace');
   });
 
   it('renders account UI for every tracked account entry', function() {
@@ -608,7 +608,7 @@ describe('account view', function() {
       '/api/accounts',
     );
 
-    expect(document.getElementById('workspace-management-meta-acct_1')?.textContent).toContain('active · stale');
+    expect(document.getElementById('workspace-management-meta-acct_1')?.textContent).toContain('Active · stale');
     expect(document.getElementById('workspace-management-health-acct_1')?.textContent).toBe('Stale · 18m ago');
     expect(document.getElementById('workspace-management-agents-acct_1')?.textContent).toBe('3 agents · 22m ago');
     expect(document.getElementById('workspace-management-setup-acct_1')?.textContent).toBe('Review');

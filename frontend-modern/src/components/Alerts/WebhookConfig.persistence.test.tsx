@@ -1,4 +1,5 @@
 import { hasUnsavedWebhookDraft } from './webhookDraft';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -167,6 +168,32 @@ describe('webhook persistence acknowledgement', () => {
     expect(notificationStore.error).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Name')).toHaveValue('New destination');
     expect(owner.webhooks()).toEqual([]);
+  });
+
+  it('tells an organization admin who can allow a refused private address', async () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, systemSettingsRead: false } as never,
+    });
+    try {
+      vi.mocked(NotificationsAPI.createWebhook).mockRejectedValueOnce(
+        await apiErrorFromResponse(
+          new Response(
+            'Invalid webhook URL: webhook URL resolves to private IP 192.168.1.50; private networks are not allowed by default. For a trusted private receiver, see Settings → System → Network.',
+            { status: 400 },
+          ),
+        ),
+      );
+      mount();
+      openNewDraft();
+      fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Ask the person who runs it to allow 192.168.1.50');
+      expect(alert).not.toHaveTextContent('Settings → System');
+    } finally {
+      syncSessionSettingsCapabilities({ requiresAuth: false });
+    }
   });
 
   it('keeps the unconfirmed notice when the server failed after receiving the save', async () => {

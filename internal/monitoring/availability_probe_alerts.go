@@ -73,6 +73,8 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 		switch {
 		case hostKnown && !hostHealthy && heartbeat.LastSeen.Before(m.startTime) && now.Sub(m.startTime) <= window:
 			// Pulse was down, so the machine's silence is not its own yet.
+		case (!hostHealthy || len(accumulator.staleTargetIDs) > 0) && m.agentsWereRefused(now, window):
+			// Pulse refused the reports of a suspended organization.
 		case hostKnown && !hostHealthy:
 			state = alerts.ExternalProbeStateHostOffline
 		case len(accumulator.staleTargetIDs) > 0:

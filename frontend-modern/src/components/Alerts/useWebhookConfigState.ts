@@ -5,6 +5,8 @@ import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/noti
 import { notificationStore } from '@/stores/notifications';
 import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
+import { getWebhookSaveRefusal } from '@/utils/alertDestinationsPresentation';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { logger } from '@/utils/logger';
 import {
   ALERT_WEBHOOK_REDACTED_VALUE,
@@ -518,7 +520,11 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       // can contain submitted destination details.
       const reason = getAPIWriteRefusalReason(error);
       if (!disposed) {
-        setSaveError(reason ? `Not saved. Your changes are still here. ${reason}` : failureMessage);
+        setSaveError(
+          reason
+            ? `Not saved. Your changes are still here. ${getWebhookSaveRefusal(reason, sessionCanReadSystemSettings())}`
+            : failureMessage,
+        );
       }
       return;
     } finally {

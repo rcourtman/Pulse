@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { mergeProps, Show, splitProps, type Component, type JSX } from 'solid-js';
 import { ButtonLink, type ButtonLinkProps } from './Button';
 import type { ButtonSize, ButtonVariant } from './buttonModel';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 
 type UpgradeLinkProps = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
@@ -18,6 +19,11 @@ type UpgradeButtonLinkProps = Omit<
   tone?: UpgradeButtonTone;
   mobileFullWidth?: boolean;
 };
+
+// Plans & Billing opens only for the person who runs the server. Anyone else
+// would be sent to another page, so they are not offered the link.
+const canFollowUpgrade = (destination: UpgradeDestination) =>
+  destination.external || sessionCanReadSystemSettings();
 
 const getUpgradeNewTab = (destination: UpgradeDestination) =>
   destination.newTab ?? destination.external;
@@ -59,8 +65,10 @@ export const UpgradeLink: Component<UpgradeLinkProps> = (props) => {
   };
 
   return (
-    <Show when={useHardLink()} fallback={<A {...others} href={local.destination.href} />}>
-      <a {...others} href={local.destination.href} target={target()} rel={rel()} />
+    <Show when={canFollowUpgrade(local.destination)} fallback={<span>{others.children}</span>}>
+      <Show when={useHardLink()} fallback={<A {...others} href={local.destination.href} />}>
+        <a {...others} href={local.destination.href} target={target()} rel={rel()} />
+      </Show>
     </Show>
   );
 };
@@ -86,17 +94,19 @@ export const UpgradeButtonLink: Component<UpgradeButtonLinkProps> = (props) => {
   ]);
 
   return (
-    <ButtonLink
-      {...others}
-      href={local.destination.href}
-      hardNavigation={getUpgradeHardNavigation(local.destination)}
-      preserveOpener={local.destination.preserveOpener}
-      target={getUpgradeTarget(local.destination, local.target)}
-      rel={getUpgradeRel(local.destination, local.target, local.rel)}
-      variant={local.variant ?? getUpgradeButtonVariant(local.tone)}
-      size={local.size}
-      class={getUpgradeButtonClass(local.mobileFullWidth, local.class)}
-    />
+    <Show when={canFollowUpgrade(local.destination)}>
+      <ButtonLink
+        {...others}
+        href={local.destination.href}
+        hardNavigation={getUpgradeHardNavigation(local.destination)}
+        preserveOpener={local.destination.preserveOpener}
+        target={getUpgradeTarget(local.destination, local.target)}
+        rel={getUpgradeRel(local.destination, local.target, local.rel)}
+        variant={local.variant ?? getUpgradeButtonVariant(local.tone)}
+        size={local.size}
+        class={getUpgradeButtonClass(local.mobileFullWidth, local.class)}
+      />
+    </Show>
   );
 };
 

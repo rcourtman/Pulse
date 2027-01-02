@@ -27,6 +27,7 @@ type portalPageWorkspace struct {
 	AgentTokenCount             *int
 	UnusedAgentTokenCount       *int
 	LastAgentSeenAt             *time.Time
+	OrgStatus                   string
 	AlertRouteCount             *int
 	DisabledAlertRouteCount     *int
 	ActiveCriticalAlertCount    *int
@@ -305,6 +306,7 @@ func portalPageWorkspaceFromTenant(t *registry.Tenant, facts WorkspaceSetupFacts
 		AgentTokenCount:             facts.AgentTokenCount,
 		UnusedAgentTokenCount:       facts.UnusedAgentTokenCount,
 		LastAgentSeenAt:             facts.LastAgentSeenAt,
+		OrgStatus:                   facts.OrgStatus,
 		AlertRouteCount:             facts.AlertRouteCount,
 		DisabledAlertRouteCount:     facts.DisabledAlertRouteCount,
 		ActiveCriticalAlertCount:    facts.ActiveCriticalAlertCount,
@@ -319,6 +321,11 @@ func portalPageWorkspaceFromTenant(t *registry.Tenant, facts WorkspaceSetupFacts
 
 func sortPortalPageWorkspaces(workspaces []portalPageWorkspace) {
 	sort.SliceStable(workspaces, func(i, j int) bool {
+		leftParked := workspaceIsParked(workspaces[i].State, workspaces[i].OrgStatus)
+		rightParked := workspaceIsParked(workspaces[j].State, workspaces[j].OrgStatus)
+		if leftParked != rightParked {
+			return rightParked
+		}
 		leftCritical := derefInt(workspaces[i].ActiveCriticalAlertCount)
 		rightCritical := derefInt(workspaces[j].ActiveCriticalAlertCount)
 		if leftCritical != rightCritical {

@@ -9,6 +9,7 @@ import {
   setApiToken,
   setOrgID,
 } from '@/utils/apiClient';
+import { eventBus } from '@/stores/events';
 import { ChartsAPI } from '@/api/charts';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 
@@ -62,6 +63,55 @@ describe('apiClient org context', () => {
       expect(getApiToken()).toBe('synthetic-saved-history-token');
     },
   );
+
+  it('leaves a suspended selection while the app starts, and only then', async () => {
+    const suspended = () =>
+      new Response(JSON.stringify({ error: 'org_suspended' }), { status: 403 });
+    setOrgID('acme');
+    mockFetch.mockResolvedValueOnce(suspended());
+    expect((await apiFetch('/api/state/summary')).status).toBe(403);
+    expect(getOrgID()).toBe('acme');
+
+    mockFetch
+      .mockResolvedValueOnce(suspended())
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    expect((await apiFetch('/api/state/summary', { recoverDefaultOrg: true })).status).toBe(200);
+    expect(mockFetch.mock.calls[2][1].headers['X-Pulse-Org-ID']).toBeUndefined();
+    expect(getOrgID()).toBeNull();
+  });
+
+  it.each([
+    ['/api/security/status', 'access_denied'],
+    ['/api/security/status', 'org_suspended'],
+  ])(
+    'forgets an organization the user can no longer open at bootstrap: %s %s',
+    async (url, code) => {
+      setOrgID('left-org');
+      mockFetch
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: code }), { status: 403 }))
+        .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+
+      const response = await apiFetch(url, { recoverDefaultOrg: true });
+
+      expect(response.status).toBe(200);
+      expect(mockFetch.mock.calls[0][1].headers['X-Pulse-Org-ID']).toBe('left-org');
+      expect(mockFetch.mock.calls[1][1].headers['X-Pulse-Org-ID']).toBeUndefined();
+      expect(getOrgID()).toBeNull();
+    },
+  );
+
+  it('keeps the selected organization when an established read is refused', async () => {
+    setOrgID('left-org');
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'access_denied' }), { status: 403 }),
+    );
+
+    const response = await apiFetch('/api/state/summary');
+
+    expect(response.status).toBe(403);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(getOrgID()).toBe('left-org');
+  });
 
   it.each(['GET', 'HEAD'])(
     'recovers stale default only for an opted-in bootstrap %s, before CSRF retry',
@@ -512,8 +562,12 @@ describe('apiClient org context', () => {
       )
       .mockResolvedValueOnce(new Response('{}', { status: 200 }));
 
+    const listChanged = vi.fn();
+    const unsubscribe = eventBus.on('organizations_changed', listChanged);
     setOrgID('missing-org');
     await apiFetch('/api/state');
+    unsubscribe();
+    expect(listChanged).toHaveBeenCalledOnce();
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
@@ -524,6 +578,22 @@ describe('apiClient org context', () => {
     const [, secondOptions] = mockFetch.mock.calls[1] as [string, RequestInit];
     const secondHeaders = secondOptions.headers as Record<string, string>;
     expect(secondHeaders['X-Pulse-Org-ID']).toBeUndefined();
+    expect(getOrgID()).toBeNull();
+  });
+
+  it('drops a suspended selection only while the app is opening', async () => {
+    const suspended = () =>
+      new Response(JSON.stringify({ error: 'org_suspended' }), { status: 403 });
+    setOrgID('acme');
+    mockFetch.mockResolvedValueOnce(suspended());
+    expect((await apiFetch('/api/state/summary')).status).toBe(403);
+    expect(getOrgID()).toBe('acme');
+
+    mockFetch
+      .mockResolvedValueOnce(suspended())
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    const opened = await apiFetch('/api/security/status', { recoverDefaultOrg: true });
+    expect(opened.status).toBe(200);
     expect(getOrgID()).toBeNull();
   });
 

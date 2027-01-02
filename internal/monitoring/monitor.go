@@ -1329,54 +1329,59 @@ func (h InstanceHealth) NormalizeCollections() InstanceHealth {
 
 // Monitor handles all monitoring operations
 type Monitor struct {
-	config                         *config.Config
-	state                          *models.State
-	orgID                          string // Organization ID for tenant isolation (empty = default/legacy)
-	mockUnifiedViewMu              sync.Mutex
-	mockUnifiedView                monitorUnifiedStateView
-	mockUnifiedViewVersion         uint64
-	mockUnifiedViewStructure       uint64 // fixture structure revision the published view was built at
-	mockUnifiedViewLinks           []unifiedresources.ResourceLink
-	mockUnifiedViewFixtureAt       time.Time // fixture freshness the published view was built from
-	mockUnifiedViewValid           bool
-	pveClients                     map[string]PVEClientInterface
-	pveHAStatusFailures            pveHAStatusFailures
-	agentProxyTransportFactory     atomic.Pointer[func(agentID, target string) http.RoundTripper]
-	pveGuestPublicationMu          sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
-	pveGuestPolls                  map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
-	pbsClients                     map[string]*pbs.Client
-	pbsBackupPublicationMu         sync.RWMutex // Orders PBS backup publication with runtime/client replacement.
-	pmgClients                     map[string]*pmg.Client
-	availabilityStatuses           map[string]AvailabilityProbeStatus
-	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
-	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
-	availabilityPushStates         map[string]availabilityPushState
-	availabilityPushSaveMu         sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
-	pollProviders                  map[InstanceType]PollProvider
-	pollMetrics                    *PollMetrics
-	scheduler                      *AdaptiveScheduler
-	stalenessTracker               *StalenessTracker
-	taskQueue                      *TaskQueue
-	pollTimeout                    time.Duration
-	circuitBreakers                map[string]*circuitBreaker
-	deadLetterQueue                *TaskQueue
-	failureCounts                  map[string]int
-	lastOutcome                    map[string]taskOutcome
-	backoffCfg                     backoffConfig
-	rngMu                          sync.Mutex // Shared by poll backoff and concurrent guest metadata jitter.
-	rng                            *rand.Rand
-	maxRetryAttempts               int
-	tempCollector                  *TemperatureCollector // SSH-based temperature collector
-	guestMetadataStore             *config.GuestMetadataStore
-	dockerMetadataStore            *config.DockerMetadataStore
-	dockerReportOrderStore         *config.DockerReportOrderStore
-	kubernetesReportOwnerStore     *config.DockerReportOrderStore
-	pbsJobFailureStore             *config.PBSJobFailureStore
-	hostMetadataStore              *config.HostMetadataStore
-	hostContinuityStore            *config.HostContinuityStore
-	hostAgentLifecycleMu           sync.RWMutex
-	mu                             sync.RWMutex
-	startTime                      time.Time
+	config                     *config.Config
+	state                      *models.State
+	orgID                      string // Organization ID for tenant isolation (empty = default/legacy)
+	mockUnifiedViewMu          sync.Mutex
+	mockUnifiedView            monitorUnifiedStateView
+	mockUnifiedViewVersion     uint64
+	mockUnifiedViewStructure   uint64 // fixture structure revision the published view was built at
+	mockUnifiedViewLinks       []unifiedresources.ResourceLink
+	mockUnifiedViewFixtureAt   time.Time // fixture freshness the published view was built from
+	mockUnifiedViewValid       bool
+	pveClients                 map[string]PVEClientInterface
+	pveHAStatusFailures        pveHAStatusFailures
+	agentProxyTransportFactory atomic.Pointer[func(agentID, target string) http.RoundTripper]
+	pveGuestPublicationMu      sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
+	pveGuestPolls              map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
+	pbsClients                 map[string]*pbs.Client
+	pbsBackupPublicationMu     sync.RWMutex // Orders PBS backup publication with runtime/client replacement.
+	pmgClients                 map[string]*pmg.Client
+	availabilityStatuses       map[string]AvailabilityProbeStatus
+	availabilityByLocation     map[string]map[string]AvailabilityProbeStatus
+	availabilityProbeTrackers  map[string]availabilityProbeAssignmentTracker
+	availabilityPushStates     map[string]availabilityPushState
+	availabilityPushSaveMu     sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
+	pollProviders              map[InstanceType]PollProvider
+	pollMetrics                *PollMetrics
+	scheduler                  *AdaptiveScheduler
+	stalenessTracker           *StalenessTracker
+	taskQueue                  *TaskQueue
+	pollTimeout                time.Duration
+	circuitBreakers            map[string]*circuitBreaker
+	deadLetterQueue            *TaskQueue
+	failureCounts              map[string]int
+	lastOutcome                map[string]taskOutcome
+	backoffCfg                 backoffConfig
+	rngMu                      sync.Mutex // Shared by poll backoff and concurrent guest metadata jitter.
+	rng                        *rand.Rand
+	maxRetryAttempts           int
+	tempCollector              *TemperatureCollector // SSH-based temperature collector
+	guestMetadataStore         *config.GuestMetadataStore
+	dockerMetadataStore        *config.DockerMetadataStore
+	dockerReportOrderStore     *config.DockerReportOrderStore
+	kubernetesReportOwnerStore *config.DockerReportOrderStore
+	pbsJobFailureStore         *config.PBSJobFailureStore
+	hostMetadataStore          *config.HostMetadataStore
+	hostContinuityStore        *config.HostContinuityStore
+	hostAgentLifecycleMu       sync.RWMutex
+	mu                         sync.RWMutex
+	startTime                  time.Time
+	// Set before Start. True while the organization is suspended or waiting to
+	// be deleted, when Pulse refuses its agents' reports.
+	agentReportsRefused func() bool
+	// When Pulse last refused this organization's agents, in Unix nanoseconds.
+	agentsRefusedAt                atomic.Int64
 	rateTracker                    *RateTracker
 	metricsHistory                 *MetricsHistory
 	reportedSeries                 reportedSeriesLimiter
@@ -2588,6 +2593,7 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 			m.markDeadManMonitoringProgress(now.UTC())
 		case <-pollTicker.C:
 			now := time.Now()
+			m.noteRefusedAgents(now)
 			m.evaluateDockerAgents(now)
 			m.evaluateKubernetesAgents(now)
 			m.evaluateHostAgents(now)

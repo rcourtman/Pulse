@@ -320,5 +320,8 @@ describe('getAlertHistoryFocusNotice', () => {
       text: "That alert is no longer in Pulse's alert history.",
       clearLabel: 'Show all alerts',
     });
+    expect(getAlertHistoryFocusNotice({ missing: true, severalOrganizations: true }).text).toMatch(
+      /select that organization/,
+    );
   });
 });

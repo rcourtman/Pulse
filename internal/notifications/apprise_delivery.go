@@ -25,7 +25,7 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, body, notifyType := buildApprisePayload(alertList, n.GetPublicURL())
+	title, body, notifyType := buildApprisePayload(alertList, n.linkBase())
 	if title == "" && body == "" {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to build apprise payload")
 	}
@@ -206,6 +206,7 @@ func resolvedContentWithBranding(alertList []*alerts.Alert, resolvedAt time.Time
 	}
 
 	var bodyBuilder strings.Builder
+	bodyBuilder.WriteString(branding.clientLine())
 	bodyBuilder.WriteString("Resolved at ")
 	bodyBuilder.WriteString(resolvedLabel)
 	bodyBuilder.WriteString("\n\n")
@@ -423,7 +424,7 @@ func (n *NotificationManager) sendResolvedApprise(config AppriseConfig, alertLis
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.GetPublicURL())
+	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.linkBase())
 	if title == "" && body == "" {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved apprise payload")
 	}

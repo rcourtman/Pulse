@@ -900,6 +900,40 @@ func TestTenantRuntimeMatchesContractRequiresTheProviderClientMarker(t *testing.
 	}
 }
 
+func TestTenantRuntimeMatchesContractRequiresTheCurrentNameAndReportBrand(t *testing.T) {
+	t.Parallel()
+
+	brand := cpDocker.TenantReportBrandConfig{DisplayName: "Northwind IT", LogoBase64: "bmV3", LogoFormat: "png"}
+	routing := cpDocker.TenantRuntimeRoutingContract{Host: "t-acme.msp.example.com", TenantName: "Acme Dental", ReportBrand: brand}
+	current := cpDocker.RuntimeContainerInfo{Name: "pulse-t-acme", ImageRef: "pulse:same", RouteHost: routing.Host, TenantName: "Acme Dental", ReportBrand: brand}
+	matches := func(live cpDocker.RuntimeContainerInfo, desired cpDocker.TenantRuntimeRoutingContract) bool {
+		return tenantRuntimeMatchesContract(&live, "pulse-t-acme", "pulse:same", desired)
+	}
+	if !matches(current, routing) {
+		t.Fatal("a client with the current name and brand must be left running")
+	}
+	oldLogo := current
+	oldLogo.ReportBrand.LogoBase64 = "b2xk"
+	if matches(oldLogo, routing) {
+		t.Fatal("a client with the old logo must be recreated on the same image")
+	}
+	removed := routing
+	removed.ReportBrand = cpDocker.TenantReportBrandConfig{}
+	if matches(current, removed) {
+		t.Fatal("a client must be recreated when the provider removes the brand")
+	}
+	oldName := current
+	oldName.TenantName = "Acme"
+	if matches(oldName, routing) {
+		t.Fatal("a renamed client must be recreated on the same image")
+	}
+	unknown := routing
+	unknown.TenantName = ""
+	if !matches(current, unknown) {
+		t.Fatal("an unresolved name must not replace a running client")
+	}
+}
+
 func (f *fakeTenantRuntimeRolloutRegistry) UpdateRuntimeState(t *registry.Tenant) error {
 	current, err := f.Get(t.ID)
 	if err != nil {

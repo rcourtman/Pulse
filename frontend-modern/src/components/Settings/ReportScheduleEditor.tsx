@@ -4,6 +4,7 @@ import X from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
 import { formControl } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
 import type { ReportingFormat } from './reportingCatalogModel';
 import { reportScheduleKindLabel, type ReportScheduleKind } from './reportingSchedulesModel';
@@ -254,20 +255,25 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
             }
           >
             <option value="email">Email recipients</option>
-            <option value="disk">Save to disk</option>
+            {/* Only the person who runs the server can open files saved on it. */}
+            <Show when={sessionCanReadSystemSettings() || scheduleForm().deliveryMethod === 'disk'}>
+              <option value="disk">Save to disk</option>
+            </Show>
           </FormSelect>
-          <FormField label="Retention" helpText="Generated files kept on this server">
-            <input
-              aria-label="Retention"
-              type="number"
-              min="1"
-              max="120"
-              class={formControl}
-              value={scheduleForm().retentionCount}
-              onInput={retentionInput.onInput}
-              onChange={retentionInput.onChange}
-            />
-          </FormField>
+          <Show when={sessionCanReadSystemSettings()}>
+            <FormField label="Retention" helpText="Generated files kept on this server">
+              <input
+                aria-label="Retention"
+                type="number"
+                min="1"
+                max="120"
+                class={formControl}
+                value={scheduleForm().retentionCount}
+                onInput={retentionInput.onInput}
+                onChange={retentionInput.onChange}
+              />
+            </FormField>
+          </Show>
         </div>
       </Show>
 
@@ -295,7 +301,9 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
             />
             Enabled
           </label>
-          <Show when={!isDigestForm()}>
+          <Show
+            when={!isDigestForm() && (sessionCanReadSystemSettings() || !scheduleForm().attach)}
+          >
             <label class="inline-flex items-center gap-2 text-sm text-muted">
               <input
                 type="checkbox"
@@ -309,7 +317,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
         </div>
       </div>
 
-      <Show when={!isDigestForm()}>
+      <Show when={!isDigestForm() && sessionCanReadSystemSettings()}>
         <p class="text-xs text-muted">
           Generated reports are saved on this Pulse server. With Attach report off, email sends a
           notice containing the saved path.

@@ -31,6 +31,7 @@ type TenantMiddleware struct {
 	persistence *config.MultiTenantPersistence
 	authChecker AuthorizationChecker
 	hostedMode  bool
+	portalURL   string
 }
 
 // TenantMiddlewareConfig holds configuration for the tenant middleware.
@@ -38,6 +39,8 @@ type TenantMiddlewareConfig struct {
 	Persistence *config.MultiTenantPersistence
 	AuthChecker AuthorizationChecker
 	HostedMode  bool
+	// PortalURL is the hosted workspace's sign-in portal, when it has one.
+	PortalURL string
 }
 
 // resolveTenantOrgID returns the request's organization. Once TenantMiddleware
@@ -115,7 +118,33 @@ func NewTenantMiddlewareWithConfig(cfg TenantMiddlewareConfig) *TenantMiddleware
 		persistence: cfg.Persistence,
 		authChecker: cfg.AuthChecker,
 		hostedMode:  cfg.HostedMode,
+		portalURL:   cfg.PortalURL,
 	}
+}
+
+// retireStaleOrgSelection handles a browser opening a page while its
+// organization cookie still names an organization that was deleted or
+// suspended, or that the user has left. Refusing the page would show raw JSON
+// and leave no way to reach another organization, so it forgets the selection
+// and sends the browser to the start page, where the normal landing and access
+// rules apply. Only page loads qualify: data requests keep their refusal, and
+// nothing is served from the refused organization.
+func (m *TenantMiddleware) retireStaleOrgSelection(w http.ResponseWriter, r *http.Request) bool {
+	if m.hostedMode || r.Method != http.MethodGet || !orgNeutralBootstrapRequest(r) ||
+		strings.HasPrefix(r.URL.Path, "/api/") ||
+		!strings.Contains(r.Header.Get("Accept"), "text/html") ||
+		strings.TrimSpace(r.Header.Get("X-Pulse-Org-ID")) != "" ||
+		getAPITokenRecordFromRequest(r) != nil || !requestNamesTenantOrg(r) {
+		return false
+	}
+	getBrowserCookiePolicy(r).setClientReadable(w, &http.Cookie{
+		Name:   CookieNameOrgID,
+		Path:   "/",
+		MaxAge: -1,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/", http.StatusFound)
+	return true
 }
 
 func (m *TenantMiddleware) Middleware(next http.Handler) http.Handler {
@@ -145,6 +174,18 @@ func (m *TenantMiddleware) Middleware(next http.Handler) http.Handler {
 			}
 		}
 
+		// The cookie outlives the organization it names. The app shell must
+		// still load once that organization is deleted, or a browser shows an
+		// error body with no way to select another one.
+		if orgID != "default" && strings.TrimSpace(r.Header.Get("X-Pulse-Org-ID")) == "" &&
+			getAPITokenRecordFromRequest(r) == nil && orgNeutralBootstrapRequest(r) &&
+			m.persistence != nil && !m.persistence.OrgExists(orgID) {
+			if m.retireStaleOrgSelection(w, r) {
+				return
+			}
+			orgID = "default"
+		}
+
 		var loadedOrg *models.Organization
 
 		// 2. Validate Organization Exists (only for non-default orgs)
@@ -164,10 +205,27 @@ func (m *TenantMiddleware) Middleware(next http.Handler) http.Handler {
 			org, loadErr := m.persistence.LoadOrganization(orgID)
 			if loadErr == nil && org != nil {
 				loadedOrg = org
-				status := models.NormalizeOrgStatus(org.Status)
-				if status == models.OrgStatusSuspended || status == models.OrgStatusPendingDeletion {
-					writeJSONError(w, http.StatusForbidden, "org_suspended", "Organization is suspended")
-					return
+				if orgRefusesRequests(org) {
+					// A hosted workspace holds one client, so there is no other
+					// organization to open and the page says who can help.
+					if m.hostedMode && wantsHTMLPage(r) {
+						writeOrganizationSuspendedPage(w, models.NormalizeOrgStatus(org.Status) == models.OrgStatusPendingDeletion, m.hostedMode, m.portalURL)
+						return
+					}
+					if m.retireStaleOrgSelection(w, r) {
+						return
+					}
+					// The browser sends the last organization it used with every
+					// request. Signing in, the app shell and the list of a
+					// user's organizations read nothing from that organization,
+					// so serve them outside it, or a user of several
+					// organizations could not leave the suspended one. An open
+					// page still learns from the health check that it is cut off.
+					if r.URL.Path == "/api/health" || !orgNeutralBootstrapRequest(r) || getAPITokenRecordFromRequest(r) != nil {
+						writeJSONError(w, http.StatusForbidden, "org_suspended", "Organization is suspended")
+						return
+					}
+					orgID, loadedOrg = "default", nil
 				}
 			}
 		}
@@ -244,6 +302,9 @@ func (m *TenantMiddleware) Middleware(next http.Handler) http.Handler {
 					result = AuthorizationResult{Allowed: true, Reason: "Organization-neutral route"}
 				}
 				if !result.Allowed {
+					if orgID != "default" && m.retireStaleOrgSelection(w, r) {
+						return
+					}
 					log.Warn().
 						Str("org_id", orgID).
 						Str("user_id", userID).

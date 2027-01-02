@@ -13,7 +13,7 @@ vi.mock('@solidjs/router', () => ({
   },
 }));
 
-import { useUnsavedChangesGuard } from '../useUnsavedChangesGuard';
+import { confirmOrganizationSwitch, useUnsavedChangesGuard } from '../useUnsavedChangesGuard';
 
 const leaveTo = (to: string) => {
   const preventDefault = vi.fn();
@@ -71,5 +71,26 @@ describe('useUnsavedChangesGuard', () => {
     expect(unload()).toBe(true);
     cleanup();
     expect(unload()).toBe(false);
+  });
+
+  it('asks before another organization is selected, and only for edits that would go', () => {
+    expect(confirmOrganizationSwitch()).toBe(true);
+    setDirty(true);
+    expect(confirmOrganizationSwitch()).toBe(false);
+    confirmMock.mockReturnValue(true);
+    expect(confirmOrganizationSwitch()).toBe(true);
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+    cleanup();
+    render(() => {
+      useUnsavedChangesGuard({
+        hasUnsavedChanges: dirty,
+        shouldConfirmLeave: dirty,
+        confirmation: () => 'Discard?',
+        losesOnOrganizationSwitch: () => false,
+      });
+      return null;
+    });
+    expect(confirmOrganizationSwitch()).toBe(true);
+    expect(confirmMock).toHaveBeenCalledTimes(2);
   });
 });

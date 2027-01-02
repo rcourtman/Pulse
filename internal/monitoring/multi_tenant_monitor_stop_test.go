@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -152,4 +153,28 @@ func TestMultiTenantMonitorStopRetainsFenceAfterIncompleteCleanup(t *testing.T) 
 	if monitor, err := mtm.GetMonitor("default"); monitor != nil || err == nil {
 		t.Error("completed cleanup reopened the retired manager")
 	}
+}
+
+// Each organization may need seconds to finish what it is sending. Stopping
+// them in turn would add that up past the service's stop timeout.
+func TestMultiTenantMonitorStopsOrganizationsTogether(t *testing.T) {
+	previous := tenantMonitorShutdownTimeout
+	tenantMonitorShutdownTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { tenantMonitorShutdownTimeout = previous })
+	mtm := NewMultiTenantMonitor(&config.Config{}, nil, nil)
+	busy := make(chan struct{})
+	for i := range 30 {
+		orgID := fmt.Sprintf("tenant-%d", i)
+		mtm.monitors[orgID] = &Monitor{}
+		mtm.tenantDone[orgID] = busy
+	}
+	started := time.Now()
+	if err := mtm.stop(); err == nil {
+		t.Fatal("stop reported success with every organization still busy")
+	}
+	if took := time.Since(started); took > 3*time.Second {
+		t.Fatalf("stopping 30 busy organizations took %s, want about one organization's time", took)
+	}
+	close(busy)
+	mtm.Stop()
 }

@@ -229,6 +229,7 @@ type NotificationManager struct {
 	resolvedGroupTimer      *time.Timer
 	groupByNode             bool
 	publicURL               string // Full URL to access Pulse
+	linkOrganization        string // Organization the links in messages open
 	groupByGuest            bool
 	webhookHistory          []WebhookDelivery            // Keep last 100 webhook deliveries for debugging
 	webhookRateLimits       map[string]*webhookRateLimit // Track rate limits per webhook URL
@@ -530,6 +531,29 @@ func (n *NotificationManager) GetPublicURL() string {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	return n.publicURL
+}
+
+// SetLinkOrganization names the organization this manager's messages are
+// about, so their links open it. Leave it unset for the default organization
+// and for installations without organizations.
+func (n *NotificationManager) SetLinkOrganization(orgID string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.linkOrganization = strings.TrimSpace(orgID)
+}
+
+// linkBase is the address links in messages are built from: the public URL,
+// with the organization when one is set.
+func (n *NotificationManager) linkBase() string {
+	return n.linkBaseAt(n.GetPublicURL())
+}
+
+// linkBaseAt is linkBase for a public URL the caller has already read, so one
+// message never mixes two.
+func (n *NotificationManager) linkBaseAt(publicURL string) string {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return organizationLinkBase(publicURL, n.linkOrganization)
 }
 
 // SetEmailConfig updates email configuration

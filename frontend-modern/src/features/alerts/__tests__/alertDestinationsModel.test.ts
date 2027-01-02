@@ -146,6 +146,13 @@ describe('alertDestinationsModel', () => {
     ).toBe('warning');
 
     expect(normalizeAppriseConfig({ minimumSeverity: 'warning' }).minimumSeverity).toBe('warning');
+    // Without command-line access, an unused form starts on the mode that saves.
+    const noCommandLine = { commandLineAllowed: false };
+    expect(normalizeAppriseConfig({ mode: 'cli' }, noCommandLine).mode).toBe('http');
+    expect(
+      normalizeAppriseConfig({ mode: 'cli', targets: ['tgram://a/b'] }, noCommandLine).mode,
+    ).toBe('cli');
+    expect(normalizeAppriseConfig({ mode: 'cli' }).mode).toBe('cli');
   });
 
   it('preserves warning-only through email and Apprise round trips (#2430)', () => {

@@ -139,7 +139,7 @@ class CloudMigrationDocsTest(unittest.TestCase):
             "stop updating for more than 5 minutes",
             "flags the workspace as **Stale**",
             "moves it into **Review** instead of showing green **Healthy**",
-            "**Client onboarding**",
+            "**Manage client**",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, portal_section)

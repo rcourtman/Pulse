@@ -338,7 +338,7 @@ func TestReportScheduleDeliveryOversizeAndDiskOutcomes(t *testing.T) {
 	h, p, _, ctx, s := reportDeliveryFixture(t)
 	cfg, attempts := reportSMTP(t, []int{250}, nil)
 	require.NoError(t, p.SaveEmailConfig(cfg))
-	_, err := sendScheduledReportEmail(p, s, generatedMultiReport{Data: make([]byte, reportScheduleAttachmentLimitBytes+1)}, "/owned/report.pdf")
+	_, err := sendScheduledReportEmail(p, s, generatedMultiReport{Data: make([]byte, reportScheduleAttachmentLimitBytes+1)}, "/owned/report.pdf", "")
 	require.ErrorContains(t, err, "15 MiB")
 	require.Zero(t, attempts.Load())
 	s.Delivery.Method = "disk"

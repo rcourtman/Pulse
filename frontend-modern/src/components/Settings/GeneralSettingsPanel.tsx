@@ -36,7 +36,11 @@ import {
   getPvePollingPresetOptions,
 } from '@/utils/systemSettingsPresentation';
 import { PRIVACY_DOC_URL } from '@/utils/docsLinks';
-import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
+import { isHostedModeEnabled } from '@/stores/license';
+import {
+  sessionCanReadSystemSettings,
+  sessionCanWriteOrgSettings,
+} from '@/stores/sessionSettingsCapabilities';
 
 import Laptop from 'lucide-solid/icons/laptop';
 
@@ -244,17 +248,19 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
           />
         </div>
 
-        <div class="p-2 sm:p-6">
-          <BrandingSettingsCard
-            displayName={props.reportBrandDisplayName}
-            setDisplayName={props.setReportBrandDisplayName}
-            logoBase64={props.reportBrandLogoBase64}
-            setLogoBase64={props.setReportBrandLogoBase64}
-            logoFormat={props.reportBrandLogoFormat}
-            setLogoFormat={props.setReportBrandLogoFormat}
-            setHasUnsavedChanges={props.setHasUnsavedChanges}
-          />
-        </div>
+        <Show when={sessionCanWriteOrgSettings()}>
+          <div class="p-2 sm:p-6">
+            <BrandingSettingsCard
+              displayName={props.reportBrandDisplayName}
+              setDisplayName={props.setReportBrandDisplayName}
+              logoBase64={props.reportBrandLogoBase64}
+              setLogoBase64={props.setReportBrandLogoBase64}
+              logoFormat={props.reportBrandLogoFormat}
+              setLogoFormat={props.setReportBrandLogoFormat}
+              setHasUnsavedChanges={props.setHasUnsavedChanges}
+            />
+          </div>
+        </Show>
       </SettingsPanel>
 
       <ExtrasSettingsCard />
@@ -367,91 +373,93 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
         />
       </Show>
 
-      {/* Monitoring Cadence Card */}
-      <SettingsPanel
-        title={t('settings.general.monitoringCadence.section.title')}
-        description={t('settings.general.monitoringCadence.section.description')}
-        noPadding
-        bodyClass="divide-y divide-border"
-      >
-        <div class="p-2.5 sm:p-6">
-          <div class="space-y-3 sm:space-y-4">
-            <div class="space-y-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">
-                {getPvePollingCadenceSummary(props.pvePollingInterval())}
-              </p>
-              <p class="text-xs text-muted leading-relaxed max-w-3xl">
-                {t('settings.general.monitoringCadence.description')}
-              </p>
-            </div>
+      {/* Monitoring Cadence Card. A hosted workspace's people can't read or change it. */}
+      <Show when={!isHostedModeEnabled() || sessionCanReadSystemSettings()}>
+        <SettingsPanel
+          title={t('settings.general.monitoringCadence.section.title')}
+          description={t('settings.general.monitoringCadence.section.description')}
+          noPadding
+          bodyClass="divide-y divide-border"
+        >
+          <div class="p-2.5 sm:p-6">
+            <div class="space-y-3 sm:space-y-4">
+              <div class="space-y-2">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">
+                  {getPvePollingCadenceSummary(props.pvePollingInterval())}
+                </p>
+                <p class="text-xs text-muted leading-relaxed max-w-3xl">
+                  {t('settings.general.monitoringCadence.description')}
+                </p>
+              </div>
 
-            <div class="space-y-4 pt-2">
-              {/* Preset buttons */}
-              <FilterButtonGroup
-                class="grid-cols-2 xl:grid-cols-5"
-                options={getPvePollingOptions()}
-                value={props.pvePollingSelection()}
-                onChange={handlePVEPollingSelection}
-                variant="prominent"
-                disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
-              />
+              <div class="space-y-4 pt-2">
+                {/* Preset buttons */}
+                <FilterButtonGroup
+                  class="grid-cols-2 xl:grid-cols-5"
+                  options={getPvePollingOptions()}
+                  value={props.pvePollingSelection()}
+                  onChange={handlePVEPollingSelection}
+                  variant="prominent"
+                  disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
+                />
 
-              {/* Custom interval input */}
-              <Show when={props.pvePollingSelection() === 'custom'}>
-                <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-4 rounded-md border border-dashed border-border bg-surface-hover p-4 transition-all animate-in fade-in slide-in-from-top-1">
-                  <div class="flex-1 min-w-0">
-                    <label
-                      for="pve-custom-polling-seconds"
-                      class="block text-sm font-medium text-base-content truncate"
-                    >
-                      {t('settings.general.monitoringCadence.custom.title')}
-                    </label>
-                    <p class="text-xs text-muted mt-0.5 line-clamp-2">
-                      {t('settings.general.monitoringCadence.custom.description', {
-                        min: PVE_POLLING_MIN_SECONDS,
-                        max: PVE_POLLING_MAX_SECONDS,
-                      })}
-                    </p>
+                {/* Custom interval input */}
+                <Show when={props.pvePollingSelection() === 'custom'}>
+                  <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-4 rounded-md border border-dashed border-border bg-surface-hover p-4 transition-all animate-in fade-in slide-in-from-top-1">
+                    <div class="flex-1 min-w-0">
+                      <label
+                        for="pve-custom-polling-seconds"
+                        class="block text-sm font-medium text-base-content truncate"
+                      >
+                        {t('settings.general.monitoringCadence.custom.title')}
+                      </label>
+                      <p class="text-xs text-muted mt-0.5 line-clamp-2">
+                        {t('settings.general.monitoringCadence.custom.description', {
+                          min: PVE_POLLING_MIN_SECONDS,
+                          max: PVE_POLLING_MAX_SECONDS,
+                        })}
+                      </p>
+                    </div>
+                    <input
+                      id="pve-custom-polling-seconds"
+                      type="number"
+                      min={PVE_POLLING_MIN_SECONDS}
+                      max={PVE_POLLING_MAX_SECONDS}
+                      value={props.pvePollingCustomSeconds()}
+                      class="w-full sm:w-32 min-h-10 rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:focus:ring-blue-400 shadow-xs"
+                      disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
+                      onInput={customPollingInput.onInput}
+                      onChange={customPollingInput.onChange}
+                    />
                   </div>
-                  <input
-                    id="pve-custom-polling-seconds"
-                    type="number"
-                    min={PVE_POLLING_MIN_SECONDS}
-                    max={PVE_POLLING_MAX_SECONDS}
-                    value={props.pvePollingCustomSeconds()}
-                    class="w-full sm:w-32 min-h-10 rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:focus:ring-blue-400 shadow-xs"
-                    disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
-                    onInput={customPollingInput.onInput}
-                    onChange={customPollingInput.onChange}
-                  />
-                </div>
-              </Show>
+                </Show>
 
-              {/* Env override warning */}
-              <Show when={props.pvePollingEnvLocked()}>
-                <div class="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-200">
-                  <svg
-                    class="h-4 w-4 shrink-0 mt-0.5 self-start"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <circle cx="12" cy="16" r="0.5" />
-                  </svg>
-                  <span class="leading-relaxed">
-                    {t('settings.general.monitoringCadence.envLocked', {
-                      envVar: PVE_POLLING_INTERVAL_ENV_VAR,
-                    })}
-                  </span>
-                </div>
-              </Show>
+                {/* Env override warning */}
+                <Show when={props.pvePollingEnvLocked()}>
+                  <div class="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-200">
+                    <svg
+                      class="h-4 w-4 shrink-0 mt-0.5 self-start"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <circle cx="12" cy="16" r="0.5" />
+                    </svg>
+                    <span class="leading-relaxed">
+                      {t('settings.general.monitoringCadence.envLocked', {
+                        envVar: PVE_POLLING_INTERVAL_ENV_VAR,
+                      })}
+                    </span>
+                  </div>
+                </Show>
+              </div>
             </div>
           </div>
-        </div>
-      </SettingsPanel>
+        </SettingsPanel>
+      </Show>
     </div>
   );
 };

@@ -740,7 +740,9 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
     from hosted client runtimes carry a human-readable workspace label instead
     of falling back to the tenant ID. Display-name changes after creation apply
     on the next tenant runtime rollout, which recreates the container with
-    freshly resolved environment.
+    freshly resolved environment. A same-image rollout or reconcile must treat
+    a changed display name or provider report brand as contract drift and
+    recreate the runtime.
     Provider-hosted MSP and Pulse-hosted tenant creation must also prepare or
     fail closed on the configured tenant runtime image before mutating the
     workspace into a state that expects a live runtime container; readiness
@@ -4813,6 +4815,12 @@ suspension. `list` covers every organization in every workspace, including those
 deletion, and exits with an error when it could not read one. `lift --cancel-deletion` keeps an
 organization whose owner asked for deletion while suspended. Release the control plane
 before the workspaces that restrict the routes.
+
+The portal shows both states and changes only its own. A workspace state of `suspended` is
+labelled Paused, with Resume and Delete. A suspension reaches the portal as the read-only
+`org_status` field (`suspended` or `pending_deletion`, from
+`internal/cloudcp/portal/setup_facts.go`), without its reason. Paused and suspended clients
+sort last and do not count as clients with critical alerts.
 Proof: `org_suspension_test.go`, `suspension_test.go` and
 `org_suspension_operator_test.go`, which changes a running router's answer.
 

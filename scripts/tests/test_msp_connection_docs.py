@@ -238,7 +238,7 @@ class MSPConnectionDocsTest(unittest.TestCase):
             "shows how recently a reporting agent checked in",
             "flags the workspace as **Stale**",
             "stop updating for more than 5 minutes",
-            "with both ages shown in **Client onboarding**",
+            "with both ages shown in **Manage client**",
             "anchored to the control plane's live HTTP `Date` clock rather than the browser's local clock",
         ):
             with self.subTest(phrase=phrase):

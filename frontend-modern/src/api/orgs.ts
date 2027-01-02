@@ -5,6 +5,7 @@ export type OrganizationShareStatus = 'pending' | 'accepted';
 
 export interface OrganizationMember {
   userId: string;
+  email?: string;
   role: OrganizationRole;
   addedAt: string;
   addedBy?: string;
@@ -40,6 +41,8 @@ export interface Organization {
   createdAt?: string;
   ownerUserId?: string;
   members?: OrganizationMember[];
+  /** Absent for an organization that is open. */
+  status?: string;
   /** Set on the default organization when the caller may change its members. */
   canManageMembers?: boolean;
 }
@@ -80,12 +83,16 @@ export const OrgsAPI = {
       ...options,
     }),
 
-  create: (payload: { id: string; displayName: string }) =>
+  create: (
+    payload: { id: string; displayName: string },
+    options?: OrganizationAccessRequestOptions,
+  ) =>
     apiFetchJSON<Organization>('/api/orgs', {
       method: 'POST',
       body: JSON.stringify(payload),
       preferSessionAuth: true,
       skipOrgContext: true,
+      ...options,
     }),
 
   get: (id: string, options?: OrganizationAccessRequestOptions) =>
@@ -108,11 +115,12 @@ export const OrgsAPI = {
       ...options,
     }),
 
-  remove: (id: string) =>
+  remove: (id: string, options?: OrganizationAccessRequestOptions) =>
     apiFetchJSON<void>(`/api/orgs/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       preferSessionAuth: true,
       skipOrgContext: true,
+      ...options,
     }),
 
   listMembers: (id: string, options?: OrganizationAccessRequestOptions) =>

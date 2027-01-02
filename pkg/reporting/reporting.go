@@ -23,6 +23,9 @@ type MetricReportRequest struct {
 	Format       ReportFormat
 	Title        string
 	Branding     ReportBranding
+	// ClientName is the organization named on the cover. Empty when the
+	// server watches a single, unnamed estate.
+	ClientName string
 
 	// Location is the time zone the report prints its times in. Nil uses the
 	// server's own.
@@ -210,6 +213,8 @@ type MultiReportRequest struct {
 	Title      string
 	MetricType string
 	Branding   ReportBranding
+	// ClientName is the organization named on the cover.
+	ClientName string
 
 	// Location is the time zone the report prints its times in. Nil uses the
 	// server's own. It applies to every resource.
@@ -239,6 +244,7 @@ type MultiReportData struct {
 	Resources   []*ReportData // Reuse existing ReportData per resource
 	TotalPoints int
 	Brand       *ReportBrand
+	ClientName  string
 
 	// Fleet-level narrative interpretation, populated by the engine when
 	// the request supplies a FleetNarrator (or always populated with the

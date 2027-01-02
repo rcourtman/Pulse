@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	recoverymanager "github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -193,26 +194,64 @@ func (mtm *MultiTenantMonitor) ForEachMonitor(fn func(*Monitor)) {
 }
 
 // ListOrganizationIDs returns the persisted organization IDs known to the
-// tenant monitor without requiring every monitor to be initialized first.
+// tenant monitor without requiring every monitor to be initialized first. It
+// reads no organization's metadata, so one that cannot be read does not stop
+// background work for the others.
 func (mtm *MultiTenantMonitor) ListOrganizationIDs() ([]string, error) {
 	if mtm == nil || mtm.persistence == nil {
 		return []string{"default"}, nil
 	}
-	orgs, err := mtm.persistence.ListOrganizations()
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(orgs))
-	for _, org := range orgs {
-		if org == nil || strings.TrimSpace(org.ID) == "" {
-			continue
+	return mtm.persistence.ListOrganizationIDs()
+}
+
+// organizationMonitorCheckInterval is how often KeepOrganizationsMonitored
+// looks for an organization without a monitor. A reload replaces the manager
+// and leaves them all to be started again.
+const organizationMonitorCheckInterval = time.Minute
+
+// KeepOrganizationsMonitored starts the monitor of every organization and keeps
+// doing so until ctx ends. Monitors are otherwise created by the first request
+// or agent report that needs one, and an organization whose machines all went
+// silent while Pulse was down would get neither. current returns the manager in
+// use, because a reload replaces it.
+func KeepOrganizationsMonitored(ctx context.Context, current func() *MultiTenantMonitor) {
+	ticker := time.NewTicker(organizationMonitorCheckInterval)
+	defer ticker.Stop()
+	for {
+		if mtm := current(); mtm != nil {
+			mtm.startOrganizationMonitors(ctx)
 		}
-		ids = append(ids, strings.TrimSpace(org.ID))
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
-	if len(ids) == 0 {
-		ids = append(ids, "default")
+}
+
+func (mtm *MultiTenantMonitor) startOrganizationMonitors(ctx context.Context) {
+	orgIDs, err := mtm.ListOrganizationIDs()
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not list organizations to start their monitoring")
+		return
 	}
-	return ids, nil
+	for _, orgID := range orgIDs {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, err := mtm.GetMonitor(orgID); err != nil {
+			mtm.mu.RLock()
+			_, deleting := mtm.tenantDeleting[orgID]
+			stopped := mtm.stopped
+			mtm.mu.RUnlock()
+			if stopped {
+				return
+			}
+			if !deleting && mtm.OrgExists(orgID) {
+				log.Error().Err(err).Str("org_id", orgID).Msg("Could not start monitoring for an organization")
+			}
+		}
+	}
 }
 
 // GetMonitor returns the monitor instance for a specific organization.
@@ -454,6 +493,14 @@ func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, 
 	// Set org ID for tenant isolation
 	// This enables tenant-scoped WebSocket broadcasts
 	monitor.SetOrgID(orgID)
+	if orgID != "default" {
+		persistence := mtm.persistence
+		monitor.agentReportsRefused = func() bool {
+			// Metadata that cannot be read does not refuse requests either.
+			org, err := persistence.LoadOrganization(orgID)
+			return err == nil && org != nil && models.NormalizeOrgStatus(org.Status) != models.OrgStatusActive
+		}
+	}
 	if instancePersistence != nil {
 		monitor.SetInstanceAPITokenInventory(mtm.baseConfig, instancePersistence)
 	}
@@ -463,6 +510,7 @@ func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, 
 	// display-name rename is picked up without restarting the monitor. The
 	// default org keeps the PULSE_TENANT_ID/PULSE_TENANT_NAME env defaults.
 	if nm := monitor.GetNotificationManager(); nm != nil && orgID != "default" {
+		nm.SetLinkOrganization(orgID)
 		persistence := mtm.persistence
 		nm.SetTenantIdentityResolver(func() (string, string) {
 			name := ""
@@ -610,13 +658,23 @@ func (mtm *MultiTenantMonitor) stop() error {
 		}
 	}
 	mtm.mu.Unlock()
-	var incomplete []error
-	for _, orgID := range orgIDs {
-		if err := mtm.removeTenant(orgID, false); err != nil {
-			log.Error().Err(err).Str("org_id", orgID).Msg("tenant shutdown incomplete; retaining runtime ownership and data")
-			incomplete = append(incomplete, err)
-		}
+	// Stop them together. Each one finishes the messages it is sending, which
+	// takes up to the send timeout when a destination hangs, and the ones not
+	// stopped yet keep starting new sends. One after another, many
+	// organizations would outlast the service's stop timeout and be killed.
+	incomplete := make([]error, len(orgIDs))
+	var wg sync.WaitGroup
+	for i, orgID := range orgIDs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mtm.removeTenant(orgID, false); err != nil {
+				log.Error().Err(err).Str("org_id", orgID).Msg("tenant shutdown incomplete; retaining runtime ownership and data")
+				incomplete[i] = err
+			}
+		}()
 	}
+	wg.Wait()
 	return errors.Join(incomplete...)
 }
 

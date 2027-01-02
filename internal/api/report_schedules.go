@@ -712,7 +712,7 @@ func (h *ReportingHandlers) runReportSchedule(ctx context.Context, persistence *
 	schedule.LastDeliveryStatus = "saved"
 
 	if schedule.Delivery.Method == config.ReportScheduleDeliveryEmail {
-		emailStatus, err := sendScheduledReportEmail(persistence, schedule, report, path)
+		emailStatus, err := sendScheduledReportEmail(persistence, schedule, report, path, h.reportClientName(GetOrgID(ctx)))
 		if err != nil {
 			failed := markReportScheduleDeliveryFailed(schedule, now, err)
 			h.recordReportingDeliveryFailure(schedule.Kind, failed.LastDeliveryStatus, now)
@@ -1009,14 +1009,18 @@ func scheduledReportEmailManager(persistence *config.ConfigPersistence, schedule
 	return manager, nil
 }
 
-func sendScheduledReportEmail(persistence *config.ConfigPersistence, schedule config.ReportSchedule, report generatedMultiReport, path string) (string, error) {
+func sendScheduledReportEmail(persistence *config.ConfigPersistence, schedule config.ReportSchedule, report generatedMultiReport, path, clientName string) (string, error) {
 	manager, err := scheduledReportEmailManager(persistence, schedule)
 	if err != nil {
 		return "", err
 	}
-	subject := "Pulse report: " + schedule.Name
-	htmlBody := "<p>Your scheduled Pulse report is ready.</p>"
-	textBody := "Your scheduled Pulse report is ready."
+	subject := reportEmailSubject(clientName, "Pulse report: "+schedule.Name)
+	reportName := "Your scheduled Pulse report"
+	if clientName != "" {
+		reportName += " for " + clientName
+	}
+	htmlBody := "<p>" + htmlEscape(reportName) + " is ready.</p>"
+	textBody := reportName + " is ready."
 	attachments := []notifications.EmailAttachment{}
 	if schedule.Delivery.Attach && len(report.Data) <= reportScheduleAttachmentLimitBytes {
 		attachments = append(attachments, notifications.EmailAttachment{
@@ -1027,8 +1031,8 @@ func sendScheduledReportEmail(persistence *config.ConfigPersistence, schedule co
 	} else if schedule.Delivery.Attach && len(report.Data) > reportScheduleAttachmentLimitBytes {
 		return "", reportEmailConfigurationFailure("The report exceeds the 15 MiB attachment limit. Choose CSV or turn off Attach report to email a saved-path notice.")
 	} else {
-		htmlBody = "<p>Your scheduled Pulse report was generated and saved to disk.</p><p>Saved path: " + htmlEscape(path) + "</p>"
-		textBody = "Your scheduled Pulse report was generated and saved to disk.\nSaved path: " + path
+		htmlBody = "<p>" + htmlEscape(reportName) + " was generated and saved to disk.</p><p>Saved path: " + htmlEscape(path) + "</p>"
+		textBody = reportName + " was generated and saved to disk.\nSaved path: " + path
 	}
 	if err := manager.SendEmailWithAttachments(subject, htmlBody, textBody, attachments); err != nil {
 		return "", err
@@ -1037,6 +1041,15 @@ func sendScheduledReportEmail(persistence *config.ConfigPersistence, schedule co
 		return "sent_with_attachment", nil
 	}
 	return "sent_saved_path", nil
+}
+
+// reportEmailSubject leads with the client so one mailbox can tell several
+// clients' reports apart, the same way alert emails do.
+func reportEmailSubject(clientName, subject string) string {
+	if clientName == "" {
+		return subject
+	}
+	return "[" + clientName + "] " + subject
 }
 
 func htmlEscape(value string) string {
@@ -1347,6 +1360,7 @@ func (h *ReportingHandlers) runPatrolDigestSchedule(ctx context.Context, persist
 		return result, failed
 	}
 	subject, htmlBody, textBody := renderPatrolDigestEmail(digest, h.patrolDigestPublicURL())
+	subject = reportEmailSubject(h.reportClientName(GetOrgID(ctx)), subject)
 	h.recordReportingActivity(config.ReportingActivityEvent{At: now, Kind: schedule.Kind, Event: "generated"})
 	result.usagePeriod = reportingActivityPeriod(schedule, time.Time{}, time.Time{}, now)
 	if err := manager.SendEmailWithRetry(subject, htmlBody, textBody); err != nil {

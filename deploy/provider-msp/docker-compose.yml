@@ -15,6 +15,9 @@ services:
       - --entrypoints.websecure.http.middlewares=security-headers@file
       - --providers.docker.endpoint=unix:///var/run/docker.sock
       - --providers.docker.exposedbydefault=false
+      # A one-off `docker compose run control-plane` copies the portal's routing
+      # labels but serves nothing, so every other portal request would fail with 502.
+      - --providers.docker.constraints=!Label(`com.docker.compose.oneoff`,`True`)
       - --providers.docker.network=${PULSE_PROVIDER_MSP_DOCKER_NETWORK:-pulse-provider-msp}
       - --providers.file.filename=/etc/traefik/traefik-dynamic.yml
       - --providers.file.watch=true
@@ -65,6 +68,9 @@ services:
       - SYSTEM=1
       - VOLUMES=1
       - POST=1
+      # The bundle network is IPv4 only. Without this the proxy also binds IPv6
+      # and exits on a host whose kernel has IPv6 turned off.
+      - DISABLE_IPV6=1
     networks:
       - pulse-provider-msp
     restart: unless-stopped

@@ -131,6 +131,12 @@ export const ALERT_HISTORY_QUERY_PARAMS = {
  */
 export const buildAlertHistoryAlertPath = (alertId: string): string =>
   `${ALERT_HISTORY_PATH}?${new URLSearchParams({ [ALERT_HISTORY_QUERY_PARAMS.alert]: alertId }).toString()}`;
+/**
+ * Notification links name the organization the message is about (see
+ * internal/notifications/alert_links.go), so a reader who belongs to several
+ * lands in the right one. The parameter name is a public contract.
+ */
+export const ORGANIZATION_LINK_PARAM = 'org';
 export const PATROL_PATH = '/patrol';
 const PATROL_ATTENTION_QUERY_PARAM = 'attention';
 export const ACTIONS_PATH = '/actions';

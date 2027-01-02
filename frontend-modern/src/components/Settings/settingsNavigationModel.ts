@@ -86,6 +86,8 @@ export interface SettingsNavItem {
   locked?: boolean;
   hideWhenUnavailable?: boolean;
   hostedOnly?: boolean;
+  /** The page is for whoever runs the server, whom a hosted workspace never signs in. */
+  hideWhenHosted?: boolean;
   hideWhenCommercialHidden?: boolean;
   // Navigation-only suppression for opt-in commercial surfaces. Direct routes
   // remain reachable for activation, recovery, and explicit handoffs.

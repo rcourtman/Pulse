@@ -73,6 +73,10 @@ export function shouldHideSettingsNavItem(
     return true;
   }
 
+  if (item.hideWhenHosted && context.hostedModeEnabled) {
+    return true;
+  }
+
   if (item.hideWhenOrganizationHidden) {
     if (context.presentationPolicyResolved === false) {
       return true;
@@ -165,6 +169,10 @@ export function shouldBlockSettingsRouteItem(
   }
 
   if (item.hostedOnly && !context.hostedModeEnabled) {
+    return true;
+  }
+
+  if (item.hideWhenHosted && context.hostedModeEnabled) {
     return true;
   }
 

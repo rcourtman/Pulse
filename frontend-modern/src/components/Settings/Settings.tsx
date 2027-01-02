@@ -162,6 +162,8 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
         panel: hasUnsavedSettingsPanelDraft(),
       }),
     confirmation: getSettingsLeaveConfirmation,
+    // System settings are the same whichever organization is selected.
+    losesOnOrganizationSwitch: hasUnsavedSettingsPanelDraft,
   });
   const discardSystemSettingsChanges = () => {
     systemSettings.setHasUnsavedChanges(false);

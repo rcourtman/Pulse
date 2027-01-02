@@ -392,6 +392,8 @@ async function configureBillingFixtures(
       hideLocalLogin: false,
       ssoProviders: [],
       sessionCapabilities: {},
+      // The server sends this for every instance administrator.
+      settingsCapabilities: { systemSettingsRead: true },
     });
   });
 

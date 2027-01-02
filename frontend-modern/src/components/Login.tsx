@@ -19,6 +19,7 @@ import { TROUBLESHOOTING_DOC_URL } from '@/utils/docsLinks';
 import Globe from 'lucide-solid/icons/globe';
 import Key from 'lucide-solid/icons/key';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { PortalSignIn } from '@/components/PortalSignIn';
 import { readSSOReturnError, SSOReturnError } from '@/components/SSOReturnError';
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => ({ default: m.SetupWizard })));
@@ -345,10 +346,12 @@ export const Login: Component<LoginProps> = (props) => {
 
   const showFirstRunSetup = () => authStatus()?.hasAuthentication === false;
 
+  const portalSignInURL = () => authStatus()?.portalSignInURL?.trim() ?? '';
+
   const shouldShowLocalLogin = () => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('show_local') === 'true') return true;
-    return !authStatus()?.hideLocalLogin;
+    return !authStatus()?.hideLocalLogin && !portalSignInURL();
   };
 
   return (
@@ -424,6 +427,7 @@ export const Login: Component<LoginProps> = (props) => {
                 demoAutoLogin,
                 showLocalLogin: shouldShowLocalLogin(),
                 ssoProviders: ssoProviders(),
+                portalSignInURL: portalSignInURL(),
               }}
               helpRef={(element) => (loginHelp = element)}
             />
@@ -473,6 +477,7 @@ const LoginForm: Component<{
   demoAutoLogin: () => boolean;
   showLocalLogin: boolean;
   ssoProviders: SSOProviderInfo[];
+  portalSignInURL: string;
   helpRef: (element: HTMLAnchorElement) => void;
 }> = (props) => {
   const {
@@ -624,7 +629,12 @@ const LoginForm: Component<{
               </Show>
             </div>
           </Show>
-          <Show when={!showLocalLogin && !hasSSOProviders && !demoModeEnabled}>
+          <Show when={props.portalSignInURL && !showLocalLogin}>
+            <PortalSignIn url={props.portalSignInURL} />
+          </Show>
+          <Show
+            when={!showLocalLogin && !hasSSOProviders && !demoModeEnabled && !props.portalSignInURL}
+          >
             <div class="space-y-2 text-sm">
               <h2 class="font-semibold text-base-content">No sign-in options on this page</h2>
               <p class="text-muted">
@@ -790,15 +800,17 @@ const LoginForm: Component<{
               </span>
             </div>
           </Show>
-          <div class="border-t border-border pt-4 text-center">
-            <a
-              ref={props.helpRef}
-              href={TROUBLESHOOTING_DOC_URL}
-              class="inline-flex min-h-10 items-center rounded-sm px-1 text-xs font-medium text-blue-700 underline-offset-2 transition-colors hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 dark:text-blue-300 sm:min-h-9"
-            >
-              Can’t sign in?
-            </a>
-          </div>
+          <Show when={!props.portalSignInURL || showLocalLogin}>
+            <div class="border-t border-border pt-4 text-center">
+              <a
+                ref={props.helpRef}
+                href={TROUBLESHOOTING_DOC_URL}
+                class="inline-flex min-h-10 items-center rounded-sm px-1 text-xs font-medium text-blue-700 underline-offset-2 transition-colors hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 dark:text-blue-300 sm:min-h-9"
+              >
+                Can’t sign in?
+              </a>
+            </div>
+          </Show>
         </form>
       </div>
     </div>

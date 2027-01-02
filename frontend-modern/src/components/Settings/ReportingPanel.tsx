@@ -32,6 +32,7 @@ import {
   reportScheduleScopeLabel,
   type ReportSchedule,
 } from '@/components/Settings/reportingSchedulesModel';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { ResourcePicker } from './ResourcePicker';
 import { ReportingFormField as FormField } from './ReportingFormField';
 
@@ -361,7 +362,9 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                 <div class="space-y-1">
                   <h4 class="text-base font-semibold text-base-content">Scheduled reports</h4>
                   <p class="text-sm text-muted">
-                    Email reports on a schedule or save them on this server.
+                    {sessionCanReadSystemSettings()
+                      ? 'Email reports on a schedule or save them on this server.'
+                      : 'Email reports on a schedule.'}
                     <Show when={patrolDigestAvailable()}>
                       {' '}
                       A Patrol weekly summary can also be emailed: what Patrol checked, found,
@@ -556,7 +559,9 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                                   {formatReportScheduleTime(schedule.last_success_at)}
                                 </p>
                               </Show>
-                              <Show when={schedule.last_report_path}>
+                              <Show
+                                when={schedule.last_report_path && sessionCanReadSystemSettings()}
+                              >
                                 <p class="break-all">
                                   Last saved report on this server: {schedule.last_report_path}
                                 </p>

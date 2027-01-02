@@ -124,14 +124,17 @@ func resolvedEmailSubjectWithBranding(alertList []*alerts.Alert, branding EmailB
 	primary, count := validAlerts[0], len(validAlerts)
 	var prefix string
 	if normalized.SubjectPrefix != "" {
-		prefix = normalized.SubjectPrefix + " Alert " + resolvedAlertVerb(primary)
+		prefix = normalized.effectiveSubjectPrefix() + " Alert " + resolvedAlertVerb(primary)
 		if count > 1 {
-			prefix = fmt.Sprintf("%s Alerts %s (%d)", normalized.SubjectPrefix, resolvedGroupVerb(alertList), count)
+			prefix = fmt.Sprintf("%s Alerts %s (%d)", normalized.effectiveSubjectPrefix(), resolvedGroupVerb(alertList), count)
 		}
 	} else {
 		prefix = "Pulse alert " + resolvedAlertVerb(primary)
 		if count > 1 {
 			prefix = fmt.Sprintf("Pulse alerts %s (%d)", resolvedGroupVerb(alertList), count)
+		}
+		if normalized.ClientName != "" {
+			prefix = "[" + normalized.ClientName + "] " + prefix
 		}
 	}
 	return prefix + ": " + emailSubjectIdentities(alertList)

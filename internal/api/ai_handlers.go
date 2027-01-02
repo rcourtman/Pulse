@@ -589,6 +589,17 @@ func (h *AISettingsHandler) getConfig(ctx context.Context) *config.Config {
 	return defaultConfig
 }
 
+// requireAuthenticated checks the caller against the request organization's
+// config. API tokens are stored with the instance, so an organization's own
+// config cannot validate one: a token the route has already validated is
+// accepted here instead of being looked up again and refused.
+func (h *AISettingsHandler) requireAuthenticated(w http.ResponseWriter, r *http.Request) bool {
+	if getAPITokenRecordFromRequest(r) != nil {
+		return true
+	}
+	return CheckAuth(h.getConfig(r.Context()), w, r)
+}
+
 // GetPersistence returns the persistence for the current context
 func (h *AISettingsHandler) getPersistence(ctx context.Context) *config.ConfigPersistence {
 	mtPersistence, _, _, defaultPersistence, _, _ := h.stateRefs()
@@ -2815,7 +2826,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 	}
 
 	// Require admin authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -4123,7 +4134,7 @@ func (h *AISettingsHandler) HandleAnalyzeKubernetesCluster(w http.ResponseWriter
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -4847,7 +4858,7 @@ func (h *AISettingsHandler) HandleInvestigateAlert(w http.ResponseWriter, r *htt
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -5104,7 +5115,7 @@ func (h *AISettingsHandler) HandleOAuthDisconnect(w http.ResponseWriter, r *http
 	}
 
 	// Require admin authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6108,7 +6119,7 @@ func (h *AISettingsHandler) HandleForcePatrol(w http.ResponseWriter, r *http.Req
 	}
 
 	// Require admin authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6490,7 +6501,7 @@ func (h *AISettingsHandler) HandleAcknowledgeFinding(w http.ResponseWriter, r *h
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6604,7 +6615,7 @@ func (h *AISettingsHandler) HandleSnoozeFinding(w http.ResponseWriter, r *http.R
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6731,7 +6742,7 @@ func (h *AISettingsHandler) HandleResolveFinding(w http.ResponseWriter, r *http.
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6830,7 +6841,7 @@ func (h *AISettingsHandler) HandleSetFindingNote(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -6886,7 +6897,7 @@ func (h *AISettingsHandler) HandleDismissFinding(w http.ResponseWriter, r *http.
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7040,7 +7051,7 @@ func (h *AISettingsHandler) HandleSuppressFinding(w http.ResponseWriter, r *http
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7130,7 +7141,7 @@ func (h *AISettingsHandler) HandleClearAllFindings(w http.ResponseWriter, r *htt
 	}
 
 	// Require authentication (already wrapped by RequireAuth in router)
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7170,7 +7181,7 @@ func (h *AISettingsHandler) HandleGetFindingsHistory(w http.ResponseWriter, r *h
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7543,7 +7554,7 @@ func (h *AISettingsHandler) HandleGetSuppressionRules(w http.ResponseWriter, r *
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7571,7 +7582,7 @@ func (h *AISettingsHandler) HandleAddSuppressionRule(w http.ResponseWriter, r *h
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7658,7 +7669,7 @@ func (h *AISettingsHandler) HandleDeleteSuppressionRule(w http.ResponseWriter, r
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 
@@ -7716,7 +7727,7 @@ func (h *AISettingsHandler) HandleGetDismissedFindings(w http.ResponseWriter, r 
 	}
 
 	// Require authentication
-	if !CheckAuth(h.getConfig(r.Context()), w, r) {
+	if !h.requireAuthenticated(w, r) {
 		return
 	}
 

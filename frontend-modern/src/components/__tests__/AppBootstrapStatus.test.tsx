@@ -97,6 +97,21 @@ describe('AppBootstrapStatus', () => {
     expect(client.clearAuth).not.toHaveBeenCalled();
   });
 
+  it('says that the organization is suspended instead of blaming the connection', async () => {
+    client.apiFetch.mockImplementation(async (url: string) =>
+      url === '/api/state/summary'
+        ? jsonResponse(403, { error: 'org_suspended', message: 'Organization is suspended' })
+        : jsonResponse(200, {}),
+    );
+    render(() => <AppBootstrapStatus failed />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your organization is suspended' }),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    expect(screen.queryByText('Could not check your session')).toBeNull();
+  });
+
   it('tells a user without invitations who can grant access', async () => {
     refuseEveryOrganization();
     orgsApi.listMyInvitations.mockResolvedValue([]);

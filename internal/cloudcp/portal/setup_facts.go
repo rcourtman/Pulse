@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/workspaceorg"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rs/zerolog/log"
 )
@@ -20,6 +22,7 @@ type WorkspaceSetupFacts struct {
 	AgentTokenCount             *int
 	UnusedAgentTokenCount       *int
 	LastAgentSeenAt             *time.Time
+	OrgStatus                   string // set only when the workspace refuses its members and agents
 	AlertRouteCount             *int
 	DisabledAlertRouteCount     *int
 	ActiveCriticalAlertCount    *int
@@ -65,10 +68,61 @@ func readWorkspaceSetupFacts(tenantID, tenantDataDir, orgDir string) WorkspaceSe
 	}
 
 	facts.AgentCount, facts.AgentTokenCount, facts.UnusedAgentTokenCount, facts.LastAgentSeenAt = readAgentSetupFacts(tenantID, tenantDataDir, orgDir)
+	facts.OrgStatus = readOrgStatusFact(tenantID, tenantDataDir)
 	facts.AlertRouteCount, facts.DisabledAlertRouteCount = readAlertRouteFacts(orgDir)
 	facts.ActiveCriticalAlertCount, facts.ActiveWarningAlertCount, facts.ActiveAlertsUpdatedAt = readActiveAlertFacts(tenantDataDir, orgDir)
 	facts.ReportScheduleCount, facts.DisabledReportScheduleCount = readReportScheduleFacts(orgDir)
 	return facts
+}
+
+// readOrgStatusFact reports a suspension, which is separate from the workspace
+// state that the portal changes. An unreadable record stays unreported here; the
+// suspension command names it.
+func readOrgStatusFact(tenantID, tenantDataDir string) string {
+	workspace, err := workspaceorg.Open(tenantDataDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Warn().Err(err).Str("tenant_id", tenantID).Msg("cloudcp.portal.setup_facts: open workspace organization")
+		}
+		return ""
+	}
+	defer workspace.Close()
+	org, err := workspace.Read(tenantID)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Warn().Err(err).Str("tenant_id", tenantID).Msg("cloudcp.portal.setup_facts: read workspace organization")
+		}
+		return ""
+	}
+	switch status := models.NormalizeOrgStatus(org.Status); status {
+	case models.OrgStatusSuspended, models.OrgStatusPendingDeletion:
+		return string(status)
+	}
+	return ""
+}
+
+// readAgentReportTimes returns when each reporting machine was last heard from,
+// and the newest time for each token. The workspace saves these within seconds,
+// but it keeps a token's own last use in memory until something else changes the
+// token file, so that file alone made working agents look absent or long silent.
+func readAgentReportTimes(orgDir string) (map[string]time.Time, int) {
+	var entries map[string]config.HostContinuityEntry
+	if _, err := readMaybeEncryptedJSON(orgDir, "host_continuity.json", &entries); err != nil {
+		log.Warn().Err(err).Str("org_dir", orgDir).Msg("cloudcp.portal.setup_facts: read agent reports")
+		return nil, 0
+	}
+	byToken := make(map[string]time.Time, len(entries))
+	hosts := 0
+	for _, entry := range entries {
+		if !entry.RemovedAt.IsZero() || entry.LastSeen.IsZero() {
+			continue
+		}
+		hosts++
+		if tokenID := strings.TrimSpace(entry.TokenID); tokenID != "" && entry.LastSeen.After(byToken[tokenID]) {
+			byToken[tokenID] = entry.LastSeen
+		}
+	}
+	return byToken, hosts
 }
 
 func intPtr(value int) *int {
@@ -113,6 +167,7 @@ func readAgentSetupFacts(tenantID, tenantDataDir, orgDir string) (*int, *int, *i
 		return agentSetupTokenMatchesWorkspace(token, tenantID)
 	})
 
+	reportedByToken, reportingHosts := readAgentReportTimes(orgDir)
 	count := 0
 	tokenCount := 0
 	unusedCount := 0
@@ -122,15 +177,23 @@ func readAgentSetupFacts(tenantID, tenantDataDir, orgDir string) (*int, *int, *i
 			continue
 		}
 		tokenCount++
-		if tokens[i].LastUsedAt == nil {
+		seenAt := reportedByToken[strings.TrimSpace(tokens[i].ID)]
+		if used := tokens[i].LastUsedAt; used != nil && used.After(seenAt) {
+			seenAt = *used
+		}
+		if seenAt.IsZero() {
 			unusedCount++
 			continue
 		}
 		count++
-		if lastSeen == nil || tokens[i].LastUsedAt.After(*lastSeen) {
-			seenAt := tokens[i].LastUsedAt.UTC()
+		if lastSeen == nil || seenAt.After(*lastSeen) {
+			seenAt = seenAt.UTC()
 			lastSeen = &seenAt
 		}
+	}
+	// Several machines can share one install token.
+	if count > 0 && reportingHosts > count {
+		count = reportingHosts
 	}
 	return intPtr(count), intPtr(tokenCount), intPtr(unusedCount), lastSeen
 }

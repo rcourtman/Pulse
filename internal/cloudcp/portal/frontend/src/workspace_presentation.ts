@@ -1,7 +1,8 @@
 import type { PortalWorkspaceSummary } from './types';
 import { getPortalServerDate } from './server_clock';
 
-export type WorkspaceHealthState = 'healthy' | 'stale' | 'checking' | 'unhealthy';
+export type PortalWorkspaceAction = 'suspend' | 'resume' | 'delete';
+export type WorkspaceHealthState = 'paused' | 'healthy' | 'stale' | 'checking' | 'unhealthy';
 export type WorkspaceSetupState = 'ready' | 'setup_path' | 'install_agents' | 'configure_outputs' | 'review';
 export type WorkspaceSetupStepID = 'workspace' | 'agent' | 'alerts' | 'reports' | 'access';
 export type WorkspaceSetupStepTone = 'done' | 'next' | 'pending' | 'blocked' | 'available';
@@ -26,6 +27,49 @@ export interface WorkspaceSetupGuide {
   primaryAction: 'open' | 'install' | 'outputs' | 'access' | 'review';
   primaryLabel: string;
   diagnostics: string[];
+}
+
+// Pausing is the workspace state an owner or admin sets here. A suspension is set
+// on the server and refuses the client's people and agents.
+export function isWorkspaceSuspended(workspace: PortalWorkspaceSummary): boolean {
+  return workspace.org_status === 'suspended' || workspace.org_status === 'pending_deletion';
+}
+
+export function workspaceStateLabel(workspace: PortalWorkspaceSummary): string {
+  var state = String(workspace.state || '');
+  if (state === 'active' || state === 'suspended') {
+    if (workspace.org_status === 'suspended') return 'Suspended';
+    if (workspace.org_status === 'pending_deletion') return 'Deletion requested';
+    return state === 'active' ? 'Active' : 'Paused';
+  }
+  return state.charAt(0).toUpperCase() + state.slice(1);
+}
+
+export function workspaceActions(workspace: PortalWorkspaceSummary): PortalWorkspaceAction[] {
+  if (workspace.state === 'active') return ['suspend'];
+  if (workspace.state === 'suspended') return ['resume', 'delete'];
+  if (workspace.state === 'failed') return ['delete'];
+  return [];
+}
+
+export function workspaceActionConfirmation(action: PortalWorkspaceAction, entity: string, name: string): string {
+  if (action === 'suspend') {
+    return 'Pause ' + entity + ' "' + name + '"?\n\nIt can\'t be opened from here, and health checks and upgrades stop until you resume it. Its agents keep reporting and it can still send alerts.';
+  }
+  if (action === 'resume') return 'Resume ' + entity + ' "' + name + '"?';
+  return 'Delete ' + entity + ' "' + name + '"?\n\nIts monitoring stops now. You can\'t undo this here. Remove its agents from their machines too.';
+}
+
+function suspendedCopy(workspace: PortalWorkspaceSummary, entity: string): string {
+  return workspace.org_status === 'pending_deletion'
+    ? 'Deletion was requested inside this ' + entity + '. Its people and agents are refused.'
+    : 'This ' + entity + ' is suspended. Its people and agents are refused, and its data is kept.';
+}
+
+export function workspaceParkedCopy(workspace: PortalWorkspaceSummary, entity: string): string {
+  if (isWorkspaceSuspended(workspace)) return suspendedCopy(workspace, entity);
+  if (workspace.state === 'suspended') return 'This ' + entity + ' is paused. Health checks and upgrades are off. Its agents keep reporting.';
+  return '';
 }
 
 function parseTimestampMs(value?: string): number | null {
@@ -63,6 +107,8 @@ export function isWorkspaceHealthCheckStale(workspace: PortalWorkspaceSummary, n
 }
 
 export function workspaceHealthState(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceHealthState {
+  // Only active workspaces are checked, so an older result says nothing now.
+  if (workspace.state === 'suspended') return 'paused';
   var baseStatus: 'healthy' | 'checking' | 'unhealthy';
   if (workspace.health_status === 'healthy' || workspace.health_status === 'checking' || workspace.health_status === 'unhealthy') {
     baseStatus = workspace.health_status;
@@ -83,7 +129,8 @@ export function workspaceStatusCopy(workspace: PortalWorkspaceSummary, now = get
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
   var checkAge = workspaceHealthCheckAge(workspace, now);
-  if (state === 'suspended') return 'This workspace is suspended.';
+  var parked = workspaceParkedCopy(workspace, 'workspace');
+  if (parked) return parked;
   if (state === 'failed') return 'This workspace is in a failed state.';
   if (state === 'canceled') return 'This workspace is canceled. Review billing before continuing setup.';
   if (state !== 'active') return 'This workspace is ' + (state || 'in an unknown state') + '. Review its state before continuing setup.';
@@ -111,6 +158,7 @@ export function workspaceHealthLabel(workspace: PortalWorkspaceSummary, now = ge
   if (status === 'stale') {
     return checkAge ? 'Stale · ' + checkAge : 'Stale';
   }
+  if (status === 'paused') return 'Not checked';
   if (status === 'healthy') return 'Healthy';
   if (status === 'unhealthy') return 'Unhealthy';
   return 'Checking';
@@ -130,13 +178,14 @@ export function workspaceHealthTitle(workspace: PortalWorkspaceSummary, now = ge
   if (status === 'unhealthy') {
     return checkAge ? 'Unhealthy · checked ' + checkAge + ' ago' : 'Unhealthy';
   }
+  if (status === 'paused') return 'Not checked while paused';
   return 'Health check pending';
 }
 
 export function workspaceRowNote(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
-  if (state === 'suspended') return 'Suspended';
+  if (state === 'suspended' || (state === 'active' && isWorkspaceSuspended(workspace))) return workspaceStateLabel(workspace);
   if (state === 'failed') return 'Failed';
   if (state !== 'active') return state === 'canceled' ? 'Canceled' : 'Review state';
   if (status === 'checking') return 'Health check pending';
@@ -210,7 +259,7 @@ function explicitSetupStatus(workspace: PortalWorkspaceSummary): WorkspaceSetupS
 export function workspaceSetupState(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceSetupState {
   var state = String(workspace.state || '');
   var health = workspaceHealthState(workspace, now);
-  if (state !== 'active' || health === 'unhealthy' || health === 'stale') return 'review';
+  if (state !== 'active' || isWorkspaceSuspended(workspace) || health === 'unhealthy' || health === 'stale') return 'review';
   if (health === 'checking') return 'setup_path';
 
   var knowsAgentCount = hasNumber(workspace.agent_count);
@@ -241,7 +290,7 @@ export function workspaceSetupLabel(workspace: PortalWorkspaceSummary, now = get
     case 'configure_outputs':
       return 'Configure outputs';
     case 'review':
-      return 'Review';
+      return isWorkspaceSuspended(workspace) || workspace.state === 'suspended' ? 'On hold' : 'Review';
     default:
       return 'Setup path';
   }
@@ -426,6 +475,9 @@ export function workspaceOutputsActionLabel(workspace: PortalWorkspaceSummary): 
 export function workspaceGuidanceCopy(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
+  if (isWorkspaceSuspended(workspace)) {
+    return 'This is set on the server that runs Pulse, not here. Resuming does not lift it.';
+  }
   if (state === 'active' && status === 'healthy') {
     return workspaceSetupNextStep(workspace, now);
   }
@@ -436,10 +488,10 @@ export function workspaceGuidanceCopy(workspace: PortalWorkspaceSummary, now = g
     return 'This workspace is active. The latest health check is still pending, but the workspace can still own agent install commands.';
   }
   if (status === 'unhealthy') {
-    return 'The latest health check is unhealthy. Review the current state before suspending or deleting this workspace.';
+    return 'The latest health check is unhealthy. Review the current state before pausing or deleting this workspace.';
   }
   if (state === 'suspended') {
-    return 'This workspace is suspended. The remaining destructive action here is deletion.';
+    return 'Resume it to open it and restart health checks and upgrades. Delete it if the client has left.';
   }
   return 'Review the current workspace state before taking action on this workspace.';
 }

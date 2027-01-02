@@ -19,6 +19,7 @@ type BootstrapWorkspace struct {
 	AgentTokenCount             *int   `json:"agent_token_count,omitempty"`
 	UnusedAgentTokenCount       *int   `json:"unused_agent_token_count,omitempty"`
 	LastAgentSeenAt             string `json:"last_agent_seen_at,omitempty"`
+	OrgStatus                   string `json:"org_status,omitempty"`
 	AlertRouteCount             *int   `json:"alert_route_count,omitempty"`
 	DisabledAlertRouteCount     *int   `json:"disabled_alert_route_count,omitempty"`
 	ActiveCriticalAlertCount    *int   `json:"active_critical_alert_count,omitempty"`
@@ -137,6 +138,7 @@ func BuildBootstrapDataWithEnvironment(authenticated bool, email string, account
 				AgentTokenCount:             workspace.AgentTokenCount,
 				UnusedAgentTokenCount:       workspace.UnusedAgentTokenCount,
 				LastAgentSeenAt:             lastAgentSeenAt,
+				OrgStatus:                   workspace.OrgStatus,
 				AlertRouteCount:             workspace.AlertRouteCount,
 				DisabledAlertRouteCount:     workspace.DisabledAlertRouteCount,
 				ActiveCriticalAlertCount:    workspace.ActiveCriticalAlertCount,

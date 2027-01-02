@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertAppriseDestinationsSection } from './AlertAppriseDestinationsSection';
@@ -53,6 +54,24 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(
       screen.getByRole('option', { name: 'Warnings and critical alerts' }),
     ).toBeInTheDocument();
+  });
+
+  it('offers only an Apprise server to an organization admin', () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, patrolRun: false } as never,
+    });
+    try {
+      renderSection(makeConfig({ mode: 'http', serverUrl: 'https://apprise.example' }));
+      expect(screen.queryByRole('option', { name: 'Local Apprise CLI' })).not.toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Remote Apprise API' })).toBeInTheDocument();
+      cleanup();
+      // A command-line setup the server's administrator saved stays readable.
+      renderSection(makeConfig({ mode: 'cli' }));
+      expect(screen.getByRole('option', { name: 'Local Apprise CLI' })).toBeInTheDocument();
+    } finally {
+      syncSessionSettingsCapabilities({ requiresAuth: false });
+    }
   });
 
   it('associates visible labels with HTTP mode fields and touch-sizes the TLS checkbox', () => {

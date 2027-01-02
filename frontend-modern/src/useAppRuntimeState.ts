@@ -32,6 +32,8 @@ import {
   setOrgID as setSelectedOrgID,
 } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
+import { confirmOrganizationSwitch } from '@/components/shared/useUnsavedChangesGuard';
+import { isOrgSuspended } from '@/utils/orgUtils';
 import { showToast } from '@/utils/toast';
 import { updateStore } from '@/stores/updates';
 import { useAlertsActivation } from '@/stores/alertsActivation';
@@ -48,6 +50,7 @@ import {
   type ThemePreference,
 } from '@/utils/theme';
 import { initKioskMode, getPulseWebSocketUrl } from '@/utils/url';
+import { ORGANIZATION_LINK_PARAM } from '@/routing/resourceLinks';
 import { syncKioskMode } from '@/hooks/useKioskMode';
 import {
   isHostedModeEnabled,
@@ -523,6 +526,18 @@ export const useAppRuntimeState = () => {
     void aiAvailabilityStore.refreshEnabledFromServer();
   };
 
+  const takeLinkedOrganization = (): string | null => {
+    const url = new URL(window.location.href);
+    const linked = url.searchParams.get(ORGANIZATION_LINK_PARAM);
+    if (linked === null) return null;
+    url.searchParams.delete(ORGANIZATION_LINK_PARAM);
+    window.history.replaceState(window.history.state, '', url);
+    // The router read the address before this. Without the event its next
+    // change to the query puts the parameter back.
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    return linked;
+  };
+
   const loadOrganizations = async () => {
     const read = ++organizationListRead;
     const isCurrent = () => read === organizationListRead && !needsAuth();
@@ -609,8 +624,15 @@ export const useAppRuntimeState = () => {
 
       // The server lists its landing workspace first, including for Community
       // clients on hosted runtimes. Prefer the current selection if listed.
-      const selected = wsStore() ? activeOrgID() : getSelectedOrgID();
-      const target = fetched.find((org) => org.id === selected) ?? fetched[0];
+      // A notification link names the organization it is about, once: later
+      // switches and reloads keep the reader's own choice.
+      const linked = takeLinkedOrganization();
+      const current = wsStore() ? activeOrgID() : getSelectedOrgID();
+      const selected = fetched.some((org) => org.id === linked) ? linked : current;
+      const target =
+        fetched.find((org) => org.id === selected) ??
+        fetched.find((org) => !isOrgSuspended(org)) ??
+        fetched[0];
       applyChoices(fetched, target.id);
     } catch (error) {
       if (!isCurrent()) return;
@@ -634,6 +656,11 @@ export const useAppRuntimeState = () => {
       showToast('error', 'Organization no longer exists');
       return;
     }
+    if (organizations().some((org) => org.id === nextOrgID && isOrgSuspended(org))) {
+      showToast('error', 'That organization is suspended and cannot be opened');
+      return;
+    }
+    if (!confirmOrganizationSwitch()) return;
 
     try {
       batch(() => activateOrganization(nextOrgID));
@@ -786,15 +813,26 @@ export const useAppRuntimeState = () => {
       void loadOrganizations();
     };
 
+    const handleSelectionRequested = async (orgID?: string) => {
+      if (!orgID || !wsStore() || needsAuth()) return;
+      // A new organization is not a choice until the list has been read again.
+      if (!organizations().some((org) => org.id === orgID) || orgsLoading()) {
+        await loadOrganizations();
+      }
+      handleOrgSwitch(orgID);
+    };
+
     eventBus.on('theme_changed', handleRemoteThemeChange);
     eventBus.on('websocket_reconnected', handleWebSocketReconnected);
     eventBus.on('organizations_changed', handleOrganizationsChanged);
+    eventBus.on('organization_selection_requested', handleSelectionRequested);
 
     onCleanup(() => {
       mediaQuery.removeEventListener('change', systemThemeListener);
       eventBus.off('theme_changed', handleRemoteThemeChange);
       eventBus.off('websocket_reconnected', handleWebSocketReconnected);
       eventBus.off('organizations_changed', handleOrganizationsChanged);
+      eventBus.off('organization_selection_requested', handleSelectionRequested);
     });
   });
 
@@ -803,7 +841,9 @@ export const useAppRuntimeState = () => {
     const justLoggedOut = localStorage.getItem('just_logged_out');
 
     try {
-      const securityResponse = await apiFetch('/api/security/status');
+      const securityResponse = await apiFetch('/api/security/status', {
+        recoverDefaultOrg: true,
+      });
 
       if (securityResponse.status === 401) {
         logger.warn(

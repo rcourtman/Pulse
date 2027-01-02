@@ -11,6 +11,10 @@ const roleBadgeClasses: Record<OrganizationRole, string> = {
 
 export const normalizeRole = (role: OrganizationRole): OrganizationRole => role;
 
+// The server refuses every read of these, so selecting one leads nowhere.
+export const isOrgSuspended = (org: Organization): boolean =>
+  org.status === 'suspended' || org.status === 'pending_deletion';
+
 export const canManageOrg = (org: Organization | null, currentUser?: string): boolean => {
   if (!org || !currentUser) return false;
   if (org.ownerUserId === currentUser) return true;
@@ -50,3 +54,7 @@ export const formatOrgDate = (value?: string): string => {
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString();
 };
+
+/** Portal accounts have opaque user IDs, so name a member by email when the server sends one. */
+export const memberLabel = (member: { userId: string; email?: string }): string =>
+  member.email?.trim() || member.userId;

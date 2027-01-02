@@ -836,7 +836,7 @@ describe('shell view', function() {
     );
 
     expect(html).toContain('Paused Workspace');
-    expect(html).toContain('Suspended');
+    expect(html).toContain('>Paused<');
     expect(html).toContain('data-can-manage="false"');
   });
 
@@ -869,7 +869,7 @@ describe('shell view', function() {
       })
     );
 
-    expect(html).toContain('Suspended');
+    expect(html).toContain('>Paused<');
     expect(html).toContain('Paused Workspace');
     expect(html).not.toContain('Active workspaces look clear for routine use.');
   });
@@ -1010,9 +1010,9 @@ describe('shell view', function() {
       })
     );
 
-    expect(html).toContain('Suspended');
-    expect(html).toContain('This client is suspended.');
-    expect(html).not.toContain('This workspace is suspended.');
+    expect(html).toContain('>Paused<');
+    expect(html).toContain('This client is paused.');
+    expect(html).not.toContain('This workspace is paused.');
     expect(html).toContain('Add client');
     expect(html).toContain('Paused Workspace');
   });

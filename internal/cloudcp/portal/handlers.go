@@ -31,6 +31,7 @@ type workspaceSummaryItem struct {
 	AgentTokenCount             *int                 `json:"agent_token_count,omitempty"`
 	UnusedAgentTokenCount       *int                 `json:"unused_agent_token_count,omitempty"`
 	LastAgentSeenAt             *time.Time           `json:"last_agent_seen_at,omitempty"`
+	OrgStatus                   string               `json:"org_status,omitempty"`
 	AlertRouteCount             *int                 `json:"alert_route_count,omitempty"`
 	DisabledAlertRouteCount     *int                 `json:"disabled_alert_route_count,omitempty"`
 	ActiveCriticalAlertCount    *int                 `json:"active_critical_alert_count,omitempty"`
@@ -144,6 +145,7 @@ func HandlePortalDashboardWithSetupFacts(reg *registry.TenantRegistry, setupFact
 				AgentTokenCount:             facts.AgentTokenCount,
 				UnusedAgentTokenCount:       facts.UnusedAgentTokenCount,
 				LastAgentSeenAt:             facts.LastAgentSeenAt,
+				OrgStatus:                   facts.OrgStatus,
 				AlertRouteCount:             facts.AlertRouteCount,
 				DisabledAlertRouteCount:     facts.DisabledAlertRouteCount,
 				ActiveCriticalAlertCount:    facts.ActiveCriticalAlertCount,
@@ -156,7 +158,7 @@ func HandlePortalDashboardWithSetupFacts(reg *registry.TenantRegistry, setupFact
 			})
 
 			resp.Summary.Total++
-			if factCountIsPositive(facts.ActiveCriticalAlertCount) {
+			if !workspaceIsParked(string(t.State), facts.OrgStatus) && factCountIsPositive(facts.ActiveCriticalAlertCount) {
 				resp.Summary.Critical++
 			}
 
@@ -261,8 +263,20 @@ func portalWorkspaceDisplayName(t *registry.Tenant) string {
 	return t.ID
 }
 
+// workspaceIsParked reports a workspace someone paused or suspended. Its alerts
+// are old or expected (its agents are refused), so it must not lead the list or
+// count as a client with a problem.
+func workspaceIsParked(state, orgStatus string) bool {
+	return state == string(registry.TenantStateSuspended) || orgStatus != ""
+}
+
 func sortWorkspaceSummaries(workspaces []workspaceSummaryItem) {
 	sort.SliceStable(workspaces, func(i, j int) bool {
+		leftParked := workspaceIsParked(string(workspaces[i].State), workspaces[i].OrgStatus)
+		rightParked := workspaceIsParked(string(workspaces[j].State), workspaces[j].OrgStatus)
+		if leftParked != rightParked {
+			return rightParked
+		}
 		leftCritical := derefInt(workspaces[i].ActiveCriticalAlertCount)
 		rightCritical := derefInt(workspaces[j].ActiveCriticalAlertCount)
 		if leftCritical != rightCritical {

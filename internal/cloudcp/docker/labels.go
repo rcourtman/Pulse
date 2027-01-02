@@ -12,6 +12,10 @@ type TenantRuntimeRoutingContract struct {
 	PublicURL string
 	// ProviderHosted says the runtime must carry the provider client marker.
 	ProviderHosted bool
+	// TenantName and ReportBrand are baked into the container's environment when
+	// it is created, so a change only reaches a client by recreating it.
+	TenantName  string
+	ReportBrand TenantReportBrandConfig
 }
 
 // CanonicalTenantRuntimeRouting derives the canonical hosted route host and

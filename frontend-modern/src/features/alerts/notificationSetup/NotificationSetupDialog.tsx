@@ -18,9 +18,11 @@ import {
   getAlertDestinationSeverityLabel,
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
+  getWebhookSaveRefusal,
 } from '@/utils/alertDestinationsPresentation';
 import { getAlertEmailBlockingIssue } from '@/utils/alertEmailPresentation';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { getOrgID } from '@/utils/apiClient';
 import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { logger } from '@/utils/logger';
@@ -253,7 +255,11 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       if (!current()) return;
       logger.error('Failed to save the alert destination');
       const reason = getAPIWriteRefusalReason(error);
-      showProblem(reason ? `Not saved. ${reason}` : UNCONFIRMED);
+      showProblem(
+        reason
+          ? `Not saved. ${getWebhookSaveRefusal(reason, sessionCanReadSystemSettings())}`
+          : UNCONFIRMED,
+      );
     } finally {
       if (current()) setBusy(false);
     }

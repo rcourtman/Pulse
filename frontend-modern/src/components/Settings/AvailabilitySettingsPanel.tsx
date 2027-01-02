@@ -1,5 +1,13 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { Show, createEffect, createMemo, createSignal, onMount, type Component } from 'solid-js';
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type Component,
+} from 'solid-js';
 import type { Resource } from '@/types/resource';
 import { isAgentlessAvailabilityResource } from '@/features/standalone/standalonePageModel';
 import { useLocation, useNavigate } from '@solidjs/router';
@@ -23,7 +31,10 @@ import {
   type AvailabilityTarget,
   type AvailabilityTargetKind,
 } from '@/api/availabilityTargets';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { getOrgID } from '@/utils/apiClient';
+import { normalizeOrgScope } from '@/utils/orgScope';
 import { AvailabilityTargetSlot } from './ConnectionEditor/CredentialSlots/AvailabilityTargetSlot';
 import {
   buildAvailabilitySettingsPath,
@@ -55,7 +66,7 @@ type AvailabilityDialogState =
 const sortTargets = (targets: readonly AvailabilityTarget[]): AvailabilityTarget[] =>
   [...targets].sort((left, right) => left.name.localeCompare(right.name));
 
-export const AvailabilitySettingsPanel: Component = () => {
+const AvailabilitySettingsContent: Component = () => {
   const now = useRelativeTimeNow();
   const location = useLocation();
   const navigate = useNavigate();
@@ -491,5 +502,17 @@ export const AvailabilitySettingsPanel: Component = () => {
         }}
       </Show>
     </div>
+  );
+};
+
+// Checks belong to one organization. A new selection starts over, so the last
+// one's checks, and a reply still on its way for them, cannot stay on the page.
+export const AvailabilitySettingsPanel: Component = () => {
+  const [organization, setOrganization] = createSignal(normalizeOrgScope(getOrgID()));
+  onCleanup(eventBus.on('org_switched', (orgID) => setOrganization(normalizeOrgScope(orgID))));
+  return (
+    <Show keyed when={organization()}>
+      <AvailabilitySettingsContent />
+    </Show>
   );
 };

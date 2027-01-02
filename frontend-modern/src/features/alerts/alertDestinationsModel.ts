@@ -11,10 +11,13 @@ import type { UIAppriseConfig, UIEmailConfig } from './types';
 
 export function normalizeAppriseConfig(
   config: Partial<AppriseConfig> | null | undefined,
+  { commandLineAllowed = true }: { commandLineAllowed?: boolean } = {},
 ): UIAppriseConfig {
+  // Start unconfigured organizations on the delivery mode they can save.
+  const unused = !config?.enabled && !config?.targets?.length;
   return {
     enabled: config?.enabled ?? false,
-    mode: config?.mode === 'http' ? 'http' : 'cli',
+    mode: config?.mode === 'http' || (!commandLineAllowed && unused) ? 'http' : 'cli',
     targetsText: formatAppriseTargets(config?.targets),
     cliPath: config?.cliPath || 'apprise',
     timeoutSeconds:

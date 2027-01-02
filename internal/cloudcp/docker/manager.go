@@ -68,6 +68,32 @@ type TenantReportBrandConfig struct {
 	LogoFormat  string
 }
 
+const (
+	tenantNameEnv             = "PULSE_TENANT_NAME"
+	reportBrandDisplayNameEnv = "PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME"
+	reportBrandLogoPathEnv    = "PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH"
+	reportBrandLogoBase64Env  = "PULSE_REPORT_PROVIDER_BRAND_LOGO_BASE64"
+	reportBrandLogoFormatEnv  = "PULSE_REPORT_PROVIDER_BRAND_LOGO_FORMAT"
+)
+
+func (c TenantReportBrandConfig) trimmed() TenantReportBrandConfig {
+	return TenantReportBrandConfig{
+		DisplayName: strings.TrimSpace(c.DisplayName),
+		LogoPath:    strings.TrimSpace(c.LogoPath),
+		LogoBase64:  strings.TrimSpace(c.LogoBase64),
+		LogoFormat:  strings.TrimSpace(c.LogoFormat),
+	}
+}
+
+func reportBrandFromEnv(env []string) TenantReportBrandConfig {
+	return TenantReportBrandConfig{
+		DisplayName: envValue(env, reportBrandDisplayNameEnv),
+		LogoPath:    envValue(env, reportBrandLogoPathEnv),
+		LogoBase64:  envValue(env, reportBrandLogoBase64Env),
+		LogoFormat:  envValue(env, reportBrandLogoFormatEnv),
+	}.trimmed()
+}
+
 // Manager orchestrates Docker containers for tenant lifecycle.
 type Manager struct {
 	cli *client.Client
@@ -89,6 +115,9 @@ type RuntimeContainerInfo struct {
 	PublicURL  string
 	// ProviderHosted reports whether the container carries the provider client marker.
 	ProviderHosted bool
+	// TenantName and ReportBrand are what the container was created with.
+	TenantName  string
+	ReportBrand TenantReportBrandConfig
 }
 
 type DiskUsageClass struct {
@@ -198,6 +227,8 @@ func (m *Manager) DesiredRuntimeRouting(tenantID string) TenantRuntimeRoutingCon
 	}
 	routing := CanonicalTenantRuntimeRouting(tenantID, m.cfg.BaseDomain)
 	routing.ProviderHosted = m.cfg.ProviderHosted
+	routing.TenantName = tenantDisplayNameFor(m.cfg, tenantID)
+	routing.ReportBrand = m.cfg.TenantReportBrand.trimmed()
 	return routing
 }
 
@@ -634,6 +665,13 @@ func (m *Manager) CreateAndStart(ctx context.Context, tenantID, tenantDataDir st
 		return "", fmt.Errorf("prepare tenant runtime mounts for %s: %w", tenantID, err)
 	}
 
+	// Without a container, no later cleanup knows about the network. Docker has
+	// room for about 30 by default, so each one left behind costs a client.
+	defer func() {
+		if err != nil && containerID == "" {
+			m.removeUnusedTenantNetwork(tenantID)
+		}
+	}()
 	tenantNetworkName, err := m.ensureTenantNetwork(ctx, tenantID)
 	if err != nil {
 		return "", err
@@ -809,7 +847,7 @@ func tenantEnvForRuntime(tenantID, tenantName, baseDomain, trialActivationPublic
 		fmt.Sprintf("%s=%s", immutableOwnershipPathsEnv, strings.Join(tenantImmutableOwnershipPaths(), ":")),
 	}
 	if name := strings.TrimSpace(tenantName); name != "" {
-		env = append(env, "PULSE_TENANT_NAME="+name)
+		env = append(env, tenantNameEnv+"="+name)
 	}
 	if routing.PublicURL != "" {
 		env = append(env, "PULSE_PUBLIC_URL="+routing.PublicURL)
@@ -827,16 +865,16 @@ func tenantEnvForRuntime(tenantID, tenantName, baseDomain, trialActivationPublic
 		env = append(env, "PULSE_TRUSTED_PROXY_CIDRS="+strings.Join(trustedProxyCIDRs, ","))
 	}
 	if value := strings.TrimSpace(reportBrand.DisplayName); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME="+value)
+		env = append(env, reportBrandDisplayNameEnv+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoPath); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH="+value)
+		env = append(env, reportBrandLogoPathEnv+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoBase64); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_BASE64="+value)
+		env = append(env, reportBrandLogoBase64Env+"="+value)
 	}
 	if value := strings.TrimSpace(reportBrand.LogoFormat); value != "" {
-		env = append(env, "PULSE_REPORT_PROVIDER_BRAND_LOGO_FORMAT="+value)
+		env = append(env, reportBrandLogoFormatEnv+"="+value)
 	}
 	return env
 }
@@ -1070,19 +1108,13 @@ func (m *Manager) Start(ctx context.Context, containerID string) error {
 	return err
 }
 
-// Remove removes a stopped tenant container.
+// Remove removes a stopped tenant container and keeps the tenant's network. A
+// rollout uses it while the tenant's other container is stopped or already
+// serving on that network, and a container cannot start again without it.
 func (m *Manager) Remove(ctx context.Context, containerID string) error {
-	networkNames := m.tenantNetworkNamesForContainer(ctx, containerID)
 	_, err := m.cli.ContainerRemove(ctx, containerID, client.ContainerRemoveOptions{
 		Force: true,
 	})
-	if err == nil {
-		for _, networkName := range networkNames {
-			if removeErr := m.removeTenantNetwork(ctx, networkName); removeErr != nil {
-				log.Warn().Err(removeErr).Str("network", networkName).Msg("Failed to remove tenant runtime network")
-			}
-		}
-	}
 	return err
 }
 
@@ -1136,6 +1168,32 @@ func (m *Manager) removeTenantNetwork(ctx context.Context, networkName string) e
 		return fmt.Errorf("remove tenant network %q: %w", networkName, err)
 	}
 	return nil
+}
+
+// removeUnusedTenantNetwork removes this tenant's own network after its container
+// could not be created. Docker lets a network go that only a stopped container
+// uses, so it stays while the tenant has any other container. The caller's context
+// may already be over.
+func (m *Manager) removeUnusedTenantNetwork(tenantID string) {
+	if !m.cfg.IsolateTenantNetworks {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	networkName := m.tenantNetworkName(tenantID)
+	if !m.isTenantNetwork(ctx, networkName, tenantID) {
+		return
+	}
+	others, err := m.cli.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Filters: client.Filters{}.Add("label", "pulse.tenant.id="+tenantID),
+	})
+	if err != nil || len(others.Items) > 0 {
+		return
+	}
+	if _, err := m.cli.NetworkRemove(ctx, networkName, client.NetworkRemoveOptions{}); err != nil && !errdefs.IsNotFound(err) {
+		log.Warn().Err(err).Str("network", networkName).Msg("Failed to remove unused tenant network")
+	}
 }
 
 func (m *Manager) disconnectSupportContainersFromTenantNetwork(ctx context.Context, networkName string) error {
@@ -1218,11 +1276,17 @@ func (m *Manager) Inspect(ctx context.Context, containerIDOrName string) (*Runti
 		publicURL = envValue(inspect.Config.Env, "PULSE_PUBLIC_URL")
 	}
 	providerHosted := false
+	tenantName := ""
+	reportBrand := TenantReportBrandConfig{}
 	if inspect.Config != nil {
+		tenantName = strings.TrimSpace(envValue(inspect.Config.Env, tenantNameEnv))
+		reportBrand = reportBrandFromEnv(inspect.Config.Env)
 		providerHosted = envValue(inspect.Config.Env, pkglicensing.ProviderHostedRuntimeEnvVar) == "true"
 	}
 	return &RuntimeContainerInfo{
 		ProviderHosted: providerHosted,
+		TenantName:     tenantName,
+		ReportBrand:    reportBrand,
 		ID:             inspect.ID,
 		Name:           strings.TrimPrefix(strings.TrimSpace(inspect.Name), "/"),
 		ImageRef:       imageRef,
@@ -1236,12 +1300,21 @@ func (m *Manager) Inspect(ctx context.Context, containerIDOrName string) (*Runti
 	}, nil
 }
 
-// StopAndRemove stops then removes a tenant container.
+// StopAndRemove stops then removes a tenant container and the tenant's network.
 func (m *Manager) StopAndRemove(ctx context.Context, containerID string) error {
 	if err := m.Stop(ctx, containerID); err != nil {
 		log.Warn().Err(err).Str("container_id", containerID).Msg("Failed to stop container, forcing remove")
 	}
-	return m.Remove(ctx, containerID)
+	networkNames := m.tenantNetworkNamesForContainer(ctx, containerID)
+	if err := m.Remove(ctx, containerID); err != nil {
+		return err
+	}
+	for _, networkName := range networkNames {
+		if err := m.removeTenantNetwork(ctx, networkName); err != nil {
+			log.Warn().Err(err).Str("network", networkName).Msg("Failed to remove tenant runtime network")
+		}
+	}
+	return nil
 }
 
 // HealthCheck performs an HTTP health check against a running container.

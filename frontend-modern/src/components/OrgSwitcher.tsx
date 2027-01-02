@@ -3,6 +3,7 @@ import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import type { Organization } from '@/api/orgs';
 import type { OrganizationListIssue } from '@/useAppRuntimeState';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { isOrgSuspended } from '@/utils/orgUtils';
 import { Button } from '@/components/shared/Button';
 
 interface OrgSwitcherProps {
@@ -18,6 +19,17 @@ interface OrgSwitcherProps {
 export function OrgSwitcher(props: OrgSwitcherProps) {
   const organizationName = (org: Organization) => org.displayName || org.id;
   const nameKey = (org: Organization) => organizationName(org).trim().replace(/\s+/g, ' ');
+  // The server lists organizations by ID, which says nothing about a name that
+  // was typed or changed later. A long list is only usable in name order.
+  const sortedOrgs = createMemo(() =>
+    [...props.orgs].sort(
+      (left, right) =>
+        nameKey(left).localeCompare(nameKey(right), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        }) || left.id.localeCompare(right.id),
+    ),
+  );
   const nameCounts = createMemo(() => {
     const counts = new Map<string, number>();
     for (const org of props.orgs) {
@@ -97,14 +109,23 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
               aria-label="Organization"
               value={props.selectedOrgId}
               disabled={Boolean(props.loading)}
-              onChange={(event) => props.onChange(event.currentTarget.value)}
+              onChange={(event) => {
+                const select = event.currentTarget;
+                props.onChange(select.value);
+                // A switch can be refused, for example to keep unsaved edits.
+                select.value = props.selectedOrgId;
+              }}
             >
-              <For each={props.orgs}>
+              <For each={sortedOrgs()}>
                 {(org) => (
-                  <option value={org.id}>
+                  <option
+                    value={org.id}
+                    disabled={isOrgSuspended(org) && org.id !== props.selectedOrgId}
+                  >
                     {needsIdentity(org)
                       ? `${organizationName(org)} (${org.id})`
                       : organizationName(org)}
+                    {isOrgSuspended(org) ? ' (suspended)' : ''}
                   </option>
                 )}
               </For>
