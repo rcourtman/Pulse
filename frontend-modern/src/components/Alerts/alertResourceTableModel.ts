@@ -424,11 +424,42 @@ export function getAlertResourceMetricDelayOverride(
 const STEADY_METRIC_DELAY_SECONDS = 300;
 const STEADY_METRICS = new Set(['cpu', 'memory', 'temperature', 'disktemperature']);
 
+// Mirrors CanonicalResourceTypeKeys in internal/alerts/config/identity.go: a
+// type without its own wait for a metric uses the first of these that has one.
+const INHERITED_DELAY_TYPES: Record<string, string[]> = {
+  agent: ['node'],
+  pbs: ['node'],
+  'k8s-cluster': ['node'],
+  'k8s-node': ['node'],
+  'k8s-deployment': ['guest'],
+  pod: ['guest'],
+  'truenas-system': ['agent', 'node'],
+  'truenas-pool': ['storage'],
+  'truenas-dataset': ['storage'],
+  'truenas-disk': ['physical_disk', 'disk', 'storage'],
+  'vmware-host': ['agent', 'node'],
+  'vmware-vm': ['vm', 'guest'],
+  'vmware-datastore': ['storage'],
+  'vmware-network': ['network'],
+};
+
+/** The metric waits a resource type takes from related types, nearest first. */
+export function getAlertResourceInheritedMetricDelays(
+  typeKey: string,
+  metricDelays: Record<string, Record<string, number>>,
+): Record<string, number> {
+  const related = (INHERITED_DELAY_TYPES[typeKey] ?? []).map((key) => metricDelays[key] ?? {});
+  return Object.assign({}, ...related.reverse());
+}
+
 /** The delay the server applies to a metric when its field is left empty. */
 export function getAlertResourceMetricDefaultDelay(
   typeDelaySeconds: number | undefined,
   metric: string,
+  inheritedMetricDelays?: Record<string, number>,
 ): number {
+  const inherited = getAlertResourceMetricDelayOverride(inheritedMetricDelays, metric);
+  if (inherited !== undefined) return inherited;
   const typeDelay = typeDelaySeconds ?? DEFAULT_DELAY_SECONDS;
   return typeDelay === DEFAULT_DELAY_SECONDS && STEADY_METRICS.has(metric.trim().toLowerCase())
     ? STEADY_METRIC_DELAY_SECONDS

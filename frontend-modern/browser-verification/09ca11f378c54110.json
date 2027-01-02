@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "3a0e94e2341d52f985f4b137f064a0a99cf58c29",
+  "verified_at": "2027-01-02T00:21:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "17eddd8edb6a89808ab29f5ba36934876ecdf22fff7f2915be23e33c45ea721b",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "9c15c7afd04f8f21908f434d90b2f080a097c2ead1c1289c83d07bc02b73e6f1",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "ad635df26da9fef8c938702f78609b8f84909934237bf0037c48b30737c0b70e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "39ecabb78f593dc73d552356cb4df19d165eb2347c9e047f23be2eeda536ae72",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "addb3dd4b054d2ed347734c90ee5d6a89b4f1bb8be93f51b60d03863d350e477"
+  },
+  "routes": [
+    "/alerts/thresholds/systems"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this source with a simulated estate, Chromium.",
+    "Virtualization Hosts has a saved CPU alert delay of 60 seconds. Machines has none of its own.",
+    "The blank Machines CPU delay field shows 60. Memory and disk temperature show 300 and disk shows 5.",
+    "No page errors and no horizontal overflow at either width."
+  ],
+  "interactions": [
+    "Opened the Machines thresholds at both widths, expanded every section and read the alert delay fields."
+  ]
+}

@@ -389,7 +389,11 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                 {(column) => {
                   const metric = normalizeAlertResourceMetricKey(column);
                   const defaultDelay = () =>
-                    getAlertResourceMetricDefaultDelay(props.table.globalDelaySeconds, metric);
+                    getAlertResourceMetricDefaultDelay(
+                      props.table.globalDelaySeconds,
+                      metric,
+                      props.table.inheritedMetricDelaySeconds,
+                    );
                   const overrideDelay = () =>
                     getAlertResourceMetricDelayOverride(props.table.metricDelaySeconds, metric);
 

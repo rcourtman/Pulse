@@ -1409,7 +1409,9 @@ candidates. A resource that appears in both sections therefore has two different
 override keys, and a threshold saved from the wrong one is written where
 alerting never reads it, leaving the machine on the global default with nothing
 on screen to explain it. A resource must appear in exactly one threshold section,
-the one whose identity alerting honours. Standalone Pulse-agent machines belong
+the one whose identity alerting honours. A blank wait
+shows the one the type inherits: the page walks the related types in the order
+of `CanonicalResourceTypeKeys` before it falls back to the factory wait. Standalone Pulse-agent machines belong
 to Machines, so the Virtualization Hosts section is fed by provider-owned
 Proxmox PVE nodes rather than by every resource of type `agent`. Canonical
 TrueNAS and vSphere hosts are also represented as `agent` resources, but they

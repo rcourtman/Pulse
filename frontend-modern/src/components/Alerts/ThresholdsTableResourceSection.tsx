@@ -5,7 +5,10 @@ import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
 import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import type { GroupHeaderMeta, Resource } from '@/features/alerts/thresholds/tableTypes';
-import type { AlertResourceGlobalDefaultFallback } from './alertResourceTableModel';
+import {
+  getAlertResourceInheritedMetricDelays,
+  type AlertResourceGlobalDefaultFallback,
+} from './alertResourceTableModel';
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
 type ThresholdsPlatformResourceTypeKey =
@@ -143,6 +146,10 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             showDelayColumn={props.columns.length > 0}
             globalDelaySeconds={tableProps.timeThresholds()[props.typeKey]}
             metricDelaySeconds={tableProps.metricTimeThresholds()[props.typeKey] ?? {}}
+            inheritedMetricDelaySeconds={getAlertResourceInheritedMetricDelays(
+              props.typeKey,
+              tableProps.metricTimeThresholds(),
+            )}
             onMetricDelayChange={(metric, value) =>
               state.updateMetricDelay(props.typeKey, metric, value)
             }
